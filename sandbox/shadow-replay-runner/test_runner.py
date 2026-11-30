@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -103,6 +104,40 @@ class RunnerProtocolTests(unittest.TestCase):
             )
         self.assertEqual(result.returncode, 2)
         self.assertIn("duplicate JSON key", result.stderr)
+
+    def test_oversized_document_is_rejected_before_unbounded_read(self):
+        scenario, candidate = self.base()
+        with tempfile.TemporaryDirectory() as directory:
+            scenario_path = Path(directory) / "scenario.json"
+            candidate_path = Path(directory) / "candidate.json"
+            scenario_path.write_text(json.dumps(scenario), encoding="utf-8")
+            candidate_path.write_text(json.dumps(candidate), encoding="utf-8")
+            with scenario_path.open("r+b") as handle:
+                handle.truncate(1024 * 1024 + 1)
+            result = subprocess.run(
+                ["python3", str(RUNNER), "--scenario", str(scenario_path), "--candidate", str(candidate_path)],
+                capture_output=True, text=True, check=False,
+            )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("1 MiB document limit", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    @unittest.skipUnless(hasattr(os, "O_NOFOLLOW"), "O_NOFOLLOW is unavailable on this platform")
+    def test_symlink_input_is_rejected(self):
+        scenario, candidate = self.base()
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "scenario-target.json"
+            link = Path(directory) / "scenario-link.json"
+            candidate_path = Path(directory) / "candidate.json"
+            target.write_text(json.dumps(scenario), encoding="utf-8")
+            link.symlink_to(target)
+            candidate_path.write_text(json.dumps(candidate), encoding="utf-8")
+            result = subprocess.run(
+                ["python3", str(RUNNER), "--scenario", str(link), "--candidate", str(candidate_path)],
+                capture_output=True, text=True, check=False,
+            )
+        self.assertEqual(result.returncode, 2)
+        self.assertNotIn("Traceback", result.stderr)
 
 
 if __name__ == "__main__":
