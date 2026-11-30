@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { execa } from 'execa'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { constants, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -129,6 +129,16 @@ describe('DockerShadowReplayAdapter', () => {
     expect(inputMounts.every((mount: { RW: boolean }) => mount.RW === false)).toBe(true)
     const after = await execa('docker', ['inspect', containerId], { reject: false, windowsHide: true })
     expect(after.exitCode).not.toBe(0)
+  })
+  it.runIf(Boolean(constants.O_NOFOLLOW))('rejects symlink inputs before invoking Docker', async () => {
+    const data = inputs()
+    const link = join(dirs[0], 'scenario-link.json')
+    symlinkSync(data.scenarioSnapshotPath, link)
+    const runner: DockerCommandRunner = vi.fn()
+    await expect(new DockerShadowReplayAdapter({ imageRef: IMAGE, runner }).execute(
+      plan(data), { ...data, scenarioSnapshotPath: link },
+    )).rejects.toThrow('regular non-symlink file')
+    expect(runner).not.toHaveBeenCalled()
   })
   it('fails closed if the exact pinned image digest is not local', async () => {
     const data = inputs()
