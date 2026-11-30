@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { closeSync, fstatSync, lstatSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, constants, fstatSync, lstatSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { execa } from 'execa'
@@ -22,7 +22,8 @@ function readInput(path: string, expected: string, label: string): Buffer {
   const absolute = resolve(path)
   const initial = lstatSync(absolute)
   if (initial.isSymbolicLink() || !initial.isFile()) throw new Error(`Shadow replay ${label} must be a regular non-symlink file`)
-  const fd = openSync(realpathSync(absolute), 'r')
+  // Open the checked path itself. O_NOFOLLOW closes the lstat/open symlink-swap window on platforms that support it.
+  const fd = openSync(absolute, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
   try {
     const stat = fstatSync(fd)
     if (!stat.isFile()) throw new Error(`Shadow replay ${label} must be a regular file`)
