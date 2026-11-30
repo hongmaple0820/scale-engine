@@ -2,7 +2,9 @@
 """Strict data-only SCALE Shadow Replay runner protocol v1."""
 import argparse
 import json
+import os
 import re
+import stat
 import sys
 from pathlib import Path
 
@@ -27,9 +29,33 @@ def reject_duplicates(pairs):
 
 
 def load_document(path, label):
-    data = Path(path).read_bytes()
-    if len(data) > MAX_DOCUMENT:
-        raise ProtocolError(f"{label} exceeds the 1 MiB document limit")
+    # Open once, reject symlinks where the platform supports O_NOFOLLOW, and
+    # enforce the size limit before allocating the document buffer.
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(path, flags)
+    try:
+        opened = os.fstat(descriptor)
+        if not stat.S_ISREG(opened.st_mode):
+            raise ProtocolError(f"{label} must be a regular file")
+        if opened.st_size > MAX_DOCUMENT:
+            raise ProtocolError(f"{label} exceeds the 1 MiB document limit")
+
+        chunks = []
+        total = 0
+        while total <= MAX_DOCUMENT:
+            chunk = os.read(descriptor, min(64 * 1024, MAX_DOCUMENT + 1 - total))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+        if total > MAX_DOCUMENT:
+            raise ProtocolError(f"{label} exceeds the 1 MiB document limit")
+        if total != opened.st_size:
+            raise ProtocolError(f"{label} changed while being read")
+        data = b"".join(chunks)
+    finally:
+        os.close(descriptor)
+
     try:
         return json.loads(data.decode("utf-8"), object_pairs_hook=reject_duplicates)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
