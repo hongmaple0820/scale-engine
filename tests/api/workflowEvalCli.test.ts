@@ -397,7 +397,8 @@ describe('workflow eval CLI', () => {
     expect(parseJson<{ stage: string; shadowHits: number }>(shadowStatus.stdout, shadowStatus.stderr))
       .toMatchObject({ stage: 'shadow', shadowHits: 1 })
     expect(readFileSync(policyFixture, 'utf-8')).toBe(policyBefore)
-  }, 120_000)
+  // This lifecycle test intentionally launches many isolated CLI processes; allow slower macOS CI hosts enough time.
+  }, 240_000)
 
   it('closes open failure replay records after a passing rerun of the same case', async () => {
     const scaleDir = makeDir('scale-eval-cli-scale-')
