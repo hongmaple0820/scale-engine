@@ -99,9 +99,9 @@ describe('Shadow Replay artifact manifest', () => {
 
 
   it('rejects oversized artifact files before reading or parsing them', () => {
+    const record = fixture()
     const directory = join(dirs[0], 'artifacts')
     const path = join(directory, 'oversized.shadow-replay.json')
-    const record = fixture()
     mkdirSync(directory, { recursive: true })
     writeFileSync(path, '{}')
     truncateSync(path, 10 * 1024 * 1024 + 1)
