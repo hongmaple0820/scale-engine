@@ -38,6 +38,13 @@ jobs:
       - name: Unit tests
         run: python -m unittest discover -s sandbox/shadow-replay-runner -p 'test_*.py' -v
 
+      - name: Verify immutable base reference
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Eq '^FROM python:3\.13-alpine@sha256:[a-f0-9]{64}$' sandbox/shadow-replay-runner/Dockerfile
+          grep -Fq 'org.opencontainers.image.base.digest="sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e"' sandbox/shadow-replay-runner/Dockerfile
+
       - name: Build runner image
         run: docker build --pull --tag scale-shadow-replay-runner:${{ github.sha }} sandbox/shadow-replay-runner
 
@@ -45,6 +52,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(docker image inspect --format '{{.Config.User}}' scale-shadow-replay-runner:${GITHUB_SHA})" = "65532:65532"
-          test "$(docker image inspect --format '{{json .Config.Entrypoint}}' scale-shadow-replay-runner:${GITHUB_SHA})" = '["/usr/local/bin/scale-shadow-replay"]'
-          docker image inspect --format '{{.Id}} {{json .RepoDigests}}' scale-shadow-replay-runner:${GITHUB_SHA}
+          IMAGE="scale-shadow-replay-runner:${GITHUB_SHA}"
+          test "$(docker image inspect --format '{{.Config.User}}' "$IMAGE")" = "65532:65532"
+          test "$(docker image inspect --format '{{json .Config.Entrypoint}}' "$IMAGE")" = '["/usr/local/bin/scale-shadow-replay"]'
+          BASE_NAME="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.base.name" }}' "$IMAGE")"
+          BASE_DIGEST="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.base.digest" }}' "$IMAGE")"
+          IMAGE_ID="$(docker image inspect --format '{{.Id}}' "$IMAGE")"
+          test "$BASE_NAME" = "docker.io/library/python:3.13-alpine"
+          test "$BASE_DIGEST" = "sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e"
+          {
+            echo "## Shadow Replay Runner image build"
+            echo "- Source commit: `$GITHUB_SHA`"
+            echo "- Local image ID: `$IMAGE_ID`"
+            echo "- Base image: `$BASE_NAME@$BASE_DIGEST`"
+            echo "- Runtime user: `65532:65532`"
+            echo "- Entrypoint: `/usr/local/bin/scale-shadow-replay`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          docker image inspect --format '{{.Id}} {{json .RepoDigests}}' "$IMAGE"
