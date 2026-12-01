@@ -6,7 +6,7 @@ on:
       - "tmp/**"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   regenerate-lockfile:
@@ -42,6 +42,21 @@ jobs:
           cat /tmp/npm-ci.log
           cat /tmp/npm-audit.log
           if [ "$ci_status" -ne 0 ] || [ "$audit_status" -ne 0 ]; then exit 1; fi
+          cp package-lock.json /tmp/package-lock.generated.json
+          git fetch origin feat/shadow-replay-sbom-provenance
+          git checkout -B feat/shadow-replay-sbom-provenance FETCH_HEAD
+          cp /tmp/package-lock.generated.json package-lock.json
+          npm ci
+          npm audit --audit-level=high --omit=dev
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if git diff --cached --quiet; then
+            echo "Generated lockfile is identical; no commit needed."
+          else
+            git commit -m "fix(deps): update lockfile to resolve production advisories"
+            git push origin HEAD:refs/heads/feat/shadow-replay-sbom-provenance
+          fi
       - name: Upload generated lockfile and diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
