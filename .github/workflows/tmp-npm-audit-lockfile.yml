@@ -1,0 +1,72 @@
+name: Temporary npm audit lockfile generation
+
+on:
+  push:
+    branches:
+      - "tmp/**"
+
+permissions:
+  contents: write
+
+jobs:
+  regenerate-lockfile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Regenerate lockfile and verify
+        id: audit
+        shell: bash
+        run: |
+          set +e
+          npm audit fix --package-lock-only > /tmp/audit-fix.log 2>&1
+          fix_status=$?
+          npm ci > /tmp/npm-ci.log 2>&1
+          ci_status=$?
+          npm audit --audit-level=high --omit=dev > /tmp/npm-audit.log 2>&1
+          audit_status=$?
+          {
+            echo "## Temporary dependency remediation"
+            echo "- npm audit fix --package-lock-only: $fix_status"
+            echo "- npm ci: $ci_status"
+            echo "- npm audit --audit-level=high --omit=dev: $audit_status"
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf 'fix=%s\nci=%s\naudit=%s\n' "$fix_status" "$ci_status" "$audit_status" > /tmp/remediation-status.txt
+          cat /tmp/audit-fix.log
+          cat /tmp/npm-ci.log
+          cat /tmp/npm-audit.log
+          if [ "$ci_status" -ne 0 ] || [ "$audit_status" -ne 0 ]; then exit 1; fi
+          cp package-lock.json /tmp/package-lock.generated.json
+          git fetch origin feat/shadow-replay-sbom-provenance
+          git checkout -B feat/shadow-replay-sbom-provenance FETCH_HEAD
+          cp /tmp/package-lock.generated.json package-lock.json
+          npm ci
+          npm audit --audit-level=high --omit=dev
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          if git diff --cached --quiet; then
+            echo "Generated lockfile is identical; no commit needed."
+          else
+            git commit -m "fix(deps): update lockfile to resolve production advisories"
+            git push origin HEAD:refs/heads/feat/shadow-replay-sbom-provenance
+          fi
+      - name: Upload generated lockfile and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: npm-audit-lockfile-candidate
+          path: |
+            package-lock.json
+            /tmp/remediation-status.txt
+            /tmp/audit-fix.log
+            /tmp/npm-ci.log
+            /tmp/npm-audit.log
+          if-no-files-found: error
+          retention-days: 3
