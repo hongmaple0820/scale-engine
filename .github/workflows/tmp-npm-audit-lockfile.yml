@@ -1,0 +1,57 @@
+name: Temporary npm audit lockfile generation
+
+on:
+  push:
+    branches:
+      - "tmp/**"
+
+permissions:
+  contents: read
+
+jobs:
+  regenerate-lockfile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Set up Node
+        uses: actions/setup-node@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Regenerate lockfile and verify
+        id: audit
+        shell: bash
+        run: |
+          set +e
+          npm audit fix --package-lock-only > /tmp/audit-fix.log 2>&1
+          fix_status=$?
+          npm ci > /tmp/npm-ci.log 2>&1
+          ci_status=$?
+          npm audit --audit-level=high --omit=dev > /tmp/npm-audit.log 2>&1
+          audit_status=$?
+          {
+            echo "## Temporary dependency remediation"
+            echo "- npm audit fix --package-lock-only: $fix_status"
+            echo "- npm ci: $ci_status"
+            echo "- npm audit --audit-level=high --omit=dev: $audit_status"
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf 'fix=%s\nci=%s\naudit=%s\n' "$fix_status" "$ci_status" "$audit_status" > /tmp/remediation-status.txt
+          cat /tmp/audit-fix.log
+          cat /tmp/npm-ci.log
+          cat /tmp/npm-audit.log
+          if [ "$ci_status" -ne 0 ] || [ "$audit_status" -ne 0 ]; then exit 1; fi
+      - name: Upload generated lockfile and diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: npm-audit-lockfile-candidate
+          path: |
+            package-lock.json
+            /tmp/remediation-status.txt
+            /tmp/audit-fix.log
+            /tmp/npm-ci.log
+            /tmp/npm-audit.log
+          if-no-files-found: error
+          retention-days: 3
