@@ -90,6 +90,9 @@ jobs:
             sandbox/shadow-replay-runner
           test -s /tmp/scale-shadow-replay-runner.oci.tar
           sha256sum /tmp/scale-shadow-replay-runner.oci.tar | tee /tmp/scale-shadow-replay-runner.oci.tar.sha256
+          sha256sum --check /tmp/scale-shadow-replay-runner.oci.tar.sha256
+          tar -tf /tmp/scale-shadow-replay-runner.oci.tar | grep -qx 'index.json'
+          tar -xOf /tmp/scale-shadow-replay-runner.oci.tar index.json | jq -e '.schemaVersion == 2 and .mediaType == "application/vnd.oci.image.index.v1+json" and (.manifests | length > 0)' >/dev/null
           {
             echo "## Shadow Replay SBOM and provenance export"
             echo "- OCI archive SHA-256: $(cut -d ' ' -f 1 /tmp/scale-shadow-replay-runner.oci.tar.sha256)"
