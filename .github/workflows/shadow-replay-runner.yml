@@ -16,6 +16,8 @@ on:
 
 permissions:
   contents: read
+  id-token: write
+  attestations: write
 
 concurrency:
   group: shadow-replay-runner-${{ github.ref }}
@@ -69,3 +71,44 @@ jobs:
             echo "- Entrypoint: `/usr/local/bin/scale-shadow-replay`"
           } >> "$GITHUB_STEP_SUMMARY"
           docker image inspect --format '{{.Id}} {{json .RepoDigests}}' "$IMAGE"
+
+      - name: Set up Buildx for attested OCI export
+        uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435 # v3.11.1
+
+      - name: Build OCI image with SBOM and BuildKit provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker buildx build \
+            --pull \
+            --platform linux/amd64 \
+            --tag scale-shadow-replay-runner:${GITHUB_SHA} \
+            --sbom=true \
+            --provenance=mode=max \
+            --metadata-file /tmp/shadow-replay-build-metadata.json \
+            --output type=oci,dest=/tmp/scale-shadow-replay-runner.oci.tar \
+            sandbox/shadow-replay-runner
+          test -s /tmp/scale-shadow-replay-runner.oci.tar
+          sha256sum /tmp/scale-shadow-replay-runner.oci.tar | tee /tmp/scale-shadow-replay-runner.oci.tar.sha256
+          {
+            echo "## Shadow Replay SBOM and provenance export"
+            echo "- OCI archive SHA-256: $(cut -d ' ' -f 1 /tmp/scale-shadow-replay-runner.oci.tar.sha256)"
+            echo "- Build metadata follows:"
+            cat /tmp/shadow-replay-build-metadata.json
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload OCI image, SBOM/provenance attestations, and metadata
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: shadow-replay-runner-oci-${{ github.sha }}
+          path: |
+            /tmp/scale-shadow-replay-runner.oci.tar
+            /tmp/scale-shadow-replay-runner.oci.tar.sha256
+            /tmp/shadow-replay-build-metadata.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Sign GitHub build provenance for OCI archive
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: /tmp/scale-shadow-replay-runner.oci.tar
