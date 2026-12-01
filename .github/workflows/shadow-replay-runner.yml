@@ -115,3 +115,7 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: /tmp/scale-shadow-replay-runner.oci.tar
+      - name: Verify signed GitHub build provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh attestation verify /tmp/scale-shadow-replay-runner.oci.tar --repo "$GITHUB_REPOSITORY"
