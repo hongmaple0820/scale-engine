@@ -27,7 +27,8 @@ import {
   scaffoldClaudePluginBundle,
   scaffoldMagpieLibraryPluginBundle,
   scaffoldOpenCodeShieldPlugin,
-  scaffoldZCodePluginBundle,\n  copyScaleBrandAssets,
+  scaffoldZCodePluginBundle,
+  copyScaleBrandAssets,
 } from '../adapters/AgentPluginManifest.js'
 
 const MARKER_BEGIN = '<!-- SCALE-STANDARDS:BEGIN -->'
@@ -385,6 +386,8 @@ function applyTargetSync(
   if (spec.globalSkillsDir) {
     syncCoreSkillsToDir(bundle.packageRoot, join(homeDir, spec.globalSkillsDir))
   }
+  // Keep brand resources available to every selected host, including those without native icon metadata.
+  copyScaleBrandAssets(bundle.packageRoot, join(homeDir, '.scale', 'agent-assets', spec.id))
   const uiPanel = describeAgentUiPanel(spec)
   if (spec.id === 'deepseek-tui') {
     note = '规则已写入 .dsh/rules；DSH 运行时建议同时安装 @hongmaple0820/dsh-scale 插件以获得 pre-execute 拦截与 /scale-dashboard'
@@ -540,6 +543,9 @@ function syncAntigravityPlugin(
     buildAntigravityDashboardSidecarScript(bundle.packageRoot),
     'utf-8',
   )
+
+  // Keep the same logo assets beside the Antigravity plugin bundle.
+  copyScaleBrandAssets(bundle.packageRoot, join(pluginDir, 'scale-engine'))
 
   // 7. 幂等启用 Antigravity config.json 中的插件与 Sidecar（尊重显式 enabled: false）
   ensureAntigravitySidecarEnabled(homeDir)
