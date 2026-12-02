@@ -24,6 +24,7 @@
   },
   "files": [
     "dist",
+    "assets/brand",
     "standards",
     "docs/README.md",
     "docs/AGENT_ECOSYSTEM.md",
