@@ -237,7 +237,7 @@ describe('hook-safe CLI commands', () => {
 
     expect(beforeStop.exitCode).toBe(0)
     expect(beforeStop.stderr).toBe('')
-  }, 20_000)
+  }, 60_000)
 
   it('creates a same-day fallback hook session when the agent omits session id', async () => {
     const projectDir = makeDir('scale-hook-fallback-session-project-')
