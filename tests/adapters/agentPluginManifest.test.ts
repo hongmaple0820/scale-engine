@@ -96,7 +96,7 @@ describe('AgentPluginManifest builders and scaffolds', () => {
 
     const zcodeBundle = join(tmpDir, 'zcode-bundle')
     scaffoldZCodePluginBundle(zcodeBundle, {
-      packageRoot: 'F:/maple/scale-engine',
+      packageRoot: tmpDir,
       version: '0.58.0',
       skillsSourceDir: skillsSrc,
     })
