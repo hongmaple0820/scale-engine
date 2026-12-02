@@ -1,4 +1,8 @@
 <p align="center">
+  <img src="assets/brand/scale-engine-logo.svg" alt="SCALE Engine — Build · Govern · Replay · Evolve" width="420" />
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/version-0.58.0-orange?style=flat-square" alt="version" />
   <img src="https://img.shields.io/badge/platforms-23-blue?style=flat-square" alt="platforms" />
   <img src="https://img.shields.io/badge/agents-23-blue?style=flat-square" alt="agents" />

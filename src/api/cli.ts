@@ -1746,7 +1746,7 @@ import * as liteCommands from '../cli/liteCommands.js'
 import * as vibeCommands from '../cli/vibeCommands.js'
 
 const main = defineCommand({
-  meta: { name: 'scale', version: SCALE_ENGINE_VERSION, description: `SCALE Engine v${SCALE_ENGINE_VERSION} CLI - hardened phase workflow gates, governance templates, platform adapters, skill routing, and verification automation` },
+  meta: { name: 'scale', version: SCALE_ENGINE_VERSION, description: `SCALE Engine v${SCALE_ENGINE_VERSION} — Build · Govern · Replay · Evolve | Agent Governance Runtime and AI Engineering OS` },
   subCommands: {
     version: defineCommand({
       meta: { name: 'version', description: 'Print package version and build provenance' },

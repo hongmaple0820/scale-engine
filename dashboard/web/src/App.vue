@@ -6249,7 +6249,7 @@ const translations: Record<Lang, Record<string, string>> = {
     <n-layout has-sider class="layout">
       <n-layout-sider class="sider" :width="252" bordered>
         <div class="brand">
-          <span class="brand-mark">S</span>
+          <img class="brand-mark" src="/brand/scale-engine-icon.svg" alt="SCALE Engine" />
           <span class="brand-text">SCALE Engine</span>
         </div>
         <n-menu :value="activePage" :options="menuOptions" @update:value="setPage" />

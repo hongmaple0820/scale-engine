@@ -75,13 +75,16 @@ describe('AgentPluginManifest builders and scaffolds', () => {
   })
 
   it('scaffolds complete Claude Code and ZCode plugin bundles with skills', () => {
+    const brandSrc = join(tmpDir, 'assets', 'brand')
+    mkdirSync(brandSrc, { recursive: true })
+    writeFileSync(join(brandSrc, 'scale-engine-icon.svg'), '<svg/>', 'utf-8')
     const skillsSrc = join(tmpDir, 'skills-src')
     mkdirSync(join(skillsSrc, 'requirement-fidelity'), { recursive: true })
     writeFileSync(join(skillsSrc, 'requirement-fidelity', 'SKILL.md'), '# fidelity\n', 'utf-8')
 
     const claudeBundle = join(tmpDir, 'claude-bundle')
     scaffoldClaudePluginBundle(claudeBundle, {
-      packageRoot: 'F:/maple/scale-engine',
+      packageRoot: tmpDir,
       version: '0.58.0',
       skillsSourceDir: skillsSrc,
     })
@@ -89,16 +92,18 @@ describe('AgentPluginManifest builders and scaffolds', () => {
     expect(existsSync(join(claudeBundle, '.mcp.json'))).toBe(true)
     expect(existsSync(join(claudeBundle, 'hooks', 'hooks.json'))).toBe(true)
     expect(existsSync(join(claudeBundle, 'skills', 'requirement-fidelity', 'SKILL.md'))).toBe(true)
+    expect(existsSync(join(claudeBundle, 'assets', 'brand', 'scale-engine-icon.svg'))).toBe(true)
 
     const zcodeBundle = join(tmpDir, 'zcode-bundle')
     scaffoldZCodePluginBundle(zcodeBundle, {
-      packageRoot: 'F:/maple/scale-engine',
+      packageRoot: tmpDir,
       version: '0.58.0',
       skillsSourceDir: skillsSrc,
     })
     expect(existsSync(join(zcodeBundle, '.zcode-plugin', 'plugin.json'))).toBe(true)
     expect(existsSync(join(zcodeBundle, '.mcp.json'))).toBe(true)
     expect(existsSync(join(zcodeBundle, 'skills', 'requirement-fidelity', 'SKILL.md'))).toBe(true)
+    expect(existsSync(join(zcodeBundle, 'assets', 'brand', 'scale-engine-icon.svg'))).toBe(true)
   })
 
   it('strips JSONC comments safely while preserving URLs and merges opencode.jsonc cleanly', () => {

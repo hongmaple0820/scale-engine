@@ -80,15 +80,12 @@ select {
 }
 
 .brand-mark {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: #18a058;
-  color: #06110b;
-  font-weight: 800;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  display: block;
+  object-fit: contain;
+  border-radius: 7px;
 }
 
 .brand-text {
@@ -2336,8 +2333,9 @@ button.platform-target:hover {
   }
 
   .brand-mark {
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
+    flex-basis: 28px;
   }
 
   .main-layout {

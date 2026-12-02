@@ -17,6 +17,7 @@
   },
   "files": [
     "lib",
+    "assets/brand",
     "cordis.patch.yml",
     "README.md"
   ],

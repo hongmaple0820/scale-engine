@@ -155,6 +155,18 @@ export function mergeCodexMcpToml(existingToml: string, packageRoot: string, sca
   return trimmed.length > 0 ? `${trimmed}\n\n${block}\n` : `${block}\n`
 }
 
+/** Copy first-party SVG brand assets into a native plugin bundle without adding unsupported manifest fields. */
+export function copyScaleBrandAssets(packageRoot: string, targetDir: string): void {
+  const sourceDir = join(packageRoot, 'assets', 'brand')
+  if (!existsSync(sourceDir)) return
+  const targetBrandDir = join(targetDir, 'assets', 'brand')
+  mkdirSync(targetBrandDir, { recursive: true })
+  for (const name of ['scale-engine-logo.svg', 'scale-engine-icon.svg', 'scale-engine-monochrome.svg', 'BRAND_GUIDELINES.md']) {
+    const source = join(sourceDir, name)
+    if (existsSync(source)) copyFileSync(source, join(targetBrandDir, name))
+  }
+}
+
 function copySkillsIntoBundle(skillsSourceDir: string | undefined, targetSkillsDir: string): void {
   if (!skillsSourceDir || !existsSync(skillsSourceDir)) return
   mkdirSync(targetSkillsDir, { recursive: true })
@@ -203,6 +215,7 @@ export function scaffoldClaudePluginBundle(targetDir: string, options: PluginBun
   }
   writeFileSync(join(hooksDir, 'hooks.json'), JSON.stringify(claudeHooks, null, 2), 'utf-8')
   copySkillsIntoBundle(options.skillsSourceDir, join(targetDir, 'skills'))
+  copyScaleBrandAssets(options.packageRoot, targetDir)
 }
 
 /** 在目标目录装配完整的 ZCode 原生插件包（`.zcode-plugin/plugin.json` + `.mcp.json` + `skills/`）。 */
@@ -232,6 +245,7 @@ export function scaffoldZCodePluginBundle(targetDir: string, options: PluginBund
     'utf-8',
   )
   copySkillsIntoBundle(options.skillsSourceDir, join(targetDir, 'skills'))
+  copyScaleBrandAssets(options.packageRoot, targetDir)
 }
 
 /** OpenCode `opencode.json(c)` 中 `mcp.scale` 本地服务配置。 */
