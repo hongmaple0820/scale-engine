@@ -545,7 +545,7 @@ function syncAntigravityPlugin(
   )
 
   // Keep the same logo assets beside the Antigravity plugin bundle.
-  copyScaleBrandAssets(bundle.packageRoot, join(pluginDir, 'scale-engine'))
+  copyScaleBrandAssets(bundle.packageRoot, pluginRoot)
 
   // 7. 幂等启用 Antigravity config.json 中的插件与 Sidecar（尊重显式 enabled: false）
   ensureAntigravitySidecarEnabled(homeDir)
