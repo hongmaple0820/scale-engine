@@ -49,8 +49,10 @@
       font-weight: 600; font-size: 15px;
     }
     .sidebar-brand .logo {
-      width: 30px; height: 30px; object-fit: contain;
-      border-radius: 7px; display: block; flex: 0 0 30px;
+      width: 30px; height: 30px; background: #1F4D36;
+      border: 2px solid #56B36B; border-radius: 7px;
+      display: flex; align-items: center; justify-content: center;
+      color: #F6F8F5; font-weight: 800; flex: 0 0 30px;
     }
     .sidebar-nav { flex: 1; padding: 12px 8px; overflow-y: auto; }
     .nav-section { padding: 8px 12px 4px; font-size: 11px; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.5px; }
@@ -443,7 +445,7 @@
   <!-- Sidebar -->
   <nav class="sidebar">
     <div class="sidebar-brand">
-      <img class="logo" src="/brand/scale-engine-icon.svg" alt="SCALE Engine">
+      <div class="logo" aria-label="SCALE Engine">S</div>
       <span>SCALE Engine</span>
     </div>
     <div class="sidebar-nav">
