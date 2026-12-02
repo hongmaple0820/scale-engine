@@ -215,6 +215,7 @@ export function scaffoldClaudePluginBundle(targetDir: string, options: PluginBun
   }
   writeFileSync(join(hooksDir, 'hooks.json'), JSON.stringify(claudeHooks, null, 2), 'utf-8')
   copySkillsIntoBundle(options.skillsSourceDir, join(targetDir, 'skills'))
+  copyScaleBrandAssets(options.packageRoot, targetDir)
 }
 
 /** 在目标目录装配完整的 ZCode 原生插件包（`.zcode-plugin/plugin.json` + `.mcp.json` + `skills/`）。 */
