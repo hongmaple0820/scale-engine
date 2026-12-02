@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900" role="img" aria-labelledby="title">
+  <title id="title">SCALE Engine monochrome logo</title>
+  <g transform="translate(600 285)" fill="none" stroke="#1F4D36">
+    <path d="M0 -218 L190 -128 L190 54 Q190 177 0 245 Q-190 177 -190 54 L-190 -128 Z" stroke-width="28" stroke-linejoin="round"/>
+    <path d="M112 -112 H-86 Q-126 -112 -126 -72 V-53 Q-126 -15 -88 0 L73 62 Q112 77 112 115 V133 Q112 171 73 171 H-112" stroke-width="58" stroke-linecap="square" stroke-linejoin="bevel"/>
+    <path d="M-235 92 C-206 205 -52 245 110 174 C191 139 246 82 270 24" stroke-width="18" stroke-linecap="round"/>
+  </g>
+  <g text-anchor="middle" font-family="Inter, Montserrat, Arial, sans-serif" fill="#1F4D36">
+    <text x="600" y="660" font-size="154" font-weight="800" letter-spacing="3">SCALE</text>
+    <text x="600" y="748" font-size="58" font-weight="700" letter-spacing="17">ENGINE</text>
+    <path d="M185 726 H365 M835 726 H1015" stroke="#1F4D36" stroke-width="5" stroke-linecap="round"/>
+    <text x="600" y="824" font-size="29" font-weight="500" letter-spacing="2">Build · Govern · Replay · Evolve</text>
+  </g>
+</svg>
