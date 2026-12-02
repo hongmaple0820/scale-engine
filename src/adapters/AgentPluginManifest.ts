@@ -243,7 +243,8 @@ export function scaffoldZCodePluginBundle(targetDir: string, options: PluginBund
     JSON.stringify(buildMcpJsonPayload(options.packageRoot, scaleDir), null, 2),
     'utf-8',
   )
-  copySkillsIntoBundle(options.skillsSourceDir, join(targetDir, 'skills'))\n  copyScaleBrandAssets(options.packageRoot, targetDir)
+  copySkillsIntoBundle(options.skillsSourceDir, join(targetDir, 'skills'))
+  copyScaleBrandAssets(options.packageRoot, targetDir)
 }
 
 /** OpenCode `opencode.json(c)` 中 `mcp.scale` 本地服务配置。 */
