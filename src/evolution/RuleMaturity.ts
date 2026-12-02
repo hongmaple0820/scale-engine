@@ -119,8 +119,18 @@ export function evaluateRulePromotion(
   }
 }
 
-export function approveRuleMaturity(record: RuleMaturityRecord, approvedBy: string, now = Date.now()): RuleMaturityRecord {
-  const decision = evaluateRulePromotion(record)
+/** 校验成熟度门槛后将规则晋级为 `approved-blocking` 并记录人工批准签章。 */
+export function approveRuleMaturity(
+  record: RuleMaturityRecord,
+  approvedBy: string,
+  now = Date.now(),
+  thresholds: RulePromotionThresholds = {},
+): RuleMaturityRecord {
+  const reviewer = approvedBy.trim()
+  if (!reviewer) {
+    throw new Error('An approver identity is required for blocking approval')
+  }
+  const decision = evaluateRulePromotion(record, thresholds)
   if (!decision.eligible) {
     throw new Error(`Rule ${record.ruleId} is not eligible for blocking approval: ${decision.blockers.join('; ')}`)
   }
@@ -128,7 +138,7 @@ export function approveRuleMaturity(record: RuleMaturityRecord, approvedBy: stri
   return {
     ...record,
     stage: 'approved-blocking',
-    approvedBy,
+    approvedBy: reviewer,
     approvedAt: now,
     updatedAt: now,
   }

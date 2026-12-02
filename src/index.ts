@@ -81,6 +81,16 @@ export {
   DangerousCommandDetector, SecretLeakDetector, RoleGateDetector, ScopeCreepDetector,
   BUILT_IN_ROLES,
 } from './guardrails/advancedDetectors.js'
+export {
+  loadSecretLeakConfig,
+  resolveSecretLeakRuleSeverity,
+} from './guardrails/secretLeakConfig.js'
+export type {
+  SecretLeakProjectConfig,
+  SecretLeakRuleId,
+  SecretLeakRuleOverride,
+  SecretLeakSeverity,
+} from './guardrails/secretLeakConfig.js'
 export * from './guardrails/DependencyAuditor.js'
 export * from './guardrails/ActiveRedTeam.js'
 export {
@@ -200,9 +210,15 @@ export type {
   AgentCapability,
 } from './agents/index.js'
 
-// Shadow Replay evidence artifacts
+// Shadow Replay evidence artifacts & closed-loop pipeline
 export { canonicalizeShadowReplayJson, createShadowReplayArtifactManifest, verifyShadowReplayArtifactManifest, writeShadowReplayArtifact, verifyShadowReplayArtifactFile } from './evolution/ShadowReplayArtifact.js'
 export type { ShadowReplayArtifactManifestV1, WriteShadowReplayArtifactOptions } from './evolution/ShadowReplayArtifact.js'
+export { compareShadowReplayBaseline, evaluateFalsePositivesAcrossEvidence, isDockerAttestedManifest, verifyShadowReplayEvidenceArtifact } from './evolution/ShadowReplayEvaluator.js'
+export type { FalsePositiveSummary, ShadowReplayAttestationTier, ShadowReplayComparison, VerifiedShadowReplayEvidence } from './evolution/ShadowReplayEvaluator.js'
+export { LocalDryRunShadowReplayAdapter, ShadowReplayScheduler } from './evolution/ShadowReplayScheduler.js'
+export type { ShadowReplayScheduledJob, ShadowReplayScheduledOutcome, ShadowReplaySchedulerOptions } from './evolution/ShadowReplayScheduler.js'
+export { ingestShadowReplayEvidence, RulePromotionGate, ShadowReplayRollbackManager } from './evolution/ShadowReplayPromotion.js'
+export type { IngestShadowReplayEvidenceInput, PromotionAuditEvent, PromotionAuditEventType, PromotionRollbackSnapshot, RulePromotionGateOptions } from './evolution/ShadowReplayPromotion.js'
 
 // Evolution Positive Learning (Phase 4)
 export { PatternExtractor } from './evolution/PatternExtractor.js'
@@ -232,6 +248,12 @@ export { DEFAULT_SYMBOL_MAP, DEFAULT_PRESERVE_TERMS } from './context/CavemanCom
 export { AntiPatternRegistry, createAntiPatternRegistry } from './context/AntiPatternRegistry.js'
 export type { AntiPattern, AntiPatternMatch, IAntiPatternRegistry } from './context/AntiPatternRegistry.js'
 
+// A/B Benchmark Fixtures & Harness
+export { BENCHMARK_FIXTURE_IDS, checkFixtureRuntimeAvailability, loadBenchmarkFixtures, stageIsolatedFixtureWorkspace, verifyBenchmarkFixtureHealth } from './eval/AbBenchmarkFixtures.js'
+export type { BenchmarkFixtureId, BenchmarkFixtureManifest, BenchmarkRuntimeKind, BenchmarkTaskSpec, FixtureHealthResult, FixtureRuntimeCheck } from './eval/AbBenchmarkFixtures.js'
+export { aggregateAbGroupMetrics, compareAbBenchmarkExperiments, computeGovernanceNetBenefit, DEFAULT_GOVERNANCE_COST_WEIGHTS, normalizeAbTrial, runAbBenchmarkExperiment, writeAbBenchmarkArtifacts } from './eval/AbBenchmarkHarness.js'
+export type { AbBenchmarkGroup, AbBenchmarkRunner, AbExperimentResult, AbFixtureMetricsBreakdown, AbGroupMetrics, AbRunnerMode, AbTrialExecutionContext, AbTrialInput, AbTrialRecord, GovernanceCostWeights, GovernanceNetBenefitReport, RealTokenUsage, WrittenAbBenchmarkArtifacts } from './eval/AbBenchmarkHarness.js'
+
 // Dashboard 2.0
 export { DashboardServer } from './dashboard/DashboardServer.js'
 export type { DashboardOptions, DashboardState, ArtifactTreeNode, GateSummary, DetectorStatSummary, RecentEvent, AutoDefectSummary, RecentDefect } from './dashboard/DashboardServer.js'
@@ -239,6 +261,82 @@ export type { DashboardOptions, DashboardState, ArtifactTreeNode, GateSummary, D
 // API
 export { Doctor } from './api/doctor.js'
 export { ScaleMCPServer } from './api/mcp.js'
+export {
+  SCALE_DASHBOARD_APP_URI,
+  SCALE_DASHBOARD_APP_MIME,
+  executeScaleOpenDashboard,
+  renderScaleDashboardMcpAppHtml,
+} from './api/mcpAppDashboard.js'
+export type {
+  ScaleOpenDashboardInput,
+  ScaleOpenDashboardOptions,
+  ScaleOpenDashboardResult,
+  ScaleDashboardAppSnapshot,
+} from './api/mcpAppDashboard.js'
+export {
+  GLOBAL_AGENT_REGISTRY,
+  describeAgentUiPanel,
+  selectTargetGlobalAgents,
+} from './adapters/GlobalAgentRegistry.js'
+export type {
+  AgentUiPanelMode,
+  AgentUiPanelDescription,
+  GlobalAgentSpec,
+} from './adapters/GlobalAgentRegistry.js'
+export { buildZCodePluginManifest } from './adapters/ZCodeAdapter.js'
+export type { ZCodePluginManifest, ZCodeSettings } from './adapters/ZCodeAdapter.js'
+export {
+  buildScaleMcpServerEntry,
+  buildClaudePluginManifest,
+  buildMcpJsonPayload,
+  mergeMcpJsonFile,
+  buildCodexMcpTomlBlock,
+  mergeCodexMcpToml,
+  scaffoldClaudePluginBundle,
+  scaffoldZCodePluginBundle,
+  buildOpenCodeMcpServerEntry,
+  stripJsoncComments,
+  mergeOpenCodeMcpConfig,
+  buildOpenCodeShieldPluginScript,
+  scaffoldOpenCodeShieldPlugin,
+  resolveMagpieExecutable,
+  scaffoldMagpieLibraryPluginBundle,
+} from './adapters/AgentPluginManifest.js'
+export type {
+  ScaleMcpServerEntry,
+  ClaudePluginManifest,
+  OpenCodeMcpServerEntry,
+  PluginBundleScaffoldOptions,
+} from './adapters/AgentPluginManifest.js'
+export {
+  detectScaleInstallMode,
+  compareSemver,
+  inspectGlobalAgentStatus,
+  inspectAllGlobalAgents,
+  planGlobalAgentUninstall,
+  executeGlobalAgentUninstall,
+  readUpdatePolicy,
+  saveUpdatePolicy,
+  checkScaleEngineUpdate,
+  applyScaleEngineUpdate,
+  maybeRunAutoUpdate,
+  appendLifecycleAudit,
+  readLifecycleAuditLog,
+} from './standards/GlobalLifecycleManager.js'
+export type {
+  ScaleInstallMode,
+  ScaleUpdateChannel,
+  ScaleCheckIntervalHours,
+  ScaleUpdatePolicy,
+  GlobalAgentCapabilities,
+  GlobalAgentLiveStatus,
+  GlobalUninstallItem,
+  GlobalUninstallPlan,
+  GlobalUninstallResult,
+  ScaleUpdateCheckResult,
+  ScaleUpdateApplyResult,
+  LifecycleAuditEntry,
+} from './standards/GlobalLifecycleManager.js'
 
 // Shield（供 DSH 插件直接调用）
 export {

@@ -6,6 +6,12 @@ import type { IDetector, DetectorContext } from './Gateway.js'
 import type { ToolUseInput, DetectorResult } from '../artifact/types.js'
 import { GUARDRAILS_DETECTOR_VERSIONS, GUARDRAILS_POLICY_VERSION } from './versions.js'
 import { extractShellCommand, normalizeShellToolName } from './verificationCommands.js'
+import {
+  loadSecretLeakConfig,
+  resolveSecretLeakRuleSeverity,
+  type SecretLeakProjectConfig,
+  type SecretLeakRuleId,
+} from './secretLeakConfig.js'
 
 // ============================================================================
 // 6. 危险命令检测器
@@ -75,69 +81,98 @@ export class DangerousCommandDetector implements IDetector {
 // 项目级开关：环境变量 SCALE_SECRET_LEAK_MODE = block(默认) | warn | off，
 // hook 进程按调用读取，可在 .scale/hooks 环境或 agent 启动环境中降级/关闭。
 
+interface SecretLeakRuleSpec {
+  id: SecretLeakRuleId
+  defaultSeverity: 'block' | 'warn'
+  pattern: RegExp
+  description: string
+  /** 返回 true 时跳过本次命中（例如纯 Git SHA-1 / SHA-256 十六进制摘要） */
+  ignoreMatch?: (captured: string) => boolean
+}
+
+const SECRET_LEAK_RULES: readonly SecretLeakRuleSpec[] = [
+  { id: 'aws-access-key', defaultSeverity: 'block', pattern: /AKIA[0-9A-Z]{16}/, description: 'AWS Access Key ID' },
+  { id: 'private-key', defaultSeverity: 'block', pattern: /-----BEGIN (RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----/, description: 'Private key' },
+  { id: 'openai-api-key', defaultSeverity: 'block', pattern: /sk-[a-zA-Z0-9]{48}/, description: 'OpenAI API key' },
+  { id: 'github-pat', defaultSeverity: 'block', pattern: /ghp_[a-zA-Z0-9]{36}/, description: 'GitHub PAT' },
+  // 检测对象是 JSON.stringify(input.args)，字面引号会被转义为 \"，因此两侧都容忍可选反斜杠
+  { id: 'keyed-credential', defaultSeverity: 'block', pattern: /(api[_-]?key|secret|token)\s*[:=]\s*\\?['"][A-Za-z0-9+/]{32,}\\?['"]/i, description: 'keyed credential (32+ chars)' },
+  { id: 'hardcoded-password', defaultSeverity: 'block', pattern: /password\s*[:=]\s*\\?['"][^'"\\]{8,}\\?['"]/, description: 'hardcoded password' },
+  {
+    id: 'generic-quoted-high-entropy',
+    defaultSeverity: 'warn',
+    pattern: /\\?['"]([A-Za-z0-9+]{40,})\\?['"]/g,
+    description: 'possible API key (40+ chars, quoted)',
+  },
+]
+
+function matchesSecretLeakRule(rule: SecretLeakRuleSpec, content: string): boolean {
+  if (!rule.pattern.global) return rule.pattern.test(content)
+  for (const match of content.matchAll(rule.pattern)) {
+    const captured = match[1] ?? match[0]
+    if (!rule.ignoreMatch?.(captured)) return true
+  }
+  return false
+}
+
 export class SecretLeakDetector implements IDetector {
   name = 'secret-leak'
 
-  private blockPatterns: Array<{ pattern: RegExp; description: string }> = [
-    { pattern: /AKIA[0-9A-Z]{16}/, description: 'AWS Access Key ID' },
-    { pattern: /-----BEGIN (RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----/, description: 'Private key' },
-    { pattern: /sk-[a-zA-Z0-9]{48}/, description: 'OpenAI API key' },
-    { pattern: /ghp_[a-zA-Z0-9]{36}/, description: 'GitHub PAT' },
-    // 检测对象是 JSON.stringify(input.args)，字面引号会被转义为 \"，因此两侧都容忍可选反斜杠
-    { pattern: /(api[_-]?key|secret|token)\s*[:=]\s*\\?['"][A-Za-z0-9+/]{32,}\\?['"]/i, description: 'keyed credential (32+ chars)' },
-    { pattern: /password\s*[:=]\s*\\?['"][^'"\\]{8,}\\?['"]/, description: 'hardcoded password' },
-  ]
-
-  private warnPatterns: Array<{ pattern: RegExp; description: string }> = [
-    { pattern: /\\?['"][A-Za-z0-9+]{40,}\\?['"]/, description: 'possible API key (40+ chars, quoted)' },
-  ]
+  constructor(
+    private readonly options?: {
+      projectDir?: string
+      scaleDir?: string
+      config?: SecretLeakProjectConfig
+    },
+  ) {}
 
   async check(input: ToolUseInput, ctx: DetectorContext): Promise<DetectorResult> {
     if (!['Edit', 'Write', 'MultiEdit'].includes(input.tool)) return { triggered: false }
 
-    const mode = (process.env.SCALE_SECRET_LEAK_MODE ?? 'block').trim().toLowerCase()
-    if (mode === 'off') return { triggered: false }
-
+    const projectConfig = this.options?.config
+      ?? loadSecretLeakConfig(this.options?.projectDir, this.options?.scaleDir)
     const content = JSON.stringify(input.args)
 
-    for (const { pattern, description } of this.blockPatterns) {
-      if (pattern.test(content)) {
-        ctx.eventBus.emit(mode === 'warn' ? 'tool.warned' : 'tool.blocked', {
-          tool: input.tool,
-          detector: this.name,
-          detectorVersion: GUARDRAILS_DETECTOR_VERSIONS['secret-leak'],
-          policyVersion: GUARDRAILS_POLICY_VERSION,
-          reason: description,
-        }, { sessionId: input.sessionId })
+    const evaluated = SECRET_LEAK_RULES
+      .map(rule => ({
+        rule,
+        severity: resolveSecretLeakRuleSeverity(rule.id, rule.defaultSeverity, projectConfig),
+      }))
+      .filter((entry): entry is { rule: SecretLeakRuleSpec; severity: 'block' | 'warn' } => entry.severity !== 'off')
 
-        return {
-          triggered: true,
-          severity: mode === 'warn' ? 'warn' : 'block',
-          eventEmitted: true,
-          reason: `🔑 检测到可能的密钥泄露：${description}\n请使用环境变量代替硬编码密钥。`,
-          suggestion: '使用 process.env.XXX 或 .env 文件',
-        }
-      }
-    }
+    // 先评估 block 级再评估 warn 级，确保高置信阻断不被低置信规则遮蔽
+    const ordered = [
+      ...evaluated.filter(entry => entry.severity === 'block'),
+      ...evaluated.filter(entry => entry.severity === 'warn'),
+    ]
 
-    for (const { pattern, description } of this.warnPatterns) {
-      if (pattern.test(content)) {
-        ctx.eventBus.emit('tool.warned', {
-          tool: input.tool,
-          detector: this.name,
-          detectorVersion: GUARDRAILS_DETECTOR_VERSIONS['secret-leak'],
-          policyVersion: GUARDRAILS_POLICY_VERSION,
-          reason: description,
-        }, { sessionId: input.sessionId })
+    for (const { rule, severity } of ordered) {
+      if (!matchesSecretLeakRule(rule, content)) continue
+      const isWarn = severity === 'warn'
+      ctx.eventBus.emit(isWarn ? 'tool.warned' : 'tool.blocked', {
+        tool: input.tool,
+        detector: this.name,
+        ruleId: rule.id,
+        detectorVersion: GUARDRAILS_DETECTOR_VERSIONS['secret-leak'],
+        policyVersion: GUARDRAILS_POLICY_VERSION,
+        reason: rule.description,
+      }, { sessionId: input.sessionId })
 
-        return {
-          triggered: true,
-          severity: 'warn',
-          eventEmitted: true,
-          reason: `⚠️ 疑似密钥泄露（低置信）：${description}。长路径/URL/base64 数据可能误报，已降级为警告。`,
-          suggestion: '确认为密钥则改用环境变量；确认误报可忽略',
-        }
-      }
+      return isWarn
+        ? {
+            triggered: true,
+            severity: 'warn',
+            eventEmitted: true,
+            reason: `⚠️ 疑似密钥泄露（低置信）：${rule.description}。长路径/URL/base64 数据可能误报，已降级为警告。`,
+            suggestion: '确认为密钥则改用环境变量；确认误报可忽略',
+          }
+        : {
+            triggered: true,
+            severity: 'block',
+            eventEmitted: true,
+            reason: `🔑 检测到可能的密钥泄露：${rule.description}\n请使用环境变量代替硬编码密钥。`,
+            suggestion: '使用 process.env.XXX 或 .env 文件',
+          }
     }
 
     return { triggered: false }

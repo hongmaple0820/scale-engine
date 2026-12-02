@@ -31,6 +31,22 @@ import {
   scanEngineeringStandards,
   settleEngineeringStandards,
 } from '../workflow/EngineeringStandards.js'
+import {
+  addOrUpdateCustomRule,
+  deleteCustomRule,
+  loadStandardsBundle,
+  setRuleEnabled,
+  syncGlobalStandards,
+  type RuleSeverity,
+} from '../standards/GlobalStandardsManager.js'
+import {
+  listCandidates,
+  proposeStandardCandidate,
+  readEvolutionAuditLog,
+  reviewCandidate,
+  rollbackStandardsByAuditId,
+  type ReviewDecision,
+} from '../standards/StandardsEvolution.js'
 import { doctorResourceAssets, scanResourceAssets, settleResourceAssets } from '../workflow/ResourceGovernance.js'
 import {
   doctorHtmlArtifacts,
@@ -748,9 +764,283 @@ const standardsBaseline = defineCommand({
   },
 })
 
+const standardsList = defineCommand({
+  meta: { name: 'list', description: 'List global 3-layer standards, custom rules, and pending evolution candidates' },
+  args: {
+    dir: { type: 'string', default: '.', description: 'Project directory' },
+    json: { type: 'boolean', default: false, description: 'Print JSON output' },
+  },
+  run({ args }) {
+    const bundle = loadStandardsBundle({ projectDir: args.dir })
+    const candidates = listCandidates({ status: 'pending-review' })
+    const payload = {
+      constitutionPath: bundle.constitutionPath,
+      modules: bundle.modules.map(m => ({ id: m.id, path: m.path })),
+      customDir: bundle.customDir,
+      localMarkdownPath: bundle.localMarkdownPath,
+      disabledRules: bundle.overrides.disabledRules,
+      customRules: bundle.overrides.customRules,
+      pendingCandidates: candidates.length,
+    }
+    if (args.json) {
+      console.log(JSON.stringify(payload, null, 2))
+      return
+    }
+    console.log(`SCALE Standards (Constitution + ${bundle.modules.length} modules)`)
+    console.log(`  Custom dir: ${bundle.customDir}`)
+    console.log(`  Custom rules: ${bundle.overrides.customRules.length} (disabled built-ins: ${bundle.overrides.disabledRules.join(', ') || 'none'})`)
+    console.log(`  Pending evolution candidates: ${candidates.length}`)
+    for (const r of bundle.overrides.customRules) {
+      console.log(`    [${r.enabled ? 'ON' : 'OFF'}] ${r.id} (${r.severity} · ${r.category}) - ${r.title}`)
+    }
+  },
+})
+
+const standardsAdd = defineCommand({
+  meta: { name: 'add', description: 'Add or update a custom rule and sync to all agents' },
+  args: {
+    id: { type: 'string', required: true, description: 'Unique rule id' },
+    title: { type: 'string', required: true, description: 'Rule title' },
+    category: { type: 'string', default: 'custom', description: 'Category name' },
+    severity: { type: 'string', default: 'block', description: 'block | warn | off' },
+    guidance: { type: 'string', required: true, description: 'Rule guidance text' },
+    pattern: { type: 'string', description: 'Optional regex pattern for CraftsmanshipGate' },
+    'no-sync': { type: 'boolean', default: false, description: 'Skip immediate global sync' },
+    json: { type: 'boolean', default: false, description: 'Print JSON output' },
+  },
+  run({ args }) {
+    const severity = (['block', 'warn', 'off'].includes(String(args.severity)) ? String(args.severity) : 'block') as RuleSeverity
+    const result = addOrUpdateCustomRule(
+      {
+        id: String(args.id).trim(),
+        title: String(args.title).trim(),
+        category: String(args.category ?? 'custom').trim(),
+        severity,
+        guidance: String(args.guidance).trim(),
+        pattern: typeof args.pattern === 'string' && args.pattern.trim() ? args.pattern.trim() : undefined,
+        enabled: true,
+      },
+      { sync: !args['no-sync'] },
+    )
+    if (args.json) {
+      console.log(JSON.stringify(result, null, 2))
+      return
+    }
+    console.log(`Saved custom rule "${args.id}"${result.syncReport ? ` and synced ${result.syncReport.syncedCount} agent(s)` : ''}.`)
+  },
+})
+
+const standardsEdit = defineCommand({
+  meta: { name: 'edit', description: 'Edit an existing custom rule and sync to all agents' },
+  args: {
+    id: { type: 'string', required: true, description: 'Existing rule id' },
+    title: { type: 'string', description: 'Updated title' },
+    category: { type: 'string', description: 'Updated category' },
+    severity: { type: 'string', description: 'block | warn | off' },
+    guidance: { type: 'string', description: 'Updated guidance text' },
+    pattern: { type: 'string', description: 'Updated regex pattern' },
+    json: { type: 'boolean', default: false, description: 'Print JSON output' },
+  },
+  run({ args }) {
+    const bundle = loadStandardsBundle()
+    const existing = bundle.overrides.customRules.find(r => r.id === String(args.id))
+    if (!existing) throw new Error(`Custom rule "${args.id}" not found`)
+    const severity = args.severity && ['block', 'warn', 'off'].includes(String(args.severity))
+      ? (String(args.severity) as RuleSeverity)
+      : existing.severity
+    const result = addOrUpdateCustomRule({
+      id: existing.id,
+      title: typeof args.title === 'string' && args.title.trim() ? args.title.trim() : existing.title,
+      category: typeof args.category === 'string' && args.category.trim() ? args.category.trim() : existing.category,
+      severity,
+      guidance: typeof args.guidance === 'string' && args.guidance.trim() ? args.guidance.trim() : existing.guidance,
+      pattern: typeof args.pattern === 'string' ? (args.pattern.trim() || undefined) : existing.pattern,
+      enabled: existing.enabled,
+    })
+    if (args.json) {
+      console.log(JSON.stringify(result, null, 2))
+      return
+    }
+    console.log(`Updated custom rule "${existing.id}" and synced ${result.syncReport?.syncedCount ?? 0} agent(s).`)
+  },
+})
+
+const standardsRemove = defineCommand({
+  meta: { name: 'remove', description: 'Remove a custom rule and sync' },
+  args: {
+    id: { type: 'positional', required: true, description: 'Rule id' },
+    json: { type: 'boolean', default: false, description: 'Print JSON output' },
+  },
+  run({ args }) {
+    const res = deleteCustomRule(String(args.id))
+    if (args.json) {
+      console.log(JSON.stringify(res, null, 2))
+      return
+    }
+    console.log(res.removed ? `Removed "${args.id}" and synced.` : `Rule "${args.id}" not found.`)
+  },
+})
+
+const standardsEnable = defineCommand({
+  meta: { name: 'enable', description: 'Enable a built-in or custom rule and sync' },
+  args: {
+    id: { type: 'positional', required: true, description: 'Rule id' },
+    json: { type: 'boolean', default: false, description: 'Print JSON output' },
+  },
+  run({ args }) {
+    const res = setRuleEnabled(String(args.id), true)
+    if (args.json) console.log(JSON.stringify(res, null, 2))
+    else console.log(`Enabled "${args.id}" and synced ${res.syncReport?.syncedCount ?? 0} agent(s).`)
+  },
+})
+
+const standardsDisable = defineCommand({
+  meta: { name: 'disable', description: 'Disable a built-in or custom rule and sync' },
+  args: {
+    id: { type: 'positional', required: true, description: 'Rule id' },
+    json: { type: 'boolean', default: false, description: 'Print JSON output' },
+  },
+  run({ args }) {
+    const res = setRuleEnabled(String(args.id), false)
+    if (args.json) console.log(JSON.stringify(res, null, 2))
+    else console.log(`Disabled "${args.id}" and synced ${res.syncReport?.syncedCount ?? 0} agent(s).`)
+  },
+})
+
+export const syncGlobalCommand = defineCommand({
+  meta: { name: 'sync-global', description: 'Sync 3-layer standards, custom rules, hooks, and skills across installed agents' },
+  args: {
+    all: { type: 'boolean', default: false, description: 'Write for all 23+ supported agents regardless of detection' },
+    agents: { type: 'string', default: '', description: 'Comma-separated agent ids' },
+    'dry-run': { type: 'boolean', default: false, description: 'Preview targets without writing files' },
+    json: { type: 'boolean', default: false, description: 'Print JSON report' },
+  },
+  run({ args }) {
+    const agents = splitChangedFiles(typeof args.agents === 'string' ? args.agents : undefined)
+    const report = syncGlobalStandards({
+      all: isTruthyFlag(args.all),
+      agents: agents.length > 0 ? agents : undefined,
+      dryRun: isTruthyFlag(args['dry-run']),
+    })
+    if (args.json) {
+      console.log(JSON.stringify(report, null, 2))
+      return
+    }
+    console.log(`SCALE Global Standards Sync: ${report.syncedCount}/${report.totalSelected} targets`)
+    for (const target of report.targets) {
+      console.log(`  [${target.status}] ${target.id} -> ${target.rulePath}`)
+      console.log(`    UI (${target.uiPanelMode}): ${target.uiOpenHint}`)
+    }
+  },
+})
+
+const standardsPropose = defineCommand({
+  meta: { name: 'propose', description: 'Propose a new evolution candidate rule (remains pending until human review)' },
+  args: {
+    id: { type: 'string', description: 'Optional candidate id' },
+    title: { type: 'string', required: true, description: 'Candidate title' },
+    category: { type: 'string', default: 'general', description: 'Category' },
+    severity: { type: 'string', default: 'block', description: 'block | warn' },
+    text: { type: 'string', required: true, description: 'Proposed rule text' },
+    pattern: { type: 'string', description: 'Optional regex pattern' },
+    evidence: { type: 'string', description: 'Comma-separated evidence notes' },
+    json: { type: 'boolean', default: false, description: 'Print JSON output' },
+  },
+  run({ args }) {
+    const candidate = proposeStandardCandidate({
+      id: typeof args.id === 'string' ? args.id : undefined,
+      title: String(args.title),
+      category: String(args.category ?? 'general'),
+      severity: args.severity === 'warn' ? 'warn' : 'block',
+      proposedRuleText: String(args.text),
+      pattern: typeof args.pattern === 'string' && args.pattern.trim() ? args.pattern.trim() : undefined,
+      evidence: splitChangedFiles(typeof args.evidence === 'string' ? args.evidence : undefined),
+    })
+    if (args.json) console.log(JSON.stringify(candidate, null, 2))
+    else console.log(`Proposed candidate "${candidate.id}" (status: ${candidate.status}). Run \`scale standards review\` to review.`)
+  },
+})
+
+const standardsReview = defineCommand({
+  meta: { name: 'review', description: 'List or review evolved standard candidates (approve/edit-approve/shadow/reject)' },
+  args: {
+    id: { type: 'positional', required: false, description: 'Candidate id to review' },
+    list: { type: 'boolean', default: false, description: 'List candidates' },
+    status: { type: 'string', description: 'Filter status: pending-review | shadow | approved | rejected' },
+    decision: { type: 'string', description: 'approve | edit-approve | shadow | reject' },
+    text: { type: 'string', description: 'Edited rule text (for edit-approve)' },
+    rationale: { type: 'string', default: 'Reviewed by maintainer', description: 'Decision rationale' },
+    reviewer: { type: 'string', default: 'human', description: 'Reviewer name' },
+    json: { type: 'boolean', default: false, description: 'Print JSON output' },
+  },
+  run({ args }) {
+    if (args.list || !args.id) {
+      const items = listCandidates({
+        status: typeof args.status === 'string' && args.status ? (args.status as never) : undefined,
+      })
+      const audits = readEvolutionAuditLog().slice(0, 10)
+      if (args.json) {
+        console.log(JSON.stringify({ candidates: items, recentAudits: audits }, null, 2))
+        return
+      }
+      console.log(`Evolution Candidates (${items.length}):`)
+      for (const c of items) {
+        console.log(`  [${c.status}] ${c.id} (${c.category} · hits=${c.hitCount}) - ${c.title}`)
+        console.log(`    ${c.proposedRuleText}`)
+      }
+      return
+    }
+    const decision = String(args.decision ?? '') as ReviewDecision
+    if (!['approve', 'edit-approve', 'shadow', 'reject'].includes(decision)) {
+      throw new Error('Specify --decision approve|edit-approve|shadow|reject')
+    }
+    const result = reviewCandidate(String(args.id), {
+      decision,
+      editedText: typeof args.text === 'string' ? args.text : undefined,
+      rationale: String(args.rationale ?? 'Reviewed'),
+      reviewer: String(args.reviewer ?? 'human'),
+    })
+    if (args.json) console.log(JSON.stringify(result, null, 2))
+    else console.log(`Reviewed "${result.candidate.id}" -> ${result.candidate.status} (audit: ${result.audit.auditId})`)
+  },
+})
+
+const standardsRollback = defineCommand({
+  meta: { name: 'rollback', description: 'Rollback custom standards to the snapshot before a given audit id and re-sync' },
+  args: {
+    auditId: { type: 'positional', required: true, description: 'Audit id to rollback' },
+    rationale: { type: 'string', description: 'Rollback reason' },
+    reviewer: { type: 'string', default: 'human', description: 'Reviewer name' },
+    json: { type: 'boolean', default: false, description: 'Print JSON output' },
+  },
+  run({ args }) {
+    const res = rollbackStandardsByAuditId(String(args.auditId), {
+      rationale: typeof args.rationale === 'string' ? args.rationale : undefined,
+      reviewer: String(args.reviewer ?? 'human'),
+    })
+    if (args.json) console.log(JSON.stringify(res, null, 2))
+    else console.log(`Rolled back before ${args.auditId}; re-synced ${res.syncReport.syncedCount} agent(s).`)
+  },
+})
+
 export const standardsCommand = defineCommand({
-  meta: { name: 'standards', description: 'Engineering standards governance for logs, security, architecture, database, and code quality' },
-  subCommands: { scan: standardsScan, doctor: standardsDoctor, settle: standardsSettle, baseline: standardsBaseline },
+  meta: { name: 'standards', description: 'Engineering standards governance, global sync, custom rules, and evolution review' },
+  subCommands: {
+    scan: standardsScan,
+    doctor: standardsDoctor,
+    settle: standardsSettle,
+    baseline: standardsBaseline,
+    list: standardsList,
+    add: standardsAdd,
+    edit: standardsEdit,
+    remove: standardsRemove,
+    enable: standardsEnable,
+    disable: standardsDisable,
+    sync: syncGlobalCommand,
+    propose: standardsPropose,
+    review: standardsReview,
+    rollback: standardsRollback,
+  },
 })
 
 // ============================================================================

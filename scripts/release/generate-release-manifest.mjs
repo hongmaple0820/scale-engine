@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const root = process.cwd()
@@ -30,6 +30,38 @@ function git(args) {
   }
 }
 
+/**
+ * 纯 Node 读取 `.git/HEAD`（支持直接 ref 文件、packed-refs 与 detached HEAD），
+ * 避免本机未将 git 放入 PATH 时构建出的 release-manifest 丢失 commit SHA。
+ */
+function readGitHeadSha(rootDir) {
+  try {
+    const gitDir = resolve(rootDir, '.git')
+    const headPath = resolve(gitDir, 'HEAD')
+    if (!existsSync(headPath)) return ''
+    const head = readFileSync(headPath, 'utf8').trim()
+    if (isFullGitSha(head)) return head
+    if (!head.startsWith('ref:')) return ''
+    const ref = head.slice(4).trim()
+    const refPath = resolve(gitDir, ref)
+    if (existsSync(refPath)) {
+      const sha = readFileSync(refPath, 'utf8').trim()
+      if (isFullGitSha(sha)) return sha
+    }
+    const packedPath = resolve(gitDir, 'packed-refs')
+    if (existsSync(packedPath)) {
+      for (const line of readFileSync(packedPath, 'utf8').split(/\r?\n/)) {
+        if (!line || line.startsWith('#') || line.startsWith('^')) continue
+        const [sha, refName] = line.trim().split(/\s+/)
+        if (refName === ref && isFullGitSha(sha ?? '')) return sha
+      }
+    }
+  } catch {
+    return ''
+  }
+  return ''
+}
+
 function compareVersion(left, right) {
   for (let index = 0; index < 3; index += 1) {
     const delta = Number(left[index]) - Number(right[index])
@@ -49,10 +81,14 @@ if (compareVersion(semver, minimumPeer.slice(0, 3)) < 0) {
   throw new Error(`dsh-scale requires SCALE Engine ${peerRange}, but package version is ${version}`)
 }
 
+// shields.io 徽章中的连字符需转义为 `--`（如 1.0.0-beta.1 -> 1.0.0--beta.1）
+const badgeVersion = version.replace(/-/g, '--')
 for (const readmePath of ['README.md', 'README.en.md']) {
   const readme = readText(readmePath)
-  if (!readme.includes(`version-${version}-`) || !readme.includes(`# SCALE Engine v${version}`)) {
-    throw new Error(`${readmePath} version badge/heading must match package.json version ${version}`)
+  if (!readme.includes(`version-${badgeVersion}-`)
+    || !readme.includes(`npm-${badgeVersion}-`)
+    || !readme.includes(`# SCALE Engine v${version}`)) {
+    throw new Error(`${readmePath} version/npm badge or heading must match package.json version ${version}`)
   }
 }
 if (!readText('CHANGELOG.md').includes(`## ${version} -`)) {
@@ -60,7 +96,7 @@ if (!readText('CHANGELOG.md').includes(`## ${version} -`)) {
 }
 
 const envSha = process.env.GITHUB_SHA?.trim() ?? ''
-const candidateSha = isFullGitSha(envSha) ? envSha : git(['rev-parse', 'HEAD'])
+const candidateSha = isFullGitSha(envSha) ? envSha : (git(['rev-parse', 'HEAD']) || readGitHeadSha(root))
 const sourceCommit = isFullGitSha(candidateSha) ? candidateSha : null
 const dirty = git(['status', '--porcelain']).length > 0
 if (process.env.GITHUB_ACTIONS === 'true' && (!sourceCommit || dirty)) {

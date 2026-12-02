@@ -7,6 +7,11 @@ import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { logger } from '../core/logger.js'
 import { renderAgentFullWorkflowGuidance } from './AgentKnowledgeDoc.js'
+import {
+  buildOpenCodeMcpServerEntry,
+  buildOpenCodeShieldPluginScript,
+  type OpenCodeMcpServerEntry,
+} from './AgentPluginManifest.js'
 import type { IAgentAdapter, AdapterConfig, InitResult, SettingsJson } from './ClaudeCodeAdapter.js'
 
 // ============================================================================
@@ -28,6 +33,16 @@ export class OpenCodeAdapter implements IAgentAdapter {
 
   getSkillsDir(): string {
     return join(homedir(), '.config', 'opencode', 'skills')
+  }
+
+  /** 构建 OpenCode `opencode.json(c)` 使用的 `mcp.scale` 配置条目。 */
+  buildMcpEntry(packageRoot: string): OpenCodeMcpServerEntry {
+    return buildOpenCodeMcpServerEntry(packageRoot, this.scaleDir)
+  }
+
+  /** 构建 OpenCode 原生 Shield 插件脚本（`tool.execute.before` 拦截）。 */
+  buildShieldPluginScript(packageRoot: string): string {
+    return buildOpenCodeShieldPluginScript(packageRoot)
   }
 
   isInstalled(): boolean {

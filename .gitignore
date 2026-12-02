@@ -102,6 +102,7 @@ test-fixtures/
 .scale/agents/messages/
 .scale/ledger/
 .scale/tasks/
+.scale/audit/
 .workbuddy/
 .workbuddy-ai/
 output/

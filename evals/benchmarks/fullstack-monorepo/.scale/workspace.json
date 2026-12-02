@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "topology": "monorepo",
+  "root": ".",
+  "packages": [
+    { "name": "shared", "path": "packages/shared" },
+    { "name": "api", "path": "packages/api", "dependsOn": ["shared"] },
+    { "name": "web", "path": "packages/web", "dependsOn": ["shared"] }
+  ]
+}

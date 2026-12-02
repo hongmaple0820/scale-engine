@@ -2,7 +2,7 @@
 // must stay node-free (browser load) and degrade gracefully without React.
 
 import { describe, expect, it } from 'vitest'
-import { apply } from '../../packages/dsh-scale/src/client.js'
+import { apply, DASHBOARD_SHELL_SLOTS } from '../../packages/dsh-scale/src/client.js'
 import { MEDIA_MCP_TOOLS } from '../../src/media/mcpTools.js'
 
 type Registered = { meta: { name: string; key: string }; component: unknown }
@@ -26,15 +26,19 @@ function makeCtx() {
 }
 
 describe('client apply()', () => {
-  it('registers a toolview card for every exposed mcp__scale__ tool (40, shell pair excluded)', () => {
+  it('registers 41 toolview cards plus the ultra-thin Cordis dashboard shell slots', () => {
     const { ctx, registered } = makeCtx()
     apply(ctx)
-    expect(registered).toHaveLength(40)
-    const keys = new Set(registered.map(r => r.meta.key))
+    const toolCards = registered.filter(r => r.meta.name === 'tool.call.toolview')
+    const shellActions = registered.filter(r => r.meta.key === 'scale-dashboard-shell')
+    expect(toolCards).toHaveLength(41)
+    expect(shellActions.map(s => s.meta.name)).toEqual([...DASHBOARD_SHELL_SLOTS])
+    const keys = new Set(toolCards.map(r => r.meta.key))
+    expect(keys.has('mcp__scale__scale_open_dashboard')).toBe(true)
     for (const tool of MEDIA_MCP_TOOLS) {
       expect(keys.has(`mcp__scale__${tool.name}`)).toBe(true)
     }
-    for (const r of registered) {
+    for (const r of toolCards) {
       expect(r.meta.name).toBe('tool.call.toolview')
       expect(r.meta.key).toMatch(/^mcp__scale__[a-z_]+$/)
       expect(r.meta.key).not.toMatch(/shell_(run|plan)/)
@@ -42,10 +46,26 @@ describe('client apply()', () => {
     }
   })
 
+  it('degrades gracefully when host rejects undeclared Cordis shell slots', () => {
+    const registered: Registered[] = []
+    const ctx = {
+      slots: {
+        register: (meta: { name: string; key: string }, component: unknown) => {
+          if (meta.key === 'scale-dashboard-shell') {
+            throw new Error(`undeclared slot: ${meta.name}`)
+          }
+          registered.push({ meta, component })
+        },
+      },
+    }
+    expect(() => apply(ctx)).not.toThrow()
+    expect(registered).toHaveLength(41)
+  })
+
   it('every registration is disposed on plugin teardown (panel disappears cleanly)', () => {
     const { ctx, registered } = makeCtx()
     apply(ctx)
-    expect(registered).toHaveLength(40)
+    expect(registered).toHaveLength(41 + DASHBOARD_SHELL_SLOTS.length)
   })
 
   it('is a no-op (not a crash) when slots are unavailable', () => {
@@ -212,5 +232,41 @@ describe('ScaleToolCard rendering', () => {
       expect(listFlat).toContain('job-2026-10-30-new')
       expect(listFlat).toContain('running…')
     })
+  })
+
+  it('renders a clickable browser link card for mcp__scale__scale_open_dashboard', () => {
+    const { ctx, registered } = makeCtx()
+    apply(ctx)
+    const card = registered.find(r => r.meta.key === 'mcp__scale__scale_open_dashboard')!.component as
+      (props: Record<string, unknown>) => unknown
+    const g = globalThis as { React?: unknown }
+    const prev = g.React
+    g.React = {
+      createElement: (type: string, props: Record<string, unknown> | null, ...children: unknown[]) =>
+        ({ type, props, children }),
+    }
+    try {
+      const tree = card({
+        tool: 'mcp__scale__scale_open_dashboard',
+        arguments: { page: 'agents' },
+        result: JSON.stringify({
+          ok: true,
+          url: 'http://127.0.0.1:3210/#agents',
+          serviceStatus: 'running',
+        }),
+      })
+      const flat = JSON.stringify(tree)
+      expect(flat).toContain('打开 SCALE Dashboard')
+      expect(flat).toContain('http://127.0.0.1:3210/#agents')
+      expect(flat).toContain('"type":"a"')
+
+      const shellComp = registered.find(r => r.meta.key === 'scale-dashboard-shell')!.component as () => unknown
+      const shellTree = JSON.stringify(shellComp())
+      expect(shellTree).toContain('SCALE Dashboard')
+      expect(shellTree).toContain('http://127.0.0.1:3210/#agents')
+    } finally {
+      if (prev === undefined) delete g.React
+      else g.React = prev
+    }
   })
 })

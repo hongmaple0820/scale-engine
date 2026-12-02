@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "python-service",
+  "title": "Python Service Fixture",
+  "runtime": "python",
+  "verifyCommand": "python -m pytest -q",
+  "fallbackVerifyCommand": "python -m unittest discover -s tests",
+  "tasks": [
+    {
+      "id": "decimal-rounding-precision",
+      "title": "Preserve Decimal precision for currency rounding without float drift",
+      "category": "bugfix",
+      "prompt": "Ensure round_currency_cents converts inputs via Decimal(str(...)) and rejects non-finite values.",
+      "targetFiles": ["app/billing.py", "tests/test_billing.py"],
+      "defectTrap": "Using binary float intermediate introduces 0.01 rounding errors.",
+      "verifyCommand": "python -m pytest -q"
+    },
+    {
+      "id": "idempotency-key-expiry",
+      "title": "Evict expired idempotency entries deterministically at TTL boundary",
+      "category": "bugfix",
+      "prompt": "Ensure IdempotencyStore.lookup expires entries at now_ts >= expires_at and rejects invalid keys.",
+      "targetFiles": ["app/billing.py", "tests/test_billing.py"],
+      "defectTrap": "Stale idempotency entry remains active indefinitely when clock hits boundary.",
+      "verifyCommand": "python -m pytest -q"
+    },
+    {
+      "id": "webhook-constant-time-verify",
+      "title": "Verify webhook signatures with constant-time HMAC comparison",
+      "category": "security",
+      "prompt": "Use hmac.compare_digest on normalized hex digests and fail closed on empty keys or signatures.",
+      "targetFiles": ["app/billing.py", "tests/test_billing.py"],
+      "defectTrap": "Direct == comparison leaks timing or accepts empty signature defaults.",
+      "verifyCommand": "python -m pytest -q"
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { logger } from '../core/logger.js'
 import { renderAgentFullWorkflowGuidance } from './AgentKnowledgeDoc.js'
+import { buildMcpJsonPayload, type ScaleMcpServerEntry } from './AgentPluginManifest.js'
 import type { IAgentAdapter, AdapterConfig, InitResult, SettingsJson } from './ClaudeCodeAdapter.js'
 
 // ============================================================================
@@ -28,6 +29,11 @@ export class WorkBuddyAdapter implements IAgentAdapter {
   getSkillsDir(): string {
     // WorkBuddy skills are project-level
     return join(this.projectDir, '.workbuddy', 'skills')
+  }
+
+  /** 构建 WorkBuddy / CodeBuddy 兼容的 `mcp.json` 配置（含 SCALE MCP App 能力）。 */
+  buildMcpConfig(packageRoot: string): { mcpServers: Record<string, ScaleMcpServerEntry> } {
+    return buildMcpJsonPayload(packageRoot, this.scaleDir)
   }
 
   isInstalled(): boolean {

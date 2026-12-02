@@ -63,7 +63,30 @@ import {
   type AgentControlConversationSummary,
 } from './AgentControlPlane.js'
 import { registerMediaApi } from './MediaControlPlane.js'
-import { appendDashboardAuditEvent, assertDashboardSecurityConfig, assertDashboardScopedTokens, dashboardAuthorizationAllows, DashboardRateLimiter, isDashboardLoopbackHost, isDashboardOriginAllowed, isDashboardHostAllowed, normalizeDashboardAllowedHosts, normalizeDashboardAllowedOrigins, parseDashboardScopedTokens, requiredDashboardScope, resolveDashboardAuthorization, type DashboardScopedToken } from './DashboardSecurity.js'
+import { registerStandardsApi } from './StandardsControlPlane.js'
+import {
+  appendDashboardAuditEvent,
+  assertDashboardSecurityConfig,
+  assertDashboardScopedTokens,
+  DASHBOARD_CONFIRMATION_ENDPOINT,
+  DASHBOARD_CONFIRMATION_HEADER,
+  DashboardConfirmationStore,
+  dashboardAuthorizationAllows,
+  DashboardRateLimiter,
+  isDashboardCriticalMutation,
+  isDashboardHighRiskOperation,
+  isDashboardLoopbackHost,
+  isDashboardOriginAllowed,
+  isDashboardHostAllowed,
+  normalizeDashboardAllowedHosts,
+  normalizeDashboardAllowedOrigins,
+  parseDashboardScopedTokens,
+  requiredDashboardScope,
+  resolveDashboardAuthorization,
+  resolveDashboardPrincipal,
+  type DashboardAuditEvent,
+  type DashboardScopedToken,
+} from './DashboardSecurity.js'
 import {
   ensureDashboardService,
   readDashboardServiceStatus,
@@ -924,6 +947,9 @@ export interface DashboardOptions {
   allowedOrigins?: string[]
   allowedHosts?: string[]
   auditPath?: string
+  requireHighRiskConfirmation?: boolean
+  confirmationTtlMs?: number
+  homeDir?: string
 }
 
 // ── Dashboard Server ─────────────────────────────────────────────────────
@@ -943,9 +969,12 @@ export class DashboardServer {
   private allowedOrigins: string[]
   private allowedHosts: string[]
   private auditPath: string
+  private requireHighRiskConfirmation: boolean | undefined
+  private confirmationStore: DashboardConfirmationStore
   private rateLimiter = new DashboardRateLimiter()
   private projectDir: string
   private scaleDir: string
+  private homeDir?: string
   private currentProject: DashboardProjectSummary
   private projects: DashboardProjectSummary[]
   private server: ServerType | null = null
@@ -970,7 +999,11 @@ export class DashboardServer {
     assertDashboardSecurityConfig(this.host, this.authToken, this.allowedHosts, this.scopedTokens.length > 0)
     this.allowedOrigins = normalizeDashboardAllowedOrigins(options.allowedOrigins ?? process.env.SCALE_DASHBOARD_ALLOWED_ORIGINS)
     this.projectDir = resolve(options.projectDir ?? process.cwd())
+    this.homeDir = options.homeDir
     this.auditPath = resolve(options.auditPath ?? join(options.scaleDir ?? join(this.projectDir, '.scale'), 'audit', 'dashboard-security.jsonl'))
+    this.requireHighRiskConfirmation = options.requireHighRiskConfirmation
+      ?? (process.env.SCALE_DASHBOARD_REQUIRE_CONFIRMATION === '1' ? true : undefined)
+    this.confirmationStore = new DashboardConfirmationStore({ defaultTtlMs: options.confirmationTtlMs })
     this.scaleDir = resolve(options.scaleDir ?? join(this.projectDir, '.scale'))
     this.agentControlBus = new EventBus({ eventsDir: join(this.scaleDir, 'events', 'agent-control') })
     this.currentProject = normalizeProjectSummary({
@@ -992,25 +1025,52 @@ export class DashboardServer {
 
   // ── Middleware ────────────────────────────────────────────────────────
 
+  private requiresConfirmationForRequest(method: string, path: string, requiresAuth: boolean): boolean {
+    if (this.requireHighRiskConfirmation === false) return false
+    if (this.requireHighRiskConfirmation === true || requiresAuth) {
+      return isDashboardHighRiskOperation(method, path)
+    }
+    return isDashboardCriticalMutation(method, path)
+  }
+
+  private recordAuditBestEffort(event: DashboardAuditEvent): void {
+    try {
+      appendDashboardAuditEvent(this.auditPath, event)
+    } catch (error) {
+      logger.error({ error, path: event.path, requestId: event.requestId }, 'Dashboard security audit write failed')
+    }
+  }
+
   private setupMiddleware(): void {
     this.app.use('*', async (c, next) => {
+      const requestId = randomBytes(8).toString('hex')
+      const method = c.req.method.toUpperCase()
+      const origin = c.req.header('Origin')
       const hostHeader = c.req.header('Host') ?? new URL(c.req.url).host
       if (!isDashboardHostAllowed(hostHeader, this.host, this.allowedHosts)) {
+        this.recordAuditBestEffort({
+          event: 'request.denied', requestId, timestamp: Date.now(), method,
+          path: c.req.path, origin: origin ?? null, actor: 'unauthenticated', status: 403, reason: 'host_not_allowed',
+        })
         return c.json({ error: 'Dashboard request host is not allowed.' }, 403)
       }
-      const origin = c.req.header('Origin')
       if (origin && !isDashboardOriginAllowed(origin, c.req.url, this.allowedOrigins)) {
+        this.recordAuditBestEffort({
+          event: 'request.denied', requestId, timestamp: Date.now(), method,
+          path: c.req.path, origin, actor: 'unauthenticated', status: 403, reason: 'origin_not_allowed',
+        })
         return c.json({ error: 'Dashboard request origin is not allowed.' }, 403)
       }
 
-      const method = c.req.method.toUpperCase()
       const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)
       const requiresAuth = Boolean(this.authToken) || this.scopedTokens.length > 0 || !isDashboardLoopbackHost(this.host) || this.allowedHosts.some(host => !isDashboardLoopbackHost(host))
       const authorization = c.req.header('Authorization')
       const dashboardAuthorization = resolveDashboardAuthorization(authorization, this.authToken, this.scopedTokens)
       const tokenValid = dashboardAuthorization !== null
-      const principal = dashboardAuthorization?.principal
-        ?? `local-or-unauthenticated:${hostHeader.toLowerCase()}:${origin ?? 'no-origin'}`
+      const principal = resolveDashboardPrincipal(dashboardAuthorization, hostHeader, origin)
+      const actor = dashboardAuthorization?.kind === 'scoped' ? 'scoped-token' as const
+        : dashboardAuthorization ? 'bearer-token' as const
+          : requiresAuth ? 'unauthenticated' as const : 'loopback' as const
 
       if (method !== 'OPTIONS') {
         const authFailure = requiresAuth && !tokenValid
@@ -1018,6 +1078,11 @@ export class DashboardServer {
         const rateWindowMs = 60_000
         const rateLimit = this.rateLimiter.consume(`${authFailure ? 'auth-failure' : isMutation ? 'mutation' : 'read'}:${principal}:${authFailure ? '*' : c.req.path}`, limit, rateWindowMs)
         if (!rateLimit.allowed) {
+          this.recordAuditBestEffort({
+            event: 'request.denied', requestId, timestamp: Date.now(), method,
+            path: c.req.path, origin: origin ?? null, actor, principal: dashboardAuthorization?.principal,
+            status: 429, reason: 'rate_limit_exceeded',
+          })
           return c.json(
             { error: 'Dashboard request rate limit exceeded.', retryAfterSeconds: rateLimit.retryAfterSeconds },
             429,
@@ -1027,11 +1092,67 @@ export class DashboardServer {
       }
 
       if (requiresAuth && method !== 'OPTIONS' && !tokenValid) {
+        this.recordAuditBestEffort({
+          event: 'request.denied', requestId, timestamp: Date.now(), method,
+          path: c.req.path, origin: origin ?? null, actor: 'unauthenticated', status: 401, reason: 'authentication_required',
+        })
         return c.json({ error: 'Dashboard authentication is required.' }, 401)
       }
       if (requiresAuth && method !== 'OPTIONS' && dashboardAuthorization
+        && c.req.path !== DASHBOARD_CONFIRMATION_ENDPOINT
         && !dashboardAuthorizationAllows(dashboardAuthorization, requiredDashboardScope(method, c.req.path))) {
+        this.recordAuditBestEffort({
+          event: 'request.denied', requestId, timestamp: Date.now(), method,
+          path: c.req.path, origin: origin ?? null, actor, principal: dashboardAuthorization.principal,
+          status: 403, reason: 'insufficient_scope',
+        })
         return c.json({ error: 'Dashboard token does not have the required scope.' }, 403)
+      }
+
+      if (this.requiresConfirmationForRequest(method, c.req.path, requiresAuth)) {
+        const rawBody = await c.req.raw.clone().text()
+        const confirmToken = c.req.header(DASHBOARD_CONFIRMATION_HEADER)
+        const verdict = this.confirmationStore.verifyAndConsume({
+          token: confirmToken,
+          principal,
+          method,
+          path: c.req.path,
+          body: rawBody,
+        })
+        if (!verdict.ok) {
+          const status = verdict.reason === 'missing' ? 428
+            : verdict.reason === 'expired' ? 410
+              : verdict.reason === 'replayed' ? 409 : 403
+          try {
+            appendDashboardAuditEvent(this.auditPath, {
+              event: 'confirmation.rejected', requestId, timestamp: Date.now(), method,
+              path: c.req.path, origin: origin ?? null, actor, principal: dashboardAuthorization?.principal ?? principal,
+              status, reason: verdict.reason, confirmationId: verdict.confirmationId, actionFingerprint: verdict.actionFingerprint,
+            })
+          } catch (error) {
+            logger.error({ error, path: c.req.path }, 'Dashboard security audit write failed')
+            return c.json({ error: 'Dashboard audit is unavailable; request was not executed.' }, 503)
+          }
+          return c.json({
+            ok: false,
+            code: verdict.reason === 'missing' ? 'confirmation_required' : `confirmation_${verdict.reason}`,
+            error: `High-risk operation confirmation failed (${verdict.reason}).`,
+            header: DASHBOARD_CONFIRMATION_HEADER,
+            challengeEndpoint: DASHBOARD_CONFIRMATION_ENDPOINT,
+            method,
+            path: c.req.path,
+          }, status)
+        }
+        try {
+          appendDashboardAuditEvent(this.auditPath, {
+            event: 'confirmation.verified', requestId, timestamp: Date.now(), method,
+            path: c.req.path, origin: origin ?? null, actor, principal: dashboardAuthorization?.principal ?? principal,
+            confirmationId: verdict.confirmationId, actionFingerprint: verdict.actionFingerprint,
+          })
+        } catch (error) {
+          logger.error({ error, path: c.req.path }, 'Dashboard security audit write failed')
+          return c.json({ error: 'Dashboard audit is unavailable; request was not executed.' }, 503)
+        }
       }
 
       const isSensitiveRead = method === 'GET' && [
@@ -1044,14 +1165,11 @@ export class DashboardServer {
         '/bridge/',
       ].some(prefix => c.req.path.startsWith(prefix))
       const isAuditedRequest = isMutation || isSensitiveRead
-      const requestId = randomBytes(8).toString('hex')
-      const actor = dashboardAuthorization?.kind === 'scoped' ? 'scoped-token' as const
-        : dashboardAuthorization ? 'bearer-token' as const : 'loopback' as const
       if (isAuditedRequest) {
         try {
           appendDashboardAuditEvent(this.auditPath, {
             event: 'request.started', requestId, timestamp: Date.now(), method,
-            path: c.req.path, origin: origin ?? null, actor,
+            path: c.req.path, origin: origin ?? null, actor, principal: dashboardAuthorization?.principal,
           })
         } catch (error) {
           logger.error({ error, path: c.req.path }, 'Dashboard security audit write failed')
@@ -1066,7 +1184,7 @@ export class DashboardServer {
           try {
             appendDashboardAuditEvent(this.auditPath, {
               event: 'request.completed', requestId, timestamp: Date.now(), method,
-              path: c.req.path, origin: origin ?? null, actor, status: c.res.status,
+              path: c.req.path, origin: origin ?? null, actor, principal: dashboardAuthorization?.principal, status: c.res.status,
             })
           } catch (error) {
             logger.error({ error, path: c.req.path, requestId }, 'Dashboard security audit completion write failed')
@@ -1078,7 +1196,7 @@ export class DashboardServer {
     this.app.use('*', cors({
       origin: (origin, c) => isDashboardOriginAllowed(origin, c.req.url, this.allowedOrigins) ? origin : '',
       allowMethods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowHeaders: ['Content-Type', 'Authorization'],
+      allowHeaders: ['Content-Type', 'Authorization', DASHBOARD_CONFIRMATION_HEADER],
       maxAge: 600,
     }))
   }
@@ -1309,6 +1427,64 @@ export class DashboardServer {
   }
 
   private setupAPI(): void {
+    this.app.post(DASHBOARD_CONFIRMATION_ENDPOINT, async (c) => {
+      const payload = await c.req.json().catch(() => null) as { method?: unknown; path?: unknown; body?: unknown } | null
+      const targetMethod = typeof payload?.method === 'string' ? payload.method.trim().toUpperCase() : ''
+      const targetPath = typeof payload?.path === 'string' ? payload.path.trim() : ''
+      if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(targetMethod)
+        || (!targetPath.startsWith('/api/') && !targetPath.startsWith('/bridge/'))
+        || !isDashboardHighRiskOperation(targetMethod, targetPath)) {
+        return c.json({ ok: false, error: 'Target must be a valid high-risk Dashboard mutation path.' }, 400)
+      }
+
+      const hostHeader = c.req.header('Host') ?? new URL(c.req.url).host
+      const origin = c.req.header('Origin')
+      const requiresAuth = Boolean(this.authToken) || this.scopedTokens.length > 0 || !isDashboardLoopbackHost(this.host) || this.allowedHosts.some(host => !isDashboardLoopbackHost(host))
+      const dashboardAuthorization = resolveDashboardAuthorization(c.req.header('Authorization'), this.authToken, this.scopedTokens)
+      const principal = resolveDashboardPrincipal(dashboardAuthorization, hostHeader, origin)
+      const actor = dashboardAuthorization?.kind === 'scoped' ? 'scoped-token' as const
+        : dashboardAuthorization ? 'bearer-token' as const
+          : requiresAuth ? 'unauthenticated' as const : 'loopback' as const
+      const requestId = randomBytes(8).toString('hex')
+
+      if (requiresAuth && (!dashboardAuthorization || !dashboardAuthorizationAllows(dashboardAuthorization, requiredDashboardScope(targetMethod, targetPath)))) {
+        this.recordAuditBestEffort({
+          event: 'request.denied', requestId, timestamp: Date.now(), method: 'POST',
+          path: DASHBOARD_CONFIRMATION_ENDPOINT, origin: origin ?? null, actor,
+          principal: dashboardAuthorization?.principal, status: 403, reason: 'insufficient_target_scope',
+        })
+        return c.json({ ok: false, error: 'Dashboard token does not have the required scope for target operation.' }, 403)
+      }
+
+      const targetBody = typeof payload?.body === 'string'
+        ? payload.body
+        : payload?.body === undefined ? '' : JSON.stringify(payload.body)
+      const challenge = this.confirmationStore.issue({
+        principal,
+        method: targetMethod,
+        path: targetPath,
+        body: targetBody,
+      })
+
+      try {
+        appendDashboardAuditEvent(this.auditPath, {
+          event: 'confirmation.issued', requestId, timestamp: Date.now(), method: targetMethod,
+          path: targetPath, origin: origin ?? null, actor,
+          principal: dashboardAuthorization?.principal ?? principal,
+          confirmationId: challenge.confirmationId, actionFingerprint: challenge.actionFingerprint,
+        })
+      } catch (error) {
+        logger.error({ error, path: targetPath }, 'Dashboard security audit write failed')
+        return c.json({ ok: false, error: 'Dashboard audit is unavailable; confirmation was not issued.' }, 503)
+      }
+
+      return c.json({
+        ok: true,
+        ...challenge,
+        header: DASHBOARD_CONFIRMATION_HEADER,
+      }, 201)
+    })
+
     this.app.get('/api/health', (c) => c.json({
       status: 'ok',
       timestamp: Date.now(),
@@ -1965,6 +2141,7 @@ export class DashboardServer {
 
     this.app.get('/api/agent-control', (c) => c.json(this.getAgentControlReport()))
     registerMediaApi(this.app, { projectDir: this.projectDir })
+    registerStandardsApi(this.app, { projectDir: this.projectDir, homeDir: this.homeDir })
     this.app.get('/api/agent-control/transcripts', (c) => c.json(
       this.getAgentControlPlane().searchTranscripts({
         query: c.req.query('query'),

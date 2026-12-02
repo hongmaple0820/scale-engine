@@ -102,7 +102,8 @@ import { evolveCommand, doctorCommand } from '../cli/evolveDoctorCommands.js'
 import { workflowCommand, evidenceCommand } from '../cli/workflowEvidenceCommands.js'
 import { loopCommand } from '../cli/loopCommands.js'
 import { initCommand, bootstrapCommand, setupCommand, configCommand } from '../cli/initConfigCommands.js'
-import { upgradeCommand, assetsCommand, standardsCommand, artifactCommand } from '../cli/upgradeAssetsCommands.js'
+import { upgradeCommand, assetsCommand, standardsCommand, artifactCommand, syncGlobalCommand } from '../cli/upgradeAssetsCommands.js'
+import { updateCommand } from '../cli/updateCommands.js'
 import { runtimeCommand, memoryCommand, outOfScopeCommand, skillCommand, token as tokenCommand } from '../cli/runtimeSkillCommands.js'
 import { toolCommand, agentCommand, teamCommand } from '../cli/toolAgentCommands.js'
 import { agentControlCommand } from '../cli/agentControlCommands.js'
@@ -1803,6 +1804,7 @@ const main = defineCommand({
     stats: statsCommand,
     preflight,
     upgrade: upgradeCommand,
+    update: updateCommand,
     governance,
     prompt: promptCommand,
     score: scoreCommand,
@@ -1813,6 +1815,7 @@ const main = defineCommand({
     artifact: artifactCommand,
     assets: assetsCommand,
     standards: standardsCommand,
+    'sync-global': syncGlobalCommand,
     metrics: metricsCommand,
     'task-artifacts': taskArtifacts,
     workspace,

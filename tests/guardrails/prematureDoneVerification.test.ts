@@ -239,4 +239,99 @@ describe('PrematureDoneDetector verification evidence', () => {
     expect(result.reason).toContain('最近一次验证失败')
   })
 
+  it('accepts structured verification.completed from scale-verify after the last edit', async () => {
+    addEdit()
+    await new Promise(resolveDelay => setTimeout(resolveDelay, 3))
+    bus.emit('verification.completed', {
+      source: 'scale-verify',
+      profile: 'custom-python',
+      command: 'python -m pytest',
+      passed: true,
+      status: 'passed',
+      exitCode: 0,
+      testsRun: 14,
+      testsFailed: 0,
+    }, { sessionId: SESSION })
+
+    expect((await checkStop()).triggered).toBe(false)
+  })
+
+  it('blocks when structured verification.completed reports failed or 0/0 tests despite exitCode 0', async () => {
+    addEdit()
+    await new Promise(resolveDelay => setTimeout(resolveDelay, 3))
+    bus.emit('verification.completed', {
+      source: 'scale-verify',
+      profile: 'default',
+      command: 'powershell -File tools/validate-patterns.ps1',
+      passed: true,
+      status: 'passed',
+      exitCode: 0,
+      testsRun: 0,
+      testsFailed: 0,
+    }, { sessionId: SESSION })
+
+    const emptyResult = await checkStop()
+    expect(emptyResult.triggered).toBe(true)
+    expect(emptyResult.reason).toContain('测试为空')
+
+    await new Promise(resolveDelay => setTimeout(resolveDelay, 3))
+    bus.emit('verification.completed', {
+      source: 'scale-verify',
+      profile: 'default',
+      command: 'powershell -File tools/validate-patterns.ps1',
+      passed: false,
+      status: 'failed',
+      exitCode: 1,
+    }, { sessionId: SESSION })
+
+    const failedResult = await checkStop()
+    expect(failedResult.triggered).toBe(true)
+    expect(failedResult.reason).toContain('最近一次验证失败')
+  })
+
+  it('prefers structured verification.completed over raw shell event at the exact same timestamp', async () => {
+    addEdit()
+    await new Promise(resolveDelay => setTimeout(resolveDelay, 3))
+    const ts = Date.now()
+    await bus.appendRawForTest?.({
+      id: 'raw-pass',
+      type: 'tool.completed',
+      timestamp: ts,
+      sessionId: SESSION,
+      payload: { tool: 'Bash', args: { command: 'powershell -File tools/validate-patterns.ps1' }, exitCode: 0 },
+    })
+    // Emit both at same ms when possible; even via emit, verification.completed is latest/preferred
+    bus.emit('verification.completed', {
+      source: 'scale-verify',
+      profile: 'default',
+      command: 'powershell -File tools/validate-patterns.ps1',
+      passed: false,
+      status: 'failed',
+      exitCode: 1,
+      timestamp: ts,
+    }, { sessionId: SESSION })
+
+    const result = await checkStop()
+    expect(result.triggered).toBe(true)
+    expect(result.reason).toContain('最近一次验证失败')
+  })
+
+  it('catches empty test output in custom scripts and runtime ledger summaries without "test" in command', async () => {
+    addEdit()
+    const ledger = new RuntimeEvidenceLedger({ projectDir: ROOT, scaleDir: '.scale' })
+    ledger.record({
+      sessionId: SESSION,
+      kind: 'command',
+      title: 'Custom validation script',
+      status: 'passed',
+      command: 'powershell -File tools/validate-patterns.ps1',
+      exitCode: 0,
+      summary: 'collected 0 items\nno tests ran',
+    })
+
+    const result = await checkStop()
+    expect(result.triggered).toBe(true)
+    expect(result.reason).toContain('测试为空')
+  })
+
 })

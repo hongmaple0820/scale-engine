@@ -444,6 +444,7 @@ export type EventType =
   | 'gate.executed'
   | 'gate.blocked'
   | 'verification.recorded'
+  | 'verification.completed'
   // Workflow
   | 'consensus.round'
   | 'ralph.iteration'

@@ -5,3 +5,4 @@ checkpoints/
 evidence/
 state/
 hooks/*.sh
+audit/

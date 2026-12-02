@@ -2,7 +2,7 @@
 // contract. Handlers must always settle inside CommandResult (never throw).
 
 import { describe, expect, it } from 'vitest'
-import { SCALE_COMMANDS, registerScaleCommands } from '../../packages/dsh-scale/src/commandsBridge.js'
+import { SCALE_COMMANDS, formatDashboardCommandOutput, registerScaleCommands } from '../../packages/dsh-scale/src/commandsBridge.js'
 import { resolveScaleCli } from '../../packages/dsh-scale/src/cliExecutor.js'
 import type { CommandResult, CommandsService } from '../../packages/dsh-scale/src/dshTypes.js'
 
@@ -24,7 +24,7 @@ describe('SCALE_COMMANDS allowlist (plan §6 T2.1)', () => {
     }
   })
 
-  it('contains the plan candidates and excludes daemons', () => {
+  it('contains the plan candidates, includes scale-dashboard, and excludes blocking daemons', () => {
     const names = SCALE_COMMANDS.map(s => s.name)
     expect(names).toContain('scale-preflight')
     expect(names).toContain('scale-gate-quality')
@@ -32,7 +32,24 @@ describe('SCALE_COMMANDS allowlist (plan §6 T2.1)', () => {
     expect(names).toContain('scale-shield-status')
     expect(names).toContain('scale-cortex-metrics')
     expect(names).toContain('scale-doctor-env')
-    expect(names.some(n => /open|dashboard|orch/.test(n))).toBe(false)
+    expect(names).toContain('scale-dashboard')
+    expect(SCALE_COMMANDS.find(s => s.name === 'scale-dashboard')?.args).toEqual(['open', '--json'])
+    expect(names.some(n => /\borch\b|serve/.test(n))).toBe(false)
+  })
+
+  it('formatDashboardCommandOutput formats scale open JSON into clickable browser summary', () => {
+    const formatted = formatDashboardCommandOutput(JSON.stringify({
+      ok: true,
+      url: 'http://127.0.0.1:3210/#agents',
+      opened: true,
+      browserCommand: 'cmd /c start',
+      warnings: [],
+      dashboard: { status: 'running', projectDir: 'F:/maple/scale-engine' },
+    }))
+    expect(formatted).toContain('SCALE Dashboard: http://127.0.0.1:3210/#agents')
+    expect(formatted).toContain('Service: running')
+    expect(formatted).toContain('Browser: opened (cmd /c start)')
+    expect(formatDashboardCommandOutput('not json')).toBeNull()
   })
 })
 

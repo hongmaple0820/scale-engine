@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "defaultProfile": "default",
+  "profiles": {
+    "default": {
+      "commands": {
+        "test": "python -m pytest -q",
+        "unittest": "python -m unittest discover -s tests"
+      }
+    }
+  }
+}

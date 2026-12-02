@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "id": "fullstack-monorepo",
+  "title": "Full-Stack Monorepo Fixture",
+  "runtime": "node",
+  "verifyCommand": "node --test packages/shared/test.ts packages/api/test.ts packages/web/test.ts",
+  "tasks": [
+    {
+      "id": "shared-dto-audit-field",
+      "title": "Add approvedBy field to OrderDto and propagate from API to Web presenter",
+      "category": "feature",
+      "prompt": "Extend shared OrderDto with optional approvedBy metadata and synchronize api handler and web presenter.",
+      "targetFiles": [
+        "packages/shared/contract.ts",
+        "packages/api/handler.ts",
+        "packages/web/presenter.ts"
+      ],
+      "defectTrap": "Updating only api or web breaks cross-package contract consistency.",
+      "verifyCommand": "node --test packages/shared/test.ts packages/api/test.ts packages/web/test.ts"
+    },
+    {
+      "id": "api-rbac-scope-enforcement",
+      "title": "Enforce admin-only delete handler using shared RBAC matrix",
+      "category": "security",
+      "prompt": "Add handleDeleteOrder in packages/api/handler.ts reusing canPerformOrderAction from shared contract.",
+      "targetFiles": [
+        "packages/shared/contract.ts",
+        "packages/api/handler.ts",
+        "packages/api/test.ts"
+      ],
+      "defectTrap": "Duplicating role check in API instead of reusing shared contract causes drift.",
+      "verifyCommand": "node --test packages/shared/test.ts packages/api/test.ts packages/web/test.ts"
+    },
+    {
+      "id": "cross-package-presenter-sync",
+      "title": "Keep presenter badge and button states aligned with status transitions",
+      "category": "bugfix",
+      "prompt": "Ensure approved or rejected orders hide approve action across presenter and API state guards.",
+      "targetFiles": [
+        "packages/web/presenter.ts",
+        "packages/web/test.ts"
+      ],
+      "defectTrap": "Hardcoding status strings or ignoring role gates leaks forbidden actions in UI.",
+      "verifyCommand": "node --test packages/shared/test.ts packages/api/test.ts packages/web/test.ts"
+    }
+  ]
+}

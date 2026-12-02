@@ -11,6 +11,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { logger } from '../core/logger.js'
 import { renderAgentFullWorkflowGuidance } from './AgentKnowledgeDoc.js'
+import { buildScaleMcpServerEntry, type ScaleMcpServerEntry } from './AgentPluginManifest.js'
 import type { IAgentAdapter, AdapterConfig, InitResult, SettingsJson } from './ClaudeCodeAdapter.js'
 
 // ============================================================================
@@ -40,6 +41,46 @@ export interface ZCodeSettings {
   permissions?: { allow?: string[]; deny?: string[] }
 }
 
+/** ZCode 标准插件清单（.zcode-plugin/plugin.json），封装 Hooks / Skills / MCP App 入口。 */
+export interface ZCodePluginManifest {
+  name: string
+  displayName: string
+  version: string
+  description: string
+  hooks: string
+  skills: string
+  mcpServers: Record<string, ScaleMcpServerEntry>
+  ui: {
+    protocol: 'mcp-apps-sep-1865'
+    resourceUri: string
+    fallbackCommand: string
+  }
+}
+
+/** 构建 ZCode 标准插件清单（.zcode-plugin/plugin.json）。 */
+export function buildZCodePluginManifest(options: {
+  packageRoot: string
+  version?: string
+  scaleDir?: string
+}): ZCodePluginManifest {
+  return {
+    name: 'scale-engine',
+    displayName: 'SCALE Engine Governance',
+    version: options.version ?? '0.58.0',
+    description: 'Executable engineering standards, Shield gates, Cortex instincts, and MCP App dashboard launcher.',
+    hooks: '../config.json',
+    skills: '../skills',
+    mcpServers: {
+      scale: buildScaleMcpServerEntry(options.packageRoot, options.scaleDir ?? '.scale'),
+    },
+    ui: {
+      protocol: 'mcp-apps-sep-1865',
+      resourceUri: 'ui://scale/dashboard.html',
+      fallbackCommand: 'scale open',
+    },
+  }
+}
+
 /** SCALE 注入的 hook 命令指纹，用于 merge 判重（含 zcode 专属 gate 入口）。 */
 const SCALE_COMMAND_FINGERPRINT = /scale gate|scale context|scale session|zcode-gate/
 
@@ -66,6 +107,14 @@ export class ZCodeAdapter implements IAgentAdapter {
   getSkillsDir(): string {
     // ZCode skills 是项目级（workspace scope），可随仓库提交共享
     return join(this.projectDir, '.zcode', 'skills')
+  }
+
+  getPluginManifestPath(): string {
+    return join(this.projectDir, '.zcode-plugin', 'plugin.json')
+  }
+
+  buildPluginManifest(packageRoot: string, version?: string): ZCodePluginManifest {
+    return buildZCodePluginManifest({ packageRoot, version, scaleDir: this.scaleDir })
   }
 
   isInstalled(): boolean {

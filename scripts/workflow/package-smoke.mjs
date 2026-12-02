@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,8 +12,11 @@ const scaleDir = join(smokeRoot, '.scale')
 
 const requiredPackFiles = [
   'dist/api/cli.js',
+  'dist/release-manifest.json',
   'dist/cli/gateInlineCommands.js',
   'dist/cli/metaGovernanceCommands.js',
+  'dist/evolution/ShadowReplayPromotion.js',
+  'dist/eval/AbBenchmarkHarness.js',
   'dist/workflow/gates/GateSystem.js',
   'dist/workflow/gates/MetaGovernanceGates.js',
 ]
@@ -93,6 +96,25 @@ function verifyCliEntrypoints() {
     throw new Error(`meta-governance --json returned invalid JSON: ${summarize(meta.stdout || meta.stderr)}`)
   }
   assertNoScaleDb('meta-governance')
+
+  const rootPkg = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf-8'))
+  const versionRes = run('version json', process.execPath, [cli, 'version', '--json'], {
+    timeoutMs: 5_000,
+    env,
+  })
+  const versionManifest = JSON.parse(versionRes.stdout)
+  if (versionManifest.schemaVersion !== 1 || versionManifest.package?.version !== rootPkg.version) {
+    throw new Error(`scale version --json mismatch: expected ${rootPkg.version}, got ${versionManifest.package?.version}`)
+  }
+
+  const abRes = run('eval ab-fixtures json', process.execPath, [cli, 'eval', 'ab-fixtures', '--dir', repoRoot, '--json'], {
+    timeoutMs: 10_000,
+    env,
+  })
+  const abPayload = JSON.parse(abRes.stdout)
+  if (!Array.isArray(abPayload.fixtures) || abPayload.fixtures.length !== 3) {
+    throw new Error('scale eval ab-fixtures --json must return all 3 representative fixtures')
+  }
 }
 
 function assertNoScaleDb(label) {

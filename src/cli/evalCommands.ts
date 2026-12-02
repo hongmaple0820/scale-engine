@@ -15,6 +15,18 @@ import { createBenchmarkFromWorkflowEval, publishBenchmark } from '../eval/Bench
 import { PersistentRuleMaturityStore } from '../evolution/RuleMaturityStore.js'
 import { resolvePathWithinRoots } from '../core/pathSafety.js'
 import { runGoldenSuite, type GoldenSuite } from '../eval/GoldenEval.js'
+import {
+  checkFixtureRuntimeAvailability,
+  loadBenchmarkFixtures,
+  verifyBenchmarkFixtureHealth,
+} from '../eval/AbBenchmarkFixtures.js'
+import {
+  compareAbBenchmarkExperiments,
+  writeAbBenchmarkArtifacts,
+  type AbRunnerMode,
+  type AbTrialInput,
+} from '../eval/AbBenchmarkHarness.js'
+import type { BenchmarkFixtureId } from '../eval/AbBenchmarkFixtures.js'
 import { PROJECT_DIR, isTruthyFlag, resolveScaleDirForProject } from './engineBootstrap.js'
 import { SCALE_ENGINE_VERSION } from '../version.js'
 
@@ -495,6 +507,86 @@ const evalGolden = defineCommand({
 // Composite eval command (exported)
 // ---------------------------------------------------------------------------
 
+const evalAbFixtures = defineCommand({
+  meta: { name: 'ab-fixtures', description: 'List and optionally verify the 3 self-contained A/B benchmark fixtures' },
+  args: {
+    dir: { type: 'string', default: PROJECT_DIR, description: 'Repository root directory' },
+    verify: { type: 'boolean', default: false, description: 'Run isolated baseline verification inside temp workspaces' },
+    json: { type: 'boolean', default: false },
+  },
+  run({ args }) {
+    const repoRoot = resolve(String(args.dir ?? PROJECT_DIR))
+    const fixtures = loadBenchmarkFixtures(repoRoot)
+    const entries = fixtures.map(fixture => ({
+      id: fixture.id,
+      title: fixture.title,
+      runtime: fixture.runtime,
+      taskCount: fixture.tasks.length,
+      verifyCommand: fixture.verifyCommand,
+      runtimeCheck: checkFixtureRuntimeAvailability(fixture),
+      health: isTruthyFlag(args.verify) ? verifyBenchmarkFixtureHealth(fixture) : null,
+    }))
+    if (args.json) {
+      console.log(JSON.stringify({ fixtures: entries }, null, 2))
+      return
+    }
+    for (const item of entries) {
+      const rt = item.runtimeCheck.available ? `ready (${item.runtimeCheck.version ?? item.runtime})` : `unavailable (${item.runtimeCheck.reason ?? 'missing'})`
+      const health = item.health
+        ? item.health.executed
+          ? ` | health=${item.health.passed ? 'PASS' : 'FAIL'} (${item.health.durationMs}ms)`
+          : ' | health=SKIPPED (runtime unavailable)'
+        : ''
+      console.log(`- ${item.id} [${item.runtime}] tasks=${item.taskCount} runtime=${rt}${health}`)
+    }
+  },
+})
+
+const evalAbReport = defineCommand({
+  meta: { name: 'ab-report', description: 'Generate standardized A/B benchmark comparison and Governance Net Benefit reports' },
+  args: {
+    input: { type: 'string', required: true, description: 'Path to recorded A/B benchmark trial dataset JSON' },
+    output: { type: 'string', default: '.scale/benchmarks', description: 'Output directory for benchmark artifacts and reports' },
+    dir: { type: 'string', default: PROJECT_DIR, description: 'Project directory' },
+    json: { type: 'boolean', default: false },
+  },
+  run({ args }) {
+    const projectDir = resolve(String(args.dir ?? PROJECT_DIR))
+    const inputPath = resolve(projectDir, String(args.input))
+    if (!existsSync(inputPath)) throw new Error(`A/B benchmark input file not found: ${inputPath}`)
+    const raw = JSON.parse(readFileSync(inputPath, 'utf8')) as {
+      experimentId: string
+      model: string
+      runnerMode: AbRunnerMode
+      rounds: number
+      budgetTokens?: number
+      fixtures: BenchmarkFixtureId[]
+      baselineTrials: AbTrialInput[]
+      scaleEnabledTrials: AbTrialInput[]
+    }
+    const result = compareAbBenchmarkExperiments({
+      experimentId: raw.experimentId,
+      model: raw.model,
+      runnerMode: raw.runnerMode,
+      rounds: raw.rounds,
+      budgetTokens: raw.budgetTokens ?? 120_000,
+      fixtures: raw.fixtures,
+      baselineTrials: raw.baselineTrials,
+      scaleEnabledTrials: raw.scaleEnabledTrials,
+    })
+    const outputRoot = resolve(projectDir, String(args.output || '.scale/benchmarks'))
+    const artifacts = writeAbBenchmarkArtifacts(result, outputRoot)
+    if (args.json) {
+      console.log(JSON.stringify({ result, artifacts }, null, 2))
+      return
+    }
+    console.log(`A/B Benchmark Report (${result.experimentId}) [${result.runnerMode}]`)
+    console.log(`  Governance Net Benefit: ${result.comparison.netBenefit.netBenefitUnits} units (${result.comparison.netBenefit.verdict}, tokens=${result.comparison.netBenefit.tokenSource})`)
+    console.log(`  Summary report: ${artifacts.reportPaths.summary}`)
+    console.log(`  ROI report: ${artifacts.reportPaths.governanceRoi}`)
+  },
+})
+
 export const evalCommand = defineCommand({
   meta: { name: 'eval', description: 'Workflow eval harness, pass@k metrics, and failure replay' },
   subCommands: {
@@ -512,5 +604,7 @@ export const evalCommand = defineCommand({
     'shadow-status': evalShadowStatus,
     'shadow-evaluate': evalShadowEvaluate,
     golden: evalGolden,
+    'ab-fixtures': evalAbFixtures,
+    'ab-report': evalAbReport,
   },
 })

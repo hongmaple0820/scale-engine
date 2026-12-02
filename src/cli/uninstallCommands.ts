@@ -17,6 +17,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadManifest, KNOWLEDGE_DOCS, PLATFORM_SURFACE } from '../surface/ScaleSurface.js'
+import { executeGlobalAgentUninstall } from '../standards/GlobalLifecycleManager.js'
 
 const SECTION_BEGIN = '<!-- SCALE:BEGIN -->'
 const SECTION_END = '<!-- SCALE:END -->'
@@ -56,8 +57,17 @@ export const uninstallCommand = defineCommand({
     exec: { type: 'boolean', default: false, description: 'Actually uninstall (default is a dry-run listing)' },
     dir: { type: 'string', default: '.', description: 'Project directory' },
     'keep-evidence': { type: 'boolean', default: true, description: 'Archive evidence/specs/config into scale-archive-<date>.tar.gz before removing .scale (default true; --no-keep-evidence to skip)' },
+    global: { type: 'boolean', default: false, description: 'Uninstall SCALE global standards/hooks/MCP/plugins from user home instead of project' },
+    agents: { type: 'string', default: '', description: 'Comma-separated global agent ids (with --global)' },
+    all: { type: 'boolean', default: false, description: 'Target all supported global agents (with --global)' },
+    'purge-custom': { type: 'boolean', default: false, description: 'Also delete ~/.scale/custom-standards/ (with --global)' },
+    json: { type: 'boolean', default: false, description: 'Print JSON output (with --global)' },
   },
   async run({ args }) {
+    if (args.global) {
+      runGlobalUninstallCli(args)
+      return
+    }
     const projectDir = String(args.dir || '.')
     const scaleDir = join(projectDir, '.scale')
     const manifest = loadManifest(scaleDir)
@@ -162,3 +172,46 @@ export const uninstallCommand = defineCommand({
     console.log('\n卸载完成。平台配置文件保留在原处（见上方人工清单）——确认无他用后可自行删除 SCALE 相关键/文件。')
   },
 })
+
+function runGlobalUninstallCli(args: Record<string, unknown>): void {
+  const agents = String(args.agents ?? '')
+    .split(/[\n,]/)
+    .map(item => item.trim())
+    .filter(Boolean)
+  const result = executeGlobalAgentUninstall({
+    agents: agents.length > 0 ? agents : undefined,
+    all: Boolean(args.all),
+    purgeCustom: Boolean(args['purge-custom']),
+    dryRun: !args.exec,
+  })
+  if (args.json) {
+    console.log(JSON.stringify(result, null, 2))
+    return
+  }
+  console.log(`\nSCALE 全局卸载${result.dryRun ? '计划（dry-run，加 --exec 执行）' : '结果'}:`)
+  if (result.removals.length > 0) {
+    console.log('\n  将移除的 SCALE 文件/目录:')
+    for (const item of result.removals) console.log(`    [${item.agentId}] ${item.path} — ${item.summary}`)
+  }
+  if (result.strips.length > 0) {
+    console.log('\n  将精准摘除的配置项与段落（保留原文件）:')
+    for (const item of result.strips) console.log(`    [${item.agentId}] ${item.path} — ${item.summary}`)
+  }
+  if (result.preservedUserItems.length > 0) {
+    console.log('\n  将保留的用户自有配置:')
+    for (const kept of result.preservedUserItems) console.log(`    ${kept}`)
+  }
+  if (result.postCommands.length > 0) {
+    console.log('\n  可选后续命令:')
+    for (const cmd of result.postCommands) console.log(`    ${cmd}`)
+  }
+  if (result.removals.length === 0 && result.strips.length === 0) {
+    console.log('\n  未发现可移除的 SCALE 全局资产。')
+  } else if (result.dryRun) {
+    console.log('\n当前仅预览。确认执行请运行: scale uninstall --global --exec')
+  } else {
+    console.log(`\n全局卸载完成（执行 ${result.appliedCount} 项，错误 ${result.errors.length} 项）。`)
+    for (const err of result.errors) console.error(`  [ERROR] ${err}`)
+    if (!result.ok) process.exitCode = 1
+  }
+}

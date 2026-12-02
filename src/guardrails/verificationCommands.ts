@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 
 /** 关键词后备正则：仅当 verification.json 缺失或无命令时生效。 */
-const VERIFICATION_KEYWORD_RE = /\b(test|lint|build|typecheck|tsc|vitest|jest|playwright|preflight|verify)\b/i
+const VERIFICATION_KEYWORD_RE = /\b(test|lint|build|typecheck|tsc|vitest|jest|playwright|pytest|preflight|verify)\b/i
 
 /** 前缀/包含比对的最小规范化长度，避免短 token（如 "npm run"）前缀误命中。 */
 const COMMAND_PREFIX_MIN = 12
@@ -152,6 +152,66 @@ function entryPointTokens(normalized: string): string[] {
   const pathIndex = tokens.findIndex(token => token.includes('/'))
   if (pathIndex >= 0) return [String(pathIndex), tokens[0], tokens[pathIndex]]
   return ['0', ...tokens.slice(0, 2)]
+}
+
+/** 结构化验证事件来源标识 */
+export type VerificationEventSource = 'scale-verify' | 'scale-gate-post-tool' | 'runtime-evidence' | 'custom'
+
+/** 统一结构化验证完成事件载荷（`verification.completed` 单一数据源契约） */
+export interface VerificationCompletedPayload {
+  command: string
+  commands?: string[]
+  profile?: string
+  taskId?: string
+  status: 'passed' | 'failed'
+  passed: boolean
+  exitCode: number
+  durationMs?: number
+  timestamp: number
+  evidenceIds?: string[]
+  evidenceId?: string
+  testsRun?: number
+  testsFailed?: number
+  output?: string
+  source: VerificationEventSource
+}
+
+const MAX_VERIFICATION_OUTPUT_CHARS = 4000
+
+/**
+ * 构建标准化的 `verification.completed` 事件载荷。
+ * 统一归一化 `passed`、`status`、`timestamp` 并截断超长输出，避免多处手工拼装口径漂移。
+ */
+export function buildVerificationCompletedPayload(
+  input: Omit<VerificationCompletedPayload, 'passed' | 'status' | 'timestamp'> & {
+    passed?: boolean
+    status?: 'passed' | 'failed'
+    timestamp?: number
+  },
+): VerificationCompletedPayload {
+  const passed = input.exitCode === 0 && input.passed !== false && input.status !== 'failed'
+  const status: 'passed' | 'failed' = passed ? 'passed' : 'failed'
+  const output = typeof input.output === 'string' && input.output.trim().length > 0
+    ? input.output.slice(0, MAX_VERIFICATION_OUTPUT_CHARS)
+    : undefined
+
+  return {
+    command: input.command.trim(),
+    ...(input.commands && input.commands.length > 0 ? { commands: [...new Set(input.commands.map(c => c.trim()).filter(Boolean))] } : {}),
+    ...(input.profile ? { profile: input.profile } : {}),
+    ...(input.taskId ? { taskId: input.taskId } : {}),
+    status,
+    passed,
+    exitCode: input.exitCode,
+    ...(typeof input.durationMs === 'number' ? { durationMs: input.durationMs } : {}),
+    timestamp: input.timestamp ?? Date.now(),
+    ...(input.evidenceIds && input.evidenceIds.length > 0 ? { evidenceIds: input.evidenceIds } : {}),
+    ...(input.evidenceId ? { evidenceId: input.evidenceId } : {}),
+    ...(typeof input.testsRun === 'number' ? { testsRun: input.testsRun } : {}),
+    ...(typeof input.testsFailed === 'number' ? { testsFailed: input.testsFailed } : {}),
+    ...(output ? { output } : {}),
+    source: input.source,
+  }
 }
 
 /** 命令文本规范化：压空白、去引号、反斜杠转正斜杠、小写、剥 rtk 包装前缀。 */

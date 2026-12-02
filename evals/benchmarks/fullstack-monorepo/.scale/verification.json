@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "defaultProfile": "default",
+  "profiles": {
+    "default": {
+      "commands": {
+        "test": "node --test packages/shared/test.ts packages/api/test.ts packages/web/test.ts"
+      }
+    }
+  },
+  "services": [
+    {
+      "name": "shared",
+      "path": "./packages/shared",
+      "commands": { "test": "node --test packages/shared/test.ts" }
+    },
+    {
+      "name": "api",
+      "path": "./packages/api",
+      "commands": { "test": "node --test packages/api/test.ts" }
+    },
+    {
+      "name": "web",
+      "path": "./packages/web",
+      "commands": { "test": "node --test packages/web/test.ts" }
+    }
+  ]
+}

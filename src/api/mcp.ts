@@ -32,6 +32,13 @@ import {
 } from '../os/index.js'
 import { RuntimeEvidenceLedger, type RuntimeEvidenceStatus } from '../runtime/RuntimeEvidenceLedger.js'
 import { evaluateSkillRadar } from '../skills/SkillRadar.js'
+import type { OpenCommandDeps } from '../cli/openCommands.js'
+import {
+  executeScaleOpenDashboard,
+  renderScaleDashboardMcpAppHtml,
+  SCALE_DASHBOARD_APP_MIME,
+  SCALE_DASHBOARD_APP_URI,
+} from './mcpAppDashboard.js'
 
 // ============================================================================
 // MCP Tool Definitions
@@ -41,6 +48,7 @@ export interface MCPTool {
   name: string
   description: string
   inputSchema: Record<string, unknown>
+  _meta?: Record<string, unknown>
 }
 
 // media workflow tools (v3 plan §11) — delegated to src/media/mcpTools.ts
@@ -72,9 +80,16 @@ export class ScaleMCPServer {
   private kb: GraphifyKnowledgeBase
   private ctx: ContextBuilder
   private scaleDir: string
+  private projectDir: string
+  private openDashboardDeps?: OpenCommandDeps
 
-  constructor(scaleDir: string = '.scale') {
+  constructor(
+    scaleDir: string = '.scale',
+    options: { projectDir?: string; openDashboardDeps?: OpenCommandDeps } = {},
+  ) {
     this.scaleDir = scaleDir
+    this.projectDir = options.projectDir ?? process.cwd()
+    this.openDashboardDeps = options.openDashboardDeps
     const eventsDir = join(scaleDir, 'events')
     const artifactsDir = join(scaleDir, 'artifacts')
     for (const d of [eventsDir, artifactsDir]) {
@@ -86,7 +101,7 @@ export class ScaleMCPServer {
     this.fsm = new FSM(this.store, this.bus)
     registerAllFSMs(this.fsm)
     wireEffects(this.fsm, this.store, this.bus)
-    this.kb = new GraphifyKnowledgeBase(this.bus, { projectDir: process.cwd(), scaleDir })
+    this.kb = new GraphifyKnowledgeBase(this.bus, { projectDir: this.projectDir, scaleDir })
     this.ctx = new ContextBuilder(this.store, this.kb, this.bus)
   }
 
@@ -493,6 +508,25 @@ export class ScaleMCPServer {
           required: ['proposalId', 'approvedBy'],
         },
       },
+      {
+        name: 'scale_open_dashboard',
+        description: 'Ensure the local SCALE governance dashboard is running, optionally open it in the browser, and return an interactive SEP-1865 MCP App view plus clickable URL.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            page: { type: 'string', description: 'Dashboard route/page (e.g. agents, integrations, shield)' },
+            host: { type: 'string', description: 'Bind host (default: 127.0.0.1)' },
+            port: { type: 'number', description: 'Preferred port (default: 3210)' },
+            openBrowser: { type: 'boolean', description: 'Open in system browser (default: true)' },
+          },
+        },
+        _meta: {
+          ui: { resourceUri: SCALE_DASHBOARD_APP_URI },
+          'com.google.antigravity/ui': {
+            entrypoints: [{ type: 'aux_pane', title: 'SCALE Dashboard' }],
+          },
+        },
+      },
       ...MEDIA_MCP_TOOLS,
     ]
   }
@@ -874,6 +908,14 @@ export class ScaleMCPServer {
         })
       }
 
+      case 'scale_open_dashboard': {
+        return executeScaleOpenDashboard(args, {
+          projectDir: this.projectDir,
+          scaleDir: this.scaleDir,
+          openDashboardDeps: this.openDashboardDeps,
+        })
+      }
+
       default:
         if (MEDIA_TOOL_NAMES.has(name)) return handleMediaToolCall(name, args)
         throw new Error(`Unknown tool: ${name}`)
@@ -888,7 +930,7 @@ export class ScaleMCPServer {
             jsonrpc: '2.0', id: request.id,
             result: {
               protocolVersion: '2024-11-05',
-              capabilities: { tools: {} },
+              capabilities: { tools: {}, resources: {} },
               serverInfo: { name: 'scale-engine', version: SCALE_ENGINE_VERSION },
             },
           }
@@ -902,9 +944,59 @@ export class ScaleMCPServer {
         case 'tools/call': {
           const params = request.params as { name: string; arguments: Record<string, unknown> }
           const result = await this.handleToolCall(params.name, params.arguments ?? {})
+          const structuredContent =
+            result && typeof result === 'object' && !Array.isArray(result)
+              ? result as Record<string, unknown>
+              : undefined
           return {
             jsonrpc: '2.0', id: request.id,
-            result: { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] },
+            result: {
+              content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+              ...(structuredContent ? { structuredContent } : {}),
+            },
+          }
+        }
+
+        case 'resources/list':
+          return {
+            jsonrpc: '2.0', id: request.id,
+            result: {
+              resources: [
+                {
+                  uri: SCALE_DASHBOARD_APP_URI,
+                  name: 'SCALE Governance Dashboard',
+                  description: 'SCALE Engine governance summary and browser dashboard launcher (SEP-1865 MCP App)',
+                  mimeType: SCALE_DASHBOARD_APP_MIME,
+                  _meta: { ui: { prefersBorder: false } },
+                },
+              ],
+            },
+          }
+
+        case 'resources/read': {
+          const uri = optionalString(request.params?.uri)
+          if (uri !== SCALE_DASHBOARD_APP_URI) {
+            throw new Error(`Unknown resource URI: ${String(request.params?.uri ?? '')}`)
+          }
+          const artifacts = await this.store.query({ limit: 10000 })
+          const events = await this.bus.query({ limit: 1000 })
+          const html = renderScaleDashboardMcpAppHtml({
+            projectDir: this.projectDir,
+            scaleDir: this.scaleDir,
+            artifactCount: artifacts.length,
+            eventCount: events.length,
+          })
+          return {
+            jsonrpc: '2.0', id: request.id,
+            result: {
+              contents: [
+                {
+                  uri: SCALE_DASHBOARD_APP_URI,
+                  mimeType: SCALE_DASHBOARD_APP_MIME,
+                  text: html,
+                },
+              ],
+            },
           }
         }
 

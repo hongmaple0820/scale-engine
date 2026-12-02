@@ -4,7 +4,12 @@ import { defineCommand } from 'citty'
 import { RuntimeEvidenceLedger, SessionLedger } from '../runtime/index.js'
 import { logger } from '../core/logger.js'
 import { getEngine, PROJECT_DIR, resolveScaleDirForProject } from './engineBootstrap.js'
-import { loadVerificationCommandCatalog, isVerificationCommand } from '../guardrails/verificationCommands.js'
+import { loadVerificationCommandCatalog, isVerificationCommand, buildVerificationCompletedPayload } from '../guardrails/verificationCommands.js'
+import {
+  runCraftsmanshipHook,
+  type CraftsmanshipEvent,
+  type CraftsmanshipHookPayload,
+} from '../shield/CraftsmanshipGate.js'
 
 // gate 命令作为 agent hook 运行：ZCode 等对 hook stdout 做严格 JSON 校验，
 // 日志（pino 默认写 stdout）会污染 hook 输出导致被判失败，故 hook 进程内静音。
@@ -59,12 +64,13 @@ export const gatePostTool = defineCommand({
       : undefined
     if (!toolArgs.command && fallbackCommand) toolArgs.command = fallbackCommand
     const exitCode = parseExitCode(args['exit-code'])
+    const outputText = resolveOutputText(args['output-json'], payload)
     await gateway.postTool({
       sessionId,
       tool,
       args: toolArgs,
       exitCode,
-      output: resolveOutputText(args['output-json'], payload),
+      output: outputText,
     })
     // #36：验证命令判定读 .scale/verification.json（无矩阵退回关键词）；
     // 不限定 tool === 'Bash'，PowerShell 等 shell 类工具同样计入。
@@ -73,6 +79,7 @@ export const gatePostTool = defineCommand({
     if (command && isVerificationCommand(command, catalog)) {
       const scaleDir = resolveScaleDirForProject(PROJECT_DIR)
       const status = exitCode === 0 ? 'passed' : 'failed'
+      const trimmedOutput = outputText.trim().slice(0, 4000)
       const evidence = new RuntimeEvidenceLedger({ projectDir: PROJECT_DIR, scaleDir }).record({
         sessionId,
         kind: 'command',
@@ -105,7 +112,16 @@ export const gatePostTool = defineCommand({
         command,
         status,
         exitCode,
+        ...(trimmedOutput ? { output: trimmedOutput } : {}),
       }, { sessionId })
+      eventBus.emit('verification.completed', buildVerificationCompletedPayload({
+        command,
+        exitCode,
+        passed: exitCode === 0,
+        evidenceId: evidence.id,
+        output: trimmedOutput || undefined,
+        source: 'scale-gate-post-tool',
+      }), { sessionId })
     }
   },
 })
@@ -249,7 +265,32 @@ function commandFromToolArgs(args: Record<string, unknown>): string | undefined 
   return undefined
 }
 
+export const gateCraftsmanship = defineCommand({
+  meta: { name: 'craftsmanship', description: 'Run global craftsmanship standards hook (stdin JSON -> stdout JSON)' },
+  args: {
+    event: { type: 'string', default: 'PreToolUse', description: 'SessionStart | PreToolUse | PostToolUse | PreInvocation | Stop' },
+    claude: { type: 'boolean', default: false, description: 'Format output for Claude Code hooks' },
+    'hook-safe': { type: 'boolean', default: false, description: 'Fail-open guard for hook execution' },
+  },
+  run({ args }) {
+    try {
+      const raw = !process.stdin.isTTY ? readFileSync(0, 'utf-8').trim() : ''
+      const payload = raw ? (JSON.parse(raw) as CraftsmanshipHookPayload) : {}
+      const event = String(args.event ?? 'PreToolUse') as CraftsmanshipEvent
+      const result = runCraftsmanshipHook(event, payload, { claudeStyle: Boolean(args.claude) })
+      process.stdout.write(JSON.stringify(result))
+    } catch {
+      process.stdout.write('{}')
+    }
+  },
+})
+
 export const gateCommand = defineCommand({
   meta: { name: 'gate', description: 'Guardrail gate commands' },
-  subCommands: { 'pre-tool': gatePreTool, 'post-tool': gatePostTool, 'before-stop': gateBeforeStop },
+  subCommands: {
+    'pre-tool': gatePreTool,
+    'post-tool': gatePostTool,
+    'before-stop': gateBeforeStop,
+    craftsmanship: gateCraftsmanship,
+  },
 })

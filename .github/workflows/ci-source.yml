@@ -144,7 +144,7 @@ jobs:
       - run: npm ci
 
       - name: Run Shield / Guardrails regression corpus
-        run: npm test -- tests/guardrails/shieldFixtureCorpus.test.ts tests/guardrails/prematureDoneVerification.test.ts
+        run: npm test -- tests/guardrails/shieldFixtureCorpus.test.ts tests/guardrails/prematureDoneVerification.test.ts tests/guardrails/secretLeakConfig.test.ts tests/dashboard/dashboardSecurity.test.ts tests/evolution/shadowReplayClosedLoop.test.ts tests/eval/abBenchmarkHarness.test.ts
 
   # Job 5: supply-chain audit, parallel with build.
   # No build needed. Runs in parallel with jobs 2-3 to not gate on build time.

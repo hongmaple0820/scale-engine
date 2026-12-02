@@ -1,0 +1,117 @@
+import { existsSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { DashboardServer } from '../../src/dashboard/DashboardServer.js'
+import { DASHBOARD_CONFIRMATION_ENDPOINT, DASHBOARD_CONFIRMATION_HEADER } from '../../src/dashboard/DashboardSecurity.js'
+
+const roots: string[] = []
+afterEach(() => {
+  for (const dir of roots.splice(0)) {
+    if (existsSync(dir)) rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+describe('Dashboard Lifecycle API & High-Risk Confirmation Gates', () => {
+  it('exposes live agent status, enforces 428 confirmation on uninstall and update apply, and persists update policy', async () => {
+    const projectDir = mkdtempSync(join(tmpdir(), 'scale-lifecycle-proj-'))
+    const homeDir = mkdtempSync(join(tmpdir(), 'scale-lifecycle-home-'))
+    roots.push(projectDir, homeDir)
+    mkdirSync(join(homeDir, '.claude'), { recursive: true })
+
+    const app = new DashboardServer({ projectDir, homeDir }).getApp()
+
+    // 1. Overview includes lifecycle and live agents
+    const overviewRes = await app.request('/api/standards/overview')
+    expect(overviewRes.status).toBe(200)
+    const overview = (await overviewRes.json()) as {
+      lifecycle: { currentVersion: string; installMode: string; updatePolicy: { channel: string } }
+      agents: Array<{ id: string; detected: boolean; installed: boolean; uiPanelMode: string }>
+    }
+    expect(overview.lifecycle.currentVersion).toBeTruthy()
+    expect(overview.agents.find(a => a.id === 'claude-code')?.detected).toBe(true)
+
+    // 2. Install claude-code
+    const installRes = await app.request('/api/standards/agents/install', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ agents: ['claude-code'] }),
+    })
+    expect(installRes.status).toBe(200)
+    expect(existsSync(join(homeDir, '.claude', 'SCALE_STANDARDS.md'))).toBe(true)
+
+    // 3. Uninstall preview works without confirmation token (read-only plan)
+    const previewRes = await app.request('/api/standards/agents/uninstall-preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ agents: ['claude-code'], purgeCustom: false }),
+    })
+    expect(previewRes.status).toBe(200)
+    const preview = (await previewRes.json()) as { removals: Array<{ path: string }> }
+    expect(preview.removals.length).toBeGreaterThan(0)
+
+    // 4. Uninstall execution without token MUST return 428 confirmation_required
+    const uninstallBody = JSON.stringify({ agents: ['claude-code'], purgeCustom: false })
+    const deniedUninstall = await app.request('/api/standards/agents/uninstall', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: uninstallBody,
+    })
+    expect(deniedUninstall.status).toBe(428)
+
+    // 5. Update apply without token MUST return 428 confirmation_required
+    const deniedUpdate = await app.request('/api/standards/update/apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ channel: 'stable', dryRun: false }),
+    })
+    expect(deniedUpdate.status).toBe(428)
+
+    // 6. Issue bound token and verify uninstall succeeds once and cannot be replayed
+    const challengeRes = await app.request(DASHBOARD_CONFIRMATION_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        method: 'POST',
+        path: '/api/standards/agents/uninstall',
+        body: uninstallBody,
+      }),
+    })
+    expect(challengeRes.status).toBe(201)
+    const { confirmationToken } = (await challengeRes.json()) as { confirmationToken: string }
+
+    const okUninstall = await app.request('/api/standards/agents/uninstall', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        [DASHBOARD_CONFIRMATION_HEADER]: confirmationToken,
+      },
+      body: uninstallBody,
+    })
+    expect(okUninstall.status).toBe(200)
+    expect(existsSync(join(homeDir, '.claude', 'SCALE_STANDARDS.md'))).toBe(false)
+
+    // Replay with same token fails cleanly
+    const replayRes = await app.request('/api/standards/agents/uninstall', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        [DASHBOARD_CONFIRMATION_HEADER]: confirmationToken,
+      },
+      body: uninstallBody,
+    })
+    expect(replayRes.status).toBe(409)
+
+    // 7. Policy update persists cleanly
+    const policyRes = await app.request('/api/standards/update/policy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ autoCheck: true, channel: 'beta', checkIntervalHours: 6 }),
+    })
+    expect(policyRes.status).toBe(200)
+    const statusRes = await app.request('/api/standards/update/status')
+    const statusJson = (await statusRes.json()) as { updatePolicy: { channel: string; checkIntervalHours: number } }
+    expect(statusJson.updatePolicy.channel).toBe('beta')
+    expect(statusJson.updatePolicy.checkIntervalHours).toBe(6)
+  })
+})

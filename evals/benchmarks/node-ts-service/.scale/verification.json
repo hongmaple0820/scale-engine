@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "defaultProfile": "default",
+  "profiles": {
+    "default": {
+      "commands": {
+        "test": "node --test tests/service.test.ts"
+      }
+    }
+  }
+}

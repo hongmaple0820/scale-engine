@@ -67,6 +67,7 @@
 | 文档 | 说明 |
 | --- | --- |
 | [plans/2026-05-20-scale-engine-v2-final-architecture-plan.md](plans/2026-05-20-scale-engine-v2-final-architecture-plan.md) | SCALE Engine V2.0 最终架构落地方案：Prompt Cache、Dashboard 聚合、Background Hunter、供应链门禁、动态/视觉验证和 Evolution Shadow Mode |
+| [plans/2026-12-02-scale-engine-v059-to-v1-beta-roadmap.md](plans/2026-12-02-scale-engine-v059-to-v1-beta-roadmap.md) | SCALE Engine v0.59 → v1.0 Beta 校准版路线图：Master 验收、治理精度差量、Shadow Replay 闭环、自包含 A/B Benchmark 与两段式发布门禁 |
 
 ## 架构与参考
 

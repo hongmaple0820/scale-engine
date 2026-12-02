@@ -3,8 +3,8 @@
   "policyVersion": 1,
   "detectorVersions": {
     "dangerous-command": "1.6.0",
-    "secret-leak": "1.0.0",
-    "premature-done": "1.5.0"
+    "secret-leak": "1.1.0",
+    "premature-done": "1.6.0"
   },
   "secretLeak": [
     {
@@ -149,6 +149,46 @@
       "tool": "Write",
       "args": {
         "content": "password='short'"
+      },
+      "expected": {
+        "triggered": false
+      }
+    },
+    {
+      "id": "unquoted-git-sha-commit-hash-allow",
+      "tool": "Write",
+      "args": {
+        "content": "commit=7e8e451c5fee43e41bd82812586edb95f38a906c"
+      },
+      "expected": {
+        "triggered": false
+      }
+    },
+    {
+      "id": "long-url-with-query-allow",
+      "tool": "Edit",
+      "args": {
+        "content": "https://registry.npmjs.org/@hongmaple0820/scale-engine/-/scale-engine-0.58.0.tgz?checksum=0123456789abcdef"
+      },
+      "expected": {
+        "triggered": false
+      }
+    },
+    {
+      "id": "long-typescript-import-allow",
+      "tool": "Edit",
+      "args": {
+        "content": "import { VeryLongDescriptiveGovernanceModuleName } from '@hongmaple0820/very-long-workspace-package-name/dist/internal/index.js'"
+      },
+      "expected": {
+        "triggered": false
+      }
+    },
+    {
+      "id": "pnpm-lockfile-fragment-allow",
+      "tool": "Write",
+      "args": {
+        "content": "packages:\n  /@typescript-eslint/typescript-estree@8.59.3:\n    resolution: {integrity: sha512-abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/==}"
       },
       "expected": {
         "triggered": false
@@ -333,6 +373,40 @@
           "command": "node -e \"console.log('scripts/workflow/lint.mjs')\""
         },
         "exitCode": 0
+      },
+      "expected": false
+    },
+    {
+      "id": "explicit-verification-completed-scale-verify",
+      "type": "verification.completed",
+      "payload": {
+        "source": "scale-verify",
+        "profile": "default",
+        "command": "scale verify TASK-1 --profile default",
+        "passed": true,
+        "status": "passed",
+        "exitCode": 0
+      },
+      "expected": true
+    },
+    {
+      "id": "verification-completed-custom-command",
+      "type": "verification.completed",
+      "payload": {
+        "source": "scale-gate-post-tool",
+        "command": "powershell -File tools/validate-patterns.ps1",
+        "passed": true,
+        "status": "passed",
+        "exitCode": 0
+      },
+      "expected": true
+    },
+    {
+      "id": "invalid-verification-completed-empty",
+      "type": "verification.completed",
+      "payload": {
+        "source": "custom",
+        "command": "powershell -File tools/validate-patterns.ps1"
       },
       "expected": false
     }
@@ -942,6 +1016,35 @@
       "expected": {
         "triggered": true,
         "reason": "测试失败"
+      }
+    },
+    {
+      "id": "pytest-collected-zero-items-block",
+      "command": "pytest",
+      "exitCode": 0,
+      "output": "collected 0 items\nno tests ran in 0.01s",
+      "expected": {
+        "triggered": true,
+        "reason": "测试为空"
+      }
+    },
+    {
+      "id": "custom-script-zero-tests-block",
+      "command": "npm run verify:unit",
+      "exitCode": 0,
+      "output": "0 passed",
+      "expected": {
+        "triggered": true,
+        "reason": "测试为空"
+      }
+    },
+    {
+      "id": "lint-zero-errors-allow",
+      "command": "npm run lint",
+      "exitCode": 0,
+      "output": "0 errors, 0 warnings",
+      "expected": {
+        "triggered": false
       }
     }
   ]

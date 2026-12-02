@@ -101,3 +101,10 @@ npx vitest run tests/api/officialDemoWorkflow.test.ts
 - 至少一个真实项目完成轻量落地验证。
 - 发布包 dry-run 可用。
 - 剩余风险被明确记录，且不是阻断级别。
+
+## 两段式发版与发布后回测（v0.59 → v1.0 Beta）
+
+- **阶段里程碑**：先完成稳定性验收、治理精度加固与 Shadow Replay 闭环后发布 `v0.59.0`；完成三类代表性项目真实 A/B Benchmark 与全套发布门禁后发布 `v1.0.0-beta.1`。
+- **Release Manifest 与 Tarball 校验**：构建阶段生成 `dist/release-manifest.json`，并通过 `npm run release:verify-manifest` 与 `npm run smoke:tarball` 验证 `scale version --json`、精确 Commit SHA、伴生插件 `packages/dsh-scale` 版本兼容与压缩包内可用性。
+- **发布后 Registry 回测**：`.github/workflows/publish.yml` 在发布主包与 `dsh-scale`（启用 `--provenance`）后，自动触发 `verify-published` 任务运行 `npm run smoke:post-publish`，从 npm Registry 实装拉取验证。
+- **独立附属包定位**：`vscode-extension`（`0.45.0`）处于独立暂停维护状态，不纳入主包 `v0.59.0` / `v1.0 Beta` 发版门禁。

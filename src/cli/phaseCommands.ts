@@ -58,6 +58,7 @@ import {
 import { HTMLDocumentRenderer } from '../output/HTMLDocumentRenderer.js'
 import type { OutputFormat } from '../output/HTMLDocumentRenderer.js'
 import { SCALE_ENGINE_VERSION } from '../version.js'
+import { buildVerificationCompletedPayload } from '../guardrails/verificationCommands.js'
 import { optimizeCodingPrompt } from '../prompts/PromptOptimizer.js'
 
 const SCALE_DIR = process.env.SCALE_DIR ?? '.scale'
@@ -1267,7 +1268,8 @@ export const phaseVerify = defineCommand({
     json: { type: 'boolean', default: false },
   },
   async run({ args }) {
-    const { store, fsm, workflowEngine } = getEngine()
+    const { eventBus, store, fsm, workflowEngine } = getEngine()
+    const verifyStartedAt = Date.now()
     const emitProgress = (event: string, detail: string): void => {
       if (isTruthyFlag(args.progress)) console.error(`[progress] ${event}: ${detail}`)
     }
@@ -1605,6 +1607,24 @@ export const phaseVerify = defineCommand({
       phase: 'verify',
       success: passed,
     })
+    const executedCommands = gateResults
+      .flatMap(result => result.evidenceItems ?? [])
+      .filter(item => item.kind === 'command' && typeof item.command === 'string' && item.command.trim().length > 0)
+      .map(item => item.command!.trim())
+    const verifyExitCode = passed
+      ? 0
+      : (typeof results.buildExitCode === 'number' && results.buildExitCode !== 0 ? results.buildExitCode : 1)
+    eventBus.emit('verification.completed', buildVerificationCompletedPayload({
+      command: executedCommands[0] ?? `scale verify ${args['task-id']} --profile ${resolvedVerification.profileName}`,
+      commands: executedCommands,
+      profile: resolvedVerification.profileName,
+      taskId: args['task-id'],
+      exitCode: verifyExitCode,
+      passed,
+      durationMs: Date.now() - verifyStartedAt,
+      evidenceIds: verificationEvidenceIds,
+      source: 'scale-verify',
+    }), { sessionId: process.env.SCALE_SESSION_ID || args['task-id'] })
 
     // P0 (Decision C1): soft-map the Spec's verificationSurface against evidence.
     // Unmapped items are reported as warnings only — never blocking in P0.

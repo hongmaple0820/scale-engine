@@ -46,9 +46,10 @@ import {
 
 echarts.use([GraphChart, LegendComponent, TooltipComponent, CanvasRenderer])
 import MediaStudio from './components/MediaStudio.vue'
+import StandardsPanel from './components/StandardsPanel.vue'
 
 type Lang = 'zh' | 'en'
-type PageKey = 'overview' | 'workflow' | 'agentos' | 'topology' | 'monitoring' | 'costs' | 'knowledge' | 'agents' | 'integrations' | 'documents' | 'prompts' | 'media'
+type PageKey = 'overview' | 'workflow' | 'agentos' | 'topology' | 'monitoring' | 'costs' | 'knowledge' | 'agents' | 'integrations' | 'documents' | 'prompts' | 'media' | 'standards'
 type SourceStatus = 'ready' | 'partial' | 'missing' | 'error'
 type RefreshMode = 'sse' | 'polling' | 'manual' | 'snapshot'
 type MonitorTab = 'overview' | 'detectors' | 'defects' | 'commands'
@@ -1856,6 +1857,7 @@ const menuOptions = computed(() => [
   { label: t('nav.documents'), key: 'documents' },
   { label: t('nav.prompts'), key: 'prompts' },
   { label: t('nav.media'), key: 'media' },
+  { label: t('nav.standards'), key: 'standards' },
 ])
 
 const sourceColumns = computed<DataTableColumns<DataSourceSignal>>(() => [
@@ -4177,14 +4179,79 @@ interface DashboardHttpResponse {
 }
 
 async function dashboardFetch(url: string, init?: RequestInit): Promise<DashboardHttpResponse> {
-  if (typeof globalThis.fetch === 'function') {
-    return globalThis.fetch(url, init)
+  const send = async (requestInit?: RequestInit): Promise<DashboardHttpResponse> => {
+    if (typeof globalThis.fetch === 'function') {
+      return globalThis.fetch(url, requestInit)
+    }
+    if (typeof globalThis.XMLHttpRequest === 'function') {
+      return xhrFetch(url, requestInit)
+    }
+    const bootstrapResponse = readBootstrapResponse(url, requestInit)
+    if (bootstrapResponse) return bootstrapResponse
+    throw new Error(`Dashboard HTTP transport unavailable: ${url}`)
   }
-  if (typeof globalThis.XMLHttpRequest === 'function') {
-    return xhrFetch(url, init)
+
+  const response = await send(init)
+  const existingHeaders = new Headers(init?.headers)
+  if (response.status !== 428 || existingHeaders.has('X-Scale-Confirm-Token') || typeof window === 'undefined' || typeof window.confirm !== 'function') {
+    return response
   }
-  const bootstrapResponse = readBootstrapResponse(url, init)
-  if (bootstrapResponse) return bootstrapResponse
+
+  const payload = await response.json().catch(() => null) as { code?: string; challengeEndpoint?: string } | null
+  if (payload?.code !== 'confirmation_required' || !payload.challengeEndpoint) {
+    return {
+      ok: false,
+      status: response.status,
+      statusText: response.statusText,
+      json: async () => payload ?? {},
+      text: async () => JSON.stringify(payload ?? {}),
+    }
+  }
+
+  const method = String(init?.method || 'POST').toUpperCase()
+  const targetPath = normalizeBootstrapEndpoint(url)
+  if (!window.confirm(`确认执行高风险操作：${method} ${targetPath}？`)) {
+    return {
+      ok: false,
+      status: response.status,
+      statusText: response.statusText,
+      json: async () => payload,
+      text: async () => JSON.stringify(payload),
+    }
+  }
+
+  const challengeHeaders = new Headers({ 'Content-Type': 'application/json' })
+  const authHeader = existingHeaders.get('Authorization')
+  if (authHeader) challengeHeaders.set('Authorization', authHeader)
+  const challengeResp = await sendToUrl(payload.challengeEndpoint, {
+    method: 'POST',
+    headers: challengeHeaders,
+    body: JSON.stringify({
+      method,
+      path: targetPath,
+      body: typeof init?.body === 'string' ? init.body : undefined,
+    }),
+  })
+  if (!challengeResp.ok) {
+    return {
+      ok: false,
+      status: response.status,
+      statusText: response.statusText,
+      json: async () => payload,
+      text: async () => JSON.stringify(payload),
+    }
+  }
+  const challenge = await challengeResp.json().catch(() => null) as { confirmationToken?: string } | null
+  if (!challenge?.confirmationToken) return response
+
+  const retryHeaders = new Headers(init?.headers)
+  retryHeaders.set('X-Scale-Confirm-Token', challenge.confirmationToken)
+  return send({ ...init, headers: retryHeaders })
+}
+
+async function sendToUrl(url: string, init?: RequestInit): Promise<DashboardHttpResponse> {
+  if (typeof globalThis.fetch === 'function') return globalThis.fetch(url, init)
+  if (typeof globalThis.XMLHttpRequest === 'function') return xhrFetch(url, init)
   throw new Error(`Dashboard HTTP transport unavailable: ${url}`)
 }
 
@@ -4777,7 +4844,7 @@ function bootstrapEndpoint<T>(endpoint: string, fallback: T): T {
 }
 
 function isPageKey(value: string): value is PageKey {
-  return ['overview', 'workflow', 'agentos', 'topology', 'monitoring', 'costs', 'knowledge', 'agents', 'integrations', 'documents', 'prompts', 'media'].includes(value)
+  return ['overview', 'workflow', 'agentos', 'topology', 'monitoring', 'costs', 'knowledge', 'agents', 'integrations', 'documents', 'prompts', 'media', 'standards'].includes(value)
 }
 
 function errorMessage(error: unknown): string {
@@ -4851,6 +4918,7 @@ const translations: Record<Lang, Record<string, string>> = {
     'nav.documents': '文档与原型',
     'nav.prompts': '提示词',
     'nav.media': '媒体工作台',
+    'nav.standards': '规范与进化',
     'common.refresh': '刷新',
     'common.copied': '已复制',
     'common.copy': '复制',
@@ -5518,6 +5586,7 @@ const translations: Record<Lang, Record<string, string>> = {
     'nav.documents': 'Docs & Prototypes',
     'nav.prompts': 'Prompts',
     'nav.media': 'Media Studio',
+    'nav.standards': 'Standards',
     'common.refresh': 'Refresh',
     'common.copied': 'Copied',
     'common.copy': 'Copy',
@@ -8509,6 +8578,9 @@ const translations: Record<Lang, Record<string, string>> = {
           </section>
           <section v-else-if="activePage === 'media'" class="page">
             <MediaStudio />
+          </section>
+          <section v-else-if="activePage === 'standards'" class="page">
+            <StandardsPanel />
           </section>
         </n-layout-content>
       </n-layout>

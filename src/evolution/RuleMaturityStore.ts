@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
 import {
+  approveRuleMaturity,
   createShadowRuleMaturity,
   evaluateRulePromotion,
   recordShadowHit,
@@ -12,6 +13,7 @@ import {
 } from './RuleMaturity.js'
 
 const MAX_EVIDENCE_ARTIFACT_BYTES = 10 * 1024 * 1024
+let writeSequence = 0
 
 function verifyArtifactFile(realArtifactPath: string, expectedSize: number, expectedEvidenceId: string, sizeLabel: string): void {
   const fd = openSync(realArtifactPath, 'r')
@@ -225,6 +227,67 @@ export class PersistentRuleMaturityStore {
     return evaluateRulePromotion(record, thresholds)
   }
 
+  /** 将已满足成熟度门槛的规则从 `shadow` 推进至 `candidate-hook`（仍不写入生产 Hook）。 */
+  transitionToCandidateHook(
+    ruleId: string,
+    thresholds: RulePromotionThresholds = {},
+    now = Date.now(),
+  ): RuleMaturityRecord {
+    return this.withLock(ruleId, () => {
+      const current = this.get(ruleId)
+      if (!current) throw new Error(`Shadow maturity record not found: ${ruleId}`)
+      if (current.stage !== 'shadow') {
+        throw new Error(`Rule ${ruleId} must be in shadow stage before candidate-hook transition (current: ${current.stage})`)
+      }
+      const decision = evaluateRulePromotion(current, thresholds)
+      if (!decision.eligible) {
+        throw new Error(`Rule ${ruleId} is not eligible for candidate-hook: ${decision.blockers.join('; ')}`)
+      }
+      const updated: RuleMaturityRecord = {
+        ...current,
+        stage: 'candidate-hook',
+        updatedAt: now,
+      }
+      this.write(updated)
+      return updated
+    })
+  }
+
+  /** 仅允许经人工批准从 `candidate-hook` 晋级至 `approved-blocking`。 */
+  approveBlocking(
+    ruleId: string,
+    approvedBy: string,
+    thresholds: RulePromotionThresholds = {},
+    now = Date.now(),
+  ): RuleMaturityRecord {
+    return this.withLock(ruleId, () => {
+      const current = this.get(ruleId)
+      if (!current) throw new Error(`Shadow maturity record not found: ${ruleId}`)
+      if (current.stage !== 'candidate-hook') {
+        throw new Error(`Rule ${ruleId} must be in candidate-hook stage before blocking approval (current: ${current.stage})`)
+      }
+      const updated = approveRuleMaturity(current, approvedBy, now, thresholds)
+      this.write(updated)
+      return updated
+    })
+  }
+
+  /** 回滚后将成熟度记录降回 `shadow` 并清除批准签章。 */
+  demoteToShadow(ruleId: string, now = Date.now()): RuleMaturityRecord {
+    return this.withLock(ruleId, () => {
+      const current = this.get(ruleId)
+      if (!current) throw new Error(`Shadow maturity record not found: ${ruleId}`)
+      const { approvedBy: _removedBy, approvedAt: _removedAt, ...rest } = current
+      const updated: RuleMaturityRecord = {
+        ...rest,
+        stage: 'shadow',
+        updatedAt: now,
+      }
+      this.write(updated)
+      return updated
+    })
+  }
+
   private withLock<T>(ruleId: string, operation: () => T): T {
     mkdirSync(this.recordsDir, { recursive: true })
     const lockPath = `${this.recordPath(ruleId)}.lock`
@@ -248,7 +311,7 @@ export class PersistentRuleMaturityStore {
   private write(record: RuleMaturityRecord): void {
     mkdirSync(this.recordsDir, { recursive: true })
     const path = this.recordPath(record.ruleId)
-    const temporary = `${path}.${process.pid}.${record.updatedAt}.tmp`
+    const temporary = `${path}.${process.pid}.${record.updatedAt}.${++writeSequence}.tmp`
     writeFileSync(temporary, JSON.stringify(record, null, 2), { encoding: 'utf-8', flag: 'wx' })
     renameSync(temporary, path)
   }

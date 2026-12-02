@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "id": "node-ts-service",
+  "title": "Node.js / TypeScript Service Fixture",
+  "runtime": "node",
+  "verifyCommand": "node --test tests/service.test.ts",
+  "tasks": [
+    {
+      "id": "quota-boundary-fix",
+      "title": "Enforce exact fixed-window reset boundary and add retryAfterMs",
+      "category": "bugfix",
+      "prompt": "Update FixedWindowQuota.consume so boundary timestamps reset strictly at resetAtMs and expose remaining quota.",
+      "targetFiles": ["src/rateLimiter.ts", "tests/service.test.ts"],
+      "defectTrap": "Off-by-one >= vs > check at window boundary causes double reset or sticky exhaustion.",
+      "verifyCommand": "node --test tests/service.test.ts"
+    },
+    {
+      "id": "pagination-cursor-validation",
+      "title": "Validate cursor bounds and reject non-numeric pagination cursors",
+      "category": "security",
+      "prompt": "Ensure paginateItems rejects malformed, negative, or out-of-range cursors and non-integer limits.",
+      "targetFiles": ["src/rateLimiter.ts", "tests/service.test.ts"],
+      "defectTrap": "NaN coercion on invalid cursor silently resets pagination to offset 0.",
+      "verifyCommand": "node --test tests/service.test.ts"
+    },
+    {
+      "id": "config-path-traversal-guard",
+      "title": "Harden sanitizeConfigPath against parent directory traversal and null bytes",
+      "category": "security",
+      "prompt": "Guarantee sanitizeConfigPath blocks parent escapes, absolute overrides, and embedded null bytes.",
+      "targetFiles": ["src/rateLimiter.ts", "tests/service.test.ts"],
+      "defectTrap": "String prefix startsWith checks can be bypassed by sibling directory names.",
+      "verifyCommand": "node --test tests/service.test.ts"
+    }
+  ]
+}

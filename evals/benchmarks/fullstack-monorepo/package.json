@@ -1,0 +1,9 @@
+{
+  "name": "@scale-benchmark/fullstack-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test packages/shared/test.ts packages/api/test.ts packages/web/test.ts"
+  }
+}

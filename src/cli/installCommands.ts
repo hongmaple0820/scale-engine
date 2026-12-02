@@ -7,6 +7,8 @@ import {
   type CustomerInstallReport,
   type DependencyPackChoice,
 } from '../setup/CustomerInstall.js'
+import { syncGlobalStandards } from '../standards/GlobalStandardsManager.js'
+import { ensureEvolutionDirs } from '../standards/StandardsEvolution.js'
 
 export const installCommand = defineCommand({
   meta: {
@@ -34,11 +36,35 @@ export const installCommand = defineCommand({
     'memory-endpoint': { type: 'string', description: 'Optional memory provider endpoint' },
     'memory-write-mode': { type: 'string', description: 'Memory write mode: disabled, candidate-only, enabled' },
     'allow-external-write': { type: 'boolean', default: false, description: 'Allow external memory writes' },
+    global: { type: 'boolean', default: false, description: 'Install/sync global engineering standards across all detected or specified agents' },
+    all: { type: 'boolean', default: false, description: 'With --global, write rules for all 23+ supported agents regardless of local detection' },
+    agents: { type: 'string', default: '', description: 'Comma-separated agent ids for --global sync' },
+    'dry-run': { type: 'boolean', default: false, description: 'Preview global sync targets without writing files' },
     json: { type: 'boolean', default: false, description: 'Output machine-readable install report' },
   },
   async run({ args }) {
     const explicitLang = optionalString(args.lang)
     const lang = resolveCliLanguage({ lang: explicitLang, projectDir: String(args.dir ?? PROJECT_DIR) })
+    if (isTruthyFlag(args.global)) {
+      const agents = parseCommaList(args.agents)
+      const dryRun = isTruthyFlag(args['dry-run'])
+      if (!dryRun) ensureEvolutionDirs()
+      const syncReport = syncGlobalStandards({
+        all: isTruthyFlag(args.all),
+        agents: agents.length > 0 ? agents : undefined,
+        dryRun,
+      })
+      if (args.json) {
+        console.log(JSON.stringify(syncReport, null, 2))
+      } else {
+        console.log(`SCALE Global Standards Sync (${syncReport.syncedCount}/${syncReport.totalSelected} agents)`)
+        for (const item of syncReport.targets) {
+          console.log(`  [${item.status}] ${item.id} (${item.displayName}) -> ${item.rulePath}`)
+        }
+        console.log(`  Shared skills -> ${syncReport.sharedSkillsDir}`)
+      }
+      return
+    }
     try {
       const pack = parseInstallPack(args.pack)
       if (!isTruthyFlag(args.json)) console.log(renderInstallBanner(lang))

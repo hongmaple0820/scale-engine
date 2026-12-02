@@ -269,6 +269,13 @@ export class Doctor {
       if (hookEventsRecord && typeof hookEventsRecord === 'object') {
         hookContainers.push(...Object.values(hookEventsRecord).flatMap((value: unknown) => Array.isArray(value) ? value : []))
       }
+      // Antigravity 原生形态：{ "<hook-name>": { SessionStart: [...], PreToolUse: [...], PostToolUse: [...], PreInvocation: [...], Stop: [...] } }
+      for (const [key, value] of Object.entries(content as Record<string, unknown>)) {
+        if (key === 'hooks' || key === 'permissions' || !value || typeof value !== 'object' || Array.isArray(value)) continue
+        for (const eventList of Object.values(value as Record<string, unknown>)) {
+          if (Array.isArray(eventList)) hookContainers.push(...eventList)
+        }
+      }
       const hookEntries = collectHookEntries(hookContainers)
       const hasScaleHooks = hookEntries.some((entry) => {
         const command = typeof entry.command === 'string' ? entry.command : ''

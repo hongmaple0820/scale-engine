@@ -189,4 +189,15 @@ describe('ZCode — Doctor + SkillDiscovery', () => {
     expect(report.checks.find((c) => c.name === 'Agent settings')?.message).toContain('zcode')
     expect(report.checks.find((c) => c.name === 'Knowledge doc')?.message).toContain('AGENTS.md')
   })
+
+  it('buildPluginManifest exposes mcpStdio entrypoint and SEP-1865 dashboard resource', () => {
+    const adapter = new ZCodeAdapter()
+    const manifest = adapter.buildPluginManifest('F:/maple/scale-engine', '0.58.0')
+    expect(manifest.name).toBe('scale-engine')
+    expect(manifest.hooks).toBe('../config.json')
+    expect(manifest.skills).toBe('../skills')
+    expect(manifest.mcpServers.scale.args[0]).toContain('dist/api/mcpStdio.js')
+    expect(manifest.ui.protocol).toBe('mcp-apps-sep-1865')
+    expect(manifest.ui.resourceUri).toBe('ui://scale/dashboard.html')
+  })
 })

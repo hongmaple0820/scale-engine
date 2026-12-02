@@ -31,7 +31,7 @@ export interface OpenCommandReport {
   nextActions: string[]
 }
 
-interface OpenCommandDeps {
+export interface OpenCommandDeps {
   ensureService?: (options: DashboardServiceOptions) => DashboardServiceStatus
   waitForService?: (options: DashboardServiceOptions, timeoutMs?: number) => DashboardServiceStatus
   openBrowser?: (url: string) => BrowserOpenResult

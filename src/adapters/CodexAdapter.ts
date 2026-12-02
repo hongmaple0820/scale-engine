@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { homedir } from 'node:os'
 import type { IAgentAdapter, AdapterConfig, InitResult, SettingsJson } from './ClaudeCodeAdapter.js'
 import { renderAgentFullWorkflowGuidance } from './AgentKnowledgeDoc.js'
+import { buildCodexMcpTomlBlock } from './AgentPluginManifest.js'
 
 // ============================================================================
 // Codex CLI Adapter
@@ -61,6 +62,11 @@ auto_approve = ["scale *"]
 [environment]
 SCALE_AGENT = "codex"
 `
+  }
+
+  /** 构建 Codex `config.toml` 中用于挂载 SCALE MCP 与 SEP-1865 能力的 TOML 区块。 */
+  buildMcpTomlSection(packageRoot: string): string {
+    return buildCodexMcpTomlBlock(packageRoot, this.scaleDir)
   }
 
   mergeSettings(existing: SettingsJson): SettingsJson {

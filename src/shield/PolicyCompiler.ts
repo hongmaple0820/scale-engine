@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { logger } from '../core/logger.js'
 import { serializeCommandRules } from './ProtectedPaths.js'
+import { AntigravityAdapter } from '../adapters/AntigravityAdapter.js'
 
 // ---------------------------------------------------------------------------
 // Policy YAML types
@@ -115,6 +116,7 @@ export interface CompilerOutput {
     codex: string
     cursor: string
     zcode: string
+    antigravity?: string
   }
   policyHash: string
 }
@@ -358,6 +360,7 @@ export class PolicyCompiler {
         codex: join(projectDir, '.codex', 'hooks.json'),
         cursor: join(projectDir, '.cursor', 'hooks.json'),
         zcode: join(projectDir, '.zcode', 'config.json'),
+        antigravity: join(projectDir, '.agents', 'hooks.json'),
       },
       policyHash,
     }
@@ -378,6 +381,9 @@ export class PolicyCompiler {
 
     // ZCode .zcode/config.json（hooks.events 嵌套格式）
     this.patchZcodeSettings(output)
+
+    // Antigravity .agents/hooks.json（顶层具名 hook 契约）
+    this.patchAntigravityHooks(output)
   }
 
   /**
@@ -753,6 +759,23 @@ try {
       mkdirSync(dir, { recursive: true })
       writeFileSync(settingsPath, JSON.stringify(config, null, 2))
       logger.info({ harness: 'zcode' }, 'Shield hooks config patched')
+    }
+  }
+
+  private patchAntigravityHooks(output: CompilerOutput): void {
+    const hooksPath = output.settingsPatches.antigravity
+    if (!hooksPath) return
+    const dir = hooksPath.replace(/[/\\][^/\\]+$/, '')
+    if (!existsSync(dir)) return
+    try {
+      const adapter = new AntigravityAdapter()
+      const existing = existsSync(hooksPath)
+        ? (JSON.parse(readFileSync(hooksPath, 'utf-8')) as Record<string, unknown>)
+        : {}
+      writeFileSync(hooksPath, JSON.stringify(adapter.mergeAntigravityHooks(existing), null, 2), 'utf-8')
+      logger.info({ harness: 'antigravity' }, 'Shield hooks config patched')
+    } catch (err) {
+      logger.warn({ err, harness: 'antigravity' }, 'Failed to patch antigravity hooks.json')
     }
   }
 

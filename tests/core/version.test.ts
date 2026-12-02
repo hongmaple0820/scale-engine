@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { getScaleEngineVersion, getScaleEngineReleaseManifest, SCALE_ENGINE_VERSION } from '../../src/version.js'
 
@@ -48,5 +49,47 @@ describe('version', () => {
     const workflow = readFileSync('.github/workflows/publish.yml', 'utf-8')
     expect(workflow).toContain('TAG_VERSION="${GITHUB_REF_NAME#v}"')
     expect(workflow).toContain('run: npm run release:check')
+    expect(workflow).toContain('verify-release-manifest.mjs')
+    expect(workflow).toContain('npm publish --access public --provenance')
+    expect(workflow).toContain('verify-published:')
+    expect(workflow).toContain('post-publish-smoke.mjs --mode registry')
+  })
+
+  it('exposes release manifest verification and tarball/registry smoke scripts', () => {
+    const packageJson = JSON.parse(readFileSync('package.json', 'utf-8')) as { scripts: Record<string, string> }
+    expect(packageJson.scripts['release:verify-manifest']).toBe('node scripts/release/verify-release-manifest.mjs')
+    expect(packageJson.scripts['smoke:tarball']).toContain('--mode tarball')
+    expect(packageJson.scripts['smoke:post-publish']).toContain('--mode registry')
+    expect(packageJson.scripts['release:check']).toContain('npm run release:verify-manifest')
+    expect(packageJson.scripts['release:check']).toContain('npm run smoke:tarball')
+  })
+
+  it('explicitly documents vscode-extension as independent and paused for v1.0 Beta', () => {
+    expect(existsSync('vscode-extension/README.md')).toBe(true)
+    const readme = readFileSync('vscode-extension/README.md', 'utf-8')
+    expect(readme).toContain('Paused')
+    expect(readme).toContain('v1.0.0-beta.1')
+  })
+
+  it('verifies built release-manifest.json and rejects mismatched expected version or SHA', () => {
+    if (!existsSync('dist/release-manifest.json')) return
+    const okOut = execFileSync(process.execPath, ['scripts/release/verify-release-manifest.mjs', '--json'], {
+      encoding: 'utf-8',
+    })
+    const parsed = JSON.parse(okOut) as { ok: boolean; version: string }
+    expect(parsed.ok).toBe(true)
+    expect(parsed.version).toBe(SCALE_ENGINE_VERSION)
+
+    expect(() => execFileSync(
+      process.execPath,
+      ['scripts/release/verify-release-manifest.mjs', '--expected-version', '9.9.9'],
+      { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] },
+    )).toThrow()
+
+    expect(() => execFileSync(
+      process.execPath,
+      ['scripts/release/verify-release-manifest.mjs', '--expected-sha', '0'.repeat(40)],
+      { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'] },
+    )).toThrow()
   })
 })

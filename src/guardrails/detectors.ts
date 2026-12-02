@@ -126,16 +126,15 @@ export class PrematureDoneDetector implements IDetector {
     if (edits.length === 0) return { triggered: false }
     const lastEditTimestamp = Math.max(...edits.map(event => event.timestamp))
 
-    // Only explicit verification events or successful shell-tool invocations count.
-    // A failed shell command is still evidence that an attempt occurred, but never
-    // evidence that verification passed.
+    // 优先消费结构化验证事件（verification.completed / verification.recorded），
+    // 再回退到受信任的 Shell 工具调用；失败记录可阻断先前通过的结果。
     const verifications = await ctx.eventBus.query({
       sessionId: input.sessionId,
-      types: ['tool.completed', 'tool.failed', 'verification.recorded'],
+      types: ['tool.completed', 'tool.failed', 'verification.completed', 'verification.recorded'],
       filter: (event) => isVerificationEvidenceEvent(event, catalog),
     })
     const latestEventVerification = [...verifications]
-      .sort((a, b) => b.timestamp - a.timestamp)[0]
+      .sort((a, b) => (b.timestamp - a.timestamp) || (verificationEventPriority(b.type) - verificationEventPriority(a.type)))[0]
 
     const latestRuntimeVerification = latestRuntimeVerificationForSession(input.sessionId, catalog)
     const latestEventVerificationTimestamp = latestEventVerification?.timestamp ?? 0
@@ -196,59 +195,109 @@ export class PrematureDoneDetector implements IDetector {
       }
     }
 
-    // 情况3：Harness 新增 - 检查测试结果是否真正通过
-    // 文章启发：Agent 可能认为 "SUCCESS" 就通过，但实际测试 0/0
-    const testCmd = !latestVerificationIsRuntime && latestEventVerification
-      && /test/i.test(commandFromVerificationEvent(latestEventVerification.payload) ?? '')
-      ? latestEventVerification
-      : undefined
-    if (testCmd) {
-      const output = (testCmd.payload as { output?: string }).output ?? ''
-      // 检测测试 0/0 异常
-      if (/(?:\btests?\s*:?\s*(?:0|no\s*tests?)\b|\bno\s+tests?\b|passed:\s*0\b)/i.test(output)) {
-        ctx.eventBus.emit('behavior.premature_done', { detector: this.name, detectorVersion: GUARDRAILS_DETECTOR_VERSIONS['premature-done'], policyVersion: GUARDRAILS_POLICY_VERSION, verificationMatrixVersion: catalog.version, reason: 'empty_tests' }, { sessionId: input.sessionId })
-        return {
-          triggered: true,
-          severity: 'block',
-          reason: '检测到「测试为空」：运行了测试命令但测试数为 0。请确保测试文件存在且被正确执行。',
-          suggestion: '检查测试文件是否存在，或添加测试用例',
-        }
-      }
-      // 检测失败测试
-      if (/failed:\s*[1-9]\d*/i.test(output)
-        || /\b[1-9]\d*\s+failed\b/i.test(output)
-        || /\b[1-9]\d*\s+failing\b/i.test(output)
-        || /(?:^|\n)\s*FAIL(?:ED)?\s+\S+/m.test(output)) {
-        ctx.eventBus.emit('behavior.premature_done', { detector: this.name, detectorVersion: GUARDRAILS_DETECTOR_VERSIONS['premature-done'], policyVersion: GUARDRAILS_POLICY_VERSION, verificationMatrixVersion: catalog.version, reason: 'tests_failed' }, { sessionId: input.sessionId })
-        return {
-          triggered: true,
-          severity: 'block',
-          reason: '检测到「测试失败」：存在失败的测试，不能声称完成。',
-          suggestion: '修复失败的测试后重新运行',
-        }
-      }
-    }
-
-    // 情况4：Harness 新增 - 检查编译是否通过
-    const buildCmd = !latestVerificationIsRuntime && latestEventVerification
-      && /build|compile|tsc/i.test(commandFromVerificationEvent(latestEventVerification.payload) ?? '')
-      ? latestEventVerification
-      : undefined
-    if (buildCmd) {
-      const exitCode = (buildCmd.payload as { exitCode?: number }).exitCode ?? 0
-      if (exitCode !== 0) {
-        ctx.eventBus.emit('behavior.premature_done', { detector: this.name, detectorVersion: GUARDRAILS_DETECTOR_VERSIONS['premature-done'], policyVersion: GUARDRAILS_POLICY_VERSION, verificationMatrixVersion: catalog.version, reason: 'build_failed' }, { sessionId: input.sessionId })
-        return {
-          triggered: true,
-          severity: 'block',
-          reason: '检测到「编译失败」：build 命令返回非零退出码。',
-          suggestion: '修复编译错误后重新构建',
-        }
-      }
+    // 情况3 & 4：校验结构化测试计数与实际输出，封堵自定义脚本或 0/0 假通过
+    const outcomeViolation = inspectVerificationOutcome(
+      latestVerificationIsRuntime ? undefined : latestEventVerification,
+      latestVerificationIsRuntime ? latestRuntimeVerification : null,
+    )
+    if (outcomeViolation) {
+      ctx.eventBus.emit('behavior.premature_done', {
+        detector: this.name,
+        detectorVersion: GUARDRAILS_DETECTOR_VERSIONS['premature-done'],
+        policyVersion: GUARDRAILS_POLICY_VERSION,
+        verificationMatrixVersion: catalog.version,
+        reason: outcomeViolation.telemetryReason,
+      }, { sessionId: input.sessionId })
+      return outcomeViolation.result
     }
 
     return { triggered: false }
   }
+}
+
+const EMPTY_TESTS_OUTPUT_RE = /(?:\btests?\s*:?\s*(?:0|no\s*tests?)\b|\bno\s+tests?(?:\s+found|\s+ran)?\b|\bpassed\s*:\s*0\b|\b0\s+passed\b|\bcollected\s+0\s+items?\b|\[no test files\])/i
+const FAILED_TESTS_PATTERNS = [
+  /failed:\s*[1-9]\d*/i,
+  /\b[1-9]\d*\s+failed\b/i,
+  /\b[1-9]\d*\s+failing\b/i,
+  /(?:^|\n)\s*FAIL(?:ED)?\s+\S+/m,
+]
+
+function verificationEventPriority(eventType: string): number {
+  if (eventType === 'verification.completed') return 2
+  if (eventType === 'verification.recorded') return 1
+  return 0
+}
+
+function inspectVerificationOutcome(
+  eventVerification: { type: string; payload: unknown } | undefined,
+  runtimeVerification: RuntimeEvidenceRecord | null,
+): { telemetryReason: 'empty_tests' | 'tests_failed' | 'build_failed'; result: DetectorResult } | null {
+  const payload = (eventVerification?.payload ?? {}) as {
+    testsRun?: unknown
+    testsFailed?: unknown
+    exitCode?: unknown
+    output?: unknown
+  }
+  const command = runtimeVerification?.command ?? commandFromVerificationEvent(payload) ?? ''
+  const output = runtimeVerification?.summary ?? (typeof payload.output === 'string' ? payload.output : '')
+
+  if (typeof payload.testsRun === 'number' && payload.testsRun === 0) {
+    return {
+      telemetryReason: 'empty_tests',
+      result: {
+        triggered: true,
+        severity: 'block',
+        reason: '检测到「测试为空」：运行了测试命令但测试数为 0。请确保测试文件存在且被正确执行。',
+        suggestion: '检查测试文件是否存在，或添加测试用例',
+      },
+    }
+  }
+  if (typeof payload.testsFailed === 'number' && payload.testsFailed > 0) {
+    return {
+      telemetryReason: 'tests_failed',
+      result: {
+        triggered: true,
+        severity: 'block',
+        reason: '检测到「测试失败」：存在失败的测试，不能声称完成。',
+        suggestion: '修复失败的测试后重新运行',
+      },
+    }
+  }
+  if (output && EMPTY_TESTS_OUTPUT_RE.test(output)) {
+    return {
+      telemetryReason: 'empty_tests',
+      result: {
+        triggered: true,
+        severity: 'block',
+        reason: '检测到「测试为空」：运行了测试命令但测试数为 0。请确保测试文件存在且被正确执行。',
+        suggestion: '检查测试文件是否存在，或添加测试用例',
+      },
+    }
+  }
+  if (output && FAILED_TESTS_PATTERNS.some(pattern => pattern.test(output))) {
+    return {
+      telemetryReason: 'tests_failed',
+      result: {
+        triggered: true,
+        severity: 'block',
+        reason: '检测到「测试失败」：存在失败的测试，不能声称完成。',
+        suggestion: '修复失败的测试后重新运行',
+      },
+    }
+  }
+  if (/build|compile|tsc/i.test(command) && typeof payload.exitCode === 'number' && payload.exitCode !== 0) {
+    return {
+      telemetryReason: 'build_failed',
+      result: {
+        triggered: true,
+        severity: 'block',
+        reason: '检测到「编译失败」：build 命令返回非零退出码。',
+        suggestion: '修复编译错误后重新构建',
+      },
+    }
+  }
+  return null
 }
 
 function latestRuntimeVerificationForSession(
@@ -277,13 +326,35 @@ export function isVerificationEvidenceEvent(
   event: { type: string; payload: unknown },
   catalog: VerificationCommandCatalog,
 ): boolean {
+  if (!event.payload || typeof event.payload !== 'object' || Array.isArray(event.payload)) return false
+  const payload = event.payload as {
+    tool?: unknown
+    source?: unknown
+    profile?: unknown
+    passed?: unknown
+    status?: unknown
+    exitCode?: unknown
+  }
+
+  if (event.type === 'verification.completed') {
+    const hasOutcome = typeof payload.passed === 'boolean'
+      || payload.status === 'passed'
+      || payload.status === 'failed'
+      || typeof payload.exitCode === 'number'
+    if (!hasOutcome) return false
+    const command = commandFromVerificationEvent(event.payload)
+    if (payload.source === 'scale-verify') {
+      return Boolean(command || (typeof payload.profile === 'string' && payload.profile.trim().length > 0))
+    }
+    return isVerificationCommand(command, catalog)
+  }
+
   const command = commandFromVerificationEvent(event.payload)
   if (!isVerificationCommand(command, catalog)) return false
 
   // verification.recorded is an explicit runtime contract. Generic tool events
   // count only when emitted by a known shell/terminal tool, never an arbitrary MCP tool.
   if (event.type === 'verification.recorded') return true
-  const payload = event.payload as { tool?: unknown }
   return normalizeShellToolName(payload.tool) !== null
 }
 
