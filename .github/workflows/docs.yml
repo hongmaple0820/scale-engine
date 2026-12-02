@@ -34,7 +34,7 @@ jobs:
             printf '# SCALE Engine Docs\n\nSee [README](README.md) and [docs index](docs/README.md).\n' > _site/index.md
           fi
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
       - id: deployment
