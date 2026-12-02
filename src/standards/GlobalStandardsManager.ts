@@ -27,7 +27,7 @@ import {
   scaffoldClaudePluginBundle,
   scaffoldMagpieLibraryPluginBundle,
   scaffoldOpenCodeShieldPlugin,
-  scaffoldZCodePluginBundle,
+  scaffoldZCodePluginBundle,\n  copyScaleBrandAssets,
 } from '../adapters/AgentPluginManifest.js'
 
 const MARKER_BEGIN = '<!-- SCALE-STANDARDS:BEGIN -->'
