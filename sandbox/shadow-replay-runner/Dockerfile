@@ -1,6 +1,9 @@
-# The build workflow records the resolved image digest. Production adapter configuration
-# must use that digest, never this mutable build tag.
-FROM python:3.13-alpine
+# Pin the Docker Official Image multi-platform index digest so rebuilds cannot
+# silently resolve a newer Python/Alpine base. Refresh this digest deliberately.
+FROM python:3.13-alpine@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
+
+LABEL org.opencontainers.image.base.name="docker.io/library/python:3.13-alpine" \
+      org.opencontainers.image.base.digest="sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
