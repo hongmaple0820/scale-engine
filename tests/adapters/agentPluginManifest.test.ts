@@ -5,7 +5,6 @@ import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   buildClaudePluginManifest,
-  copyScaleBrandAssets,
   buildCodexMcpTomlBlock,
   buildMcpJsonPayload,
   buildOpenCodeMcpServerEntry,
