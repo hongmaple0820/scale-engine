@@ -77,6 +77,15 @@ jobs:
             npm publish --access public --provenance
           fi
 
+      - name: Build offline plugin & release bundles
+        run: |
+          npm ci --prefix packages/dsh-scale
+          npm run build --prefix packages/dsh-scale
+          mkdir -p dist/release-bundles
+          npm pack --pack-destination dist/release-bundles
+          npm pack --prefix packages/dsh-scale --pack-destination ../../dist/release-bundles
+          npm run release:bundles
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -85,9 +94,12 @@ jobs:
           # Extract changelog section for this version
           NOTES=$(awk "/^## ${VERSION} -/{found=1; next} /^## [0-9]/{if(found) exit} found{print}" CHANGELOG.md)
           if gh release view "v${VERSION}" >/dev/null 2>&1; then
-            echo "Release v${VERSION} already exists — skipping."
+            gh release upload "v${VERSION}" dist/release-bundles/*.zip dist/release-bundles/*.tgz dist/release-bundles/SHA256SUMS.txt --clobber
           else
             gh release create "v${VERSION}" \
+              dist/release-bundles/*.zip \
+              dist/release-bundles/*.tgz \
+              dist/release-bundles/SHA256SUMS.txt \
               --title "v${VERSION}" \
               --notes "${NOTES:-Release v${VERSION}}"
           fi

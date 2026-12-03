@@ -35,19 +35,28 @@ export function resolveLogLevel(): string {
   return 'warn'
 }
 
-export const logger = pino({
-  level: resolveLogLevel(),
-  redact: {
-    paths: SENSITIVE_LOG_PATHS,
-    censor: '[REDACTED]',
+const usePrettyTransport =
+  process.env.NODE_ENV !== 'production'
+  && process.env.SCALE_STANDALONE_BUNDLE !== '1'
+  && process.env.SCALE_LOG_PLAIN !== '1'
+
+export const logger = pino(
+  {
+    level: resolveLogLevel(),
+    redact: {
+      paths: SENSITIVE_LOG_PATHS,
+      censor: '[REDACTED]',
+    },
+    ...(usePrettyTransport
+      ? {
+          transport: {
+            target: 'pino-pretty',
+            options: { colorize: true, translateTime: 'HH:MM:ss.l' },
+          },
+        }
+      : {}),
   },
-  transport:
-    process.env.NODE_ENV === 'production'
-      ? undefined
-      : {
-          target: 'pino-pretty',
-          options: { colorize: true, translateTime: 'HH:MM:ss.l' },
-        },
-})
+  usePrettyTransport ? undefined : pino.destination(2),
+)
 
 export type Logger = typeof logger

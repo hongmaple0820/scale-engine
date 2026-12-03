@@ -62,15 +62,34 @@ describe('ScaleMCPServer SEP-1865 Dashboard App & scale_open_dashboard', () => {
     expect(result.capabilities.resources).toEqual({})
   })
 
-  it('tools/list includes scale_open_dashboard with ui://scale/dashboard.html metadata', async () => {
+  it('tools/list includes scale_open_dashboard with global+aux_pane entrypoints and app-only interactive tools', async () => {
     const res = await server.handleRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
     const tools = (res.result as { tools: Array<{ name: string; _meta?: Record<string, unknown> }> }).tools
     const openTool = tools.find(t => t.name === 'scale_open_dashboard')
     expect(openTool).toBeDefined()
     expect((openTool?._meta?.ui as { resourceUri?: string })?.resourceUri).toBe(SCALE_DASHBOARD_APP_URI)
+    const agyUi = openTool?._meta?.['com.google.antigravity/ui'] as {
+      entrypoints?: Array<{ type: string; title: string }>
+    }
+    expect(agyUi?.entrypoints?.map(e => e.type)).toEqual(expect.arrayContaining(['aux_pane', 'global']))
+
+    const stateTool = tools.find(t => t.name === 'scale_app_state')
+    const actionTool = tools.find(t => t.name === 'scale_app_action')
+    expect((stateTool?._meta?.ui as { visibility?: string[] })?.visibility).toEqual(['app'])
+    expect((actionTool?._meta?.ui as { visibility?: string[] })?.visibility).toEqual(['app'])
   })
 
-  it('tools/call scale_open_dashboard opens browser via injected deps and returns structuredContent', async () => {
+  it('sidebar empty-arg launch of scale_open_dashboard skips browser popup while explicit args open browser', async () => {
+    const sidebarRes = await server.handleRequest({
+      jsonrpc: '2.0',
+      id: 30,
+      method: 'tools/call',
+      params: { name: 'scale_open_dashboard', arguments: {} },
+    })
+    const sidebarContent = (sidebarRes.result as { structuredContent?: Record<string, unknown> }).structuredContent
+    expect(sidebarContent?.openedInBrowser).toBe(false)
+    expect(openedUrls).toEqual([])
+
     const res = await server.handleRequest({
       jsonrpc: '2.0',
       id: 3,
@@ -110,10 +129,23 @@ describe('ScaleMCPServer SEP-1865 Dashboard App & scale_open_dashboard', () => {
     expect(contents).toHaveLength(1)
     expect(contents[0].mimeType).toBe(SCALE_DASHBOARD_APP_MIME)
     expect(contents[0].text).toContain('SCALE Governance Dashboard')
+    expect(contents[0].text).toContain('ui/initialize')
+    expect(contents[0].text).toContain('ui/notifications/initialized')
     expect(contents[0].text).toContain('ui/notifications/tool-result')
-    expect(contents[0].text).toContain("method: 'tools/call'")
+    expect(contents[0].text).toContain("'tools/call'")
     expect(contents[0].text).toContain('scale_stats')
+    expect(contents[0].text).toContain('scale_app_state')
     expect(contents[0].text).toContain('data-page="shadow-replay"')
     expect(contents[0].text).not.toMatch(/<script[^>]+src=["']https?:\/\//i)
+
+    const appStateRes = await server.handleRequest({
+      jsonrpc: '2.0',
+      id: 6,
+      method: 'tools/call',
+      params: { name: 'scale_app_state', arguments: {} },
+    })
+    const appState = (appStateRes.result as { structuredContent?: { version?: string; agents?: unknown[] } }).structuredContent
+    expect(appState?.version).toBeTruthy()
+    expect(Array.isArray(appState?.agents)).toBe(true)
   })
 })

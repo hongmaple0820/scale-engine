@@ -14,13 +14,13 @@ export type GlobalRuleMergeMode =
 
 /**
  * 宿主可视化面板支持能力等级：
- * - antigravity-sidecar: 原生 Sidecar Web UI 侧栏整页嵌入 + 浏览器兜底
+ * - antigravity-mcp-app: 原生 SEP-1865 MCP App（左侧边栏 global + 右侧栏 aux_pane）+ 浏览器兜底
  * - dsh-toolview: 会话内 toolview 卡片 + /scale-dashboard 浏览器拉起
  * - mcp-app-capable: 支持或兼容 MCP Apps (SEP-1865) 视图 + scale open 浏览器兜底
  * - browser-fallback: 纯终端或无统一侧栏宿主，统一引导 scale open 在浏览器查看
  */
 export type AgentUiPanelMode =
-  | 'antigravity-sidecar'
+  | 'antigravity-mcp-app'
   | 'dsh-toolview'
   | 'mcp-app-capable'
   | 'browser-fallback'
@@ -70,7 +70,7 @@ export const GLOBAL_AGENT_REGISTRY: readonly GlobalAgentSpec[] = [
     ruleMergeMode: 'antigravity-plugin',
     supportsHooks: true,
     supportsAlwaysOnFrontmatter: true,
-    uiPanelMode: 'antigravity-sidecar',
+    uiPanelMode: 'antigravity-mcp-app',
   },
   {
     id: 'gemini',
@@ -352,9 +352,9 @@ export function describeAgentUiPanel(
     }
   }
   const table: Record<AgentUiPanelMode, { label: string; openHint: string }> = {
-    'antigravity-sidecar': {
-      label: '原生 Sidecar 侧栏面板',
-      openHint: '重载 Antigravity 后在右侧面板 "+" 菜单打开 SCALE Dashboard；也可运行 scale open 在浏览器打开',
+    'antigravity-mcp-app': {
+      label: '原生 MCP App 侧栏面板',
+      openHint: '在 Antigravity 左侧全局导航栏或右侧栏 "+" 菜单打开 SCALE Dashboard；也可运行 scale open 在浏览器打开',
     },
     'dsh-toolview': {
       label: 'DSH 工具卡片 + 浏览器控制台',

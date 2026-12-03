@@ -94,7 +94,9 @@ describe('GlobalLifecycleManager', () => {
 
     const beforeStatus = new Map(inspectAllGlobalAgents({ homeDir: tmpHome }).map(a => [a.id, a]))
     expect(beforeStatus.get('antigravity')?.installed).toBe(true)
-    expect(beforeStatus.get('antigravity')?.capabilities.sidecar).toBe(true)
+    expect(beforeStatus.get('antigravity')?.capabilities.mcp).toBe(true)
+    expect(beforeStatus.get('antigravity')?.capabilities.pluginBundle).toBe(true)
+    expect(beforeStatus.get('antigravity')?.capabilities.sidecar).toBe(false)
     expect(beforeStatus.get('opencode')?.capabilities.hooks).toBe(true)
     expect(beforeStatus.get('opencode')?.capabilities.mcp).toBe(true)
     expect(beforeStatus.get('codex')?.capabilities.mcp).toBe(true)
@@ -123,12 +125,12 @@ describe('GlobalLifecycleManager', () => {
     // User configs are preserved verbatim
     const agyCfg = JSON.parse(readFileSync(join(tmpHome, '.gemini', 'config', 'config.json'), 'utf-8')) as {
       plugins: Record<string, unknown>
-      sidecars: Record<string, unknown>
+      sidecars?: Record<string, unknown>
       userSettings: Record<string, unknown>
     }
     expect(agyCfg.plugins['obsidian-prism']).toBeDefined()
     expect(agyCfg.plugins['scale-engine']).toBeUndefined()
-    expect(agyCfg.sidecars['scale-engine/dashboard']).toBeUndefined()
+    expect(agyCfg.sidecars?.['scale-engine/dashboard']).toBeUndefined()
     expect(agyCfg.userSettings.theme).toBe('dark')
 
     const claudeMd = readFileSync(join(tmpHome, '.claude', 'CLAUDE.md'), 'utf-8')
@@ -248,5 +250,78 @@ describe('GlobalLifecycleManager', () => {
     expect(autoRes.triggered).toBe(true)
     expect(autoRes.apply?.applied).toBe(true)
     expect(executed[0]).toContain('@hongmaple0820/scale-engine@0.59.0')
+  })
+
+  it('checks GitHub Releases source and installs verified offline ZIP archives cleanly', async () => {
+    const {
+      computeSha256Hex,
+      createZipBuffer,
+      installFromOfflineArchive,
+    } = await import('../../src/index.js')
+
+    const ghFetch: typeof fetch = async () => new Response(JSON.stringify([
+      {
+        tag_name: 'v0.60.0',
+        prerelease: false,
+        draft: false,
+        html_url: 'https://github.com/hongmaple0820/scale-engine/releases/tag/v0.60.0',
+        assets: [
+          {
+            name: 'scale-engine-v0.60.0-all-agents-offline.zip',
+            browser_download_url: 'https://example.invalid/scale-engine-v0.60.0-all-agents-offline.zip',
+            size: 12345,
+          },
+        ],
+      },
+    ]), { status: 200 })
+
+    const ghCheck = await checkScaleEngineUpdate({
+      homeDir: tmpHome,
+      packageRoot: fakePkgRoot,
+      source: 'github-release',
+      force: true,
+      fetchImpl: ghFetch,
+    })
+    expect(ghCheck.ok).toBe(true)
+    expect(ghCheck.source).toBe('github-release')
+    expect(ghCheck.latestVersion).toBe('0.60.0')
+    expect(ghCheck.updateAvailable).toBe(true)
+    expect(ghCheck.assets?.[0]?.name).toContain('all-agents-offline.zip')
+
+    const zipBuf = createZipBuffer([
+      { name: 'plugin.json', data: JSON.stringify({ name: 'scale-engine', version: '0.60.0' }) },
+      { name: 'mcp_config.json', data: JSON.stringify({ mcpServers: { scale: { command: 'node', args: ['${PLUGIN_ROOT}/bin/scale-mcp.mjs'] } } }) },
+      { name: 'bin/scale-mcp.mjs', data: '#!/usr/bin/env node\n' },
+    ])
+    const zipPath = join(tmpHome, 'scale-engine-v0.60.0-antigravity-plugin.zip')
+    writeFileSync(zipPath, zipBuf)
+    const actualSha = computeSha256Hex(zipBuf)
+
+    expect(() => installFromOfflineArchive({
+      archivePath: zipPath,
+      expectedSha256: '0'.repeat(64),
+      homeDir: tmpHome,
+      dryRun: false,
+    })).toThrow(/SHA-256/)
+
+    const preview = installFromOfflineArchive({
+      archivePath: zipPath,
+      expectedSha256: actualSha,
+      homeDir: tmpHome,
+      dryRun: true,
+    })
+    expect(preview.checksumVerified).toBe(true)
+    expect(preview.archiveKind).toBe('antigravity-plugin')
+    expect(preview.targetAgents).toEqual(['antigravity'])
+
+    const installed = installFromOfflineArchive({
+      archivePath: zipPath,
+      expectedSha256: actualSha,
+      homeDir: tmpHome,
+      dryRun: false,
+    })
+    expect(installed.ok).toBe(true)
+    expect(installed.installedFiles).toBe(3)
+    expect(existsSync(join(tmpHome, '.gemini', 'config', 'plugins', 'scale-engine', 'mcp_config.json'))).toBe(true)
   })
 })

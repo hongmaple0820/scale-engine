@@ -34,6 +34,8 @@ import { RuntimeEvidenceLedger, type RuntimeEvidenceStatus } from '../runtime/Ru
 import { evaluateSkillRadar } from '../skills/SkillRadar.js'
 import type { OpenCommandDeps } from '../cli/openCommands.js'
 import {
+  collectScaleAppState,
+  executeScaleAppAction,
   executeScaleOpenDashboard,
   renderScaleDashboardMcpAppHtml,
   SCALE_DASHBOARD_APP_MIME,
@@ -46,6 +48,7 @@ import {
 
 export interface MCPTool {
   name: string
+  title?: string
   description: string
   inputSchema: Record<string, unknown>
   _meta?: Record<string, unknown>
@@ -510,6 +513,7 @@ export class ScaleMCPServer {
       },
       {
         name: 'scale_open_dashboard',
+        title: 'SCALE Dashboard',
         description: 'Ensure the local SCALE governance dashboard is running, optionally open it in the browser, and return an interactive SEP-1865 MCP App view plus clickable URL.',
         inputSchema: {
           type: 'object',
@@ -517,15 +521,46 @@ export class ScaleMCPServer {
             page: { type: 'string', description: 'Dashboard route/page (e.g. agents, integrations, shield)' },
             host: { type: 'string', description: 'Bind host (default: 127.0.0.1)' },
             port: { type: 'number', description: 'Preferred port (default: 3210)' },
-            openBrowser: { type: 'boolean', description: 'Open in system browser (default: true)' },
+            mode: { type: 'string', enum: ['auto', 'embedded', 'browser'], description: 'Delivery mode (auto skips browser launch when opened inside embedded sidebar)' },
+            openBrowser: { type: 'boolean', description: 'Open in system browser (default: true when parameters are supplied)' },
           },
         },
         _meta: {
           ui: { resourceUri: SCALE_DASHBOARD_APP_URI },
           'com.google.antigravity/ui': {
-            entrypoints: [{ type: 'aux_pane', title: 'SCALE Dashboard' }],
+            entrypoints: [
+              { type: 'aux_pane', title: 'SCALE Dashboard' },
+              { type: 'global', title: 'SCALE Dashboard' },
+            ],
           },
         },
+      },
+      {
+        name: 'scale_app_state',
+        description: 'Read live governance, multi-host plugin, and lifecycle state for the embedded SCALE Dashboard MCP App.',
+        inputSchema: { type: 'object', properties: {} },
+        _meta: { ui: { visibility: ['app'] } },
+      },
+      {
+        name: 'scale_app_action',
+        description: 'Execute interactive governance, plugin sync/uninstall, or update actions from the embedded SCALE Dashboard MCP App.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            action: { type: 'string' },
+            agents: { type: 'array', items: { type: 'string' } },
+            all: { type: 'boolean' },
+            purgeCustom: { type: 'boolean' },
+            channel: { type: 'string' },
+            source: { type: 'string' },
+            autoCheck: { type: 'boolean' },
+            autoApply: { type: 'boolean' },
+            checkIntervalHours: { type: 'number' },
+            page: { type: 'string' },
+          },
+          required: ['action'],
+        },
+        _meta: { ui: { visibility: ['app'] } },
       },
       ...MEDIA_MCP_TOOLS,
     ]
@@ -912,6 +947,29 @@ export class ScaleMCPServer {
         return executeScaleOpenDashboard(args, {
           projectDir: this.projectDir,
           scaleDir: this.scaleDir,
+          openDashboardDeps: this.openDashboardDeps,
+        })
+      }
+
+      case 'scale_app_state': {
+        const artifacts = await this.store.query({ limit: 10000 })
+        const events = await this.bus.query({ limit: 1000 })
+        return collectScaleAppState({
+          projectDir: this.projectDir,
+          scaleDir: this.scaleDir,
+          artifactCount: artifacts.length,
+          eventCount: events.length,
+        })
+      }
+
+      case 'scale_app_action': {
+        const artifacts = await this.store.query({ limit: 10000 })
+        const events = await this.bus.query({ limit: 1000 })
+        return executeScaleAppAction(args, {
+          projectDir: this.projectDir,
+          scaleDir: this.scaleDir,
+          artifactCount: artifacts.length,
+          eventCount: events.length,
           openDashboardDeps: this.openDashboardDeps,
         })
       }

@@ -12,6 +12,7 @@ import {
   mergeCodexMcpToml,
   mergeMcpJsonFile,
   mergeOpenCodeMcpConfig,
+  scaffoldAntigravityPluginBundle,
   scaffoldClaudePluginBundle,
   scaffoldMagpieLibraryPluginBundle,
   scaffoldOpenCodeShieldPlugin,
@@ -165,5 +166,34 @@ describe('AgentPluginManifest builders and scaffolds', () => {
     expect(existsSync(join(bundleDir, 'magpie-import.json'))).toBe(true)
     expect(res.importCommand).toContain('library plugin import')
     expect(existsSync(join(tmpDir, 'library.json'))).toBe(false)
+  })
+
+  it('scaffolds portable Antigravity bundle and Claude marketplace.json', () => {
+    const agyPortable = join(tmpDir, 'agy-portable')
+    scaffoldAntigravityPluginBundle(agyPortable, {
+      packageRoot: process.cwd(),
+      version: '0.58.0',
+      portable: true,
+    })
+    expect(existsSync(join(agyPortable, 'plugin.json'))).toBe(true)
+    expect(existsSync(join(agyPortable, 'mcp_config.json'))).toBe(true)
+    expect(existsSync(join(agyPortable, 'hooks.json'))).toBe(true)
+    expect(existsSync(join(agyPortable, 'bin', 'scale-mcp.mjs'))).toBe(true)
+    expect(existsSync(join(agyPortable, 'assets', 'logo.svg'))).toBe(true)
+
+    const mcp = JSON.parse(readFileSync(join(agyPortable, 'mcp_config.json'), 'utf-8')) as {
+      mcpServers: { scale: { command: string; args: string[] } }
+    }
+    expect(mcp.mcpServers.scale.command).toBe('node')
+    expect(mcp.mcpServers.scale.args[0]).toBe('${PLUGIN_ROOT}/bin/scale-mcp.mjs')
+
+    const claudePortable = join(tmpDir, 'claude-portable')
+    scaffoldClaudePluginBundle(claudePortable, {
+      packageRoot: process.cwd(),
+      version: '0.58.0',
+      portable: true,
+      includeMarketplace: true,
+    })
+    expect(existsSync(join(claudePortable, '.claude-plugin', 'marketplace.json'))).toBe(true)
   })
 })

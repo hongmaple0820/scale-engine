@@ -7,12 +7,12 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { buildAntigravityHooksPayload } from '../adapters/AntigravityAdapter.js'
 import {
   describeAgentUiPanel,
   resolveGlobalRulePath,
@@ -24,6 +24,7 @@ import {
   mergeCodexMcpToml,
   mergeMcpJsonFile,
   mergeOpenCodeMcpConfig,
+  scaffoldAntigravityPluginBundle,
   scaffoldClaudePluginBundle,
   scaffoldMagpieLibraryPluginBundle,
   scaffoldOpenCodeShieldPlugin,
@@ -106,17 +107,29 @@ const DEFAULT_OVERRIDES: StandardsOverridesFile = {
 }
 
 /**
- * 解析 scale-engine 包根目录（向上查找包含 standards/constitution.md 与 package.json 的目录）。
+ * 解析 scale-engine 包根目录（兼容源码仓、npm 安装包与插件内 `bin/` 自包含运行目录）。
  */
 export function resolveScalePackageRoot(): string {
   const fromHere = dirname(fileURLToPath(import.meta.url))
-  const candidates = [
+  const withPkgCandidates = [
     resolve(fromHere, '../..'),
     resolve(fromHere, '../../..'),
+    resolve(fromHere, '..'),
     process.cwd(),
   ]
-  for (const dir of candidates) {
+  for (const dir of withPkgCandidates) {
     if (existsSync(join(dir, 'standards', 'constitution.md')) && existsSync(join(dir, 'package.json'))) {
+      return dir
+    }
+  }
+  const standaloneCandidates = [
+    resolve(fromHere, '..'),
+    resolve(fromHere, '../..'),
+    join(homedir(), '.scale', 'offline-runtime'),
+    process.cwd(),
+  ]
+  for (const dir of standaloneCandidates) {
+    if (existsSync(join(dir, 'standards', 'constitution.md'))) {
       return dir
     }
   }
@@ -438,7 +451,7 @@ function applyTargetSync(
 }
 
 /**
- * 参照 agy-fast 组装 Antigravity 原生插件目录：~/.gemini/config/plugins/scale-engine/
+ * 组装 Antigravity 原生 MCP App 插件目录：~/.gemini/config/plugins/scale-engine/
  */
 function syncAntigravityPlugin(
   spec: GlobalAgentSpec,
@@ -447,108 +460,38 @@ function syncAntigravityPlugin(
   detected: boolean,
 ): AgentSyncItem {
   const pluginRoot = join(homeDir, spec.pluginDir!)
-  const rulesDir = join(pluginRoot, 'rules')
+  const rulePath = join(pluginRoot, 'rules', 'AGENTS.md')
+  const hooksPath = join(pluginRoot, 'hooks.json')
   const standardsCopyDir = join(pluginRoot, 'standards', 'modules')
-  const skillsDir = join(pluginRoot, 'skills')
-  const scriptsDir = join(pluginRoot, 'scripts')
-  const sidecarDir = join(pluginRoot, 'sidecars', 'dashboard')
 
-  mkdirSync(rulesDir, { recursive: true })
-  mkdirSync(standardsCopyDir, { recursive: true })
-  mkdirSync(skillsDir, { recursive: true })
-  mkdirSync(scriptsDir, { recursive: true })
-  mkdirSync(sidecarDir, { recursive: true })
-
-  // 1. plugin.json
-  const version = readPackageVersion(bundle.packageRoot)
-  writeFileSync(join(pluginRoot, 'plugin.json'), JSON.stringify({
-    name: 'scale-engine',
-    displayName: 'SCALE Engine Standards',
-    version,
-    description: 'Executable engineering standards, craftsmanship gates, and reviewable self-evolution.',
-    license: 'MIT',
-  }, null, 2), 'utf-8')
-
-  // 2. rules/AGENTS.md (always_on 核心宪法, <= 5KB) & rules/AGENTS.local.md (用户自定义规则)
-  const rulePath = join(rulesDir, 'AGENTS.md')
-  writeFileSync(
-    rulePath,
-    renderAgentRuleContent(bundle, {
+  scaffoldAntigravityPluginBundle(pluginRoot, {
+    packageRoot: bundle.packageRoot,
+    version: readPackageVersion(bundle.packageRoot),
+    skillsSourceDir: join(bundle.packageRoot, 'standards', 'skills'),
+    ruleContent: renderAgentRuleContent(bundle, {
       withAlwaysOnFrontmatter: true,
       compactModuleRef: standardsCopyDir,
     }),
-    'utf-8',
-  )
-  const localRulePath = join(rulesDir, 'AGENTS.local.md')
-  writeFileSync(localRulePath, renderCustomRulesMarkdown(bundle, true), 'utf-8')
+    localRuleContent: renderCustomRulesMarkdown(bundle, true),
+    modules: bundle.modules.map(mod => ({ fileName: mod.fileName, content: mod.content })),
+  })
 
-  // 3. 同步细分模块副本到插件目录，便于跨工作区快速 read_file
-  for (const mod of bundle.modules) {
-    writeFileSync(join(standardsCopyDir, mod.fileName), mod.content, 'utf-8')
-  }
-
-  // 4. 同步轻量 hook 入口脚本 + 生成 Antigravity hooks.json
-  const gateBootstrapPath = join(scriptsDir, 'antigravity-gate.mjs')
-  writeFileSync(gateBootstrapPath, buildAntigravityPluginHookScript(bundle.packageRoot), 'utf-8')
-
-  const hooksPath = join(pluginRoot, 'hooks.json')
-  const hooksJson = {
-    'scale-engine-governance': buildAntigravityHooksPayload(
-      event => `node "${gateBootstrapPath.replace(/\\/g, '/')}" --event ${event}`,
-    ),
-  }
-  writeFileSync(hooksPath, JSON.stringify(hooksJson, null, 2), 'utf-8')
-
-  // 5. 同步核心 skills
-  syncCoreSkillsToDir(bundle.packageRoot, skillsDir)
-
-  // 6. 装配 Sidecar Web UI 面板（~/.gemini/config/plugins/scale-engine/sidecars/dashboard/）
-  writeFileSync(
-    join(sidecarDir, 'package.json'),
-    JSON.stringify({
-      name: 'scale-dashboard-sidecar',
-      version,
-      type: 'module',
-      private: true,
-    }, null, 2),
-    'utf-8',
-  )
-  writeFileSync(
-    join(sidecarDir, 'sidecar.json'),
-    JSON.stringify({
-      command: 'node',
-      args: ['main.mjs'],
-      restart_policy: 'on-failure',
-      display_name: 'SCALE Dashboard',
-      description: 'SCALE Engine 治理控制台：工作流阶段、Shield 拦截、高风险操作确认与 Shadow Replay 证据视图。',
-      has_web_ui: true,
-      agent_permissions: {
-        allows_user_interactions: false,
-      },
-      ui_config: {
-        display_name: 'SCALE Dashboard',
-        views: [
-          {
-            path: '/',
-            entrypoint: 'SIDECAR_UI_ENTRYPOINT_AUX_PANE',
-            title: 'SCALE Dashboard',
-          },
-        ],
-      },
-    }, null, 2),
-    'utf-8',
-  )
-  writeFileSync(
-    join(sidecarDir, 'main.mjs'),
-    buildAntigravityDashboardSidecarScript(bundle.packageRoot),
-    'utf-8',
-  )
-
-  // Keep the same logo assets beside the Antigravity plugin bundle.
+  ensureAntigravityPluginEnabled(homeDir)
   copyScaleBrandAssets(bundle.packageRoot, pluginRoot)
 
-  // 7. 幂等启用 Antigravity config.json 中的插件与 Sidecar（尊重显式 enabled: false）
-  ensureAntigravitySidecarEnabled(homeDir)
+  // 清理旧版冗余 Sidecar 目录；Windows 下若旧进程尚在运行导致目录锁定，安全降级仅移除清单与注册项
+  const legacySidecarDir = join(pluginRoot, 'sidecars')
+  if (existsSync(legacySidecarDir)) {
+    try {
+      rmSync(legacySidecarDir, { recursive: true, force: true })
+    } catch {
+      try {
+        rmSync(join(legacySidecarDir, 'dashboard', 'sidecar.json'), { force: true })
+      } catch {
+        // ignore if locked by running Antigravity session until next restart
+      }
+    }
+  }
 
   const uiPanel = describeAgentUiPanel(spec)
   return {
@@ -560,7 +503,7 @@ function syncAntigravityPlugin(
     hooksPath,
     uiPanelMode: uiPanel.mode,
     uiOpenHint: uiPanel.openHint,
-    note: '已装配 Antigravity 原生插件（always_on 宪法 + 自定义规则 + 4 阶段 Hooks + 按需 Skills + Sidecar Dashboard 面板）',
+    note: '已装配 Antigravity 原生插件（always_on 宪法 + mcp_config.json + global/aux_pane MCP App 面板 + 4 阶段 Hooks + 按需 Skills）',
   }
 }
 
@@ -576,154 +519,8 @@ function readPackageVersion(packageRoot: string, fallback = '0.58.0'): string {
   return fallback
 }
 
-function buildAntigravityPluginHookScript(packageRoot: string): string {
-  const distGate = resolve(packageRoot, 'dist', 'hooks', 'antigravity-gate.js').replace(/\\/g, '/')
-  return `#!/usr/bin/env node
-import { existsSync } from 'node:fs'
-import { pathToFileURL } from 'node:url'
-
-const target = ${JSON.stringify(distGate)}
-if (!existsSync(target)) {
-  process.stdout.write('{}')
-  process.exit(0)
-}
-try {
-  await import(pathToFileURL(target).href)
-} catch {
-  process.stdout.write('{}')
-}
-`
-}
-
-/** 生成 Antigravity Sidecar 后端入口：拉起本地 SCALE Dashboard 并向 Sidecar AUX_PANE 宿主页嵌入完整控制台。 */
-function buildAntigravityDashboardSidecarScript(packageRoot: string): string {
-  const defaultProjectDir = resolve(packageRoot).replace(/\\/g, '/')
-  const distDashboardServer = resolve(packageRoot, 'dist', 'dashboard', 'DashboardServer.js').replace(/\\/g, '/')
-  const distHttpConfig = resolve(packageRoot, 'dist', 'api', 'DashboardHttpConfig.js').replace(/\\/g, '/')
-  return `#!/usr/bin/env node
-import { existsSync } from 'node:fs'
-import { pathToFileURL } from 'node:url'
-
-const DEFAULT_PROJECT_DIR = ${JSON.stringify(defaultProjectDir)}
-const DIST_DASHBOARD_SERVER = ${JSON.stringify(distDashboardServer)}
-const DIST_HTTP_CONFIG = ${JSON.stringify(distHttpConfig)}
-
-const isSmoke = process.argv.includes('--smoke')
-
-function renderHostHtml(dashboardUrl) {
-  const safeUrl = String(dashboardUrl).replace(/"/g, '&quot;')
-  return \`<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>SCALE Dashboard</title>
-  <script src="/preload.js"></script>
-  <style>
-    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0f1117; }
-    iframe { border: 0; width: 100vw; height: 100vh; display: block; }
-  </style>
-</head>
-<body>
-  <iframe src="\${safeUrl}" allow="clipboard-read; clipboard-write"></iframe>
-</body>
-</html>\`
-}
-
-async function main() {
-  if (!existsSync(DIST_DASHBOARD_SERVER) || !existsSync(DIST_HTTP_CONFIG)) {
-    throw new Error(\`SCALE Dashboard build artifacts not found under \${DEFAULT_PROJECT_DIR}/dist\`)
-  }
-
-  let app = null
-  if (!isSmoke) {
-    try {
-      const sdk = await import('sidecar_sdk')
-      const SidecarApp = sdk.SidecarApp ?? sdk.default?.SidecarApp
-      if (typeof SidecarApp === 'function') {
-        app = new SidecarApp()
-      }
-    } catch {
-      app = null
-    }
-  }
-
-  const [{ DashboardServer }, { resolveDashboardLaunchPlan }] = await Promise.all([
-    import(pathToFileURL(DIST_DASHBOARD_SERVER).href),
-    import(pathToFileURL(DIST_HTTP_CONFIG).href),
-  ])
-
-  const projectDir = process.env.SCALE_DASHBOARD_PROJECT_DIR || app?.config?.workspaceRoot || app?.config?.projectDir || DEFAULT_PROJECT_DIR
-  const plan = await resolveDashboardLaunchPlan({
-    ...process.env,
-    SCALE_DASHBOARD_HOST: process.env.SCALE_DASHBOARD_HOST || '127.0.0.1',
-    SCALE_DASHBOARD_PORT: process.env.SCALE_DASHBOARD_PORT || '3847',
-    SCALE_DASHBOARD_AUTO_PORT: process.env.SCALE_DASHBOARD_AUTO_PORT || '1',
-    SCALE_DASHBOARD_PROJECT_DIR: projectDir,
-  }, projectDir)
-
-  const project = plan.projects[0]
-  if (!project) {
-    throw new Error('No dashboard project resolved from launch plan')
-  }
-
-  const server = new DashboardServer({
-    port: project.port,
-    host: project.host,
-    projectDir: project.projectDir,
-    scaleDir: project.scaleDir,
-    projectName: project.name,
-    projectUrl: project.url,
-    currentProjectId: project.id,
-    projects: plan.projects,
-  })
-  await server.start()
-
-  const shutdown = () => {
-    try { server.stop() } catch { /* ignore */ }
-    process.exit(0)
-  }
-  process.once('SIGINT', shutdown)
-  process.once('SIGTERM', shutdown)
-
-  if (isSmoke) {
-    try {
-      const res = await fetch(\`\${project.url}/api/health\`)
-      if (!res.ok) {
-        throw new Error(\`Dashboard health check failed with status \${res.status}\`)
-      }
-      process.stdout.write(JSON.stringify({
-        ok: true,
-        dashboardUrl: project.url,
-        projectDir: project.projectDir,
-        healthStatus: res.status,
-      }) + '\\n')
-    } finally {
-      server.stop()
-    }
-    process.exit(0)
-  }
-
-  if (app) {
-    app.page('/', () => renderHostHtml(project.url))
-    app.api('/api/health', () => ({ ok: true, dashboardUrl: project.url, projectDir: project.projectDir }), 'GET')
-    app.run()
-    return
-  }
-
-  process.stdout.write(\`SCALE Dashboard sidecar running at \${project.url}\\n\`)
-  await new Promise(() => { /* keep alive until signal */ })
-}
-
-main().catch((err) => {
-  process.stderr.write(\`[scale-dashboard-sidecar] \${err instanceof Error ? err.stack || err.message : String(err)}\\n\`)
-  process.exit(1)
-})
-`
-}
-
-/** 幂等启用 Antigravity ~/.gemini/config/config.json 中的 scale-engine 插件与 Dashboard Sidecar。 */
-function ensureAntigravitySidecarEnabled(homeDir: string): void {
+/** 幂等启用 Antigravity ~/.gemini/config/config.json 中的 scale-engine 插件并清理遗留 sidecar 注册。 */
+function ensureAntigravityPluginEnabled(homeDir: string): void {
   const configDir = join(homeDir, '.gemini', 'config')
   const configPath = join(configDir, 'config.json')
   mkdirSync(configDir, { recursive: true })
@@ -752,17 +549,14 @@ function ensureAntigravitySidecarEnabled(homeDir: string): void {
 
   const sidecars = (existing.sidecars && typeof existing.sidecars === 'object' && !Array.isArray(existing.sidecars))
     ? { ...(existing.sidecars as Record<string, unknown>) }
-    : {}
-  const prevSidecar = (sidecars['scale-engine/dashboard'] && typeof sidecars['scale-engine/dashboard'] === 'object' && !Array.isArray(sidecars['scale-engine/dashboard']))
-    ? (sidecars['scale-engine/dashboard'] as Record<string, unknown>)
-    : {}
-  sidecars['scale-engine/dashboard'] = {
-    ...prevSidecar,
-    enabled: prevSidecar.enabled === false ? false : true,
-    schemaVersion: typeof prevSidecar.schemaVersion === 'number' ? prevSidecar.schemaVersion : 1,
-  }
+    : undefined
+  if (sidecars) delete sidecars['scale-engine/dashboard']
 
-  writeFileSync(configPath, JSON.stringify({ ...existing, plugins, sidecars }, null, 2), 'utf-8')
+  writeFileSync(
+    configPath,
+    JSON.stringify({ ...existing, plugins, ...(sidecars ? { sidecars } : {}) }, null, 2),
+    'utf-8',
+  )
 }
 
 function mergeClaudeGlobalHooks(settingsPath: string, packageRoot: string): void {

@@ -21,12 +21,14 @@ import {
   detectScaleInstallMode,
   executeGlobalAgentUninstall,
   inspectGlobalAgentStatus,
+  installFromOfflineArchive,
   planGlobalAgentUninstall,
   readLifecycleAuditLog,
   readUpdatePolicy,
   saveUpdatePolicy,
   type ScaleCheckIntervalHours,
   type ScaleUpdateChannel,
+  type ScaleUpdateSource,
 } from '../standards/GlobalLifecycleManager.js'
 import {
   listCandidates,
@@ -334,10 +336,16 @@ export function registerStandardsApi(app: Hono, options: StandardsApiOptions): v
   })
 
   app.post('/api/standards/update/check', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { channel?: ScaleUpdateChannel; force?: boolean }
+    const body = (await c.req.json().catch(() => ({}))) as {
+      channel?: ScaleUpdateChannel
+      source?: ScaleUpdateSource
+      force?: boolean
+    }
     const channel: ScaleUpdateChannel | undefined =
       body.channel === 'beta' || body.channel === 'stable' ? body.channel : undefined
-    const result = await checkScaleEngineUpdate({ homeDir, channel, force: body.force !== false })
+    const source: ScaleUpdateSource | undefined =
+      body.source === 'github-release' || body.source === 'npm' ? body.source : undefined
+    const result = await checkScaleEngineUpdate({ homeDir, channel, source, force: body.force !== false })
     return c.json(result)
   })
 
@@ -346,12 +354,14 @@ export function registerStandardsApi(app: Hono, options: StandardsApiOptions): v
       autoCheck?: boolean
       autoApply?: boolean
       channel?: ScaleUpdateChannel
+      source?: ScaleUpdateSource
       checkIntervalHours?: ScaleCheckIntervalHours
     }
     const updated = saveUpdatePolicy({
       ...(typeof body.autoCheck === 'boolean' ? { autoCheck: body.autoCheck } : {}),
       ...(typeof body.autoApply === 'boolean' ? { autoApply: body.autoApply } : {}),
       ...(body.channel === 'beta' || body.channel === 'stable' ? { channel: body.channel } : {}),
+      ...(body.source === 'github-release' || body.source === 'npm' ? { source: body.source } : {}),
       ...(body.checkIntervalHours === 6 || body.checkIntervalHours === 24 || body.checkIntervalHours === 168
         ? { checkIntervalHours: body.checkIntervalHours }
         : {}),
@@ -360,15 +370,54 @@ export function registerStandardsApi(app: Hono, options: StandardsApiOptions): v
   })
 
   app.post('/api/standards/update/apply', async (c) => {
-    const body = (await c.req.json().catch(() => ({}))) as { channel?: ScaleUpdateChannel; dryRun?: boolean }
+    const body = (await c.req.json().catch(() => ({}))) as {
+      channel?: ScaleUpdateChannel
+      source?: ScaleUpdateSource | 'archive'
+      archivePath?: string
+      expectedSha256?: string
+      dryRun?: boolean
+    }
     const channel: ScaleUpdateChannel | undefined =
       body.channel === 'beta' || body.channel === 'stable' ? body.channel : undefined
+    const source: ScaleUpdateSource | 'archive' | undefined =
+      body.source === 'github-release' || body.source === 'npm' || body.source === 'archive'
+        ? body.source
+        : undefined
     const result = await applyScaleEngineUpdate({
       homeDir,
       channel,
+      source,
+      archivePath: typeof body.archivePath === 'string' && body.archivePath.trim() ? body.archivePath.trim() : undefined,
+      expectedSha256: typeof body.expectedSha256 === 'string' && body.expectedSha256.trim() ? body.expectedSha256.trim() : undefined,
       dryRun: body.dryRun === true,
     })
     return c.json(result, result.ok || result.blockedByDevLink ? 200 : 500)
+  })
+
+  app.post('/api/standards/offline/install', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      archivePath?: string
+      expectedSha256?: string
+      agents?: string[]
+      all?: boolean
+      dryRun?: boolean
+    }
+    if (typeof body.archivePath !== 'string' || !body.archivePath.trim()) {
+      return c.json({ error: 'archivePath is required' }, 400)
+    }
+    try {
+      const result = installFromOfflineArchive({
+        archivePath: body.archivePath.trim(),
+        expectedSha256: typeof body.expectedSha256 === 'string' && body.expectedSha256.trim() ? body.expectedSha256.trim() : undefined,
+        agents: Array.isArray(body.agents) && body.agents.length > 0 ? body.agents.map(String) : undefined,
+        all: Boolean(body.all),
+        dryRun: body.dryRun === true,
+        homeDir,
+      })
+      return c.json(result)
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : String(error) }, 400)
+    }
   })
 
   // Keep readFileSync referenced cleanly if needed by future endpoints

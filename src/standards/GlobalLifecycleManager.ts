@@ -11,8 +11,8 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
 import {
   describeAgentUiPanel,
   detectGlobalAgentDir,
@@ -21,12 +21,18 @@ import {
   type AgentUiPanelMode,
   type GlobalAgentSpec,
 } from '../adapters/GlobalAgentRegistry.js'
-import { stripJsoncComments } from '../adapters/AgentPluginManifest.js'
+import {
+  mergeCodexMcpToml,
+  mergeMcpJsonFile,
+  mergeOpenCodeMcpConfig,
+  stripJsoncComments,
+} from '../adapters/AgentPluginManifest.js'
 import {
   resolveScalePackageRoot,
   syncGlobalStandards,
   type GlobalSyncReport,
 } from './GlobalStandardsManager.js'
+import { computeSha256Hex, extractZipBuffer, parseSha256Sums } from './OfflineArchive.js'
 
 const STANDARDS_BEGIN = '<!-- SCALE-STANDARDS:BEGIN -->'
 const STANDARDS_END = '<!-- SCALE-STANDARDS:END -->'
@@ -34,10 +40,18 @@ const CODEX_MCP_BEGIN = '# SCALE-MCP:BEGIN'
 const CODEX_MCP_END = '# SCALE-MCP:END'
 const NPM_PACKAGE_NAME = '@hongmaple0820/scale-engine'
 const DEFAULT_REGISTRY_URL = 'https://registry.npmjs.org/@hongmaple0820/scale-engine'
+const DEFAULT_GITHUB_RELEASES_URL = 'https://api.github.com/repos/hongmaple0820/scale-engine/releases'
 
 export type ScaleInstallMode = 'npm-global' | 'npm-link-dev' | 'npx-ephemeral'
 export type ScaleUpdateChannel = 'stable' | 'beta'
+export type ScaleUpdateSource = 'npm' | 'github-release'
 export type ScaleCheckIntervalHours = 6 | 24 | 168
+
+export interface ScaleReleaseAsset {
+  name: string
+  downloadUrl: string
+  size?: number
+}
 
 export interface ScaleUpdatePolicy {
   version: 1
@@ -45,8 +59,10 @@ export interface ScaleUpdatePolicy {
   autoApply: boolean
   channel: ScaleUpdateChannel
   checkIntervalHours: ScaleCheckIntervalHours
+  source?: ScaleUpdateSource
   lastCheckedAt?: string
   latestVersion?: string
+  releaseUrl?: string
   lastAppliedAt?: string
   lastError?: string
 }
@@ -101,11 +117,14 @@ export interface ScaleUpdateCheckResult {
   currentVersion: string
   latestVersion: string | null
   channel: ScaleUpdateChannel
+  source: ScaleUpdateSource
   installMode: ScaleInstallMode
   updateAvailable: boolean
   fromCache: boolean
   offline: boolean
   checkedAt: string
+  releaseUrl?: string
+  assets?: ScaleReleaseAsset[]
   reason?: string
   policy: ScaleUpdatePolicy
 }
@@ -118,9 +137,27 @@ export interface ScaleUpdateApplyResult {
   currentVersion: string
   targetVersion: string | null
   channel: ScaleUpdateChannel
+  source?: ScaleUpdateSource | 'archive'
   installMode: ScaleInstallMode
   command?: string
   syncReport?: GlobalSyncReport
+  offlineResult?: OfflineArchiveInstallResult
+  reason?: string
+}
+
+export type OfflineArchiveKind = 'all-agents' | 'antigravity-plugin' | 'claude-plugin' | 'zcode-plugin'
+
+export interface OfflineArchiveInstallResult {
+  ok: boolean
+  dryRun: boolean
+  archivePath: string
+  archiveKind: OfflineArchiveKind
+  version?: string
+  sha256: string
+  checksumVerified: boolean
+  targetAgents: string[]
+  installedFiles: number
+  runtimeDir?: string
   reason?: string
 }
 
@@ -265,6 +302,7 @@ function inspectAgentCapabilities(
       const root = join(homeDir, spec.pluginDir ?? '.gemini/config/plugins/scale-engine')
       caps.rules = existsSync(join(root, 'rules', 'AGENTS.md'))
       caps.hooks = existsSync(join(root, 'hooks.json'))
+      caps.mcp = existsSync(join(root, 'mcp_config.json'))
       caps.pluginBundle = existsSync(join(root, 'plugin.json'))
       caps.sidecar = existsSync(join(root, 'sidecars', 'dashboard', 'sidecar.json'))
       return caps
@@ -640,14 +678,17 @@ export function readUpdatePolicy(homeDir: string = homedir()): ScaleUpdatePolicy
   if (!parsed) return { ...DEFAULT_UPDATE_POLICY }
   const interval = parsed.checkIntervalHours
   const validInterval: ScaleCheckIntervalHours = interval === 6 || interval === 24 || interval === 168 ? interval : 24
+  const validSource: ScaleUpdateSource = parsed.source === 'github-release' ? 'github-release' : 'npm'
   return {
     version: 1,
     autoCheck: parsed.autoCheck !== false,
     autoApply: parsed.autoApply === true,
     channel: parsed.channel === 'beta' ? 'beta' : 'stable',
     checkIntervalHours: validInterval,
+    source: validSource,
     ...(typeof parsed.lastCheckedAt === 'string' ? { lastCheckedAt: parsed.lastCheckedAt } : {}),
     ...(typeof parsed.latestVersion === 'string' ? { latestVersion: parsed.latestVersion } : {}),
+    ...(typeof parsed.releaseUrl === 'string' ? { releaseUrl: parsed.releaseUrl } : {}),
     ...(typeof parsed.lastAppliedAt === 'string' ? { lastAppliedAt: parsed.lastAppliedAt } : {}),
     ...(typeof parsed.lastError === 'string' ? { lastError: parsed.lastError } : {}),
   }
@@ -660,12 +701,17 @@ export function saveUpdatePolicy(
 ): ScaleUpdatePolicy {
   const current = readUpdatePolicy(homeDir)
   const interval = patch.checkIntervalHours
+  const nextSource: ScaleUpdateSource =
+    patch.source === 'github-release' || patch.source === 'npm'
+      ? patch.source
+      : (current.source ?? 'npm')
   const next: ScaleUpdatePolicy = {
     ...current,
     ...patch,
     version: 1,
     channel: patch.channel === 'beta' || patch.channel === 'stable' ? patch.channel : current.channel,
     checkIntervalHours: interval === 6 || interval === 24 || interval === 168 ? interval : current.checkIntervalHours,
+    source: nextSource,
   }
   const filePath = getUpdatePolicyPath(homeDir)
   mkdirSync(dirname(filePath), { recursive: true })
@@ -674,19 +720,64 @@ export function saveUpdatePolicy(
     action: 'policy',
     target: 'update-policy',
     outcome: 'ok',
-    detail: `autoCheck=${next.autoCheck}, autoApply=${next.autoApply}, channel=${next.channel}, interval=${next.checkIntervalHours}h`,
+    detail: `source=${nextSource}, autoCheck=${next.autoCheck}, autoApply=${next.autoApply}, channel=${next.channel}, interval=${next.checkIntervalHours}h`,
   })
   return next
 }
 
-/** 检查 npm Registry 是否有可用更新（带本地检查周期缓存与离线安全降级）。 */
+async function fetchNpmRegistryLatest(
+  fetcher: typeof fetch,
+  url: string,
+  channel: ScaleUpdateChannel,
+): Promise<{ latestVersion: string | null; releaseUrl?: string; assets?: ScaleReleaseAsset[] }> {
+  const res = await fetcher(url, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(5000),
+  })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const body = (await res.json()) as { 'dist-tags'?: Record<string, string> }
+  const tags = body['dist-tags'] ?? {}
+  const latestVersion = (channel === 'beta' ? (tags.beta ?? tags.latest) : tags.latest) ?? null
+  return { latestVersion }
+}
+
+async function fetchGithubReleaseLatest(
+  fetcher: typeof fetch,
+  url: string,
+  channel: ScaleUpdateChannel,
+): Promise<{ latestVersion: string | null; releaseUrl?: string; assets?: ScaleReleaseAsset[] }> {
+  const res = await fetcher(url, {
+    headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'scale-engine-updater' },
+    signal: AbortSignal.timeout(8000),
+  })
+  if (!res.ok) throw new Error(`GitHub Releases HTTP ${res.status}`)
+  const releases = (await res.json()) as Array<{
+    tag_name?: string
+    prerelease?: boolean
+    draft?: boolean
+    html_url?: string
+    assets?: Array<{ name?: string; browser_download_url?: string; size?: number }>
+  }>
+  const list = Array.isArray(releases) ? releases.filter(r => !r.draft && (channel === 'beta' || !r.prerelease)) : []
+  const picked = list[0]
+  if (!picked?.tag_name) return { latestVersion: null }
+  const latestVersion = picked.tag_name.trim().replace(/^v/i, '')
+  const assets: ScaleReleaseAsset[] = (picked.assets ?? [])
+    .filter(a => typeof a.name === 'string' && typeof a.browser_download_url === 'string')
+    .map(a => ({ name: String(a.name), downloadUrl: String(a.browser_download_url), size: a.size }))
+  return { latestVersion, releaseUrl: picked.html_url, assets }
+}
+
+/** 检查 npm Registry 或 GitHub Releases 是否有可用更新（带缓存与离线降级）。 */
 export async function checkScaleEngineUpdate(options: {
   homeDir?: string
   packageRoot?: string
   channel?: ScaleUpdateChannel
+  source?: ScaleUpdateSource
   force?: boolean
   fetchImpl?: typeof fetch
   registryUrl?: string
+  githubReleasesUrl?: string
 } = {}): Promise<ScaleUpdateCheckResult> {
   const homeDir = options.homeDir ?? homedir()
   const packageRoot = options.packageRoot ?? resolveScalePackageRoot()
@@ -694,8 +785,9 @@ export async function checkScaleEngineUpdate(options: {
   const installMode = detectScaleInstallMode(packageRoot)
   const policy = readUpdatePolicy(homeDir)
   const channel: ScaleUpdateChannel = options.channel ?? policy.channel
+  const source: ScaleUpdateSource = options.source ?? policy.source ?? 'npm'
 
-  if (!options.force && policy.lastCheckedAt && policy.latestVersion) {
+  if (!options.force && policy.lastCheckedAt && policy.latestVersion && (policy.source ?? 'npm') === source) {
     const elapsedMs = Date.now() - Date.parse(policy.lastCheckedAt)
     const maxAgeMs = policy.checkIntervalHours * 3600 * 1000
     if (Number.isFinite(elapsedMs) && elapsedMs >= 0 && elapsedMs < maxAgeMs) {
@@ -704,11 +796,13 @@ export async function checkScaleEngineUpdate(options: {
         currentVersion,
         latestVersion: policy.latestVersion,
         channel,
+        source,
         installMode,
         updateAvailable: compareSemver(policy.latestVersion, currentVersion) > 0,
         fromCache: true,
         offline: false,
         checkedAt: policy.lastCheckedAt,
+        releaseUrl: policy.releaseUrl,
         policy,
       }
     }
@@ -716,49 +810,49 @@ export async function checkScaleEngineUpdate(options: {
 
   const nowIso = new Date().toISOString()
   const fetcher = options.fetchImpl ?? globalThis.fetch
-  const url = options.registryUrl ?? DEFAULT_REGISTRY_URL
   try {
-    const res = await fetcher(url, {
-      headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(5000),
-    })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    const body = (await res.json()) as { 'dist-tags'?: Record<string, string> }
-    const tags = body['dist-tags'] ?? {}
-    const latestVersion = (channel === 'beta' ? (tags.beta ?? tags.latest) : tags.latest) ?? null
+    const fetched = source === 'github-release'
+      ? await fetchGithubReleaseLatest(fetcher, options.githubReleasesUrl ?? DEFAULT_GITHUB_RELEASES_URL, channel)
+      : await fetchNpmRegistryLatest(fetcher, options.registryUrl ?? DEFAULT_REGISTRY_URL, channel)
     const updatedPolicy = savePolicyInternal(homeDir, {
       ...policy,
       channel,
+      source,
       lastCheckedAt: nowIso,
-      latestVersion: latestVersion ?? undefined,
+      latestVersion: fetched.latestVersion ?? undefined,
+      releaseUrl: fetched.releaseUrl,
       lastError: undefined,
     })
     return {
       ok: true,
       currentVersion,
-      latestVersion,
+      latestVersion: fetched.latestVersion,
       channel,
+      source,
       installMode,
-      updateAvailable: Boolean(latestVersion && compareSemver(latestVersion, currentVersion) > 0),
+      updateAvailable: Boolean(fetched.latestVersion && compareSemver(fetched.latestVersion, currentVersion) > 0),
       fromCache: false,
       offline: false,
       checkedAt: nowIso,
+      releaseUrl: fetched.releaseUrl,
+      assets: fetched.assets,
       policy: updatedPolicy,
     }
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err)
-    const updatedPolicy = savePolicyInternal(homeDir, { ...policy, lastCheckedAt: nowIso, lastError: reason })
+    const updatedPolicy = savePolicyInternal(homeDir, { ...policy, source, lastCheckedAt: nowIso, lastError: reason })
     return {
       ok: false,
       currentVersion,
       latestVersion: policy.latestVersion ?? null,
       channel,
+      source,
       installMode,
       updateAvailable: false,
       fromCache: false,
       offline: true,
       checkedAt: nowIso,
-      reason: `无法连接 npm Registry (${reason})，已保留当前本地版本信息`,
+      reason: `无法连接 ${source === 'github-release' ? 'GitHub Releases' : 'npm Registry'} (${reason})，已保留当前本地版本信息`,
       policy: updatedPolicy,
     }
   }
@@ -771,33 +865,324 @@ function savePolicyInternal(homeDir: string, policy: ScaleUpdatePolicy): ScaleUp
   return policy
 }
 
-export type ExecUpdateRunner = (command: string, args: string[]) => void
+function verifyOfflineArchiveChecksum(
+  archivePath: string,
+  buf: Buffer,
+  expectedSha256?: string,
+): { sha256: string; checksumVerified: boolean; mismatchError?: string } {
+  const sha256 = computeSha256Hex(buf)
+  let expected = expectedSha256?.trim().toLowerCase()
+  if (!expected) {
+    const siblingSumsPath = join(dirname(archivePath), 'SHA256SUMS.txt')
+    const siblingText = readTextSafe(siblingSumsPath)
+    if (siblingText) expected = parseSha256Sums(siblingText).get(basename(archivePath))
+  }
+  if (!expected) return { sha256, checksumVerified: false }
+  if (expected !== sha256) {
+    return {
+      sha256,
+      checksumVerified: false,
+      mismatchError: `SHA-256 校验失败：期望 ${expected}，实际 ${sha256}`,
+    }
+  }
+  return { sha256, checksumVerified: true }
+}
 
-/** 执行 SCALE Engine 升级并在升级后自动刷新已接入 Agent 插件与配置。 */
+function detectOfflineBundleKind(entries: Array<{ name: string; data: Buffer }>): OfflineArchiveKind {
+  const names = new Set(entries.map(e => e.name))
+  if (names.has('manifest.json') && entries.some(e => e.name.startsWith('plugins/antigravity/'))) {
+    return 'all-agents'
+  }
+  if (names.has('.claude-plugin/plugin.json')) return 'claude-plugin'
+  if (names.has('.zcode-plugin/plugin.json')) return 'zcode-plugin'
+  if (names.has('plugin.json') && names.has('mcp_config.json')) return 'antigravity-plugin'
+  throw new Error('无法识别的离线插件包结构：缺少 plugin.json 或 manifest.json')
+}
+
+function writeExtractedSubtree(
+  entries: Array<{ name: string; data: Buffer }>,
+  prefix: string,
+  targetDir: string,
+): number {
+  let count = 0
+  for (const item of entries) {
+    if (prefix && !item.name.startsWith(prefix)) continue
+    const rel = prefix ? item.name.slice(prefix.length) : item.name
+    if (!rel) continue
+    const dest = join(targetDir, rel)
+    mkdirSync(dirname(dest), { recursive: true })
+    writeFileSync(dest, item.data)
+    count += 1
+  }
+  return count
+}
+
+function enableAntigravityOfflinePlugin(homeDir: string): void {
+  const configDir = join(homeDir, '.gemini', 'config')
+  const configPath = join(configDir, 'config.json')
+  mkdirSync(configDir, { recursive: true })
+  const existing = parseJsonObjectSafe(readTextSafe(configPath)) ?? {}
+  const plugins = existing.plugins && typeof existing.plugins === 'object' ? { ...(existing.plugins as Record<string, unknown>) } : {}
+  const prev = plugins['scale-engine'] && typeof plugins['scale-engine'] === 'object' ? (plugins['scale-engine'] as Record<string, unknown>) : {}
+  plugins['scale-engine'] = { ...prev, enabled: prev.enabled === false ? false : true }
+  const sidecars = existing.sidecars && typeof existing.sidecars === 'object' ? { ...(existing.sidecars as Record<string, unknown>) } : undefined
+  if (sidecars) delete sidecars['scale-engine/dashboard']
+  writeFileSync(configPath, JSON.stringify({ ...existing, plugins, ...(sidecars ? { sidecars } : {}) }, null, 2), 'utf-8')
+}
+
+function cleanupLegacySidecarsDir(pluginRoot: string): void {
+  const legacyDir = join(pluginRoot, 'sidecars')
+  if (!existsSync(legacyDir)) return
+  try {
+    rmSync(legacyDir, { recursive: true, force: true })
+  } catch {
+    try {
+      rmSync(join(legacyDir, 'dashboard', 'sidecar.json'), { force: true })
+    } catch {
+      // Windows 下旧 Sidecar 进程锁定目录时跳过目录删除，待宿主重启后生效
+    }
+  }
+}
+
+function installSingleOfflineAgentFromAllBundle(
+  agentId: string,
+  entries: Array<{ name: string; data: Buffer }>,
+  homeDir: string,
+  runtimeDir: string,
+): number {
+  const mcpEntry = join(runtimeDir, 'bin', 'scale-mcp.mjs').replace(/\\/g, '/')
+  if (agentId === 'antigravity') {
+    const dir = join(homeDir, '.gemini', 'config', 'plugins', 'scale-engine')
+    const written = writeExtractedSubtree(entries, 'plugins/antigravity/', dir)
+    cleanupLegacySidecarsDir(dir)
+    enableAntigravityOfflinePlugin(homeDir)
+    return written
+  }
+  if (agentId === 'claude-code') return writeExtractedSubtree(entries, 'plugins/claude-code/', join(homeDir, '.claude', 'plugins', 'scale-engine'))
+  if (agentId === 'zcode') return writeExtractedSubtree(entries, 'plugins/zcode/', join(homeDir, '.zcode', 'plugins', 'scale-engine'))
+  if (agentId === 'opencode') {
+    const ocDir = join(homeDir, '.config', 'opencode')
+    const written = writeExtractedSubtree(entries, 'plugins/opencode/', ocDir)
+    mergeOpenCodeMcpConfig(ocDir, runtimeDir, '.scale', mcpEntry)
+    return written
+  }
+  if (agentId === 'magpie') return writeExtractedSubtree(entries, 'plugins/magpie/', join(homeDir, '.config', 'magpie', 'scale-engine-plugin'))
+  if (agentId === 'codex') {
+    const tomlPath = join(homeDir, '.codex', 'config.toml')
+    mkdirSync(dirname(tomlPath), { recursive: true })
+    const existing = readTextSafe(tomlPath) ?? ''
+    writeFileSync(tomlPath, mergeCodexMcpToml(existing, runtimeDir, '.scale', mcpEntry), 'utf-8')
+    return 1
+  }
+  if (agentId === 'workbuddy' || agentId === 'codebuddy') {
+    const dir = agentId === 'workbuddy' ? '.workbuddy' : '.codebuddy'
+    mergeMcpJsonFile(join(homeDir, dir, 'mcp.json'), runtimeDir, '.scale', mcpEntry)
+    return 1
+  }
+  return 0
+}
+
+/**
+ * 从 GitHub Releases 下载或本地获取的离线 ZIP 压缩包直接安装/升级多平台原生插件（含 SHA-256 校验）。
+ */
+export function installFromOfflineArchive(options: {
+  archivePath: string
+  expectedSha256?: string
+  homeDir?: string
+  agents?: string[]
+  all?: boolean
+  dryRun?: boolean
+}): OfflineArchiveInstallResult {
+  const homeDir = options.homeDir ?? homedir()
+  const dryRun = Boolean(options.dryRun)
+  if (!existsSync(options.archivePath)) {
+    throw new Error(`离线压缩包不存在: ${options.archivePath}`)
+  }
+
+  const rawBuf = readFileSync(options.archivePath)
+  const check = verifyOfflineArchiveChecksum(options.archivePath, rawBuf, options.expectedSha256)
+  if (check.mismatchError) {
+    throw new Error(check.mismatchError)
+  }
+
+  const entries = extractZipBuffer(rawBuf)
+  const archiveKind = detectOfflineBundleKind(entries)
+  const manifestEntry = entries.find(e => e.name === 'manifest.json' || e.name.endsWith('plugin.json'))
+  const parsedMeta = parseJsonObjectSafe(manifestEntry?.data.toString('utf-8') ?? null)
+  const version = typeof parsedMeta?.version === 'string' ? parsedMeta.version : undefined
+
+  const targetAgents = resolveOfflineTargetAgents(archiveKind, homeDir, options.agents, options.all)
+  const runtimeDir = join(homeDir, '.scale', 'offline-runtime')
+  if (dryRun) {
+    return {
+      ok: true,
+      dryRun: true,
+      archivePath: options.archivePath,
+      archiveKind,
+      version,
+      sha256: check.sha256,
+      checksumVerified: check.checksumVerified,
+      targetAgents,
+      installedFiles: 0,
+      runtimeDir,
+    }
+  }
+
+  let installedFiles = 0
+  if (archiveKind === 'all-agents') {
+    installedFiles += writeExtractedSubtree(entries, 'bin/', join(runtimeDir, 'bin'))
+    installedFiles += writeExtractedSubtree(entries, 'standards/', join(runtimeDir, 'standards'))
+    writeFileSync(join(runtimeDir, 'package.json'), JSON.stringify({ name: '@hongmaple0820/scale-engine', version: version ?? '0.58.0' }, null, 2), 'utf-8')
+    for (const agentId of targetAgents) {
+      installedFiles += installSingleOfflineAgentFromAllBundle(agentId, entries, homeDir, runtimeDir)
+    }
+  } else {
+    const dest = resolveStandaloneOfflineDest(archiveKind, homeDir)
+    installedFiles += writeExtractedSubtree(entries, '', dest)
+    if (archiveKind === 'antigravity-plugin') {
+      cleanupLegacySidecarsDir(dest)
+      enableAntigravityOfflinePlugin(homeDir)
+    }
+  }
+
+  appendLifecycleAudit(homeDir, {
+    action: 'install',
+    target: `offline:${archiveKind}`,
+    outcome: 'ok',
+    detail: `agents=${targetAgents.join(',')}, files=${installedFiles}, verified=${check.checksumVerified}`,
+  })
+  return {
+    ok: true,
+    dryRun: false,
+    archivePath: options.archivePath,
+    archiveKind,
+    version,
+    sha256: check.sha256,
+    checksumVerified: check.checksumVerified,
+    targetAgents,
+    installedFiles,
+    runtimeDir: archiveKind === 'all-agents' ? runtimeDir : undefined,
+  }
+}
+
+function resolveOfflineTargetAgents(
+  kind: OfflineArchiveKind,
+  homeDir: string,
+  agents?: string[],
+  all?: boolean,
+): string[] {
+  if (kind === 'antigravity-plugin') return ['antigravity']
+  if (kind === 'claude-plugin') return ['claude-code']
+  if (kind === 'zcode-plugin') return ['zcode']
+  const supported = new Set(['antigravity', 'claude-code', 'zcode', 'opencode', 'magpie', 'codex', 'workbuddy', 'codebuddy'])
+  return selectTargetGlobalAgents({ all, agents, homeDir })
+    .map(item => item.spec.id)
+    .filter(id => supported.has(id))
+}
+
+function resolveStandaloneOfflineDest(kind: Exclude<OfflineArchiveKind, 'all-agents'>, homeDir: string): string {
+  if (kind === 'antigravity-plugin') return join(homeDir, '.gemini', 'config', 'plugins', 'scale-engine')
+  if (kind === 'claude-plugin') return join(homeDir, '.claude', 'plugins', 'scale-engine')
+  return join(homeDir, '.zcode', 'plugins', 'scale-engine')
+}
+
+function buildUpdateFailureResult(params: {
+  currentVersion: string
+  targetVersion: string | null
+  channel: ScaleUpdateChannel
+  source: ScaleUpdateSource | 'archive'
+  installMode: ScaleInstallMode
+  reason: string
+  command?: string
+}): ScaleUpdateApplyResult {
+  return {
+    ok: false,
+    dryRun: false,
+    applied: false,
+    blockedByDevLink: false,
+    currentVersion: params.currentVersion,
+    targetVersion: params.targetVersion,
+    channel: params.channel,
+    source: params.source,
+    installMode: params.installMode,
+    command: params.command,
+    reason: params.reason,
+  }
+}
+
+/** 执行 SCALE Engine 升级（支持 npm / GitHub Releases / 本地离线包）并同步已接入 Agent。 */
 export async function applyScaleEngineUpdate(options: {
   homeDir?: string
   packageRoot?: string
   channel?: ScaleUpdateChannel
+  source?: ScaleUpdateSource | 'archive'
+  archivePath?: string
+  expectedSha256?: string
   dryRun?: boolean
   fetchImpl?: typeof fetch
   execImpl?: ExecUpdateRunner
   registryUrl?: string
+  githubReleasesUrl?: string
 } = {}): Promise<ScaleUpdateApplyResult> {
   const homeDir = options.homeDir ?? homedir()
   const packageRoot = options.packageRoot ?? resolveScalePackageRoot()
   const installMode = detectScaleInstallMode(packageRoot)
+  const policy = readUpdatePolicy(homeDir)
+  const requestedSource: ScaleUpdateSource | 'archive' =
+    options.archivePath || options.source === 'archive' ? 'archive' : (options.source ?? policy.source ?? 'npm')
+
+  if (requestedSource === 'archive') {
+    if (!options.archivePath) {
+      return {
+        ok: false,
+        dryRun: Boolean(options.dryRun ?? true),
+        applied: false,
+        blockedByDevLink: false,
+        currentVersion: readPackageVersionSafe(packageRoot),
+        targetVersion: null,
+        channel: options.channel ?? policy.channel,
+        source: 'archive',
+        installMode,
+        reason: '使用离线包更新时必须提供 archivePath',
+      }
+    }
+    const offlineRes = installFromOfflineArchive({
+      archivePath: options.archivePath,
+      expectedSha256: options.expectedSha256,
+      homeDir,
+      dryRun: options.dryRun !== false,
+    })
+    return {
+      ok: offlineRes.ok,
+      dryRun: offlineRes.dryRun,
+      applied: !offlineRes.dryRun,
+      blockedByDevLink: false,
+      currentVersion: readPackageVersionSafe(packageRoot),
+      targetVersion: offlineRes.version ?? null,
+      channel: options.channel ?? policy.channel,
+      source: 'archive',
+      installMode,
+      offlineResult: offlineRes,
+      reason: offlineRes.dryRun ? `可从离线包 (${offlineRes.archiveKind}) 更新 ${offlineRes.targetAgents.join(', ')}` : undefined,
+    }
+  }
+
   const check = await checkScaleEngineUpdate({
     homeDir,
     packageRoot,
     channel: options.channel,
+    source: requestedSource,
     force: true,
     fetchImpl: options.fetchImpl,
     registryUrl: options.registryUrl,
+    githubReleasesUrl: options.githubReleasesUrl,
   })
   const targetVersion = check.latestVersion
-  const command = targetVersion ? `npm install -g ${NPM_PACKAGE_NAME}@${targetVersion}` : undefined
+  const command = requestedSource === 'github-release'
+    ? check.assets?.find(a => a.name.endsWith('all-agents-offline.zip'))?.downloadUrl ?? check.releaseUrl
+    : (targetVersion ? `npm install -g ${NPM_PACKAGE_NAME}@${targetVersion}` : undefined)
 
-  if (installMode === 'npm-link-dev') {
+  if (requestedSource === 'npm' && installMode === 'npm-link-dev') {
     appendLifecycleAudit(homeDir, {
       action: 'update',
       target: `${check.currentVersion} -> ${targetVersion ?? '?'}`,
@@ -812,6 +1197,7 @@ export async function applyScaleEngineUpdate(options: {
       currentVersion: check.currentVersion,
       targetVersion,
       channel: check.channel,
+      source: requestedSource,
       installMode,
       command,
       reason: '当前处于本地源码链接模式（npm-link-dev），已保护性阻止 npm install -g 覆盖。请拉取源码后运行 npm run build，并执行同步刷新各 Agent。',
@@ -827,10 +1213,11 @@ export async function applyScaleEngineUpdate(options: {
       currentVersion: check.currentVersion,
       targetVersion,
       channel: check.channel,
+      source: requestedSource,
       installMode,
       command,
       reason: check.updateAvailable
-        ? `可从 ${check.currentVersion} 更新至 ${targetVersion}，更新后将自动同步已检测 Agent`
+        ? `可从 ${check.currentVersion} 更新至 ${targetVersion}（来源：${requestedSource}），更新后将自动同步已检测 Agent`
         : '当前已是最新版本',
     }
   }
@@ -844,9 +1231,14 @@ export async function applyScaleEngineUpdate(options: {
       currentVersion: check.currentVersion,
       targetVersion,
       channel: check.channel,
+      source: requestedSource,
       installMode,
       reason: check.offline ? check.reason : '当前已是最新版本，无需升级',
     }
+  }
+
+  if (requestedSource === 'github-release') {
+    return applyGithubReleaseOfflineUpdate(check, homeDir, options.fetchImpl ?? globalThis.fetch)
   }
 
   const runExec: ExecUpdateRunner = options.execImpl ?? ((cmd, args) => {
@@ -855,13 +1247,12 @@ export async function applyScaleEngineUpdate(options: {
   try {
     runExec(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['install', '-g', `${NPM_PACKAGE_NAME}@${targetVersion}`])
     const syncReport = syncGlobalStandards({ homeDir })
-    const policy = readUpdatePolicy(homeDir)
-    savePolicyInternal(homeDir, { ...policy, lastAppliedAt: new Date().toISOString(), latestVersion: targetVersion })
+    savePolicyInternal(homeDir, { ...readUpdatePolicy(homeDir), lastAppliedAt: new Date().toISOString(), latestVersion: targetVersion })
     appendLifecycleAudit(homeDir, {
       action: 'update',
       target: `${check.currentVersion} -> ${targetVersion}`,
       outcome: 'ok',
-      detail: `synced=${syncReport.syncedCount}/${syncReport.totalSelected}`,
+      detail: `source=npm, synced=${syncReport.syncedCount}/${syncReport.totalSelected}`,
     })
     return {
       ok: true,
@@ -871,6 +1262,7 @@ export async function applyScaleEngineUpdate(options: {
       currentVersion: check.currentVersion,
       targetVersion,
       channel: check.channel,
+      source: 'npm',
       installMode,
       command,
       syncReport,
@@ -883,18 +1275,77 @@ export async function applyScaleEngineUpdate(options: {
       outcome: 'error',
       detail: reason,
     })
-    return {
-      ok: false,
-      dryRun: false,
-      applied: false,
-      blockedByDevLink: false,
+    return buildUpdateFailureResult({
       currentVersion: check.currentVersion,
       targetVersion,
       channel: check.channel,
+      source: 'npm',
       installMode,
       command,
       reason,
+    })
+  }
+}
+
+export type ExecUpdateRunner = (command: string, args: string[]) => void
+
+async function applyGithubReleaseOfflineUpdate(
+  check: ScaleUpdateCheckResult,
+  homeDir: string,
+  fetcher: typeof fetch,
+): Promise<ScaleUpdateApplyResult> {
+  const bundleAsset = check.assets?.find(a => a.name.endsWith('all-agents-offline.zip'))
+  if (!bundleAsset) {
+    return buildUpdateFailureResult({
+      currentVersion: check.currentVersion,
+      targetVersion: check.latestVersion,
+      channel: check.channel,
+      source: 'github-release',
+      installMode: check.installMode,
+      reason: 'GitHub Release 中未附带 all-agents-offline.zip 离线包',
+    })
+  }
+  const tmpDir = join(tmpdir(), `scale-gh-release-${Date.now()}`)
+  mkdirSync(tmpDir, { recursive: true })
+  const zipPath = join(tmpDir, bundleAsset.name)
+  try {
+    let expectedSha: string | undefined
+    const sumAsset = check.assets?.find(a => a.name === 'SHA256SUMS.txt')
+    if (sumAsset) {
+      const sumRes = await fetcher(sumAsset.downloadUrl, { signal: AbortSignal.timeout(8000) })
+      if (sumRes.ok) expectedSha = parseSha256Sums(await sumRes.text()).get(bundleAsset.name)
     }
+    const zipRes = await fetcher(bundleAsset.downloadUrl, { signal: AbortSignal.timeout(30000) })
+    if (!zipRes.ok) throw new Error(`下载离线包失败: HTTP ${zipRes.status}`)
+    writeFileSync(zipPath, Buffer.from(await zipRes.arrayBuffer()))
+
+    const offlineRes = installFromOfflineArchive({ archivePath: zipPath, expectedSha256: expectedSha, homeDir, dryRun: false })
+    savePolicyInternal(homeDir, { ...readUpdatePolicy(homeDir), lastAppliedAt: new Date().toISOString(), latestVersion: check.latestVersion ?? undefined })
+    return {
+      ok: offlineRes.ok,
+      dryRun: false,
+      applied: true,
+      blockedByDevLink: false,
+      currentVersion: check.currentVersion,
+      targetVersion: check.latestVersion,
+      channel: check.channel,
+      source: 'github-release',
+      installMode: check.installMode,
+      command: bundleAsset.downloadUrl,
+      offlineResult: offlineRes,
+    }
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err)
+    return buildUpdateFailureResult({
+      currentVersion: check.currentVersion,
+      targetVersion: check.latestVersion,
+      channel: check.channel,
+      source: 'github-release',
+      installMode: check.installMode,
+      reason,
+    })
+  } finally {
+    rmSync(tmpDir, { recursive: true, force: true })
   }
 }
 

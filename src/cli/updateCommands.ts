@@ -11,6 +11,7 @@ import {
   saveUpdatePolicy,
   type ScaleCheckIntervalHours,
   type ScaleUpdateChannel,
+  type ScaleUpdateSource,
 } from '../standards/GlobalLifecycleManager.js'
 import { resolveScalePackageRoot } from '../standards/GlobalStandardsManager.js'
 import { SCALE_ENGINE_VERSION } from '../version.js'
@@ -18,6 +19,18 @@ import { SCALE_ENGINE_VERSION } from '../version.js'
 function parseChannel(value: unknown): ScaleUpdateChannel | undefined {
   const s = String(value ?? '').trim().toLowerCase()
   if (s === 'stable' || s === 'beta') return s
+  return undefined
+}
+
+function parseSource(value: unknown): ScaleUpdateSource | undefined {
+  const s = String(value ?? '').trim().toLowerCase()
+  if (s === 'npm' || s === 'github-release') return s
+  return undefined
+}
+
+function parseApplySource(value: unknown): ScaleUpdateSource | 'archive' | undefined {
+  const s = String(value ?? '').trim().toLowerCase()
+  if (s === 'npm' || s === 'github-release' || s === 'archive') return s
   return undefined
 }
 
@@ -63,15 +76,17 @@ const statusSubCommand = defineCommand({
 })
 
 const checkSubCommand = defineCommand({
-  meta: { name: 'check', description: 'Check npm registry for newer versions of SCALE Engine' },
+  meta: { name: 'check', description: 'Check npm registry or GitHub Releases for newer versions of SCALE Engine' },
   args: {
     channel: { type: 'string', description: 'Release channel: stable | beta' },
+    source: { type: 'string', description: 'Update source: npm | github-release' },
     force: { type: 'boolean', default: false, description: 'Bypass interval cache and query registry now' },
     json: { type: 'boolean', default: false, description: 'Print JSON output' },
   },
   async run({ args }) {
     const result = await checkScaleEngineUpdate({
       channel: parseChannel(args.channel),
+      source: parseSource(args.source),
       force: Boolean(args.force),
     })
     if (args.json) {
@@ -92,12 +107,18 @@ const applySubCommand = defineCommand({
   meta: { name: 'apply', description: 'Preview or apply a SCALE Engine update and re-sync connected agents' },
   args: {
     channel: { type: 'string', description: 'Release channel: stable | beta' },
+    source: { type: 'string', description: 'Update source: npm | github-release | archive' },
+    archive: { type: 'string', description: 'Local offline release archive path (.zip)' },
+    sha256: { type: 'string', description: 'Expected SHA-256 hex digest for archive' },
     confirm: { type: 'boolean', default: false, description: 'Execute global update (dry-run by default)' },
     json: { type: 'boolean', default: false, description: 'Print JSON output' },
   },
   async run({ args }) {
     const result = await applyScaleEngineUpdate({
       channel: parseChannel(args.channel),
+      source: parseApplySource(args.source),
+      archivePath: typeof args.archive === 'string' && args.archive.trim() ? args.archive.trim() : undefined,
+      expectedSha256: typeof args.sha256 === 'string' && args.sha256.trim() ? args.sha256.trim() : undefined,
       dryRun: !args.confirm,
     })
     if (args.json) {
@@ -130,6 +151,7 @@ const autoSubCommand = defineCommand({
     check: { type: 'string', description: 'Enable or disable automatic version check: on | off' },
     apply: { type: 'string', description: 'Enable or disable automatic upgrade (npm-global only): on | off' },
     channel: { type: 'string', description: 'Release channel: stable | beta' },
+    source: { type: 'string', description: 'Update source: npm | github-release' },
     interval: { type: 'string', description: 'Check interval hours: 6 | 24 | 168' },
     json: { type: 'boolean', default: false, description: 'Print JSON output' },
   },
@@ -138,10 +160,12 @@ const autoSubCommand = defineCommand({
     const check = parseBoolToggle(args.check)
     const apply = parseBoolToggle(args.apply)
     const channel = parseChannel(args.channel)
+    const source = parseSource(args.source)
     const interval = parseInterval(args.interval)
     if (check !== undefined) patch.autoCheck = check
     if (apply !== undefined) patch.autoApply = apply
     if (channel !== undefined) patch.channel = channel
+    if (source !== undefined) patch.source = source
     if (interval !== undefined) patch.checkIntervalHours = interval
 
     const policy = Object.keys(patch).length > 0 ? saveUpdatePolicy(patch) : readUpdatePolicy()

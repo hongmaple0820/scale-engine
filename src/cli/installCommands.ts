@@ -8,6 +8,7 @@ import {
   type DependencyPackChoice,
 } from '../setup/CustomerInstall.js'
 import { syncGlobalStandards } from '../standards/GlobalStandardsManager.js'
+import { installFromOfflineArchive } from '../standards/GlobalLifecycleManager.js'
 import { ensureEvolutionDirs } from '../standards/StandardsEvolution.js'
 
 export const installCommand = defineCommand({
@@ -39,6 +40,8 @@ export const installCommand = defineCommand({
     global: { type: 'boolean', default: false, description: 'Install/sync global engineering standards across all detected or specified agents' },
     all: { type: 'boolean', default: false, description: 'With --global, write rules for all 23+ supported agents regardless of local detection' },
     agents: { type: 'string', default: '', description: 'Comma-separated agent ids for --global sync' },
+    from: { type: 'string', default: '', description: 'With --global, install plugins offline from a GitHub Release ZIP archive' },
+    sha256: { type: 'string', default: '', description: 'Expected SHA-256 checksum for offline archive verification' },
     'dry-run': { type: 'boolean', default: false, description: 'Preview global sync targets without writing files' },
     json: { type: 'boolean', default: false, description: 'Output machine-readable install report' },
   },
@@ -48,6 +51,23 @@ export const installCommand = defineCommand({
     if (isTruthyFlag(args.global)) {
       const agents = parseCommaList(args.agents)
       const dryRun = isTruthyFlag(args['dry-run'])
+      const fromArchive = optionalString(args.from)
+      if (fromArchive) {
+        const offlineRes = installFromOfflineArchive({
+          archivePath: fromArchive,
+          expectedSha256: optionalString(args.sha256),
+          agents: agents.length > 0 ? agents : undefined,
+          all: isTruthyFlag(args.all),
+          dryRun,
+        })
+        if (args.json) {
+          console.log(JSON.stringify(offlineRes, null, 2))
+        } else {
+          console.log(`SCALE Offline Install (${offlineRes.archiveKind}, sha256=${offlineRes.sha256.slice(0, 12)}...)`)
+          console.log(`  Agents: ${offlineRes.targetAgents.join(', ') || 'none'} | Files: ${offlineRes.installedFiles} | Verified: ${offlineRes.checksumVerified}`)
+        }
+        return
+      }
       if (!dryRun) ensureEvolutionDirs()
       const syncReport = syncGlobalStandards({
         all: isTruthyFlag(args.all),

@@ -72,10 +72,28 @@ describe('Global Standards, CraftsmanshipGate & Evolution Loop', () => {
 
     const pluginDir = join(TMP_HOME, '.gemini', 'config', 'plugins', 'scale-engine')
     expect(existsSync(join(pluginDir, 'plugin.json'))).toBe(true)
+    expect(existsSync(join(pluginDir, 'mcp_config.json'))).toBe(true)
     expect(existsSync(join(pluginDir, 'hooks.json'))).toBe(true)
+    expect(existsSync(join(pluginDir, 'assets', 'logo.svg'))).toBe(true)
+    expect(existsSync(join(pluginDir, 'bin', 'scale-mcp.mjs'))).toBe(true)
+    expect(existsSync(join(pluginDir, 'bin', 'scale-gate.mjs'))).toBe(true)
     expect(existsSync(join(pluginDir, 'rules', 'AGENTS.md'))).toBe(true)
     expect(existsSync(join(pluginDir, 'rules', 'AGENTS.local.md'))).toBe(true)
     expect(existsSync(join(pluginDir, 'skills', 'requirement-fidelity', 'SKILL.md'))).toBe(true)
+
+    const pluginManifest = JSON.parse(readFileSync(join(pluginDir, 'plugin.json'), 'utf-8')) as {
+      logo?: string
+      license?: string
+      suggestedPrompts?: string[]
+    }
+    expect(pluginManifest.logo).toBe('assets/logo.svg')
+    expect(pluginManifest.license).toBeUndefined()
+    expect(pluginManifest.suggestedPrompts).toHaveLength(3)
+
+    const mcpConfig = JSON.parse(readFileSync(join(pluginDir, 'mcp_config.json'), 'utf-8')) as {
+      mcpServers?: { scale?: { args?: string[] } }
+    }
+    expect(mcpConfig.mcpServers?.scale?.args?.[0]).toBe('${PLUGIN_ROOT}/bin/scale-mcp.mjs')
 
     const agentsMd = readFileSync(join(pluginDir, 'rules', 'AGENTS.md'), 'utf-8')
     expect(agentsMd.startsWith('---\ntrigger: always_on\n---')).toBe(true)
@@ -83,18 +101,7 @@ describe('Global Standards, CraftsmanshipGate & Evolution Loop', () => {
 
     const hooksJson = JSON.parse(readFileSync(join(pluginDir, 'hooks.json'), 'utf-8')) as Record<string, unknown>
     expect(hooksJson['scale-engine-governance']).toBeDefined()
-
-    const sidecarDir = join(pluginDir, 'sidecars', 'dashboard')
-    expect(existsSync(join(sidecarDir, 'package.json'))).toBe(true)
-    expect(existsSync(join(sidecarDir, 'sidecar.json'))).toBe(true)
-    expect(existsSync(join(sidecarDir, 'main.mjs'))).toBe(true)
-    const sidecarJson = JSON.parse(readFileSync(join(sidecarDir, 'sidecar.json'), 'utf-8')) as {
-      has_web_ui?: boolean
-      ui_config?: { views?: Array<{ entrypoint?: string; path?: string }> }
-    }
-    expect(sidecarJson.has_web_ui).toBe(true)
-    expect(sidecarJson.ui_config?.views?.[0]?.entrypoint).toBe('SIDECAR_UI_ENTRYPOINT_AUX_PANE')
-    expect(sidecarJson.ui_config?.views?.[0]?.path).toBe('/')
+    expect(existsSync(join(pluginDir, 'sidecars'))).toBe(false)
 
     // Idempotent section merge should not duplicate markers
     const mergedTwice = mergeMarkedSection(mergeMarkedSection('existing rule', 'A'), 'B')
@@ -104,7 +111,7 @@ describe('Global Standards, CraftsmanshipGate & Evolution Loop', () => {
     expect(mergedTwice).not.toContain('\nA\n')
   })
 
-  it('enables scale-engine plugin and dashboard sidecar in Antigravity config.json without overwriting existing entries', () => {
+  it('enables scale-engine plugin and cleans stale sidecar entry in Antigravity config.json without overwriting existing entries', () => {
     const agyConfigDir = join(TMP_HOME, '.gemini', 'config')
     mkdirSync(agyConfigDir, { recursive: true })
     writeFileSync(
@@ -115,7 +122,7 @@ describe('Global Standards, CraftsmanshipGate & Evolution Loop', () => {
         },
         sidecars: {
           'obsidian-prism/daemon': { projectId: 'p-1', schemaVersion: 1 },
-          'scale-engine/dashboard': { enabled: false },
+          'scale-engine/dashboard': { enabled: true },
         },
         userSettings: { permissionPreset: 'TURBO' },
       }, null, 2),
@@ -131,8 +138,7 @@ describe('Global Standards, CraftsmanshipGate & Evolution Loop', () => {
     expect(updated.plugins['obsidian-prism']?.enabled).toBe(true)
     expect(updated.plugins['scale-engine']?.enabled).toBe(true)
     expect(updated.sidecars['obsidian-prism/daemon']?.projectId).toBe('p-1')
-    // Respect explicit enabled: false set by the user
-    expect(updated.sidecars['scale-engine/dashboard']?.enabled).toBe(false)
+    expect(updated.sidecars['scale-engine/dashboard']).toBeUndefined()
     expect(updated.userSettings.permissionPreset).toBe('TURBO')
   })
 
@@ -286,7 +292,7 @@ export function newUndocumentedApi(y: number) {
   it('assigns uiPanelMode across all agents and syncs Claude Code, ZCode, WorkBuddy, and Codex plugin/MCP configs', () => {
     for (const spec of GLOBAL_AGENT_REGISTRY) {
       const desc = describeAgentUiPanel(spec)
-      expect(['antigravity-sidecar', 'dsh-toolview', 'mcp-app-capable', 'browser-fallback']).toContain(desc.mode)
+      expect(['antigravity-mcp-app', 'dsh-toolview', 'mcp-app-capable', 'browser-fallback']).toContain(desc.mode)
       expect(desc.openHint.trim().length).toBeGreaterThan(0)
     }
     const byId = new Map(GLOBAL_AGENT_REGISTRY.map(s => [s.id, s]))
@@ -320,7 +326,7 @@ export function newUndocumentedApi(y: number) {
       mcpServers?: { scale?: { args?: string[] } }
       ui?: { protocol?: string; resourceUri?: string }
     }
-    expect(manifest.mcpServers?.scale?.args?.[0]).toContain('dist/api/mcpStdio.js')
+    expect(manifest.mcpServers?.scale?.args?.[0]).toContain('bin/scale-mcp.mjs')
     expect(manifest.ui?.protocol).toBe('mcp-apps-sep-1865')
     expect(manifest.ui?.resourceUri).toBe('ui://scale/dashboard.html')
 

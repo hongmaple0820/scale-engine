@@ -11,6 +11,7 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { buildAntigravityHooksPayload } from './AntigravityAdapter.js'
 
 /** SCALE MCP stdio 服务配置项，全宿主统一指向 dist/api/mcpStdio.js。 */
 export interface ScaleMcpServerEntry {
@@ -40,6 +41,20 @@ export interface PluginBundleScaffoldOptions {
   version?: string
   scaleDir?: string
   skillsSourceDir?: string
+  portable?: boolean
+  includeMarketplace?: boolean
+  ruleContent?: string
+  localRuleContent?: string
+  modules?: Array<{ fileName: string; content: string }>
+}
+
+export interface BundledRuntimePaths {
+  mcpFile: string
+  gateFile: string
+  shieldFile: string
+  hasBundledMcp: boolean
+  hasBundledGate: boolean
+  hasBundledShield: boolean
 }
 
 const CODEX_MCP_MARKER_BEGIN = '# SCALE-MCP:BEGIN'
@@ -49,13 +64,104 @@ function forwardSlashPath(p: string): string {
   return p.replace(/\\/g, '/')
 }
 
-/** 构建统一的 SCALE MCP stdio 启动项。 */
-export function buildScaleMcpServerEntry(packageRoot: string, scaleDir = '.scale'): ScaleMcpServerEntry {
-  const mcpStdioEntry = forwardSlashPath(resolve(packageRoot, 'dist', 'api', 'mcpStdio.js'))
+/** 构建统一的 SCALE MCP stdio 启动项（支持独立离线入口覆盖）。 */
+export function buildScaleMcpServerEntry(
+  packageRoot: string,
+  scaleDir = '.scale',
+  mcpEntryOverride?: string,
+  command = 'node',
+): ScaleMcpServerEntry {
+  const mcpStdioEntry = mcpEntryOverride
+    ? forwardSlashPath(mcpEntryOverride)
+    : forwardSlashPath(resolve(packageRoot, 'dist', 'api', 'mcpStdio.js'))
   return {
-    command: 'node',
+    command,
     args: [mcpStdioEntry],
     env: { SCALE_DIR: scaleDir },
+  }
+}
+
+/** 探测优先使用的自包含单文件运行时产物（回落到 dist 入口）。 */
+export function resolveBundledRuntimeFiles(packageRoot: string): BundledRuntimePaths {
+  const bundledMcp = resolve(packageRoot, 'dist', 'plugin-bundle', 'scale-mcp.mjs')
+  const bundledGate = resolve(packageRoot, 'dist', 'plugin-bundle', 'scale-gate.mjs')
+  const bundledShield = resolve(packageRoot, 'dist', 'plugin-bundle', 'scale-shield.mjs')
+  const hasBundledMcp = existsSync(bundledMcp)
+  const hasBundledGate = existsSync(bundledGate)
+  const hasBundledShield = existsSync(bundledShield)
+  return {
+    mcpFile: hasBundledMcp ? bundledMcp : resolve(packageRoot, 'dist', 'api', 'mcpStdio.js'),
+    gateFile: hasBundledGate ? bundledGate : resolve(packageRoot, 'dist', 'hooks', 'antigravity-gate.js'),
+    shieldFile: hasBundledShield ? bundledShield : resolve(packageRoot, 'dist', 'shield', 'ProtectedPaths.js'),
+    hasBundledMcp,
+    hasBundledGate,
+    hasBundledShield,
+  }
+}
+
+function writeThinEsmWrapper(destPath: string, targetFile: string, fallbackOutput = ''): void {
+  const targetRef = JSON.stringify(forwardSlashPath(targetFile))
+  const content = [
+    '#!/usr/bin/env node',
+    "import { existsSync } from 'node:fs'",
+    "import { pathToFileURL } from 'node:url'",
+    `const target = ${targetRef}`,
+    `if (!existsSync(target)) { ${fallbackOutput ? `process.stdout.write(${JSON.stringify(fallbackOutput)}); ` : ''}process.exit(0) }`,
+    'await import(pathToFileURL(target).href)',
+    '',
+  ].join('\n')
+  writeFileSync(destPath, content, 'utf-8')
+}
+
+/**
+ * 将独立运行时、宪法文本与 SVG 图标拷贝到目标插件目录，确保脱离源码仓库也可完整运行。
+ */
+export function copyBundledRuntimeIntoPlugin(packageRoot: string, targetDir: string): {
+  mcpPath: string
+  gatePath: string
+  logoPath?: string
+  standalone: boolean
+} {
+  const runtime = resolveBundledRuntimeFiles(packageRoot)
+  const binDir = join(targetDir, 'bin')
+  mkdirSync(binDir, { recursive: true })
+
+  const mcpDest = join(binDir, 'scale-mcp.mjs')
+  const gateDest = join(binDir, 'scale-gate.mjs')
+  if (runtime.hasBundledMcp) {
+    copyFileSync(runtime.mcpFile, mcpDest)
+  } else {
+    writeThinEsmWrapper(mcpDest, runtime.mcpFile)
+  }
+  if (runtime.hasBundledGate) {
+    copyFileSync(runtime.gateFile, gateDest)
+  } else {
+    writeThinEsmWrapper(gateDest, runtime.gateFile, '{}')
+  }
+
+  const constitutionSrc = join(packageRoot, 'standards', 'constitution.md')
+  if (existsSync(constitutionSrc)) {
+    const standardsDir = join(targetDir, 'standards')
+    mkdirSync(standardsDir, { recursive: true })
+    copyFileSync(constitutionSrc, join(standardsDir, 'constitution.md'))
+  }
+
+  const brandIconSrc = join(packageRoot, 'assets', 'brand', 'scale-engine-icon.svg')
+  const fallbackLogoSrc = join(packageRoot, 'standards', 'assets', 'logo.svg')
+  const logoSrc = existsSync(brandIconSrc) ? brandIconSrc : fallbackLogoSrc
+  let logoPath: string | undefined
+  if (existsSync(logoSrc)) {
+    const assetsDir = join(targetDir, 'assets')
+    mkdirSync(assetsDir, { recursive: true })
+    logoPath = join(assetsDir, 'logo.svg')
+    copyFileSync(logoSrc, logoPath)
+  }
+
+  return {
+    mcpPath: mcpDest,
+    gatePath: gateDest,
+    logoPath,
+    standalone: runtime.hasBundledMcp && runtime.hasBundledGate,
   }
 }
 
@@ -82,12 +188,17 @@ export function buildClaudePluginManifest(options: {
 }
 
 /** 构建标准 `.mcp.json` / `mcp.json` 载荷。 */
-export function buildMcpJsonPayload(packageRoot: string, scaleDir = '.scale'): {
+export function buildMcpJsonPayload(
+  packageRoot: string,
+  scaleDir = '.scale',
+  mcpEntryOverride?: string,
+  command = 'node',
+): {
   mcpServers: Record<string, ScaleMcpServerEntry>
 } {
   return {
     mcpServers: {
-      scale: buildScaleMcpServerEntry(packageRoot, scaleDir),
+      scale: buildScaleMcpServerEntry(packageRoot, scaleDir, mcpEntryOverride, command),
     },
   }
 }
@@ -96,7 +207,12 @@ export function buildMcpJsonPayload(packageRoot: string, scaleDir = '.scale'): {
  * 幂等将 `mcpServers.scale` 合并到指定 JSON 配置文件中，保留已有配置与其他 MCP Server。
  * 若原文件 JSON 非法则安全跳过（返回 false），绝不覆盖用户手写配置。
  */
-export function mergeMcpJsonFile(filePath: string, packageRoot: string, scaleDir = '.scale'): boolean {
+export function mergeMcpJsonFile(
+  filePath: string,
+  packageRoot: string,
+  scaleDir = '.scale',
+  mcpEntryOverride?: string,
+): boolean {
   mkdirSync(dirname(filePath), { recursive: true })
   let existing: Record<string, unknown> = {}
   if (existsSync(filePath)) {
@@ -112,14 +228,18 @@ export function mergeMcpJsonFile(filePath: string, packageRoot: string, scaleDir
     existing.mcpServers && typeof existing.mcpServers === 'object' && !Array.isArray(existing.mcpServers)
       ? { ...(existing.mcpServers as Record<string, unknown>) }
       : {}
-  existingServers.scale = buildScaleMcpServerEntry(packageRoot, scaleDir)
+  existingServers.scale = buildScaleMcpServerEntry(packageRoot, scaleDir, mcpEntryOverride)
   writeFileSync(filePath, JSON.stringify({ ...existing, mcpServers: existingServers }, null, 2), 'utf-8')
   return true
 }
 
 /** 生成 Codex `config.toml` 的 `[mcp_servers.scale]` 区块。 */
-export function buildCodexMcpTomlBlock(packageRoot: string, scaleDir = '.scale'): string {
-  const entry = buildScaleMcpServerEntry(packageRoot, scaleDir)
+export function buildCodexMcpTomlBlock(
+  packageRoot: string,
+  scaleDir = '.scale',
+  mcpEntryOverride?: string,
+): string {
+  const entry = buildScaleMcpServerEntry(packageRoot, scaleDir, mcpEntryOverride)
   const safeArg = JSON.stringify(entry.args[0])
   const safeScaleDir = JSON.stringify(entry.env.SCALE_DIR ?? '.scale')
   return [
@@ -138,8 +258,13 @@ export function buildCodexMcpTomlBlock(packageRoot: string, scaleDir = '.scale')
  * 幂等合并 `[mcp_servers.scale]` 到现有 Codex TOML 配置中。
  * 若已存在用户手写 `[mcp_servers.scale]` 且无标记，则尊重原配置不覆写。
  */
-export function mergeCodexMcpToml(existingToml: string, packageRoot: string, scaleDir = '.scale'): string {
-  const block = buildCodexMcpTomlBlock(packageRoot, scaleDir)
+export function mergeCodexMcpToml(
+  existingToml: string,
+  packageRoot: string,
+  scaleDir = '.scale',
+  mcpEntryOverride?: string,
+): string {
+  const block = buildCodexMcpTomlBlock(packageRoot, scaleDir, mcpEntryOverride)
   const beginIdx = existingToml.indexOf(CODEX_MCP_MARKER_BEGIN)
   const endIdx = existingToml.indexOf(CODEX_MCP_MARKER_END)
   if (beginIdx >= 0 && endIdx > beginIdx) {
@@ -180,7 +305,64 @@ function copySkillsIntoBundle(skillsSourceDir: string | undefined, targetSkillsD
   }
 }
 
-/** 在目标目录装配完整的 Claude Code 原生插件包（`.claude-plugin/plugin.json` + `.mcp.json` + `hooks/hooks.json` + `skills/`）。 */
+/** 在目标目录装配 Antigravity 原生插件包（含 plugin.json、mcp_config.json、hooks.json、bin/、skills/ 与 assets/logo.svg）。 */
+export function scaffoldAntigravityPluginBundle(targetDir: string, options: PluginBundleScaffoldOptions): void {
+  const scaleDir = options.scaleDir ?? '.scale'
+  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir)
+
+  const manifest: Record<string, unknown> = {
+    name: 'scale-engine',
+    displayName: 'SCALE Engine',
+    version: options.version ?? '0.58.0',
+    description: 'Executable engineering standards, Shield gates, multi-agent lifecycle control, and embedded MCP App dashboard.',
+    homepage: 'https://github.com/hongmaple0820/scale-engine#readme',
+    repository: 'https://github.com/hongmaple0820/scale-engine',
+    suggestedPrompts: [
+      '打开 SCALE Dashboard 检查所有 Agent 插件与工程规范状态',
+      '审核当前待处理的规范进化候选并一键同步各平台',
+      '运行全链路代码质量与安全门禁自检',
+    ],
+  }
+  if (copied.logoPath) {
+    manifest.logo = 'assets/logo.svg'
+  }
+  writeFileSync(join(targetDir, 'plugin.json'), JSON.stringify(manifest, null, 2), 'utf-8')
+
+  const mcpCommand = options.portable ? 'node' : process.execPath
+  writeFileSync(
+    join(targetDir, 'mcp_config.json'),
+    JSON.stringify(buildMcpJsonPayload(options.packageRoot, scaleDir, '${PLUGIN_ROOT}/bin/scale-mcp.mjs', mcpCommand), null, 2),
+    'utf-8',
+  )
+
+  const gateRef = options.portable ? '${PLUGIN_ROOT}/bin/scale-gate.mjs' : forwardSlashPath(copied.gatePath)
+  const hooksJson = {
+    'scale-engine-governance': buildAntigravityHooksPayload(
+      event => `node "${gateRef}" --event ${event}`,
+    ),
+  }
+  writeFileSync(join(targetDir, 'hooks.json'), JSON.stringify(hooksJson, null, 2), 'utf-8')
+
+  if (options.ruleContent !== undefined) {
+    const rulesDir = join(targetDir, 'rules')
+    mkdirSync(rulesDir, { recursive: true })
+    writeFileSync(join(rulesDir, 'AGENTS.md'), options.ruleContent, 'utf-8')
+    if (options.localRuleContent !== undefined) {
+      writeFileSync(join(rulesDir, 'AGENTS.local.md'), options.localRuleContent, 'utf-8')
+    }
+  }
+  if (options.modules?.length) {
+    const modDir = join(targetDir, 'standards', 'modules')
+    mkdirSync(modDir, { recursive: true })
+    for (const mod of options.modules) {
+      writeFileSync(join(modDir, mod.fileName), mod.content, 'utf-8')
+    }
+  }
+  copySkillsIntoBundle(options.skillsSourceDir, join(targetDir, 'skills'))
+  copyScaleBrandAssets(options.packageRoot, targetDir)
+}
+
+/** 在目标目录装配完整的 Claude Code 原生插件包（`.claude-plugin/plugin.json` + `.mcp.json` + `hooks/hooks.json` + `bin/` + `skills/`）。 */
 export function scaffoldClaudePluginBundle(targetDir: string, options: PluginBundleScaffoldOptions): void {
   const scaleDir = options.scaleDir ?? '.scale'
   const pluginMetaDir = join(targetDir, '.claude-plugin')
@@ -188,28 +370,46 @@ export function scaffoldClaudePluginBundle(targetDir: string, options: PluginBun
   mkdirSync(pluginMetaDir, { recursive: true })
   mkdirSync(hooksDir, { recursive: true })
 
-  writeFileSync(
-    join(pluginMetaDir, 'plugin.json'),
-    JSON.stringify(buildClaudePluginManifest({ packageRoot: options.packageRoot, version: options.version, scaleDir }), null, 2),
-    'utf-8',
-  )
+  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir)
+  const version = options.version ?? '0.58.0'
+  const manifest = buildClaudePluginManifest({ packageRoot: options.packageRoot, version, scaleDir })
+  writeFileSync(join(pluginMetaDir, 'plugin.json'), JSON.stringify(manifest, null, 2), 'utf-8')
+
+  if (options.includeMarketplace) {
+    writeFileSync(
+      join(pluginMetaDir, 'marketplace.json'),
+      JSON.stringify({
+        name: 'scale-engine-marketplace',
+        owner: { name: 'hongmaple0820' },
+        plugins: [{
+          name: 'scale-engine',
+          source: './',
+          description: manifest.description,
+          version,
+        }],
+      }, null, 2),
+      'utf-8',
+    )
+  }
+
+  const mcpRef = options.portable ? '${CLAUDE_PLUGIN_ROOT}/bin/scale-mcp.mjs' : forwardSlashPath(copied.mcpPath)
   writeFileSync(
     join(targetDir, '.mcp.json'),
-    JSON.stringify(buildMcpJsonPayload(options.packageRoot, scaleDir), null, 2),
+    JSON.stringify(buildMcpJsonPayload(options.packageRoot, scaleDir, mcpRef), null, 2),
     'utf-8',
   )
 
-  const gateEntry = forwardSlashPath(resolve(options.packageRoot, 'dist', 'hooks', 'antigravity-gate.js'))
+  const gateRef = options.portable ? '${CLAUDE_PLUGIN_ROOT}/bin/scale-gate.mjs' : forwardSlashPath(copied.gatePath)
   const claudeHooks = {
     hooks: {
       SessionStart: [
-        { matcher: 'startup|resume', hooks: [{ type: 'command', command: `node "${gateEntry}" --event SessionStart --claude`, timeout: 8 }] },
+        { matcher: 'startup|resume', hooks: [{ type: 'command', command: `node "${gateRef}" --event SessionStart --claude`, timeout: 8 }] },
       ],
       PreToolUse: [
-        { matcher: 'Bash|PowerShell|Edit|Write', hooks: [{ type: 'command', command: `node "${gateEntry}" --event PreToolUse --claude`, timeout: 8 }] },
+        { matcher: 'Bash|PowerShell|Edit|Write', hooks: [{ type: 'command', command: `node "${gateRef}" --event PreToolUse --claude`, timeout: 8 }] },
       ],
       Stop: [
-        { matcher: '', hooks: [{ type: 'command', command: `node "${gateEntry}" --event Stop --claude`, timeout: 8 }] },
+        { matcher: '', hooks: [{ type: 'command', command: `node "${gateRef}" --event Stop --claude`, timeout: 8 }] },
       ],
     },
   }
@@ -218,11 +418,15 @@ export function scaffoldClaudePluginBundle(targetDir: string, options: PluginBun
   copyScaleBrandAssets(options.packageRoot, targetDir)
 }
 
-/** 在目标目录装配完整的 ZCode 原生插件包（`.zcode-plugin/plugin.json` + `.mcp.json` + `skills/`）。 */
+/** 在目标目录装配完整的 ZCode 原生插件包（`.zcode-plugin/plugin.json` + `.mcp.json` + `bin/` + `skills/`）。 */
 export function scaffoldZCodePluginBundle(targetDir: string, options: PluginBundleScaffoldOptions): void {
   const scaleDir = options.scaleDir ?? '.scale'
   const pluginMetaDir = join(targetDir, '.zcode-plugin')
   mkdirSync(pluginMetaDir, { recursive: true })
+
+  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir)
+  const mcpRef = options.portable ? './bin/scale-mcp.mjs' : forwardSlashPath(copied.mcpPath)
+  const mcpPayload = buildMcpJsonPayload(options.packageRoot, scaleDir, mcpRef)
 
   const manifest = {
     name: 'scale-engine',
@@ -231,7 +435,7 @@ export function scaffoldZCodePluginBundle(targetDir: string, options: PluginBund
     description: 'Executable engineering standards, Shield gates, Cortex instincts, and MCP App dashboard launcher.',
     hooks: '../config.json',
     skills: '../skills',
-    mcpServers: buildMcpJsonPayload(options.packageRoot, scaleDir).mcpServers,
+    mcpServers: mcpPayload.mcpServers,
     ui: {
       protocol: 'mcp-apps-sep-1865' as const,
       resourceUri: 'ui://scale/dashboard.html',
@@ -239,11 +443,7 @@ export function scaffoldZCodePluginBundle(targetDir: string, options: PluginBund
     },
   }
   writeFileSync(join(pluginMetaDir, 'plugin.json'), JSON.stringify(manifest, null, 2), 'utf-8')
-  writeFileSync(
-    join(targetDir, '.mcp.json'),
-    JSON.stringify(buildMcpJsonPayload(options.packageRoot, scaleDir), null, 2),
-    'utf-8',
-  )
+  writeFileSync(join(targetDir, '.mcp.json'), JSON.stringify(mcpPayload, null, 2), 'utf-8')
   copySkillsIntoBundle(options.skillsSourceDir, join(targetDir, 'skills'))
   copyScaleBrandAssets(options.packageRoot, targetDir)
 }
@@ -257,8 +457,14 @@ export interface OpenCodeMcpServerEntry {
 }
 
 /** 构建 OpenCode `opencode.json(c)` 使用的 `mcp.scale` 条目。 */
-export function buildOpenCodeMcpServerEntry(packageRoot: string, scaleDir = '.scale'): OpenCodeMcpServerEntry {
-  const mcpStdioEntry = forwardSlashPath(resolve(packageRoot, 'dist', 'api', 'mcpStdio.js'))
+export function buildOpenCodeMcpServerEntry(
+  packageRoot: string,
+  scaleDir = '.scale',
+  mcpEntryOverride?: string,
+): OpenCodeMcpServerEntry {
+  const mcpStdioEntry = mcpEntryOverride
+    ? forwardSlashPath(mcpEntryOverride)
+    : forwardSlashPath(resolve(packageRoot, 'dist', 'api', 'mcpStdio.js'))
   return {
     type: 'local',
     command: ['node', mcpStdioEntry],
@@ -345,6 +551,7 @@ export function mergeOpenCodeMcpConfig(
   configDir: string,
   packageRoot: string,
   scaleDir = '.scale',
+  mcpEntryOverride?: string,
 ): { configPath: string; updated: boolean } {
   mkdirSync(configDir, { recursive: true })
   const jsoncPath = join(configDir, 'opencode.jsonc')
@@ -368,21 +575,23 @@ export function mergeOpenCodeMcpConfig(
     existing.mcp && typeof existing.mcp === 'object' && !Array.isArray(existing.mcp)
       ? { ...(existing.mcp as Record<string, unknown>) }
       : {}
-  existingMcp.scale = buildOpenCodeMcpServerEntry(packageRoot, scaleDir)
+  existingMcp.scale = buildOpenCodeMcpServerEntry(packageRoot, scaleDir, mcpEntryOverride)
   writeFileSync(configPath, JSON.stringify({ ...existing, mcp: existingMcp }, null, 2), 'utf-8')
   return { configPath, updated: true }
 }
 
 /**
- * 生成 OpenCode 原生插件 `plugins/scale-shield.mjs`，将 `tool.execute.before` 桥接到 SCALE Shield。
+ * 生成 OpenCode 原生插件 `plugins/scale-shield.mjs`，优先加载同目录离线核心模块 `scale-shield-core.mjs`。
  */
 export function buildOpenCodeShieldPluginScript(packageRoot: string): string {
   const shieldPath = forwardSlashPath(resolve(packageRoot, 'dist', 'shield', 'ProtectedPaths.js'))
   return `// SCALE Engine — OpenCode Native Shield Plugin
 import { existsSync } from 'node:fs'
-import { pathToFileURL } from 'node:url'
+import { dirname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const SHIELD_MODULE = ${JSON.stringify(shieldPath)}
+const LOCAL_SHIELD = join(dirname(fileURLToPath(import.meta.url)), 'scale-shield-core.mjs')
+const FALLBACK_SHIELD = ${JSON.stringify(shieldPath)}
 
 function mapOpenCodeToolName(rawName) {
   const name = String(rawName || '').toLowerCase()
@@ -405,8 +614,9 @@ export const ScaleShieldPlugin = async (ctx = {}) => {
   const projectDir = ctx.directory || ctx.worktree || process.cwd()
   return {
     'tool.execute.before': async (input = {}, output = {}) => {
-      if (!existsSync(SHIELD_MODULE)) return
-      const mod = await import(pathToFileURL(SHIELD_MODULE).href)
+      const targetModule = existsSync(LOCAL_SHIELD) ? LOCAL_SHIELD : FALLBACK_SHIELD
+      if (!existsSync(targetModule)) return
+      const mod = await import(pathToFileURL(targetModule).href)
       if (typeof mod.checkToolInput !== 'function') return
 
       const rawArgs = (output && output.args && typeof output.args === 'object')
@@ -435,9 +645,13 @@ export default ScaleShieldPlugin
 `
 }
 
-/** 将 `scale-shield.mjs` 写入 OpenCode 插件目录并返回文件路径。 */
+/** 将 `scale-shield.mjs`（及离线核心 `scale-shield-core.mjs`）写入 OpenCode 插件目录并返回入口路径。 */
 export function scaffoldOpenCodeShieldPlugin(pluginsDir: string, packageRoot: string): string {
   mkdirSync(pluginsDir, { recursive: true })
+  const runtime = resolveBundledRuntimeFiles(packageRoot)
+  if (runtime.hasBundledShield) {
+    copyFileSync(runtime.shieldFile, join(pluginsDir, 'scale-shield-core.mjs'))
+  }
   const pluginPath = join(pluginsDir, 'scale-shield.mjs')
   writeFileSync(pluginPath, buildOpenCodeShieldPluginScript(packageRoot), 'utf-8')
   return pluginPath
@@ -470,7 +684,9 @@ export function scaffoldMagpieLibraryPluginBundle(
   scaffoldClaudePluginBundle(bundleDir, { ...options, scaleDir })
   const magpieBin = resolveMagpieExecutable()
   const cliRef = magpieBin ? `"${magpieBin}"` : 'magpie'
-  const mcpStdioEntry = forwardSlashPath(resolve(options.packageRoot, 'dist', 'api', 'mcpStdio.js'))
+  const mcpStdioEntry = options.portable
+    ? './bin/scale-mcp.mjs'
+    : forwardSlashPath(join(bundleDir, 'bin', 'scale-mcp.mjs'))
   const importCommand = `${cliRef} library plugin import "${bundleDir}" agents=none`
   const mcpAddCommand = `${cliRef} library mcp add scale node "${mcpStdioEntry}" env=SCALE_DIR=${scaleDir}`
 

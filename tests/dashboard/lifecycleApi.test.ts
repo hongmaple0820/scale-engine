@@ -1,9 +1,10 @@
-import { existsSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { DashboardServer } from '../../src/dashboard/DashboardServer.js'
 import { DASHBOARD_CONFIRMATION_ENDPOINT, DASHBOARD_CONFIRMATION_HEADER } from '../../src/dashboard/DashboardSecurity.js'
+import { createZipBuffer } from '../../src/standards/OfflineArchive.js'
 
 const roots: string[] = []
 afterEach(() => {
@@ -102,16 +103,42 @@ describe('Dashboard Lifecycle API & High-Risk Confirmation Gates', () => {
     })
     expect(replayRes.status).toBe(409)
 
-    // 7. Policy update persists cleanly
+    // 7. Policy update persists cleanly (including GitHub Releases source)
     const policyRes = await app.request('/api/standards/update/policy', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ autoCheck: true, channel: 'beta', checkIntervalHours: 6 }),
+      body: JSON.stringify({ autoCheck: true, channel: 'beta', source: 'github-release', checkIntervalHours: 6 }),
     })
     expect(policyRes.status).toBe(200)
     const statusRes = await app.request('/api/standards/update/status')
-    const statusJson = (await statusRes.json()) as { updatePolicy: { channel: string; checkIntervalHours: number } }
+    const statusJson = (await statusRes.json()) as {
+      updatePolicy: { channel: string; source: string; checkIntervalHours: number }
+    }
     expect(statusJson.updatePolicy.channel).toBe('beta')
+    expect(statusJson.updatePolicy.source).toBe('github-release')
     expect(statusJson.updatePolicy.checkIntervalHours).toBe(6)
+
+    // 8. Offline archive preview + install endpoint works end-to-end
+    const archivePath = join(homeDir, 'zcode-plugin.zip')
+    writeFileSync(archivePath, createZipBuffer([
+      { name: '.zcode-plugin/plugin.json', data: JSON.stringify({ name: 'scale-engine', version: '0.58.0' }) },
+      { name: '.mcp.json', data: JSON.stringify({ mcpServers: {} }) },
+    ]))
+    const offlinePreviewRes = await app.request('/api/standards/offline/install', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ archivePath, dryRun: true }),
+    })
+    expect(offlinePreviewRes.status).toBe(200)
+    const previewJson = (await offlinePreviewRes.json()) as { archiveKind: string; targetAgents: string[] }
+    expect(previewJson.archiveKind).toBe('zcode-plugin')
+
+    const offlineApplyRes = await app.request('/api/standards/offline/install', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ archivePath, dryRun: false }),
+    })
+    expect(offlineApplyRes.status).toBe(200)
+    expect(existsSync(join(homeDir, '.zcode', 'plugins', 'scale-engine', '.zcode-plugin', 'plugin.json'))).toBe(true)
   })
 })

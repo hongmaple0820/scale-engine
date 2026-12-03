@@ -292,6 +292,9 @@ export {
   mergeMcpJsonFile,
   buildCodexMcpTomlBlock,
   mergeCodexMcpToml,
+  resolveBundledRuntimeFiles,
+  copyBundledRuntimeIntoPlugin,
+  scaffoldAntigravityPluginBundle,
   scaffoldClaudePluginBundle,
   scaffoldZCodePluginBundle,
   buildOpenCodeMcpServerEntry,
@@ -306,6 +309,7 @@ export type {
   ScaleMcpServerEntry,
   ClaudePluginManifest,
   OpenCodeMcpServerEntry,
+  BundledRuntimePaths,
   PluginBundleScaffoldOptions,
 } from './adapters/AgentPluginManifest.js'
 export {
@@ -315,6 +319,7 @@ export {
   inspectAllGlobalAgents,
   planGlobalAgentUninstall,
   executeGlobalAgentUninstall,
+  installFromOfflineArchive,
   readUpdatePolicy,
   saveUpdatePolicy,
   checkScaleEngineUpdate,
@@ -326,6 +331,8 @@ export {
 export type {
   ScaleInstallMode,
   ScaleUpdateChannel,
+  ScaleUpdateSource,
+  ScaleReleaseAsset,
   ScaleCheckIntervalHours,
   ScaleUpdatePolicy,
   GlobalAgentCapabilities,
@@ -335,8 +342,18 @@ export type {
   GlobalUninstallResult,
   ScaleUpdateCheckResult,
   ScaleUpdateApplyResult,
+  OfflineArchiveKind,
+  OfflineArchiveInstallResult,
   LifecycleAuditEntry,
 } from './standards/GlobalLifecycleManager.js'
+export {
+  normalizeArchiveEntryName,
+  computeSha256Hex,
+  parseSha256Sums,
+  createZipBuffer,
+  extractZipBuffer,
+} from './standards/OfflineArchive.js'
+export type { ZipInputEntry, ZipExtractedEntry } from './standards/OfflineArchive.js'
 
 // Shield（供 DSH 插件直接调用）
 export {

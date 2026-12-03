@@ -23,7 +23,7 @@ export interface LifecycleAgentStatus {
   detectedDir?: string | null
   installed?: boolean
   globalRulePath: string
-  uiPanelMode?: 'antigravity-sidecar' | 'dsh-toolview' | 'mcp-app-capable' | 'browser-fallback'
+  uiPanelMode?: 'antigravity-mcp-app' | 'dsh-toolview' | 'mcp-app-capable' | 'browser-fallback'
   uiPanelLabel?: string
   uiOpenHint?: string
   capabilities?: {
@@ -41,8 +41,10 @@ export interface LifecycleUpdatePolicy {
   autoApply: boolean
   channel: 'stable' | 'beta'
   checkIntervalHours: 6 | 24 | 168
+  source?: 'npm' | 'github-release'
   lastCheckedAt?: string
   latestVersion?: string
+  releaseUrl?: string
   lastAppliedAt?: string
   lastError?: string
 }
@@ -106,6 +108,25 @@ const uninstallPurgeCustom = ref(false)
 const uninstallTargetIds = ref<string[]>([])
 const uninstallTargetTitle = ref('')
 const uninstallPlan = ref<UninstallPlanPreview | null>(null)
+
+const offlineModalOpen = ref(false)
+const offlineArchivePath = ref('')
+const offlineExpectedSha = ref('')
+const offlineAllAgents = ref(false)
+const offlineLoading = ref(false)
+const offlineApplying = ref(false)
+const offlinePreview = ref<{
+  archiveKind: string
+  version?: string
+  sha256: string
+  checksumVerified: boolean
+  targetAgents: string[]
+} | null>(null)
+
+const sourceOptions = [
+  { label: 'npm Registry', value: 'npm' },
+  { label: 'GitHub Releases', value: 'github-release' },
+]
 
 const channelOptions = [
   { label: '稳定版', value: 'stable' },
@@ -179,7 +200,7 @@ function compareSemverClient(a: string, b: string): number {
 }
 
 function panelBadgeType(mode?: LifecycleAgentStatus['uiPanelMode']): 'success' | 'info' | 'warning' | 'default' {
-  if (mode === 'antigravity-sidecar') return 'success'
+  if (mode === 'antigravity-mcp-app') return 'success'
   if (mode === 'mcp-app-capable') return 'info'
   if (mode === 'dsh-toolview') return 'warning'
   return 'default'
@@ -273,7 +294,11 @@ async function checkUpdates(): Promise<void> {
     const res = await fetch('/api/standards/update/check', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ channel: policy.value.channel, force: true }),
+      body: JSON.stringify({
+        channel: policy.value.channel,
+        source: policy.value.source ?? 'npm',
+        force: true,
+      }),
     })
     const data = (await res.json()) as {
       offline?: boolean
@@ -325,6 +350,7 @@ async function confirmApplyUpdate(): Promise<void> {
       reason?: string
     }>('/api/standards/update/apply', {
       channel: policy.value.channel,
+      source: policy.value.source ?? 'npm',
       dryRun: false,
     })
     updateModalOpen.value = false
@@ -340,6 +366,67 @@ async function confirmApplyUpdate(): Promise<void> {
     emit('error', err instanceof Error ? err.message : String(err))
   } finally {
     applyingUpdate.value = false
+  }
+}
+
+async function previewOfflineArchive(): Promise<void> {
+  if (!offlineArchivePath.value.trim()) {
+    emit('error', '请填写离线包 .zip 本地路径')
+    return
+  }
+  offlineLoading.value = true
+  try {
+    const res = await fetch('/api/standards/offline/install', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        archivePath: offlineArchivePath.value.trim(),
+        expectedSha256: offlineExpectedSha.value.trim() || undefined,
+        all: offlineAllAgents.value,
+        dryRun: true,
+      }),
+    })
+    const data = (await res.json()) as {
+      error?: string
+      archiveKind: string
+      version?: string
+      sha256: string
+      checksumVerified: boolean
+      targetAgents: string[]
+    }
+    if (!res.ok) throw new Error(data.error || '预览离线包失败')
+    offlinePreview.value = data
+  } catch (err) {
+    emit('error', err instanceof Error ? err.message : String(err))
+  } finally {
+    offlineLoading.value = false
+  }
+}
+
+async function confirmOfflineInstall(): Promise<void> {
+  if (!offlineArchivePath.value.trim()) return
+  offlineApplying.value = true
+  try {
+    const res = await fetch('/api/standards/offline/install', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        archivePath: offlineArchivePath.value.trim(),
+        expectedSha256: offlineExpectedSha.value.trim() || undefined,
+        all: offlineAllAgents.value,
+        dryRun: false,
+      }),
+    })
+    const data = (await res.json()) as { error?: string; installedFiles?: number; targetAgents?: string[] }
+    if (!res.ok) throw new Error(data.error || '离线安装失败')
+    offlineModalOpen.value = false
+    offlinePreview.value = null
+    emit('notify', `离线包安装完成（${(data.targetAgents ?? []).join(', ')}，写入 ${data.installedFiles ?? 0} 个文件）`)
+    emit('refresh')
+  } catch (err) {
+    emit('error', err instanceof Error ? err.message : String(err))
+  } finally {
+    offlineApplying.value = false
   }
 }
 </script>
@@ -368,16 +455,19 @@ async function confirmApplyUpdate(): Promise<void> {
           </div>
         </div>
         <n-space align="center">
+          <n-button size="small" :disabled="busy" @click="offlineModalOpen = true">
+            离线包安装
+          </n-button>
           <n-button size="small" :loading="checkingUpdate" :disabled="busy" @click="checkUpdates">
             检查更新
           </n-button>
           <n-button
             size="small"
             type="primary"
-            :disabled="busy || installMode === 'npm-link-dev' || !hasUpdate"
+            :disabled="busy || ((policy.source ?? 'npm') === 'npm' && installMode === 'npm-link-dev') || !hasUpdate"
             @click="updateModalOpen = true"
           >
-            {{ installMode === 'npm-link-dev' ? '源码模式免覆盖' : hasUpdate ? `更新至 v${latestVersion}` : '已是最新' }}
+            {{ (policy.source ?? 'npm') === 'npm' && installMode === 'npm-link-dev' ? '源码模式免覆盖' : hasUpdate ? `更新至 v${latestVersion}` : '已是最新' }}
           </n-button>
         </n-space>
       </div>
@@ -399,6 +489,17 @@ async function confirmApplyUpdate(): Promise<void> {
             :value="policy.autoApply"
             :disabled="savingPolicy || installMode === 'npm-link-dev'"
             @update:value="(v: boolean) => patchPolicy({ autoApply: v })"
+          />
+        </div>
+        <div class="policy-cell">
+          <span class="policy-label">更新来源</span>
+          <n-select
+            size="tiny"
+            :value="policy.source ?? 'npm'"
+            :options="sourceOptions"
+            :disabled="savingPolicy"
+            style="width: 132px"
+            @update:value="(v: 'npm' | 'github-release') => patchPolicy({ source: v })"
           />
         </div>
         <div class="policy-cell">
@@ -619,6 +720,42 @@ async function confirmApplyUpdate(): Promise<void> {
           <n-button size="small" :disabled="applyingUpdate" @click="updateModalOpen = false">取消</n-button>
           <n-button size="small" type="primary" :loading="applyingUpdate" @click="confirmApplyUpdate">
             立即升级并同步
+          </n-button>
+        </n-space>
+      </template>
+    </n-modal>
+
+    <!-- GitHub Releases / 本地离线压缩包安装弹窗 -->
+    <n-modal v-model:show="offlineModalOpen" preset="card" title="GitHub Releases / 离线包安装" style="max-width: 560px">
+      <n-space vertical :size="10">
+        <n-input
+          v-model:value="offlineArchivePath"
+          size="small"
+          placeholder="例如 D:\Downloads\scale-engine-v0.58.0-all-agents-offline.zip"
+        />
+        <n-input
+          v-model:value="offlineExpectedSha"
+          size="small"
+          placeholder="可选：SHA-256 校验值（留空则自动读取同目录 SHA256SUMS.txt）"
+        />
+        <n-checkbox v-model:checked="offlineAllAgents">写入全部支持宿主（包括未检出宿主）</n-checkbox>
+        <div v-if="offlinePreview" class="plan-block">
+          <div class="plan-title">压缩包检查结果</div>
+          <div class="plan-item">
+            <span>类型：{{ offlinePreview.archiveKind }} {{ offlinePreview.version ? `v${offlinePreview.version}` : '' }}</span>
+            <span>校验：{{ offlinePreview.checksumVerified ? 'SHA-256 已验证' : '未提供签名清单' }}</span>
+            <span>目标宿主：{{ offlinePreview.targetAgents.join(', ') || '无' }}</span>
+          </div>
+        </div>
+      </n-space>
+      <template #footer>
+        <n-space justify="end">
+          <n-button size="small" :disabled="offlineApplying" @click="offlineModalOpen = false">取消</n-button>
+          <n-button size="small" :loading="offlineLoading" :disabled="offlineApplying" @click="previewOfflineArchive">
+            检查压缩包
+          </n-button>
+          <n-button size="small" type="primary" :loading="offlineApplying" :disabled="!offlinePreview" @click="confirmOfflineInstall">
+            确认安装
           </n-button>
         </n-space>
       </template>
