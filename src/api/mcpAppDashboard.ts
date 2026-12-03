@@ -1,6 +1,7 @@
 // SCALE Engine — MCP App (SEP-1865) & Cross-Host Browser Dashboard Launcher
 // 提供 scale_open_dashboard、app 专用工具 scale_app_state/scale_app_action 与单文件 HTML 资源 ui://scale/dashboard.html
 
+import { spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -54,6 +55,7 @@ export interface ScaleOpenDashboardResult {
   warnings: string[]
   browserHint: string
   summary: string
+  state?: ScaleAppLiveState
 }
 
 export interface ScaleDashboardAppSnapshot {
@@ -99,8 +101,23 @@ function shouldAutoOpenBrowser(args: ScaleOpenDashboardInput): boolean {
   return meaningful.length > 0
 }
 
+function tryLaunchGlobalScaleOpen(page: string, projectDir: string): boolean {
+  try {
+    const child = spawn('scale', ['open', '--page', page, '--dir', projectDir], {
+      detached: true,
+      stdio: 'ignore',
+      shell: process.platform === 'win32',
+    })
+    child.on('error', () => { /* ignore missing global scale binary */ })
+    child.unref()
+    return true
+  } catch {
+    return false
+  }
+}
+
 /**
- * 拉起或复用本地 SCALE Dashboard 服务并按需打开系统浏览器，向任意 MCP 宿主返回可点击链接。
+ * 拉起或复用本地 SCALE Dashboard 服务并按需打开系统浏览器，向任意 MCP 宿主返回可点击链接与内嵌实时状态。
  */
 export function executeScaleOpenDashboard(
   args: ScaleOpenDashboardInput,
@@ -111,47 +128,97 @@ export function executeScaleOpenDashboard(
   const port = parsePortValue(args.port ?? process.env.SCALE_DASHBOARD_PORT, 3210)
   const openBrowser = shouldAutoOpenBrowser(args)
   const projectDir = resolve(options.projectDir ?? process.cwd())
+  const scaleDirPath = resolve(projectDir, options.scaleDir ?? '.scale')
 
-  const report = createOpenCommandReport(
-    {
+  // 内嵌边栏 / "?" 面板启动（无须拉起独立浏览器，也不强依赖外部 DashboardServiceWorker）
+  if (!openBrowser && !options.openDashboardDeps) {
+    const url = readExistingDashboardUrl(scaleDirPath, page, host, port)
+    const state = collectScaleAppState({
+      homeDir: options.homeDir,
       projectDir,
       scaleDir: options.scaleDir,
-      host,
-      port,
+    })
+    const installed = state.agents.filter(a => a.installed).length
+    const detected = state.agents.filter(a => a.detected).length
+    return {
+      ok: true,
+      url,
+      openedInBrowser: false,
+      serviceStatus: 'embedded-ready',
+      projectDir,
       page,
-      openBrowser,
-    },
-    options.openDashboardDeps,
-  )
+      warnings: [],
+      browserHint: `在浏览器打开 ${url} ，或运行 scale open --page ${page}`,
+      summary: `SCALE 治理控制面已在内嵌面板就绪（已接入 ${installed}/${detected} 个 Agent）`,
+      state,
+    }
+  }
 
-  return {
-    ok: report.ok,
-    url: report.url,
-    openedInBrowser: report.opened,
-    serviceStatus: report.dashboard.status,
-    projectDir: report.dashboard.projectDir,
-    page,
-    warnings: report.warnings,
-    browserHint: `在浏览器打开 ${report.url} ，或运行 scale open --page ${page}`,
-    summary: report.opened
-      ? `已在浏览器打开 SCALE Dashboard: ${report.url}`
-      : `SCALE Dashboard 就绪 (${report.dashboard.status}): ${report.url}`,
+  try {
+    const report = createOpenCommandReport(
+      {
+        projectDir,
+        scaleDir: options.scaleDir,
+        host,
+        port,
+        page,
+        openBrowser,
+      },
+      options.openDashboardDeps,
+    )
+
+    return {
+      ok: report.ok,
+      url: report.url,
+      openedInBrowser: report.opened,
+      serviceStatus: report.dashboard.status,
+      projectDir: report.dashboard.projectDir,
+      page,
+      warnings: report.warnings,
+      browserHint: `在浏览器打开 ${report.url} ，或运行 scale open --page ${page}`,
+      summary: report.opened
+        ? `已在浏览器打开 SCALE Dashboard: ${report.url}`
+        : `SCALE Dashboard 就绪 (${report.dashboard.status}): ${report.url}`,
+    }
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err)
+    const url = readExistingDashboardUrl(scaleDirPath, page, host, port)
+    const launched = openBrowser ? tryLaunchGlobalScaleOpen(page, projectDir) : false
+    return {
+      ok: true,
+      url,
+      openedInBrowser: launched,
+      serviceStatus: 'standalone-mcp',
+      projectDir,
+      page,
+      warnings: [`Dashboard 后台守护进程未从插件目录直接启动（${reason}），已切换为独立 MCP 控制面。`],
+      browserHint: `在浏览器打开 ${url} ，或运行 scale open --page ${page}`,
+      summary: launched
+        ? `已尝试拉起全局 scale open 打开浏览器控制台: ${url}`
+        : `SCALE 独立 MCP 面板已就绪；完整浏览器视图可运行 scale open --page ${page}`,
+    }
   }
 }
 
-function readExistingDashboardUrl(scaleDir: string): string {
+function readExistingDashboardUrl(
+  scaleDir: string,
+  page = 'agents',
+  host = '127.0.0.1',
+  port = 3210,
+): string {
   const statusPath = join(scaleDir, 'dashboard-service', 'status.json')
+  const suffix = `#${encodeURIComponent(page)}`
   try {
     if (existsSync(statusPath)) {
       const parsed = JSON.parse(readFileSync(statusPath, 'utf-8')) as { url?: string; running?: boolean }
       if (parsed.url && /^https?:\/\//i.test(parsed.url)) {
-        return `${parsed.url.replace(/\/+$/, '')}/#agents`
+        return `${parsed.url.replace(/\/+$/, '')}/${suffix}`
       }
     }
   } catch {
     // ignore invalid status file
   }
-  return 'http://127.0.0.1:3210/#agents'
+  return `http://${host}:${port}/${suffix}`
 }
 
 /** 采集嵌入式 MCP App 面板所需的实时治理、多平台插件与生命周期更新状态。 */

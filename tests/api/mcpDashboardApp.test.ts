@@ -148,4 +148,45 @@ describe('ScaleMCPServer SEP-1865 Dashboard App & scale_open_dashboard', () => {
     expect(appState?.version).toBeTruthy()
     expect(Array.isArray(appState?.agents)).toBe(true)
   })
+
+  it('works standalone without openDashboardDeps and degrades gracefully when worker is unavailable', async () => {
+    const standalone = new ScaleMCPServer(join(tmpDir, '.scale'), { projectDir: tmpDir })
+    const res = await standalone.handleRequest({
+      jsonrpc: '2.0',
+      id: 7,
+      method: 'tools/call',
+      params: { name: 'scale_open_dashboard', arguments: {} },
+    })
+    expect(res.error).toBeUndefined()
+    const payload = (res.result as {
+      structuredContent?: { ok?: boolean; openedInBrowser?: boolean; serviceStatus?: string; state?: { agents?: unknown[] } }
+    }).structuredContent
+    expect(payload?.ok).toBe(true)
+    expect(payload?.openedInBrowser).toBe(false)
+    expect(payload?.serviceStatus).toBe('embedded-ready')
+    expect(Array.isArray(payload?.state?.agents)).toBe(true)
+
+    const brokenWorker = new ScaleMCPServer(join(tmpDir, '.scale'), {
+      projectDir: tmpDir,
+      openDashboardDeps: {
+        ensureService: () => {
+          throw new Error('Dashboard service worker not found. Run npm run build first.')
+        },
+        openBrowser: () => ({ ok: false, error: 'headless' }),
+      },
+    })
+    const fallbackRes = await brokenWorker.handleRequest({
+      jsonrpc: '2.0',
+      id: 8,
+      method: 'tools/call',
+      params: { name: 'scale_open_dashboard', arguments: { page: 'standards', openBrowser: true } },
+    })
+    expect(fallbackRes.error).toBeUndefined()
+    const fallback = (fallbackRes.result as {
+      structuredContent?: { ok?: boolean; serviceStatus?: string; warnings?: string[] }
+    }).structuredContent
+    expect(fallback?.ok).toBe(true)
+    expect(fallback?.serviceStatus).toBe('standalone-mcp')
+    expect(fallback?.warnings?.[0]).toContain('Dashboard service worker not found')
+  })
 })
