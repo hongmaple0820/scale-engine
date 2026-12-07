@@ -1,0 +1,807 @@
+export type WorkspaceDomainId = 'home' | 'delivery' | 'memory-prompts' | 'content' | 'channels-governance'
+export type DeliverySubTab = 'documents' | 'agentos' | 'workflow' | 'topology' | 'shield'
+export type MemoryPromptsSubTab = 'memory' | 'prompts'
+export type ContentSubTab = 'wechat' | 'image' | 'video' | 'audio'
+export type ChannelsGovernanceSubTab = 'channels' | 'sessions' | 'standards' | 'evolution' | 'agents' | 'workspace'
+export type CommandSubTab = 'overview' | 'shield' | 'costs'
+export type WorkSubTab = 'workflow' | 'agentos' | 'topology'
+export type GovernanceSubTab = 'standards' | 'evolution' | 'agents' | 'workspace'
+export type IntegrationsSubTab = 'sessions' | 'channels'
+export type KnowledgeSubTab = 'memory' | 'documents' | 'prompts' | 'media'
+export type StudioTabId = 'overview' | 'standards' | 'evolution' | 'agents' | 'workspace'
+
+export interface RegisteredWorkspace {
+  id: string
+  name: string
+  projectDir: string
+  alias?: string
+  memorySpace?: string
+  defaultAgent?: string
+  defaultChannelId?: string
+  pinned?: boolean
+  lastOpenedAt: string
+  createdAt: string
+}
+export type SelfHealTier = 'L1' | 'L2' | 'L3'
+export type RuleSeverity = 'block' | 'warn' | 'off'
+export type CandidateStatus = 'pending-review' | 'shadow' | 'approved' | 'rejected'
+export type ReviewDecision = 'approve' | 'edit-approve' | 'shadow' | 'reject'
+
+export interface SelfHealCheckItem {
+  id: string
+  title: string
+  tier: SelfHealTier
+  status: 'ok' | 'warn' | 'error'
+  summary: string
+  autoHealable: boolean
+  actionTab: StudioTabId
+  details?: string[]
+}
+
+export interface GovernanceHealthReport {
+  checkedAt: string
+  score: number
+  status: 'ok' | 'warn' | 'error'
+  autoHealableCount: number
+  autoHealedL1?: string[]
+  checks: SelfHealCheckItem[]
+}
+
+export interface SelfHealPlanItem {
+  id: string
+  title: string
+  tier: SelfHealTier
+  status: 'ok' | 'warn' | 'error'
+  summary: string
+  effectSummary: string
+  affectedAgents?: string[]
+}
+
+export interface SelfHealPlanPreview {
+  beforeScore: number
+  estimatedAfterScore: number
+  currentChecks: SelfHealCheckItem[]
+  planItems: SelfHealPlanItem[]
+  agentsToSync: string[]
+  requiresManualReview: SelfHealCheckItem[]
+}
+
+export interface CraftsmanshipFinding {
+  ruleId: string
+  severity: 'block' | 'warn'
+  file?: string
+  line?: number
+  message: string
+  optionA: string
+  optionB: string
+}
+
+export interface CustomRuleEntry {
+  id: string
+  title: string
+  category: string
+  severity: RuleSeverity
+  guidance: string
+  pattern?: string
+  enabled: boolean
+  updatedAt: string
+}
+
+export interface BuiltinGateState {
+  id: string
+  title: string
+  stage: 'PreToolUse' | 'Stop'
+  defaultSeverity: 'block' | 'warn'
+  severity: RuleSeverity
+  enabled: boolean
+}
+
+export interface EvolutionCandidate {
+  id: string
+  title: string
+  category: string
+  severity: RuleSeverity
+  proposedRuleText: string
+  pattern?: string
+  source: string
+  evidence: string[]
+  hitCount: number
+  status: CandidateStatus
+  createdAt: string
+  updatedAt: string
+}
+
+export interface EvolutionAuditEntry {
+  auditId: string
+  timestamp: string
+  action: 'review' | 'rollback'
+  candidateId?: string
+  decision?: ReviewDecision
+  reviewer: string
+  rationale: string
+}
+
+export interface AgentLiveStatus {
+  id: string
+  displayName: string
+  detected: boolean
+  detectedDir: string | null
+  installed: boolean
+  globalRulePath: string
+  uiPanelMode: string
+  uiPanelLabel: string
+  uiOpenHint: string
+  capabilities: {
+    rules: boolean
+    hooks: boolean
+    mcp: boolean
+    pluginBundle: boolean
+    sidecar: boolean
+  }
+}
+
+export interface UpdatePolicy {
+  version: 1
+  autoCheck: boolean
+  autoApply: boolean
+  channel: 'stable' | 'beta'
+  checkIntervalHours: 6 | 24 | 168
+  source?: 'npm' | 'github-release'
+  lastCheckedAt?: string
+  latestVersion?: string
+  releaseUrl?: string
+  lastAppliedAt?: string
+  lastError?: string
+}
+
+export interface LifecycleAuditItem {
+  auditId: string
+  timestamp: string
+  action: string
+  target: string
+  outcome: 'ok' | 'blocked' | 'error'
+  detail: string
+}
+
+export interface StandardObservation {
+  id: string
+  timestamp: string
+  ruleId: string
+  category: string
+  sessionId?: string
+  projectDir?: string
+  summary: string
+  evidenceRef?: string
+}
+
+export interface ShieldRuleHitSummary {
+  ruleId: string
+  category: string
+  count: number
+  lastSeenAt: string
+  latestSummary: string
+}
+
+export interface ObservationTrendPoint {
+  date: string
+  count: number
+}
+
+export interface CommandCenterSnapshot {
+  generatedAt: string
+  observations: StandardObservation[]
+  totalObservations: number
+  ruleHitSummary: ShieldRuleHitSummary[]
+  observationTrend: ObservationTrendPoint[]
+  metrics: {
+    sinceDays: number
+    taskMetrics: {
+      total: number
+      firstPassRate: number
+      averageFixIterations: number
+      recentTasks: number
+      recentFirstPassRate: number
+    }
+    gateFailures: {
+      total: number
+      failed: number
+      byGate: Record<string, number>
+    }
+    commandRuns: {
+      total: number
+      passed: number
+      failed: number
+      rawEstimatedTokens: number
+      compressedEstimatedTokens: number
+      savedEstimatedTokens: number
+    }
+    modelUsage: {
+      totalRecords: number
+      totalInputTokens: number
+      totalOutputTokens: number
+      totalTokens: number
+      cacheSavingsTokens: number
+      estimatedCostUsd?: number
+    }
+  }
+}
+
+export interface WorkflowArtifactItem {
+  id: string
+  type: string
+  title: string
+  status: string
+  version: number
+  updatedAt: number
+  availableTransitions: string[]
+}
+
+export interface AgentOsTaskItem {
+  taskId: string
+  name: string
+  objective: string
+  level: 'S' | 'M' | 'L' | 'CRITICAL'
+  status: string
+  files: string[]
+  updatedAt: string
+}
+
+export interface TopologyViewNode {
+  id: string
+  label: string
+  layer: string
+  kind: string
+  degree: number
+}
+
+export interface TopologyViewEdge {
+  from: string
+  to: string
+  label?: string
+}
+
+export interface WorkflowSnapshot {
+  generatedAt: string
+  artifacts: WorkflowArtifactItem[]
+  tasks: AgentOsTaskItem[]
+  taskCounts: {
+    total: number
+    running: number
+    completed: number
+    blocked: number
+  }
+  coordination: {
+    activeSessions: number
+    activeTasks: Array<{ sessionId: string; taskId: string; status: string }>
+    fileOverlaps: Array<{ file: string; risk: string; suggestion: string }>
+    conflicts: Array<{ id: string; file: string; sessions: string[]; resolution: string }>
+    recommendations: string[]
+  }
+  topology: {
+    source: 'codegraph' | 'coordination' | 'empty'
+    nodes: TopologyViewNode[]
+    edges: TopologyViewEdge[]
+    totalNodes: number
+    totalEdges: number
+  }
+}
+
+export interface AgentControlSessionSummary {
+  sessionId: string
+  name: string
+  platformId: string
+  modelId: string
+  mode: 'dry-run' | 'interactive' | 'live-guarded'
+  localExecutor?: boolean
+  status: string
+  messageCount: number
+  pendingCount: number
+}
+
+export interface AgentControlMessageRecord {
+  id: string
+  sessionId: string
+  direction: string
+  text: string
+  status: string
+  createdAt: number
+}
+
+export interface FeishuRouteItem {
+  routeId: string
+  enabled: boolean
+  configured: boolean
+  agentPlatformId: string
+  agentSessionId: string
+  targetType: 'chat' | 'user'
+  targetId: string
+  targetLabel: string
+  commandPrefix: string
+}
+
+export interface IntegrationsSnapshot {
+  generatedAt: string
+  sessions: AgentControlSessionSummary[]
+  recentMessages: AgentControlMessageRecord[]
+  modelOptions: Array<{ id: string; label: string; provider: string; tier: string }>
+  feishuRoutes: FeishuRouteItem[]
+  feishuCliAvailable: boolean
+  feishuReadiness: { ready: boolean; blockers: string[] }
+  bridges: Array<{ bridgeId: string; name: string; kind: string; status: string; endpoint?: string }>
+  checks: Array<{ id: string; title: string; status: 'ok' | 'warn' | 'error'; summary: string; autoHealable: boolean }>
+}
+
+export type ChannelKind = 'feishu' | 'wecom' | 'dingtalk' | 'telegram' | 'slack' | 'wechat-readonly'
+
+export interface ChannelDescriptor {
+  kind: ChannelKind
+  name: string
+  description: string
+  supportsOutbound: boolean
+  supportsInboundCommands: boolean
+  requiredSecretEnvHint?: string
+}
+
+export interface ChannelConfigEntry {
+  id: string
+  kind: ChannelKind
+  name: string
+  enabled: boolean
+  secretRef?: string
+  targetId?: string
+  commandPrefix?: string
+  updatedAt: string
+}
+
+export interface ImScenarioConfig {
+  remoteCodingControl: boolean
+  approvalCards: boolean
+  contentCreationTrigger: boolean
+  chatMemoryCapture: boolean
+  dailyGovernanceDigest: boolean
+  projectRouteIsolation: boolean
+}
+
+export interface DailyGovernanceDigest {
+  generatedAt: string
+  projectDir: string | null
+  projectName: string
+  healthScore: number
+  healthStatus: string
+  totalObservations: number
+  recentRuleHits: Array<{ ruleId: string; count: number }>
+  taskSummary: { total: number; running: number; completed: number; blocked: number }
+  pendingCandidatesCount: number
+  markdown: string
+}
+
+export interface ImHubSnapshot {
+  feishuAuth: { cliAvailable: boolean; state: 'pending' | 'authorized' | 'expired' | 'cli-missing'; identity?: string; tenantName?: string }
+  descriptors: ChannelDescriptor[]
+  channels: ChannelConfigEntry[]
+  scenarios: ImScenarioConfig
+  dailyDigest: DailyGovernanceDigest | null
+}
+
+export type ContentTrack = 'image' | 'video' | 'storyboard' | 'speech' | 'music'
+export type WechatPromptStage = 'topic' | 'write' | 'review' | 'visual' | 'publish' | 'rewrite' | 'stats' | 'style' | 'learn' | 'full'
+
+export interface ContentSkillProbe {
+  id: string
+  installed: boolean
+  source: 'project' | 'agents' | 'gemini' | null
+  rootDir: string | null
+  skillMdPath: string | null
+}
+
+export interface WechatDraftSummary {
+  path: string
+  name: string
+  bytes: number
+  updatedAt: string
+  title?: string
+}
+
+export interface WechatDraftContent extends WechatDraftSummary {
+  content: string
+}
+
+export interface ContentProviderInfo {
+  id: string
+  name?: string
+  kind?: string
+  enabled: boolean
+  configured?: boolean
+  envHints: string[]
+  reason?: string
+}
+
+export interface ContentStudioJobPreview {
+  assetId: string
+  kind: 'video' | 'audio' | 'image' | 'other'
+  path: string
+  bytes: number
+  assetRef: string | null
+  previewUrl: string
+}
+
+export interface ContentStudioJobItem {
+  id: string
+  projectId: string
+  track: ContentTrack | 'export'
+  jobType: string
+  status: string
+  prompt?: string
+  providerId?: string
+  createdAt: string
+  updatedAt: string
+  cost?: { estimatedCny: number | null; reservedCny: number; actualCny?: number | null }
+  approval?: { approvalId: string; status: string }
+  previews: ContentStudioJobPreview[]
+  previewUrl: string | null
+  musicMeta?: { enabled: boolean; configured: boolean; message: string; experimental: boolean }
+  error?: { code: string; message: string; retryable?: boolean }
+}
+
+export interface ContentTemplateDefinition {
+  id: string
+  name: string
+  description: string
+  aspectRatio?: '16:9' | '9:16' | '1:1'
+  durationSeconds?: number
+}
+
+export interface ContentApprovalRecord {
+  id: string
+  taskId: string
+  status: 'pending' | 'approved' | 'rejected'
+  reason?: string
+  estimatedCny?: number | null
+  createdAt: string
+}
+
+export interface ContentStudioSnapshot {
+  generatedAt: string
+  wechat: {
+    installedSkills: ContentSkillProbe[]
+    missingSkills: string[]
+    totalSkills: number
+    drafts: WechatDraftSummary[]
+  }
+  motionSkills: ContentSkillProbe[]
+  providers: ContentProviderInfo[]
+  templates: readonly ContentTemplateDefinition[]
+  budget: { day: string; budgetCny: number; spentCny: number; remainingCny: number }
+  approvals: ContentApprovalRecord[]
+  jobs: ContentStudioJobItem[]
+}
+
+export interface ContentAgentPromptResult {
+  skill: string
+  stage: string
+  prompt: string
+  checklist: string[]
+  constraints: string[]
+}
+
+export interface ContentCostEstimate {
+  estimatedCny: number | null
+  currency?: string
+  requiresApproval?: boolean
+  reason?: string
+}
+
+export interface StudioAppState {
+  version: string
+  projectDir: string
+  scaleDir: string
+  artifactCount: number
+  eventCount: number
+  dashboardUrl: string
+  installMode: 'npm-global' | 'npm-link-dev' | 'npx-ephemeral'
+  serviceStatus?: string
+  workspace: {
+    activeDir: string | null
+    recentDirs: string[]
+    isPluginCwdFallback: boolean
+    artifactCount: number
+    eventCount: number
+    gitAvailable: boolean
+    findings: CraftsmanshipFinding[]
+    workspaces?: RegisteredWorkspace[]
+    activeWorkspace?: RegisteredWorkspace | null
+  }
+  health: GovernanceHealthReport
+  standards: {
+    customRulesCount: number
+    enabledCustomRulesCount: number
+    disabledRulesCount: number
+    pendingCandidatesCount: number
+    modulesCount: number
+    constitution: { path: string; bytes: number; content: string }
+    modules: Array<{ id: string; fileName: string; bytes: number; content: string }>
+    builtinGates: BuiltinGateState[]
+    custom: {
+      dir: string
+      localMarkdownPath: string
+      localMarkdown: string
+      disabledRules: string[]
+      customRules: CustomRuleEntry[]
+    }
+  }
+  evolution: {
+    candidates: EvolutionCandidate[]
+    audits: EvolutionAuditEntry[]
+  }
+  agents: AgentLiveStatus[]
+  update: {
+    policy: UpdatePolicy
+    recentAudits: LifecycleAuditItem[]
+  }
+  commandCenter: CommandCenterSnapshot
+  workflow: WorkflowSnapshot
+  integrations: IntegrationsSnapshot & { imHub?: ImHubSnapshot }
+  knowledge: KnowledgeStudioSnapshot
+  contentStudio?: ContentStudioSnapshot
+  imHub?: ImHubSnapshot
+}
+
+export interface KnowledgeMemoryItem {
+  id: string
+  type: string
+  layer: string
+  title: string
+  summary: string
+  status: string
+  confidence: number
+  updatedAt: string
+}
+
+export type ProjectDocGroup = 'root' | 'docs' | 'reports' | 'content'
+
+export interface ProjectDocItem {
+  path: string
+  name: string
+  bytes: number
+  group: ProjectDocGroup
+}
+
+export interface ProjectDocTreeNode {
+  id: string
+  name: string
+  path: string
+  kind: 'dir' | 'file'
+  group: ProjectDocGroup
+  bytes?: number
+  children?: ProjectDocTreeNode[]
+}
+
+export interface ProjectDocTreeGroup {
+  id: ProjectDocGroup
+  label: string
+  rootPath: string
+  count: number
+  items: ProjectDocItem[]
+  nodes: ProjectDocTreeNode[]
+}
+
+export type MemoryProviderKind =
+  | 'memloom'
+  | 'scale-brain'
+  | 'gbrain'
+  | 'hrain'
+  | 'hindsight'
+  | 'mem0'
+  | 'custom-http'
+
+export interface MemoryHubProviderState {
+  id: string
+  kind: MemoryProviderKind
+  name: string
+  badge: string
+  enabled: boolean
+  available: boolean
+  priority: number
+  orderIndex: number
+  isPrimary: boolean
+  endpoint?: string
+  apiKeyEnv?: string
+  apiKeyConfigured?: boolean
+  detectedPaths: string[]
+  memorySpace?: string
+  itemCount: number
+  reason: string
+  capabilities: string[]
+}
+
+export interface MemoryHubSnapshot {
+  generatedAt: string
+  projectDir: string | null
+  memorySpace: string
+  configPath: string | null
+  memloomDetected: boolean
+  memloomCliAvailable: boolean
+  memloomPaths: string[]
+  providers: MemoryHubProviderState[]
+  availableCount: number
+}
+
+export interface MemoryHubRecallItem {
+  provider: string
+  providerKind: MemoryProviderKind
+  providerBadge: string
+  id: string
+  title: string
+  summary: string
+  score: number
+  confidence: number
+  latencyMs: number
+  memorySpace?: string
+  evidencePaths: string[]
+  sourceUrl?: string
+}
+
+export interface MemoryHubRecallReport {
+  ok: boolean
+  query: string
+  projectDir: string | null
+  memorySpace: string
+  generatedAt: string
+  totalLatencyMs: number
+  providerMetrics: Array<{
+    providerId: string
+    providerBadge: string
+    available: boolean
+    hitCount: number
+    latencyMs: number
+    error?: string
+  }>
+  items: MemoryHubRecallItem[]
+  tokenSavings: {
+    naiveContextTokens: number
+    recalledTokens: number
+    savedTokens: number
+    reductionPercent: number
+  }
+  warnings: string[]
+}
+
+export type PromptDomain = 'engineering' | 'specialist' | 'content'
+
+export interface UnifiedPromptItem {
+  id: string
+  title: string
+  description: string
+  domain: PromptDomain
+  source: 'builtin' | 'global' | 'project'
+  category: string
+  template: string
+  variables: string[]
+  tags: string[]
+  suggestedSkills: string[]
+  estimatedTime: string
+  favorite: boolean
+  forkedFrom?: string
+  updatedAt?: string
+}
+
+export interface UnifiedPromptLibrarySnapshot {
+  generatedAt: string
+  items: UnifiedPromptItem[]
+  counts: {
+    total: number
+    engineering: number
+    specialist: number
+    content: number
+    globalCustom: number
+    projectCustom: number
+    favorites: number
+  }
+}
+
+export interface KnowledgeStudioSnapshot {
+  generatedAt: string
+  memory: {
+    available: boolean
+    totalNodes: number
+    nodes: KnowledgeMemoryItem[]
+    providers: Array<{ id: string; available: boolean; summary: string }>
+  }
+  memoryHub?: MemoryHubSnapshot
+  documents: ProjectDocItem[]
+  docTree?: ProjectDocTreeGroup[]
+  prompts: {
+    templates: Array<{ id: string; phase: string; name: string; description: string }>
+    vibeTemplatesCount: number
+    vibePacksCount: number
+  }
+  promptLibrary?: UnifiedPromptLibrarySnapshot
+  media: {
+    jobsCount: number
+    templatesCount: number
+    providers: Array<{ id: string; enabled: boolean }>
+    jobs: Array<{ id: string; type: string; status: string; taskId?: string; updatedAt?: string }>
+  }
+}
+
+export interface AppActionResponse {
+  ok?: boolean
+  action?: string
+  state?: StudioAppState
+  summary?: string
+  error?: string
+  preview?: SelfHealPlanPreview
+  document?: { path: string; content?: string; bytes: number }
+  draft?: WechatDraftContent | WechatDraftSummary
+  promptResult?: ContentAgentPromptResult
+  estimate?: ContentCostEstimate
+  job?: ContentStudioJobItem
+  recallReport?: MemoryHubRecallReport
+  qr?: {
+    ok: boolean
+    state: 'pending' | 'authorized' | 'expired' | 'cli-missing'
+    loginUrl?: string
+    qrSvg: string
+    qrMatrix?: boolean[][]
+    expiresInSeconds?: number
+    command?: string
+    message: string
+  }
+  authStatus?: {
+    ok: boolean
+    state: 'pending' | 'authorized' | 'expired' | 'cli-missing'
+    identity?: string
+    tenantName?: string
+    expiresAt?: string
+    message: string
+  }
+  chats?: Array<{ chatId: string; name: string; memberCount?: number }>
+  channel?: ChannelConfigEntry
+  dispatch?: { ok: boolean; dryRun?: boolean; message?: string }
+  scenarios?: ImScenarioConfig
+  digest?: DailyGovernanceDigest
+  launch?: {
+    ok: boolean
+    available: boolean
+    launched: boolean
+    mode?: string
+    command?: string
+    detectedPaths?: string[]
+    message?: string
+  }
+  optimization?: {
+    optimizedPrompt: string
+    language: string
+    intent: { type: string; summary: string }
+    quality: { score: number; missingInfo: string[]; improvements: string[] }
+  }
+  healResult?: {
+    beforeScore: number
+    afterScore: number
+    healedChecks: string[]
+  }
+  check?: {
+    currentVersion: string
+    latestVersion: string | null
+    updateAvailable: boolean
+    offline: boolean
+    reason?: string
+  }
+  plan?: {
+    targetAgents: string[]
+    removals: Array<{ agentId: string; path: string; summary: string }>
+    strips: Array<{ agentId: string; path: string; summary: string }>
+    preservedUserItems: string[]
+    postCommands: string[]
+  }
+  offlineResult?: {
+    archiveKind: string
+    version?: string
+    sha256: string
+    checksumVerified: boolean
+    targetAgents: string[]
+    installedFiles: number
+  }
+  findingsCount?: number
+  [key: string]: unknown
+}

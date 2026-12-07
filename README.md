@@ -234,6 +234,18 @@ scale ai-os plan \
 
 详细命令见 [AI OS Runtime 文档](docs/AI_ENGINEERING_OS_POSITIONING.md)。
 
+## Unified AI OS Studio
+
+SCALE 提供基于 Preact + SEP-1865 MCP Apps + Hono HTTP 控制面的单文件统一工作台（`scale open --dir .` 或宿主内嵌 MCP App），支持多项目工作区切换与分区隔离、亮色/暗色/系统主题切换、`Ctrl+K` 全局命令面板与首次引导，覆盖 5 大场景域：
+
+- **首页 (`home`)**：治理健康环、交互式 7 日健康趋势图、5 大场景一键启动卡（直接跳转 + 复制/下发 Agent 指令）与待办收件箱（阻塞任务、待审进化、L1/L2 自愈预览）。
+- **研发交付 (`delivery`)**：项目分区文档树（`root` / `docs` / `reports` / `.scale/content/`）与实时 Markdown 分栏编辑器、AgentOS 任务队列、11 种 Artifact 状态机、多会话拓扑图与 Shield 拦截观察流。
+- **记忆与 Prompt (`memory-prompts`)**：以 **Memloom #1** 为首的多源记忆 Hub（Space 绑定、优先级排序、跨源实时召回测试台、MemoryBrain 毫秒检索与审核），以及 3 域 Prompt 库（工程全周期 / 专家排障审计 / 内容创作）+ 全局/项目自定义模板 CRUD 与变量工作台。
+- **内容创作 (`content`)**：4 轨内容工坊（公众号 `wewrite` 五阶段向导与草稿预览、AI 生图与成本估算、视频分镜 `huashu-motion` 与发布包导出、Suno 音乐与 TTS 配音），支持「直接执行」与「Agent 指令」双模式。
+- **通道与治理 (`channels-governance`)**：飞书一键扫码授权与群聊选择、6 大 IM 闭环场景开关与每日巡检日报、多平台 IM 矩阵（飞书 / 企业微信 / 钉钉 / Telegram / Slack / 微信只读），以及 23 平台插件同步、规则中心与进化 Diff 审核。
+
+架构与契约细节见 [Unified Studio 架构指南](docs/guides/UNIFIED_STUDIO_ARCHITECTURE.md) 与 [Studio v2 重构方案](docs/plans/STUDIO_V2_REDESIGN_PLAN.md)。
+
 ## 学习路径
 
 | 目标 | 入口 | 你应该学会什么 |
