@@ -315,6 +315,70 @@ export class FeishuBridge {
   }
 }
 
+/** 飞书入站消息识别的 6 大闭环场景意图。 */
+export type FeishuInboundIntent =
+  | 'agent-command'
+  | 'approval-callback'
+  | 'content-create'
+  | 'memory-capture'
+  | 'ignored'
+
+/** 解析后的飞书入站路由指令结构。 */
+export interface RoutedFeishuCommand {
+  intent: FeishuInboundIntent
+  commandPrefix: string
+  prompt?: string
+  approval?: { approvalId: string; approve: boolean; reason?: string }
+  content?: { track: 'wechat' | 'image' | 'video' | 'storyboard' | 'speech' | 'music'; topic: string }
+  memory?: { title: string; summary: string }
+}
+
+const VALID_CREATE_TRACKS = new Set(['wechat', 'image', 'video', 'storyboard', 'speech', 'music'])
+
+/** 解析入站飞书指令与卡片回调（支持 `/scale` 远程编码、`/approve|/reject` 审批、`/create` 创作与 `/remember` 记忆采集）。 */
+export function parseFeishuInboundCommand(text: string, commandPrefix = '/scale'): RoutedFeishuCommand {
+  const trimmed = text.trim()
+  const prefix = (commandPrefix || '/scale').trim()
+  if (!trimmed) return { intent: 'ignored', commandPrefix: prefix }
+
+  const approveMatch = trimmed.match(/^\/(approve|reject)\s+(\S+)(?:\s+(.+))?$/i)
+  if (approveMatch) {
+    return {
+      intent: 'approval-callback',
+      commandPrefix: prefix,
+      approval: {
+        approvalId: approveMatch[2],
+        approve: approveMatch[1].toLowerCase() === 'approve',
+        ...(approveMatch[3]?.trim() ? { reason: approveMatch[3].trim() } : {}),
+      },
+    }
+  }
+
+  const createMatch = trimmed.match(/^\/create\s+(?:(wechat|image|video|storyboard|speech|music)\s+)?(.+)$/i)
+  if (createMatch) {
+    const rawTrack = createMatch[1]?.toLowerCase()
+    const track = rawTrack && VALID_CREATE_TRACKS.has(rawTrack)
+      ? (rawTrack as 'wechat' | 'image' | 'video' | 'storyboard' | 'speech' | 'music')
+      : 'wechat'
+    return { intent: 'content-create', commandPrefix: prefix, content: { track, topic: createMatch[2].trim() } }
+  }
+
+  const rememberMatch = trimmed.match(/^\/remember\s+(.+)$/i)
+  if (rememberMatch) {
+    const body = rememberMatch[1].trim()
+    const [titlePart, ...rest] = body.split('|')
+    const title = (titlePart ?? body).trim().slice(0, 80)
+    const summary = rest.length > 0 ? rest.join('|').trim() : body
+    return { intent: 'memory-capture', commandPrefix: prefix, memory: { title, summary } }
+  }
+
+  if (trimmed.startsWith(`${prefix} `)) {
+    const prompt = trimmed.slice(prefix.length).trim()
+    if (prompt) return { intent: 'agent-command', commandPrefix: prefix, prompt }
+  }
+  return { intent: 'ignored', commandPrefix: prefix }
+}
+
 /** 供 UI/状态展示：当前会话是否具备飞书入站执行能力 */
 export function describeFeishuBridgeReadiness(input: {
   bridgeRunning: boolean

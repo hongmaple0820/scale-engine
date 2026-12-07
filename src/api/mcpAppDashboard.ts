@@ -1,16 +1,76 @@
-// SCALE Engine — MCP App (SEP-1865) & Cross-Host Browser Dashboard Launcher
+// SCALE Engine — MCP App (SEP-1865) & Closed-Loop Governance Studio Backend
 // 提供 scale_open_dashboard、app 专用工具 scale_app_state/scale_app_action 与单文件 HTML 资源 ui://scale/dashboard.html
 
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { createOpenCommandReport, type OpenCommandDeps } from '../cli/openCommands.js'
+import type { IFSM } from '../artifact/fsm.js'
+import type { IArtifactStore } from '../artifact/store.js'
+import type { Artifact, ArtifactType } from '../artifact/types.js'
+import { type CraftsmanshipFinding } from '../shield/CraftsmanshipGate.js'
+import {
+  buildDailyGovernanceDigest,
+  collectIntegrationsSnapshot,
+  healIntegrationsReadiness,
+  saveAgentControlSessionAction,
+  saveFeishuRouteAction,
+  saveImScenariosAction,
+  sendAgentControlMessageAction,
+  type ImHubSnapshot,
+  type ImScenarioConfig,
+  type IntegrationsSnapshot,
+} from '../dashboard/IntegrationsFacade.js'
+import {
+  saveChannelConfig,
+  sendChannelTestMessage,
+  CHANNEL_KINDS,
+  type ChannelKind,
+} from '../communication/ChannelAdapter.js'
+import {
+  listFeishuChats,
+  pollFeishuAuthStatus,
+  startFeishuQrLogin,
+} from '../communication/FeishuQrAuth.js'
+import * as ContentStudio from '../dashboard/ContentStudioFacade.js'
+import type { ContentStudioSnapshot, ContentTrack, WechatPromptStage } from '../dashboard/ContentStudioFacade.js'
+import type { ExportProfileId, MediaTemplateId, TemplateSlotValues } from '../media/index.js'
+import {
+  collectWorkflowSnapshot,
+  createAgentOsTaskAction,
+  mutateAgentOsTaskAction,
+  WORKFLOW_INITIAL_STATES,
+  type WorkflowSnapshot,
+} from '../dashboard/WorkflowFacade.js'
+import {
+  addMemoryNodeAction,
+  bindMemorySpaceAction,
+  collectKnowledgeStudioSnapshot,
+  createStudioMediaJobAction,
+  deleteCustomPromptAction,
+  forkBuiltinPromptAction,
+  launchMemloomStudioAction,
+  optimizeStudioPromptAction,
+  readProjectDocumentAction,
+  reorderMemoryProvidersAction,
+  reviewMemoryNodeAction,
+  saveCustomPromptAction,
+  saveProjectDocumentAction,
+  testMemoryRecallAction,
+  toggleMemoryProviderAction,
+  togglePromptFavoriteAction,
+  type KnowledgeStudioSnapshot,
+} from '../dashboard/KnowledgeStudioFacade.js'
+import type { CustomPromptScope } from '../prompts/CustomPromptStore.js'
+import type { PromptDomain } from '../prompts/PhasePromptRegistry.js'
 import {
   checkScaleEngineUpdate,
   detectScaleInstallMode,
   executeGlobalAgentUninstall,
   inspectAllGlobalAgents,
+  installFromOfflineArchive,
   planGlobalAgentUninstall,
   readLifecycleAuditLog,
   readUpdatePolicy,
@@ -23,8 +83,51 @@ import {
   type ScaleUpdatePolicy,
   type ScaleUpdateSource,
 } from '../standards/GlobalLifecycleManager.js'
-import { loadStandardsBundle, syncGlobalStandards } from '../standards/GlobalStandardsManager.js'
-import { listCandidates } from '../standards/StandardsEvolution.js'
+import {
+  addOrUpdateCustomRule,
+  deleteCustomRule,
+  loadStandardsBundle,
+  resolveScalePackageRoot,
+  setRuleEnabled,
+  syncGlobalStandards,
+  type CustomRuleEntry,
+  type RuleSeverity,
+} from '../standards/GlobalStandardsManager.js'
+import {
+  collectCommandCenterSnapshot,
+  promoteObservationToCandidate,
+  type CommandCenterSnapshot,
+} from '../dashboard/CommandCenterFacade.js'
+import {
+  BUILTIN_GATE_RULES,
+  diagnoseGovernanceHealth,
+  inspectWorkspaceGovernance,
+  previewSelfHealPlan,
+  rememberWorkspaceDir,
+  resolveActiveWorkspaceDir,
+  runGovernanceSelfHeal,
+  type GovernanceHealthReport,
+  type WorkspaceGovernanceSummary,
+} from '../standards/GovernanceSelfHeal.js'
+import {
+  listCandidates,
+  proposeStandardCandidate,
+  readEvolutionAuditLog,
+  reviewCandidate,
+  rollbackStandardsByAuditId,
+  type EvolutionAuditEntry,
+  type EvolutionCandidate,
+  type ReviewDecision,
+} from '../standards/StandardsEvolution.js'
+import {
+  getActiveRegisteredWorkspace,
+  listRegisteredWorkspaces,
+  registerWorkspace,
+  removeRegisteredWorkspace,
+  setActiveRegisteredWorkspace,
+  updateWorkspaceMetadata,
+  type RegisteredWorkspace,
+} from '../dashboard/WorkspaceRegistry.js'
 import { SCALE_ENGINE_VERSION } from '../version.js'
 
 export const SCALE_DASHBOARD_APP_URI = 'ui://scale/dashboard.html'
@@ -43,6 +146,8 @@ export interface ScaleOpenDashboardOptions {
   scaleDir?: string
   homeDir?: string
   openDashboardDeps?: OpenCommandDeps
+  store?: IArtifactStore
+  fsm?: IFSM
 }
 
 export interface ScaleOpenDashboardResult {
@@ -67,6 +172,21 @@ export interface ScaleDashboardAppSnapshot {
   serviceStatus?: string
 }
 
+export interface ScaleAppBuiltinGateState {
+  id: string
+  title: string
+  stage: 'PreToolUse' | 'Stop'
+  defaultSeverity: 'block' | 'warn'
+  severity: RuleSeverity
+  enabled: boolean
+}
+
+/** Studio 工作区治理与多项目分区状态。 */
+export interface StudioWorkspaceState extends WorkspaceGovernanceSummary {
+  workspaces: RegisteredWorkspace[]
+  activeWorkspace: RegisteredWorkspace | null
+}
+
 export interface ScaleAppLiveState {
   version: string
   projectDir: string
@@ -75,18 +195,40 @@ export interface ScaleAppLiveState {
   eventCount: number
   dashboardUrl: string
   installMode: ScaleInstallMode
+  workspace: StudioWorkspaceState
+  health: GovernanceHealthReport
   standards: {
     customRulesCount: number
     enabledCustomRulesCount: number
     disabledRulesCount: number
     pendingCandidatesCount: number
     modulesCount: number
+    constitution: { path: string; bytes: number; content: string }
+    modules: Array<{ id: string; fileName: string; bytes: number; content: string }>
+    builtinGates: ScaleAppBuiltinGateState[]
+    custom: {
+      dir: string
+      localMarkdownPath: string
+      localMarkdown: string
+      disabledRules: string[]
+      customRules: CustomRuleEntry[]
+    }
+  }
+  evolution: {
+    candidates: EvolutionCandidate[]
+    audits: EvolutionAuditEntry[]
   }
   agents: GlobalAgentLiveStatus[]
   update: {
     policy: ScaleUpdatePolicy
     recentAudits: LifecycleAuditEntry[]
   }
+  commandCenter: CommandCenterSnapshot
+  workflow: WorkflowSnapshot
+  integrations: IntegrationsSnapshot
+  imHub: ImHubSnapshot
+  knowledge: KnowledgeStudioSnapshot
+  contentStudio: ContentStudioSnapshot
 }
 
 function shouldAutoOpenBrowser(args: ScaleOpenDashboardInput): boolean {
@@ -95,7 +237,6 @@ function shouldAutoOpenBrowser(args: ScaleOpenDashboardInput): boolean {
   const mode = optionalTrimmedString(args.mode)
   if (mode === 'browser') return true
   if (mode === 'embedded') return false
-  // 边栏或 "+" 菜单无参（{}）拉起 MCP App 时仅准备面板状态，不强制跳出外部浏览器
   const meaningful = Object.entries(args as Record<string, unknown>)
     .filter(([, value]) => value !== undefined && value !== '')
   return meaningful.length > 0
@@ -117,7 +258,7 @@ function tryLaunchGlobalScaleOpen(page: string, projectDir: string): boolean {
 }
 
 /**
- * 拉起或复用本地 SCALE Dashboard 服务并按需打开系统浏览器，向任意 MCP 宿主返回可点击链接与内嵌实时状态。
+ * 拉起或复用本地 SCALE Dashboard 服务，并在内嵌模式直接返回完整 Studio 状态与自愈诊断结果。
  */
 export function executeScaleOpenDashboard(
   args: ScaleOpenDashboardInput,
@@ -130,14 +271,19 @@ export function executeScaleOpenDashboard(
   const projectDir = resolve(options.projectDir ?? process.cwd())
   const scaleDirPath = resolve(projectDir, options.scaleDir ?? '.scale')
 
-  // 内嵌边栏 / "?" 面板启动（无须拉起独立浏览器，也不强依赖外部 DashboardServiceWorker）
   if (!openBrowser && !options.openDashboardDeps) {
-    const url = readExistingDashboardUrl(scaleDirPath, page, host, port)
     const state = collectScaleAppState({
       homeDir: options.homeDir,
       projectDir,
       scaleDir: options.scaleDir,
     })
+    const activeProject = state.workspace.activeDir ?? ''
+    const url = readExistingDashboardUrl(
+      activeProject ? resolve(activeProject, options.scaleDir ?? '.scale') : scaleDirPath,
+      page,
+      host,
+      port,
+    )
     const installed = state.agents.filter(a => a.installed).length
     const detected = state.agents.filter(a => a.detected).length
     return {
@@ -145,28 +291,20 @@ export function executeScaleOpenDashboard(
       url,
       openedInBrowser: false,
       serviceStatus: 'embedded-ready',
-      projectDir,
+      projectDir: activeProject || projectDir,
       page,
       warnings: [],
       browserHint: `在浏览器打开 ${url} ，或运行 scale open --page ${page}`,
-      summary: `SCALE 治理控制面已在内嵌面板就绪（已接入 ${installed}/${detected} 个 Agent）`,
+      summary: `SCALE 控制面已就绪（健康度 ${state.health.score}/100 · 已接入 ${installed}/${detected} 个宿主）`,
       state,
     }
   }
 
   try {
     const report = createOpenCommandReport(
-      {
-        projectDir,
-        scaleDir: options.scaleDir,
-        host,
-        port,
-        page,
-        openBrowser,
-      },
+      { projectDir, scaleDir: options.scaleDir, host, port, page, openBrowser },
       options.openDashboardDeps,
     )
-
     return {
       ok: report.ok,
       url: report.url,
@@ -210,7 +348,7 @@ function readExistingDashboardUrl(
   const suffix = `#${encodeURIComponent(page)}`
   try {
     if (existsSync(statusPath)) {
-      const parsed = JSON.parse(readFileSync(statusPath, 'utf-8')) as { url?: string; running?: boolean }
+      const parsed = JSON.parse(readFileSync(statusPath, 'utf-8')) as { url?: string }
       if (parsed.url && /^https?:\/\//i.test(parsed.url)) {
         return `${parsed.url.replace(/\/+$/, '')}/${suffix}`
       }
@@ -221,122 +359,1216 @@ function readExistingDashboardUrl(
   return `http://${host}:${port}/${suffix}`
 }
 
-/** 采集嵌入式 MCP App 面板所需的实时治理、多平台插件与生命周期更新状态。 */
+function normalizeDirForCompare(dirPath: string): string {
+  const resolved = resolve(dirPath)
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved
+}
+
+function findWorkspaceByDir(workspaces: RegisteredWorkspace[], dirPath: string | null): RegisteredWorkspace | null {
+  if (!dirPath) return null
+  const key = normalizeDirForCompare(dirPath)
+  return workspaces.find(w => normalizeDirForCompare(w.projectDir) === key) ?? null
+}
+
+function resolveStateWorkspace(
+  options: { homeDir?: string; projectDir?: string; workspaceDir?: string },
+  homeDir: string,
+): { activeDir: string | null; workspaces: RegisteredWorkspace[]; activeWorkspace: RegisteredWorkspace | null } {
+  const workspaces = listRegisteredWorkspaces({ homeDir })
+  if (options.workspaceDir === '') {
+    return { activeDir: null, workspaces, activeWorkspace: null }
+  }
+  if (options.workspaceDir && options.workspaceDir.trim()) {
+    const activeDir = resolveActiveWorkspaceDir(options.workspaceDir, homeDir)
+    return { activeDir, workspaces, activeWorkspace: findWorkspaceByDir(workspaces, activeDir) }
+  }
+  const persisted = getActiveRegisteredWorkspace({ homeDir })
+  if (persisted) {
+    return { activeDir: persisted.projectDir, workspaces, activeWorkspace: persisted }
+  }
+  const activeDir = resolveActiveWorkspaceDir(options.projectDir, homeDir)
+  return { activeDir, workspaces, activeWorkspace: findWorkspaceByDir(workspaces, activeDir) }
+}
+
+function isolateCommandCenterForProject(
+  snapshot: CommandCenterSnapshot,
+  activeDir: string | null,
+): CommandCenterSnapshot {
+  if (!activeDir) {
+    return { ...snapshot, observations: [], totalObservations: 0, ruleHitSummary: [] }
+  }
+  const activeKey = normalizeDirForCompare(activeDir)
+  const filtered = snapshot.observations.filter(
+    obs => !obs.projectDir || normalizeDirForCompare(obs.projectDir) === activeKey,
+  )
+  if (filtered.length === snapshot.observations.length) return snapshot
+  const hitMap = new Map<string, { ruleId: string; category: string; count: number; lastSeenAt: string; latestSummary: string }>()
+  for (const obs of filtered) {
+    const existing = hitMap.get(obs.ruleId)
+    if (!existing) {
+      hitMap.set(obs.ruleId, {
+        ruleId: obs.ruleId,
+        category: obs.category || 'craftsmanship',
+        count: 1,
+        lastSeenAt: obs.timestamp,
+        latestSummary: obs.summary,
+      })
+    } else {
+      existing.count += 1
+      if (obs.timestamp > existing.lastSeenAt) {
+        existing.lastSeenAt = obs.timestamp
+        existing.latestSummary = obs.summary
+      }
+    }
+  }
+  return {
+    ...snapshot,
+    observations: filtered,
+    totalObservations: filtered.length,
+    ruleHitSummary: Array.from(hitMap.values()).sort((a, b) => b.count - a.count),
+  }
+}
+
+function buildStandardsSnapshot(
+  bundle: ReturnType<typeof loadStandardsBundle>,
+  pendingCandidatesCount: number,
+): ScaleAppLiveState['standards'] {
+  const disabledSet = new Set(bundle.overrides.disabledRules)
+  return {
+    customRulesCount: bundle.overrides.customRules.length,
+    enabledCustomRulesCount: bundle.overrides.customRules.filter(r => r.enabled).length,
+    disabledRulesCount: bundle.overrides.disabledRules.length,
+    pendingCandidatesCount,
+    modulesCount: bundle.modules.length,
+    constitution: {
+      path: bundle.constitutionPath,
+      bytes: Buffer.byteLength(bundle.constitutionBody, 'utf-8'),
+      content: bundle.constitutionBody,
+    },
+    modules: bundle.modules.map(m => ({
+      id: m.id,
+      fileName: m.fileName,
+      bytes: Buffer.byteLength(m.content, 'utf-8'),
+      content: m.content,
+    })),
+    builtinGates: BUILTIN_GATE_RULES.map(rule => ({
+      ...rule,
+      enabled: !disabledSet.has(rule.id),
+      severity: bundle.overrides.severityOverrides[rule.id] ?? rule.defaultSeverity,
+    })),
+    custom: {
+      dir: bundle.customDir,
+      localMarkdownPath: bundle.localMarkdownPath,
+      localMarkdown: bundle.localMarkdown,
+      disabledRules: bundle.overrides.disabledRules,
+      customRules: bundle.overrides.customRules,
+    },
+  }
+}
+
+function emptyContentStudioSnapshot(): ContentStudioSnapshot {
+  return {
+    generatedAt: new Date().toISOString(),
+    wechat: { installedSkills: [], missingSkills: [], totalSkills: 10, drafts: [] },
+    motionSkills: [],
+    providers: [],
+    templates: [],
+    budget: { day: new Date().toISOString().slice(0, 10), budgetCny: 0, spentCny: 0, remainingCny: 0 },
+    approvals: [],
+    jobs: [],
+  }
+}
+
+function collectSafeContentStudioSnapshot(
+  activeDir: string | null,
+  scaleDir: string,
+  homeDir: string,
+): ContentStudioSnapshot {
+  if (!activeDir || !existsSync(activeDir)) return emptyContentStudioSnapshot()
+  return ContentStudio.collectContentStudioSnapshot({ projectDir: activeDir, scaleDir, homeDir })
+}
+
+/** 采集全功能内嵌 Studio 面板所需的健康诊断、三层规范、进化队列、多平台宿主与生命周期状态。 */
 export function collectScaleAppState(options: {
   homeDir?: string
   projectDir?: string
   scaleDir?: string
+  workspaceDir?: string
   artifactCount?: number
   eventCount?: number
+  scanWorkspaceDiff?: boolean
+  artifacts?: Artifact[]
+  fsm?: IFSM
 } = {}): ScaleAppLiveState {
   const homeDir = options.homeDir ?? homedir()
-  const projectDir = resolve(options.projectDir ?? process.cwd())
   const scaleDir = options.scaleDir ?? '.scale'
-  const bundle = loadStandardsBundle({ homeDir, projectDir })
-  const pendingCandidates = listCandidates({ homeDir, status: 'pending-review' })
-  const agents = inspectAllGlobalAgents({ homeDir })
-  const installMode = detectScaleInstallMode(bundle.packageRoot)
+  const { activeDir, workspaces, activeWorkspace } = resolveStateWorkspace(options, homeDir)
+  const sameAsServerProject = Boolean(
+    activeDir && options.projectDir && normalizeDirForCompare(activeDir) === normalizeDirForCompare(options.projectDir),
+  )
+  const bundle = loadStandardsBundle({ homeDir, projectDir: activeDir ?? undefined })
+  const candidates = listCandidates({ homeDir })
+  const pendingCount = candidates.filter(c => c.status === 'pending-review').length
+  const workspace: StudioWorkspaceState = {
+    ...inspectWorkspaceGovernance(activeDir, { homeDir, scanDiff: options.scanWorkspaceDiff ?? false }),
+    workspaces,
+    activeWorkspace,
+  }
+  const health = diagnoseGovernanceHealth({
+    homeDir,
+    projectDir: activeDir,
+    scanWorkspaceDiff: options.scanWorkspaceDiff ?? false,
+    autoHealL1: true,
+  })
+  const commandCenter = isolateCommandCenterForProject(
+    collectCommandCenterSnapshot({ homeDir, projectDir: activeDir, scaleDir }),
+    activeDir,
+  )
+  const workflow = collectWorkflowSnapshot({
+    projectDir: activeDir,
+    scaleDir,
+    artifacts: sameAsServerProject || !options.projectDir ? options.artifacts : undefined,
+    fsm: sameAsServerProject || !options.projectDir ? options.fsm : undefined,
+  })
+  const integrations = collectIntegrationsSnapshot({ homeDir, projectDir: activeDir, scaleDir })
+  const scopedArtifactCount = sameAsServerProject || !options.projectDir ? (options.artifactCount ?? 0) : 0
+  const scopedEventCount = sameAsServerProject || !options.projectDir ? (options.eventCount ?? 0) : 0
 
   return {
     version: SCALE_ENGINE_VERSION,
-    projectDir,
+    projectDir: activeDir ?? '',
     scaleDir,
-    artifactCount: options.artifactCount ?? 0,
-    eventCount: options.eventCount ?? 0,
-    dashboardUrl: readExistingDashboardUrl(resolve(projectDir, scaleDir)),
-    installMode,
-    standards: {
-      customRulesCount: bundle.overrides.customRules.length,
-      enabledCustomRulesCount: bundle.overrides.customRules.filter(r => r.enabled).length,
-      disabledRulesCount: bundle.overrides.disabledRules.length,
-      pendingCandidatesCount: pendingCandidates.length,
-      modulesCount: bundle.modules.length,
-    },
-    agents,
-    update: {
-      policy: readUpdatePolicy(homeDir),
-      recentAudits: readLifecycleAuditLog(homeDir).slice(0, 8),
-    },
+    artifactCount: Math.max(scopedArtifactCount, workspace.artifactCount, workflow.artifacts.length),
+    eventCount: Math.max(scopedEventCount, workspace.eventCount),
+    dashboardUrl: readExistingDashboardUrl(resolve(activeDir ?? options.projectDir ?? process.cwd(), scaleDir)),
+    installMode: detectScaleInstallMode(bundle.packageRoot),
+    workspace,
+    health,
+    standards: buildStandardsSnapshot(bundle, pendingCount),
+    evolution: { candidates, audits: readEvolutionAuditLog(homeDir).slice(0, 20) },
+    agents: inspectAllGlobalAgents({ homeDir }),
+    update: { policy: readUpdatePolicy(homeDir), recentAudits: readLifecycleAuditLog(homeDir).slice(0, 15) },
+    commandCenter,
+    workflow,
+    integrations,
+    imHub: integrations.imHub,
+    knowledge: collectKnowledgeStudioSnapshot({
+      projectDir: activeDir,
+      scaleDir,
+      homeDir,
+      memorySpace: activeWorkspace?.memorySpace,
+    }),
+    contentStudio: collectSafeContentStudioSnapshot(activeDir, scaleDir, homeDir),
   }
 }
 
-/** 执行来自 SEP-1865 内嵌面板的安全交互动作，仅对 app 可见。 */
+type AppStateContext = {
+  homeDir: string
+  projectDir?: string
+  scaleDir?: string
+  workspaceDir?: string
+  artifactCount?: number
+  eventCount?: number
+  scanWorkspaceDiff?: boolean
+  artifacts?: Artifact[]
+  store?: IArtifactStore
+  fsm?: IFSM
+}
+
+function handleStandardsAppAction(
+  action: string,
+  args: Record<string, unknown>,
+  ctx: AppStateContext,
+): Record<string, unknown> | null {
+  if (action === 'toggle_rule') {
+    const ruleId = optionalTrimmedString(args.ruleId)
+    if (!ruleId || typeof args.enabled !== 'boolean') {
+      throw new Error('ruleId and boolean enabled are required')
+    }
+    const res = setRuleEnabled(ruleId, args.enabled, { homeDir: ctx.homeDir })
+    return { ok: true, action, overrides: res.overrides, syncReport: res.syncReport, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'save_custom_rule') {
+    const ruleId = optionalTrimmedString(args.ruleId)
+    const title = optionalTrimmedString(args.title)
+    const guidance = optionalTrimmedString(args.guidance)
+    if (!ruleId || !title || !guidance) throw new Error('ruleId, title, and guidance are required')
+    const severity = parseRuleSeverity(args.severity)
+    const res = addOrUpdateCustomRule({
+      id: ruleId,
+      title,
+      category: optionalTrimmedString(args.category) ?? 'custom',
+      severity,
+      guidance,
+      pattern: optionalTrimmedString(args.pattern),
+      enabled: args.enabled !== false,
+    }, { homeDir: ctx.homeDir })
+    return { ok: true, action, overrides: res.overrides, syncReport: res.syncReport, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'delete_custom_rule') {
+    const ruleId = optionalTrimmedString(args.ruleId)
+    if (!ruleId) throw new Error('ruleId is required')
+    const res = deleteCustomRule(ruleId, { homeDir: ctx.homeDir })
+    return { ok: res.removed, action, ...res, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'save_local_markdown') {
+    if (typeof args.content !== 'string') throw new Error('content string is required')
+    const bundle = loadStandardsBundle({ homeDir: ctx.homeDir })
+    writeFileSync(bundle.localMarkdownPath, args.content, 'utf-8')
+    const syncReport = syncGlobalStandards({ homeDir: ctx.homeDir })
+    return { ok: true, action, syncReport, state: collectScaleAppState(ctx) }
+  }
+  return null
+}
+
+function handleEvolutionAppAction(
+  action: string,
+  args: Record<string, unknown>,
+  ctx: AppStateContext,
+): Record<string, unknown> | null {
+  if (action === 'propose_candidate') {
+    const title = optionalTrimmedString(args.title)
+    const text = optionalTrimmedString(args.guidance) ?? optionalTrimmedString(args.editedText)
+    if (!title || !text) throw new Error('title and guidance are required')
+    const candidate = proposeStandardCandidate({
+      title,
+      category: optionalTrimmedString(args.category) ?? 'custom',
+      severity: parseRuleSeverity(args.severity),
+      proposedRuleText: text,
+      pattern: optionalTrimmedString(args.pattern),
+      source: 'user-correction',
+    }, { homeDir: ctx.homeDir })
+    return { ok: true, action, candidate, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'review_candidate') {
+    const candidateId = optionalTrimmedString(args.candidateId)
+    const decision = optionalTrimmedString(args.decision) as ReviewDecision | undefined
+    if (!candidateId || !decision || !['approve', 'edit-approve', 'shadow', 'reject'].includes(decision)) {
+      throw new Error('candidateId and valid decision are required')
+    }
+    const result = reviewCandidate(candidateId, {
+      decision,
+      editedText: optionalTrimmedString(args.editedText),
+      rationale: optionalTrimmedString(args.rationale) ?? 'Embedded Studio review',
+      reviewer: 'antigravity-studio',
+    }, { homeDir: ctx.homeDir })
+    return { ok: true, action, result, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'rollback_evolution') {
+    const auditId = optionalTrimmedString(args.auditId)
+    if (!auditId) throw new Error('auditId is required')
+    const result = rollbackStandardsByAuditId(auditId, {
+      homeDir: ctx.homeDir,
+      reviewer: 'antigravity-studio',
+    })
+    return { ok: true, action, result, state: collectScaleAppState(ctx) }
+  }
+  return null
+}
+
+async function handleLifecycleAppAction(
+  action: string,
+  args: Record<string, unknown>,
+  ctx: AppStateContext,
+): Promise<Record<string, unknown> | null> {
+  const agents = Array.isArray(args.agents) ? args.agents.map(String).filter(Boolean) : undefined
+  if (action === 'sync_agents') {
+    const report = syncGlobalStandards({ homeDir: ctx.homeDir, agents, all: args.all === true })
+    return { ok: report.ok, action, report, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'uninstall_preview') {
+    const plan = planGlobalAgentUninstall({
+      homeDir: ctx.homeDir,
+      agents,
+      all: args.all === true,
+      purgeCustom: args.purgeCustom === true,
+    })
+    return { ok: true, action, plan }
+  }
+  if (action === 'uninstall_apply') {
+    const result = executeGlobalAgentUninstall({
+      homeDir: ctx.homeDir,
+      agents,
+      all: args.all === true,
+      purgeCustom: args.purgeCustom === true,
+      dryRun: false,
+    })
+    return { ok: result.ok, action, result, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'check_update') {
+    const check = await checkScaleEngineUpdate({
+      homeDir: ctx.homeDir,
+      channel: parseChannelArg(args.channel),
+      source: parseSourceArg(args.source),
+      force: true,
+    })
+    return { ok: check.ok, action, check, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'save_update_policy') {
+    const interval = parseIntervalArg(args.checkIntervalHours)
+    const channel = parseChannelArg(args.channel)
+    const source = parseSourceArg(args.source)
+    const policy = saveUpdatePolicy({
+      ...(typeof args.autoCheck === 'boolean' ? { autoCheck: args.autoCheck } : {}),
+      ...(typeof args.autoApply === 'boolean' ? { autoApply: args.autoApply } : {}),
+      ...(channel ? { channel } : {}),
+      ...(source ? { source } : {}),
+      ...(interval ? { checkIntervalHours: interval } : {}),
+    }, ctx.homeDir)
+    return { ok: true, action, policy, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'offline_preview' || action === 'offline_install') {
+    const archivePath = optionalTrimmedString(args.archivePath)
+    if (!archivePath) throw new Error('archivePath is required')
+    const offlineResult = installFromOfflineArchive({
+      archivePath,
+      expectedSha256: optionalTrimmedString(args.expectedSha256),
+      homeDir: ctx.homeDir,
+      agents,
+      all: args.all === true,
+      dryRun: action === 'offline_preview',
+    })
+    return { ok: offlineResult.ok, action, offlineResult, state: collectScaleAppState(ctx) }
+  }
+  return null
+}
+
+async function handleWorkflowAppAction(
+  action: string,
+  args: Record<string, unknown>,
+  ctx: AppStateContext,
+): Promise<Record<string, unknown> | null> {
+  if (action === 'create_artifact') {
+    if (!ctx.store) throw new Error('Artifact store unavailable in current runtime')
+    const rawType = optionalTrimmedString(args.artifactType)
+    const matchedType = rawType
+      ? (Object.keys(WORKFLOW_INITIAL_STATES).find(k => k.toLowerCase() === rawType.toLowerCase()) as ArtifactType | undefined)
+      : undefined
+    const title = optionalTrimmedString(args.title) ?? optionalTrimmedString(args.taskName)
+    if (!matchedType || !title) throw new Error('valid artifactType and title are required')
+    const initialStatus = WORKFLOW_INITIAL_STATES[matchedType] ?? 'DRAFT'
+    const artifact = await ctx.store.create({
+      type: matchedType,
+      title,
+      payload: { objective: optionalTrimmedString(args.objective) ?? title },
+      initialStatus,
+      createdBy: { kind: 'human', userId: 'studio' },
+    })
+    const latest = await ctx.store.query({ limit: 10000 })
+    return { ok: true, action, artifact, state: collectScaleAppState({ ...ctx, artifacts: latest }) }
+  }
+  if (action === 'transition_artifact') {
+    if (!ctx.store || !ctx.fsm) throw new Error('Artifact FSM unavailable in current runtime')
+    const id = optionalTrimmedString(args.artifactId)
+    const target = optionalTrimmedString(args.targetStatus) ?? optionalTrimmedString(args.operation)
+    if (!id || !target) throw new Error('artifactId and targetStatus are required')
+    const current = await ctx.store.get(id)
+    if (!current) throw new Error(`Artifact not found: ${id}`)
+    const def = ctx.fsm.getDefinition(current.type)
+    const matched = def?.transitions.find(t => t.from === current.status && (t.action === target || t.to === target))
+    const txAction = matched?.action ?? target
+    const res = await ctx.fsm.transition(id, txAction, {
+      actor: { kind: 'human', userId: 'studio' },
+      reason: optionalTrimmedString(args.rationale),
+    })
+    if (!res.success) {
+      throw new Error(res.blockedBy?.map(b => b.message).join('; ') || `Cannot transition ${id} via ${txAction}`)
+    }
+    const latest = await ctx.store.query({ limit: 10000 })
+    return { ok: true, action, transition: res, state: collectScaleAppState({ ...ctx, artifacts: latest }) }
+  }
+  if (action === 'create_agentos_task') {
+    const activeDir = resolveActiveWorkspaceDir(ctx.projectDir, ctx.homeDir)
+    if (!activeDir) throw new Error('请先绑定业务项目工作区')
+    const name = optionalTrimmedString(args.taskName) ?? optionalTrimmedString(args.title)
+    if (!name) throw new Error('taskName is required')
+    const levelRaw = optionalTrimmedString(args.taskLevel)
+    const level = levelRaw === 'S' || levelRaw === 'L' || levelRaw === 'CRITICAL' ? levelRaw : 'M'
+    const result = createAgentOsTaskAction({
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+      name,
+      objective: optionalTrimmedString(args.objective),
+      level,
+    })
+    return { ok: true, action, taskResult: result, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'mutate_agentos_task') {
+    const activeDir = resolveActiveWorkspaceDir(ctx.projectDir, ctx.homeDir)
+    if (!activeDir) throw new Error('请先绑定业务项目工作区')
+    const taskId = optionalTrimmedString(args.taskId)
+    const op = optionalTrimmedString(args.operation)
+    if (!taskId || (op !== 'start' && op !== 'checkpoint' && op !== 'complete')) {
+      throw new Error('taskId and operation (start|checkpoint|complete) are required')
+    }
+    const outRaw = optionalTrimmedString(args.outcome)
+    const outcome = outRaw === 'partial' || outRaw === 'blocked' || outRaw === 'cancelled' ? outRaw : 'complete'
+    const validation = Array.isArray(args.validation)
+      ? args.validation.filter((v): v is string => typeof v === 'string')
+      : undefined
+    const result = mutateAgentOsTaskAction({
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+      taskId,
+      operation: op,
+      summary: optionalTrimmedString(args.guidance) ?? optionalTrimmedString(args.rationale),
+      outcome,
+      validation,
+    })
+    return { ok: true, action, taskResult: result, state: collectScaleAppState(ctx) }
+  }
+  return null
+}
+
+function handleIntegrationsAppAction(
+  action: string,
+  args: Record<string, unknown>,
+  ctx: AppStateContext,
+): Record<string, unknown> | null {
+  if (action === 'save_control_session') {
+    const activeDir = resolveActiveWorkspaceDir(ctx.projectDir, ctx.homeDir)
+    if (!activeDir) throw new Error('请先绑定业务项目工作区')
+    const sessionId = optionalTrimmedString(args.sessionId) ?? 'default'
+    const session = saveAgentControlSessionAction({
+      homeDir: ctx.homeDir,
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+      sessionId,
+      patch: {
+        ...(optionalTrimmedString(args.title) ? { name: optionalTrimmedString(args.title) } : {}),
+        ...(optionalTrimmedString(args.platformId) ? { platformId: optionalTrimmedString(args.platformId) } : {}),
+        ...(optionalTrimmedString(args.modelId) ? { modelId: optionalTrimmedString(args.modelId) } : {}),
+        ...(optionalTrimmedString(args.mode) ? { mode: optionalTrimmedString(args.mode) } : {}),
+        ...(typeof args.localExecutor === 'boolean' ? { localExecutor: args.localExecutor } : {}),
+      },
+    })
+    return { ok: true, action, session, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'send_control_message') {
+    const activeDir = resolveActiveWorkspaceDir(ctx.projectDir, ctx.homeDir)
+    if (!activeDir) throw new Error('请先绑定业务项目工作区')
+    const text = optionalTrimmedString(args.text) ?? optionalTrimmedString(args.guidance)
+    if (!text) throw new Error('text is required')
+    const message = sendAgentControlMessageAction({
+      homeDir: ctx.homeDir,
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+      sessionId: optionalTrimmedString(args.sessionId) ?? 'default',
+      text,
+      dryRun: args.dryRun !== false,
+    })
+    return { ok: true, action, message, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'save_feishu_route') {
+    const activeDir = resolveActiveWorkspaceDir(ctx.projectDir, ctx.homeDir)
+    if (!activeDir) throw new Error('请先绑定业务项目工作区')
+    const targetType = optionalTrimmedString(args.targetType) === 'user' ? 'user' : 'chat'
+    const routes = saveFeishuRouteAction({
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+      route: {
+        enabled: args.enabled !== false,
+        agentPlatformId: optionalTrimmedString(args.platformId) ?? 'codex',
+        agentSessionId: optionalTrimmedString(args.sessionId) ?? 'default',
+        targetType,
+        targetId: typeof args.targetId === 'string' ? args.targetId.trim() : '',
+        targetLabel: optionalTrimmedString(args.targetLabel) ?? '',
+        commandPrefix: optionalTrimmedString(args.commandPrefix) ?? '/scale',
+      },
+    })
+    return { ok: true, action, routes, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'heal_integrations') {
+    const activeDir = resolveActiveWorkspaceDir(ctx.projectDir, ctx.homeDir)
+    if (!activeDir) throw new Error('请先绑定业务项目工作区')
+    const heal = healIntegrationsReadiness({
+      homeDir: ctx.homeDir,
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+    })
+    return { ok: heal.ok, action, healed: heal.healed, state: collectScaleAppState(ctx) }
+  }
+  return null
+}
+
+function handleKnowledgeAppAction(
+  action: string,
+  args: Record<string, unknown>,
+  ctx: AppStateContext,
+): Record<string, unknown> | null {
+  if (action === 'read_document') {
+    const activeDir = resolveActiveWorkspaceDir(ctx.projectDir, ctx.homeDir)
+    const relPath = optionalTrimmedString(args.docPath)
+    if (!activeDir || !relPath) throw new Error('projectDir and docPath are required')
+    const document = readProjectDocumentAction({ projectDir: activeDir, relPath })
+    return { ok: true, action, document }
+  }
+  if (action === 'save_document') {
+    const activeDir = resolveActiveWorkspaceDir(ctx.projectDir, ctx.homeDir)
+    const relPath = optionalTrimmedString(args.docPath)
+    if (!activeDir || !relPath || typeof args.content !== 'string') {
+      throw new Error('projectDir, docPath, and content are required')
+    }
+    const document = saveProjectDocumentAction({ projectDir: activeDir, relPath, content: args.content })
+    return { ok: true, action, document, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'add_memory_node') {
+    const activeDir = resolveActiveWorkspaceDir(ctx.projectDir, ctx.homeDir)
+    const title = optionalTrimmedString(args.title)
+    const summary = optionalTrimmedString(args.guidance) ?? optionalTrimmedString(args.text)
+    if (!activeDir || !title || !summary) throw new Error('projectDir, title, and summary are required')
+    const node = addMemoryNodeAction({ projectDir: activeDir, scaleDir: ctx.scaleDir, title, summary })
+    return { ok: true, action, node, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'review_memory_node') {
+    const activeDir = resolveActiveWorkspaceDir(ctx.projectDir, ctx.homeDir)
+    const nodeId = optionalTrimmedString(args.nodeId)
+    const memAct = optionalTrimmedString(args.memoryAction)
+    if (!activeDir || !nodeId || !['approve', 'reject', 'stale', 'restore'].includes(memAct ?? '')) {
+      throw new Error('nodeId and valid memoryAction are required')
+    }
+    const review = reviewMemoryNodeAction({
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+      nodeId,
+      action: memAct as 'approve' | 'reject' | 'stale' | 'restore',
+      reason: optionalTrimmedString(args.rationale),
+    })
+    return { ok: true, action, review, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'optimize_prompt') {
+    const rawPrompt = optionalTrimmedString(args.rawPrompt) ?? optionalTrimmedString(args.text)
+    if (!rawPrompt) throw new Error('rawPrompt is required')
+    const lang = optionalTrimmedString(args.language)
+    const language = lang === 'zh' || lang === 'en' ? lang : 'auto'
+    const optimization = optimizeStudioPromptAction({
+      rawPrompt,
+      title: optionalTrimmedString(args.title),
+      language,
+    })
+    return { ok: true, action, optimization }
+  }
+  if (action === 'create_media_task') {
+    const activeDir = resolveActiveWorkspaceDir(ctx.projectDir, ctx.homeDir)
+    const prompt = optionalTrimmedString(args.prompt)
+      ?? optionalTrimmedString(args.text)
+      ?? optionalTrimmedString(args.guidance)
+    if (!activeDir || !prompt) throw new Error('projectDir and prompt are required')
+    const mediaType = optionalTrimmedString(args.mediaType) === 'render' ? 'render' : 'generate_image'
+    const res = createStudioMediaJobAction({
+      projectDir: activeDir,
+      mediaType,
+      prompt,
+      size: optionalTrimmedString(args.size),
+      providerId: optionalTrimmedString(args.providerId),
+    })
+    return {
+      ok: true,
+      action,
+      job: res.job,
+      deduplicated: res.deduplicated,
+      state: collectScaleAppState(ctx),
+    }
+  }
+  return null
+}
+
+async function handleMemoryHubAppAction(
+  action: string,
+  args: Record<string, unknown>,
+  ctx: AppStateContext,
+): Promise<Record<string, unknown> | null> {
+  if (action === 'toggle_memory_provider') {
+    const activeDir = resolveActiveWorkspaceDir(ctx.workspaceDir ?? ctx.projectDir, ctx.homeDir)
+    const providerId = optionalTrimmedString(args.providerId)
+    if (!activeDir || !providerId || typeof args.enabled !== 'boolean') {
+      throw new Error('projectDir, providerId, and boolean enabled are required')
+    }
+    const memoryHub = toggleMemoryProviderAction({
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+      homeDir: ctx.homeDir,
+      providerId,
+      enabled: args.enabled,
+      endpoint: optionalTrimmedString(args.endpoint),
+    })
+    return { ok: true, action, memoryHub, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'reorder_memory_providers') {
+    const activeDir = resolveActiveWorkspaceDir(ctx.workspaceDir ?? ctx.projectDir, ctx.homeDir)
+    if (!activeDir) throw new Error('projectDir is required')
+    const direction = args.direction === 'up' || args.direction === 'down' ? args.direction : undefined
+    const order = Array.isArray(args.order) ? args.order.map(String).filter(Boolean) : undefined
+    const memoryHub = reorderMemoryProvidersAction({
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+      homeDir: ctx.homeDir,
+      providerId: optionalTrimmedString(args.providerId),
+      direction,
+      order,
+    })
+    return { ok: true, action, memoryHub, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'bind_memory_space') {
+    const activeDir = resolveActiveWorkspaceDir(ctx.workspaceDir ?? ctx.projectDir, ctx.homeDir)
+    const memorySpace = optionalTrimmedString(args.memorySpace)
+    if (!activeDir || !memorySpace) throw new Error('projectDir and memorySpace are required')
+    const memoryHub = bindMemorySpaceAction({
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+      homeDir: ctx.homeDir,
+      memorySpace,
+    })
+    const existingWs = findWorkspaceByDir(listRegisteredWorkspaces({ homeDir: ctx.homeDir }), activeDir)
+    if (existingWs) updateWorkspaceMetadata(existingWs.id, { memorySpace }, { homeDir: ctx.homeDir })
+    return { ok: true, action, memoryHub, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'test_memory_recall') {
+    const activeDir = resolveActiveWorkspaceDir(ctx.workspaceDir ?? ctx.projectDir, ctx.homeDir)
+    const query = optionalTrimmedString(args.query) ?? optionalTrimmedString(args.text)
+    if (!query) throw new Error('query is required')
+    const recallReport = await testMemoryRecallAction({
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+      homeDir: ctx.homeDir,
+      query,
+      memorySpace: optionalTrimmedString(args.memorySpace),
+      providerId: optionalTrimmedString(args.providerId),
+      limit: typeof args.limit === 'number' ? args.limit : undefined,
+    })
+    return { ok: true, action, recallReport }
+  }
+  if (action === 'launch_memloom_studio') {
+    const activeDir = resolveActiveWorkspaceDir(ctx.workspaceDir ?? ctx.projectDir, ctx.homeDir)
+    const launch = launchMemloomStudioAction({ projectDir: activeDir, homeDir: ctx.homeDir })
+    return { ok: launch.ok, action, launch }
+  }
+  return null
+}
+
+function handlePromptLibraryAppAction(
+  action: string,
+  args: Record<string, unknown>,
+  ctx: AppStateContext,
+): Record<string, unknown> | null {
+  const activeDir = resolveActiveWorkspaceDir(ctx.workspaceDir ?? ctx.projectDir, ctx.homeDir)
+  if (action === 'save_custom_prompt') {
+    const title = optionalTrimmedString(args.title)
+    const template = optionalTrimmedString(args.template) ?? optionalTrimmedString(args.content)
+    if (!title || !template) throw new Error('title and template are required')
+    const scope: CustomPromptScope = args.scope === 'project' ? 'project' : 'global'
+    const domainRaw = optionalTrimmedString(args.domain)
+    const domain: PromptDomain = domainRaw === 'specialist' || domainRaw === 'content' ? domainRaw : 'engineering'
+    const prompt = saveCustomPromptAction({
+      id: optionalTrimmedString(args.promptId) ?? optionalTrimmedString(args.id),
+      title,
+      description: optionalTrimmedString(args.description),
+      domain,
+      scope,
+      template,
+      tags: Array.isArray(args.tags) ? args.tags.map(String) : undefined,
+      suggestedSkills: Array.isArray(args.suggestedSkills) ? args.suggestedSkills.map(String) : undefined,
+      estimatedTime: optionalTrimmedString(args.estimatedTime),
+      favorite: typeof args.favorite === 'boolean' ? args.favorite : undefined,
+      homeDir: ctx.homeDir,
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+    })
+    return { ok: true, action, prompt, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'delete_custom_prompt') {
+    const id = optionalTrimmedString(args.promptId) ?? optionalTrimmedString(args.id)
+    if (!id) throw new Error('promptId is required')
+    const scope = args.scope === 'project' || args.scope === 'global' ? args.scope : undefined
+    const res = deleteCustomPromptAction({ id, scope, homeDir: ctx.homeDir, projectDir: activeDir, scaleDir: ctx.scaleDir })
+    return { ok: res.removed, action, ...res, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'fork_builtin_prompt') {
+    const builtinId = optionalTrimmedString(args.builtinId) ?? optionalTrimmedString(args.promptId)
+    if (!builtinId) throw new Error('builtinId is required')
+    const scope: CustomPromptScope = args.scope === 'project' ? 'project' : 'global'
+    const prompt = forkBuiltinPromptAction({
+      builtinId,
+      scope,
+      title: optionalTrimmedString(args.title),
+      homeDir: ctx.homeDir,
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+    })
+    return { ok: true, action, prompt, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'toggle_prompt_favorite') {
+    const promptId = optionalTrimmedString(args.promptId) ?? optionalTrimmedString(args.id)
+    if (!promptId) throw new Error('promptId is required')
+    const fav = togglePromptFavoriteAction({
+      promptId,
+      favorite: typeof args.favorite === 'boolean' ? args.favorite : undefined,
+      homeDir: ctx.homeDir,
+    })
+    return { ok: true, action, ...fav, state: collectScaleAppState(ctx) }
+  }
+  return null
+}
+
+function parseContentTrackArg(value: unknown): ContentTrack {
+  const s = optionalTrimmedString(value)
+  if (s === 'video' || s === 'storyboard' || s === 'speech' || s === 'music') return s
+  return 'image'
+}
+
+function handleContentWechatAndPromptAction(
+  action: string,
+  args: Record<string, unknown>,
+  ctx: AppStateContext,
+): Record<string, unknown> | null {
+  const activeDir = resolveActiveWorkspaceDir(ctx.workspaceDir ?? ctx.projectDir, ctx.homeDir)
+  if (action === 'save_wechat_draft') {
+    const draftPath = optionalTrimmedString(args.draftPath) ?? optionalTrimmedString(args.docPath)
+    if (!activeDir || !draftPath || typeof args.content !== 'string') {
+      throw new Error('projectDir, draftPath, and content are required')
+    }
+    const draft = ContentStudio.saveWechatDraftAction({ projectDir: activeDir, scaleDir: ctx.scaleDir, draftPath, content: args.content })
+    return { ok: true, action, draft, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'read_wechat_draft') {
+    const draftPath = optionalTrimmedString(args.draftPath) ?? optionalTrimmedString(args.docPath)
+    if (!activeDir || !draftPath) throw new Error('projectDir and draftPath are required')
+    const draft = ContentStudio.readWechatDraftAction({ projectDir: activeDir, scaleDir: ctx.scaleDir, draftPath })
+    return { ok: true, action, draft }
+  }
+  if (action === 'build_wechat_prompt') {
+    const topic = optionalTrimmedString(args.topic) ?? optionalTrimmedString(args.prompt) ?? optionalTrimmedString(args.title)
+    if (!topic) throw new Error('topic is required')
+    const stage = (optionalTrimmedString(args.stage) ?? 'full') as WechatPromptStage
+    const promptResult = ContentStudio.buildWechatAgentPromptAction({
+      stage,
+      topic,
+      audience: optionalTrimmedString(args.audience),
+      style: optionalTrimmedString(args.style),
+      referenceUrl: optionalTrimmedString(args.referenceUrl),
+      draftPath: optionalTrimmedString(args.draftPath),
+    })
+    return { ok: true, action, promptResult }
+  }
+  if (action === 'build_media_prompt') {
+    const prompt = optionalTrimmedString(args.prompt) ?? optionalTrimmedString(args.text)
+    if (!prompt) throw new Error('prompt is required')
+    const rawTrack = optionalTrimmedString(args.track)
+    const track = rawTrack === 'export' ? 'export' : parseContentTrackArg(rawTrack)
+    const promptResult = ContentStudio.buildMediaAgentPromptAction({
+      track,
+      prompt,
+      style: optionalTrimmedString(args.style),
+      aspectRatio: args.aspectRatio === '9:16' || args.aspectRatio === '1:1' ? args.aspectRatio : '16:9',
+      durationSeconds: typeof args.durationSeconds === 'number' ? args.durationSeconds : undefined,
+      templateId: optionalTrimmedString(args.templateId) as MediaTemplateId | undefined,
+      voice: optionalTrimmedString(args.voice),
+      lyrics: optionalTrimmedString(args.lyrics),
+    })
+    return { ok: true, action, promptResult }
+  }
+  return null
+}
+
+function handleContentJobAndApprovalAction(
+  action: string,
+  args: Record<string, unknown>,
+  ctx: AppStateContext,
+): Record<string, unknown> | null {
+  const activeDir = resolveActiveWorkspaceDir(ctx.workspaceDir ?? ctx.projectDir, ctx.homeDir)
+  if (action === 'estimate_content_cost') {
+    const rawTrack = optionalTrimmedString(args.track)
+    const track = rawTrack === 'export' ? 'export' : parseContentTrackArg(rawTrack)
+    const estimate = ContentStudio.estimateContentCostAction({
+      track,
+      prompt: optionalTrimmedString(args.prompt),
+      providerId: optionalTrimmedString(args.providerId),
+      size: optionalTrimmedString(args.size),
+      durationSeconds: typeof args.durationSeconds === 'number' ? args.durationSeconds : undefined,
+      text: optionalTrimmedString(args.text),
+      templateId: optionalTrimmedString(args.templateId) as MediaTemplateId | undefined,
+      templateSlots: (args.templateSlots && typeof args.templateSlots === 'object') ? (args.templateSlots as TemplateSlotValues) : undefined,
+    })
+    return { ok: true, action, estimate }
+  }
+  if (action === 'create_content_job') {
+    const prompt = optionalTrimmedString(args.prompt) ?? optionalTrimmedString(args.text)
+    if (!activeDir || !prompt) throw new Error('projectDir and prompt are required')
+    const result = ContentStudio.createContentJobAction({
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+      track: parseContentTrackArg(args.track),
+      prompt,
+      providerId: optionalTrimmedString(args.providerId),
+      model: optionalTrimmedString(args.model),
+      size: optionalTrimmedString(args.size),
+      durationSeconds: typeof args.durationSeconds === 'number' ? args.durationSeconds : undefined,
+      aspectRatio: args.aspectRatio === '9:16' || args.aspectRatio === '1:1' ? args.aspectRatio : undefined,
+      resolution: args.resolution === '480p' || args.resolution === '720p' || args.resolution === '1080p' ? args.resolution : undefined,
+      voice: optionalTrimmedString(args.voice),
+      format: args.format === 'wav' ? 'wav' : args.format === 'mp3' ? 'mp3' : undefined,
+      templateId: optionalTrimmedString(args.templateId) as MediaTemplateId | undefined,
+      templateSlots: (args.templateSlots && typeof args.templateSlots === 'object') ? (args.templateSlots as TemplateSlotValues) : undefined,
+      title: optionalTrimmedString(args.title),
+      lyrics: optionalTrimmedString(args.lyrics),
+      custom: typeof args.custom === 'boolean' ? args.custom : undefined,
+      instrumental: typeof args.instrumental === 'boolean' ? args.instrumental : undefined,
+      autoRun: typeof args.autoRun === 'boolean' ? args.autoRun : undefined,
+      idempotencyKey: optionalTrimmedString(args.idempotencyKey),
+    })
+    return { ok: true, action, result, job: result.job, deduplicated: result.deduplicated, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'decide_content_approval') {
+    const approvalId = optionalTrimmedString(args.approvalId)
+    if (!activeDir || !approvalId || typeof args.approve !== 'boolean') {
+      throw new Error('projectDir, approvalId, and boolean approve are required')
+    }
+    const decision = ContentStudio.decideContentApprovalAction({
+      projectDir: activeDir,
+      approvalId,
+      approve: args.approve,
+      decidedBy: optionalTrimmedString(args.decidedBy),
+      reason: optionalTrimmedString(args.reason) ?? optionalTrimmedString(args.rationale),
+    })
+    return { ok: true, action, decision, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'export_content_package') {
+    const sourceTaskId = optionalTrimmedString(args.sourceTaskId)
+    if (!activeDir || !sourceTaskId) throw new Error('projectDir and sourceTaskId are required')
+    const result = ContentStudio.exportContentPackageAction({
+      projectDir: activeDir,
+      sourceTaskId,
+      profiles: Array.isArray(args.profiles) ? (args.profiles.map(String) as ExportProfileId[]) : undefined,
+      coverAtSec: typeof args.coverAtSec === 'number' ? args.coverAtSec : undefined,
+      subtitles: args.subtitles === 'srt' || args.subtitles === 'burn' ? args.subtitles : args.subtitles === 'none' ? 'none' : undefined,
+      idempotencyKey: optionalTrimmedString(args.idempotencyKey),
+    })
+    return { ok: true, action, result, job: result.job, state: collectScaleAppState(ctx) }
+  }
+  return null
+}
+
+async function handleImHubAppAction(
+  action: string,
+  args: Record<string, unknown>,
+  ctx: AppStateContext,
+): Promise<Record<string, unknown> | null> {
+  const activeDir = resolveActiveWorkspaceDir(ctx.workspaceDir ?? ctx.projectDir, ctx.homeDir)
+  if (action === 'feishu_qr_start') {
+    const qr = await startFeishuQrLogin()
+    return { ok: qr.ok, action, qr }
+  }
+  if (action === 'feishu_qr_poll') {
+    const authStatus = await pollFeishuAuthStatus()
+    return { ok: authStatus.ok, action, authStatus }
+  }
+  if (action === 'feishu_list_chats') {
+    const chatList = await listFeishuChats()
+    return { ok: chatList.ok, action, chats: chatList.chats, chatList }
+  }
+  if (action === 'save_im_channel') {
+    const kind = optionalTrimmedString(args.kind) as ChannelKind | undefined
+    if (!activeDir || !kind || !CHANNEL_KINDS.includes(kind)) {
+      throw new Error('projectDir and valid channel kind are required')
+    }
+    const channel = saveChannelConfig({
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+      channel: {
+        id: optionalTrimmedString(args.id) ?? optionalTrimmedString(args.channelId),
+        kind,
+        name: optionalTrimmedString(args.name),
+        enabled: typeof args.enabled === 'boolean' ? args.enabled : undefined,
+        secretRef: optionalTrimmedString(args.secretRef),
+        targetId: optionalTrimmedString(args.targetId),
+        commandPrefix: optionalTrimmedString(args.commandPrefix),
+      },
+    })
+    return { ok: true, action, channel, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'test_im_channel') {
+    const channelId = optionalTrimmedString(args.channelId) ?? optionalTrimmedString(args.id)
+    const text = optionalTrimmedString(args.text) ?? 'SCALE Studio 测试消息'
+    if (!activeDir || !channelId) throw new Error('projectDir and channelId are required')
+    const dispatch = await sendChannelTestMessage({
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+      channelId,
+      text,
+      dryRun: args.dryRun !== false,
+    })
+    return { ok: dispatch.ok, action, dispatch }
+  }
+  if (action === 'save_im_scenarios') {
+    if (!activeDir) throw new Error('projectDir is required')
+    const patch = (args.scenarios && typeof args.scenarios === 'object' ? args.scenarios : args) as Partial<ImScenarioConfig>
+    const scenarios = saveImScenariosAction({ projectDir: activeDir, scaleDir: ctx.scaleDir, scenarios: patch })
+    return { ok: true, action, scenarios, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'preview_daily_digest') {
+    if (!activeDir) throw new Error('projectDir is required')
+    const digest = buildDailyGovernanceDigest(activeDir, ctx.homeDir, ctx.scaleDir)
+    return { ok: true, action, digest }
+  }
+  return null
+}
+
+function resolveWorkspaceTargetArg(args: Record<string, unknown>): string {
+  const target = optionalTrimmedString(args.workspaceId)
+    ?? optionalTrimmedString(args.id)
+    ?? optionalTrimmedString(args.projectDir)
+  if (!target) throw new Error('workspaceId or projectDir is required')
+  return target
+}
+
+function handleWorkspaceMutationAction(
+  action: string,
+  args: Record<string, unknown>,
+  ctx: AppStateContext,
+): Record<string, unknown> | null {
+  if (action === 'remove_workspace') {
+    const res = removeRegisteredWorkspace(resolveWorkspaceTargetArg(args), { homeDir: ctx.homeDir })
+    return {
+      ok: res.removed,
+      action,
+      removed: res.removed,
+      workspaces: res.workspaces,
+      activeWorkspace: res.activeWorkspace,
+      state: collectScaleAppState({
+        ...ctx,
+        workspaceDir: res.activeWorkspace?.projectDir ?? '',
+      }),
+    }
+  }
+  if (action === 'update_workspace_meta') {
+    const workspace = updateWorkspaceMetadata(resolveWorkspaceTargetArg(args), {
+      ...(typeof args.name === 'string' ? { name: args.name } : {}),
+      ...(typeof args.alias === 'string' ? { alias: args.alias } : {}),
+      ...(typeof args.memorySpace === 'string' ? { memorySpace: args.memorySpace } : {}),
+      ...(typeof args.defaultAgent === 'string' ? { defaultAgent: args.defaultAgent } : {}),
+      ...(typeof args.defaultChannelId === 'string' ? { defaultChannelId: args.defaultChannelId } : {}),
+      ...(typeof args.pinned === 'boolean' ? { pinned: args.pinned } : {}),
+    }, { homeDir: ctx.homeDir })
+    return {
+      ok: true,
+      action,
+      workspace,
+      workspaces: listRegisteredWorkspaces({ homeDir: ctx.homeDir }),
+      activeWorkspace: getActiveRegisteredWorkspace({ homeDir: ctx.homeDir }),
+      state: collectScaleAppState(ctx),
+    }
+  }
+  return null
+}
+
+function handleWorkspaceAppAction(
+  action: string,
+  args: Record<string, unknown>,
+  ctx: AppStateContext,
+): Record<string, unknown> | null {
+  if (action === 'register_workspace') {
+    const dir = optionalTrimmedString(args.projectDir)
+    if (!dir) throw new Error('projectDir is required')
+    const workspace = registerWorkspace({
+      projectDir: dir,
+      name: optionalTrimmedString(args.name),
+      alias: optionalTrimmedString(args.alias),
+      memorySpace: optionalTrimmedString(args.memorySpace),
+      defaultAgent: optionalTrimmedString(args.defaultAgent),
+      defaultChannelId: optionalTrimmedString(args.defaultChannelId),
+      pinned: typeof args.pinned === 'boolean' ? args.pinned : undefined,
+      activate: args.activate === true,
+      homeDir: ctx.homeDir,
+    })
+    const nextCtx = args.activate === true
+      ? { ...ctx, workspaceDir: workspace.projectDir, scanWorkspaceDiff: true }
+      : ctx
+    return {
+      ok: true,
+      action,
+      workspace,
+      workspaces: listRegisteredWorkspaces({ homeDir: ctx.homeDir }),
+      activeWorkspace: getActiveRegisteredWorkspace({ homeDir: ctx.homeDir }),
+      state: collectScaleAppState(nextCtx),
+    }
+  }
+  if (action === 'switch_workspace') {
+    const workspace = setActiveRegisteredWorkspace(resolveWorkspaceTargetArg(args), { homeDir: ctx.homeDir })
+    return {
+      ok: true,
+      action,
+      workspace,
+      workspaces: listRegisteredWorkspaces({ homeDir: ctx.homeDir }),
+      activeWorkspace: workspace,
+      state: collectScaleAppState({
+        ...ctx,
+        workspaceDir: workspace?.projectDir ?? '',
+        scanWorkspaceDiff: true,
+      }),
+    }
+  }
+  return handleWorkspaceMutationAction(action, args, ctx)
+}
+
+/** 执行来自 SEP-1865 内嵌 Studio 的闭环控制面动作（自愈、规范、进化、任务、通道、知识创作、宿主、工作区与离线更新），仅对 app 可见。 */
 export async function executeScaleAppAction(
   args: Record<string, unknown>,
-  options: ScaleOpenDashboardOptions & { artifactCount?: number; eventCount?: number } = {},
+  options: ScaleOpenDashboardOptions & { artifactCount?: number; eventCount?: number; artifacts?: Artifact[] } = {},
 ): Promise<Record<string, unknown>> {
   const action = optionalTrimmedString(args.action)
+  if (!action) throw new Error('action is required')
   const homeDir = options.homeDir ?? homedir()
-  const agents = Array.isArray(args.agents) ? args.agents.map(String).filter(Boolean) : undefined
-  const stateCtx = {
+  const requestedDir = optionalTrimmedString(args.projectDir)
+  const loadedArtifacts = options.artifacts ?? (options.store ? await options.store.query({ limit: 10000 }) : undefined)
+  const ctx: AppStateContext = {
     homeDir,
-    projectDir: options.projectDir,
+    projectDir: options.projectDir ?? requestedDir,
     scaleDir: options.scaleDir,
+    workspaceDir: requestedDir,
     artifactCount: options.artifactCount,
     eventCount: options.eventCount,
+    artifacts: loadedArtifacts,
+    store: options.store,
+    fsm: options.fsm,
   }
 
-  switch (action) {
-    case 'sync_agents': {
-      const report = syncGlobalStandards({ homeDir, agents, all: args.all === true })
-      return { ok: report.ok, action, report, state: collectScaleAppState(stateCtx) }
-    }
-    case 'uninstall_preview': {
-      const plan = planGlobalAgentUninstall({
-        homeDir,
-        agents,
-        all: args.all === true,
-        purgeCustom: args.purgeCustom === true,
-      })
-      return { ok: true, action, plan }
-    }
-    case 'uninstall_apply': {
-      const result = executeGlobalAgentUninstall({
-        homeDir,
-        agents,
-        all: args.all === true,
-        purgeCustom: args.purgeCustom === true,
-        dryRun: false,
-      })
-      return { ok: result.ok, action, result, state: collectScaleAppState(stateCtx) }
-    }
-    case 'check_update': {
-      const channel = parseChannelArg(args.channel)
-      const source = parseSourceArg(args.source)
-      const check = await checkScaleEngineUpdate({ homeDir, channel, source, force: true })
-      return { ok: check.ok, action, check, state: collectScaleAppState(stateCtx) }
-    }
-    case 'save_update_policy': {
-      const interval = parseIntervalArg(args.checkIntervalHours)
-      const channel = parseChannelArg(args.channel)
-      const source = parseSourceArg(args.source)
-      const policy = saveUpdatePolicy({
-        ...(typeof args.autoCheck === 'boolean' ? { autoCheck: args.autoCheck } : {}),
-        ...(typeof args.autoApply === 'boolean' ? { autoApply: args.autoApply } : {}),
-        ...(channel ? { channel } : {}),
-        ...(source ? { source } : {}),
-        ...(interval ? { checkIntervalHours: interval } : {}),
-      }, homeDir)
-      return { ok: true, action, policy, state: collectScaleAppState(stateCtx) }
-    }
-    case 'open_browser': {
-      const launched = executeScaleOpenDashboard(
-        { page: optionalTrimmedString(args.page) ?? 'agents', openBrowser: true },
-        options,
-      )
-      return { action, ...launched }
-    }
-    default:
-      throw new Error(`Unknown app action: ${String(args.action ?? '')}`)
+  const stdRes = handleStandardsAppAction(action, args, ctx)
+  if (stdRes) return stdRes
+
+  const evoRes = handleEvolutionAppAction(action, args, ctx)
+  if (evoRes) return evoRes
+
+  const lifeRes = await handleLifecycleAppAction(action, args, ctx)
+  if (lifeRes) return lifeRes
+
+  const wfRes = await handleWorkflowAppAction(action, args, ctx)
+  if (wfRes) return wfRes
+
+  const intRes = handleIntegrationsAppAction(action, args, ctx)
+  if (intRes) return intRes
+
+  const knowRes = handleKnowledgeAppAction(action, args, ctx)
+  if (knowRes) return knowRes
+
+  const memRes = await handleMemoryHubAppAction(action, args, ctx)
+  if (memRes) return memRes
+
+  const promptRes = handlePromptLibraryAppAction(action, args, ctx)
+  if (promptRes) return promptRes
+
+  const contentWechatRes = handleContentWechatAndPromptAction(action, args, ctx)
+  if (contentWechatRes) return contentWechatRes
+
+  const contentJobRes = handleContentJobAndApprovalAction(action, args, ctx)
+  if (contentJobRes) return contentJobRes
+
+  const imHubRes = await handleImHubAppAction(action, args, ctx)
+  if (imHubRes) return imHubRes
+
+  const wsRes = handleWorkspaceAppAction(action, args, ctx)
+  if (wsRes) return wsRes
+
+  if (action === 'diagnose_health') {
+    const activeDir = resolveActiveWorkspaceDir(ctx.projectDir, homeDir)
+    const health = diagnoseGovernanceHealth({ homeDir, projectDir: activeDir, scanWorkspaceDiff: true })
+    return { ok: true, action, health, state: collectScaleAppState({ ...ctx, scanWorkspaceDiff: true }) }
   }
+  if (action === 'preview_self_heal') {
+    const checkIds = Array.isArray(args.checkIds) ? args.checkIds.map(String).filter(Boolean) : undefined
+    const activeDir = resolveActiveWorkspaceDir(ctx.projectDir, homeDir)
+    const preview = previewSelfHealPlan({ homeDir, projectDir: activeDir, checkIds })
+    return { ok: true, action, preview, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'run_self_heal') {
+    const checkIds = Array.isArray(args.checkIds) ? args.checkIds.map(String).filter(Boolean) : undefined
+    const activeDir = resolveActiveWorkspaceDir(ctx.projectDir, homeDir)
+    const healResult = runGovernanceSelfHeal({ homeDir, projectDir: activeDir, checkIds })
+    return { ok: healResult.ok, action, healResult, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'promote_observation') {
+    const ruleId = optionalTrimmedString(args.ruleId)
+    const message = optionalTrimmedString(args.observationMessage) ?? optionalTrimmedString(args.guidance)
+    if (!ruleId || !message) throw new Error('ruleId and observationMessage are required')
+    const candidate = promoteObservationToCandidate({
+      homeDir,
+      ruleId,
+      message,
+      category: optionalTrimmedString(args.category),
+      severity: parseRuleSeverity(args.severity),
+      file: optionalTrimmedString(args.file),
+      evidenceRef: optionalTrimmedString(args.evidenceRef),
+    })
+    return { ok: true, action, candidate, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'set_workspace') {
+    if (!requestedDir) throw new Error('projectDir is required')
+    const recentDirs = rememberWorkspaceDir(requestedDir, homeDir)
+    const workspace = registerWorkspace({ projectDir: requestedDir, activate: true, homeDir })
+    return {
+      ok: true,
+      action,
+      recentDirs,
+      workspace,
+      state: collectScaleAppState({ ...ctx, workspaceDir: workspace.projectDir, scanWorkspaceDiff: true }),
+    }
+  }
+  if (action === 'scan_workspace') {
+    const state = collectScaleAppState({ ...ctx, scanWorkspaceDiff: true })
+    const findings: CraftsmanshipFinding[] = state.workspace.findings
+    return { ok: true, action, findingsCount: findings.length, findings, state }
+  }
+  if (action === 'open_browser') {
+    const launched = executeScaleOpenDashboard(
+      { page: optionalTrimmedString(args.page) ?? 'agents', openBrowser: true },
+      options,
+    )
+    return { action, ...launched }
+  }
+  throw new Error(`Unknown app action: ${action}`)
+}
+
+function resolveCompiledStudioHtmlPath(): string | null {
+  const here = dirname(fileURLToPath(import.meta.url))
+  const candidates = [
+    resolve(here, '../ui/dashboard.html'),
+    resolve(resolveScalePackageRoot(), 'dist', 'plugin-bundle', 'dashboard-app.html'),
+  ]
+  for (const path of candidates) {
+    if (existsSync(path)) return path
+  }
+  return null
 }
 
 /**
- * 渲染遵循 SEP-1865 MCP Apps 协议的单文件自包含 HTML 治理控制台，零外部脚本依赖。
+ * 渲染遵循 SEP-1865 MCP Apps 协议的单文件全功能 HTML 治理控制台，优先加载编译后的模块化 Studio 单文件包。
  */
 export function renderScaleDashboardMcpAppHtml(snapshot: ScaleDashboardAppSnapshot): string {
+  const compiledPath = resolveCompiledStudioHtmlPath()
+  const liveState = collectScaleAppState({
+    projectDir: snapshot.projectDir,
+    scaleDir: snapshot.scaleDir,
+    artifactCount: snapshot.artifactCount,
+    eventCount: snapshot.eventCount,
+  })
+  const safeSnapshotJson = JSON.stringify({
+    ...liveState,
+    serviceStatus: snapshot.serviceStatus ?? 'embedded-ready',
+  }).replace(/<\//g, '<\\/')
+
+  if (compiledPath) {
+    const template = readFileSync(compiledPath, 'utf-8')
+    const scriptTag = `<script id="scale-initial-snapshot" type="application/json">${safeSnapshotJson}</script>`
+    if (template.includes('<!--SCALE_INITIAL_SNAPSHOT-->')) {
+      return template.replace('<!--SCALE_INITIAL_SNAPSHOT-->', scriptTag)
+    }
+    return template.replace('</body>', `${scriptTag}\n</body>`)
+  }
+
+  return renderFallbackMcpAppHtml(snapshot, safeSnapshotJson)
+}
+
+function renderFallbackMcpAppHtml(snapshot: ScaleDashboardAppSnapshot, safeSnapshotJson: string): string {
   const initialUrl = safeHttpUrl(snapshot.dashboardUrl) ?? 'http://127.0.0.1:3210/#agents'
-  const initialStatus = snapshot.serviceStatus?.trim() || 'ready'
   return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -345,532 +1577,53 @@ export function renderScaleDashboardMcpAppHtml(snapshot: ScaleDashboardAppSnapsh
   <meta name="color-scheme" content="light dark">
   <title>SCALE Governance Dashboard</title>
   <style>
-    :root {
-      color-scheme: light dark;
-      --bg: var(--color-background-primary, #f6f8fa);
-      --card: var(--color-background-secondary, #ffffff);
-      --card-alt: var(--color-background-tertiary, #f1f5f9);
-      --text: var(--color-text-primary, #1f2328);
-      --muted: var(--color-text-secondary, #656d76);
-      --border: var(--color-border-primary, #d0d7de);
-      --accent: var(--color-background-info, #0969da);
-      --accent-text: #ffffff;
-      --ok-bg: #dafbe1;
-      --ok-fg: #116329;
-      --warn-bg: #fff8c5;
-      --warn-fg: #7d4e00;
-      --danger: #cf222e;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) {
-        --bg: var(--color-background-primary, #0d1117);
-        --card: var(--color-background-secondary, #161b22);
-        --card-alt: var(--color-background-tertiary, #1f242c);
-        --text: var(--color-text-primary, #e6edf3);
-        --muted: var(--color-text-secondary, #8b949e);
-        --border: var(--color-border-primary, #30363d);
-        --accent: var(--color-background-info, #2f81f7);
-        --ok-bg: #12261e;
-        --ok-fg: #56d364;
-        --warn-bg: #2b2111;
-        --warn-fg: #e3b341;
-        --danger: #f85149;
-      }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 12px;
-      font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
-      background: var(--bg);
-      color: var(--text);
-      font-size: 13px;
-      line-height: 1.45;
-    }
-    .shell { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px 14px;
-    }
-    .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .title { font-size: 15px; font-weight: 700; margin: 0; }
-    .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .pill {
-      display: inline-block;
-      padding: 2px 9px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 600;
-      background: var(--card-alt);
-      border: 1px solid var(--border);
-      color: var(--text);
-    }
-    .pill.ok { background: var(--ok-bg); color: var(--ok-fg); border-color: transparent; }
-    .pill.warn { background: var(--warn-bg); color: var(--warn-fg); border-color: transparent; }
-    .tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
-    .tab-btn {
-      background: transparent;
-      border: 1px solid transparent;
-      color: var(--muted);
-      padding: 5px 11px;
-      border-radius: 7px;
-      cursor: pointer;
-      font-size: 12px;
-      font-weight: 600;
-    }
-    .tab-btn[data-active="true"] {
-      background: var(--card-alt);
-      border-color: var(--border);
-      color: var(--text);
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
-      gap: 8px;
-      margin: 10px 0;
-    }
-    .stat { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--bg); }
-    .stat-label { color: var(--muted); font-size: 11px; }
-    .stat-value { font-size: 17px; font-weight: 700; margin-top: 2px; }
-    .btn {
-      background: var(--accent);
-      color: var(--accent-text);
-      border: 0;
-      border-radius: 7px;
-      padding: 6px 12px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-    }
-    .btn-ghost {
-      background: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 7px;
-      padding: 5px 10px;
-      font-size: 12px;
-      font-weight: 500;
-      cursor: pointer;
-    }
-    .btn-ghost[data-active="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-    .btn-danger { color: var(--danger); border-color: var(--danger); }
-    .meta { color: var(--muted); font-size: 12px; word-break: break-all; }
-    .list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-    .item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 10px;
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      background: var(--bg);
-    }
-    .item-name { font-weight: 600; font-size: 12.5px; }
-    .caps { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
-    .cap { font-size: 10.5px; color: var(--muted); padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; }
-    .hidden { display: none; }
-    code {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 3px 7px;
-      font-size: 11.5px;
-    }
-    select, input[type="text"] {
-      background: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 4px 8px;
-      font-size: 12px;
-    }
+    body { margin: 0; padding: 16px; font-family: system-ui, sans-serif; background: var(--color-background-primary, #0d1117); color: var(--color-text-primary, #e6edf3); }
+    .card { border: 1px solid var(--color-border-primary, #30363d); border-radius: 10px; padding: 16px; background: var(--color-background-secondary, #161b22); }
+    .btn { padding: 6px 12px; border-radius: 6px; border: 1px solid var(--color-border-primary, #30363d); background: transparent; color: inherit; cursor: pointer; margin-right: 6px; }
   </style>
 </head>
 <body>
-  <div class="shell">
-    <div class="card">
-      <div class="head">
-        <div class="row">
-          <h1 class="title">SCALE Governance Dashboard</h1>
-          <span id="version-badge" class="pill">v${escapeHtml(SCALE_ENGINE_VERSION)}</span>
-        </div>
-        <span id="service-status" class="pill ok">${escapeHtml(initialStatus)}</span>
-      </div>
-      <div class="tabs" role="tablist" style="margin-top:10px;">
-        <button type="button" class="tab-btn" data-tab="overview" data-active="true">总览与规范</button>
-        <button type="button" class="tab-btn" data-tab="agents" data-active="false">多平台插件</button>
-        <button type="button" class="tab-btn" data-tab="updates" data-active="false">更新与审计</button>
-      </div>
-
-      <section id="tab-overview">
-        <div class="grid">
-          <div class="stat"><div class="stat-label">已接入 Agent</div><div id="agent-connected-count" class="stat-value">-</div></div>
-          <div class="stat"><div class="stat-label">自定义规范</div><div id="custom-rules-count" class="stat-value">-</div></div>
-          <div class="stat"><div class="stat-label">待审核进化</div><div id="pending-cand-count" class="stat-value">-</div></div>
-          <div class="stat"><div class="stat-label">Artifacts</div><div id="artifact-count" class="stat-value">${escapeHtml(String(snapshot.artifactCount))}</div></div>
-          <div class="stat"><div class="stat-label">Events</div><div id="event-count" class="stat-value">${escapeHtml(String(snapshot.eventCount))}</div></div>
-        </div>
-        <div class="row" role="group" aria-label="Dashboard pages" style="margin-bottom:8px;">
-          <button type="button" class="btn-ghost" data-page="agents" data-active="true">Agents</button>
-          <button type="button" class="btn-ghost" data-page="standards" data-active="false">Standards</button>
-          <button type="button" class="btn-ghost" data-page="shadow-replay" data-active="false">Shadow Replay</button>
-          <button type="button" class="btn-ghost" id="refresh-btn">刷新状态</button>
-          <button type="button" class="btn-ghost" id="sync-all-btn">同步已检测 Agent</button>
-        </div>
-        <div class="meta">Project: <span id="project-dir">${escapeHtml(snapshot.projectDir)}</span></div>
-        <div class="meta" id="summary-line" style="margin:6px 0 10px;">SCALE 治理控制面已连接。</div>
-        <div class="row">
-          <a id="open-browser-btn" class="btn" href="${escapeHtml(initialUrl)}" target="_blank" rel="noopener noreferrer">在浏览器打开完整 Dashboard</a>
-          <button type="button" class="btn-ghost" id="copy-cli-btn">复制 scale open</button>
-          <code id="cli-command">scale open --page agents</code>
-        </div>
-      </section>
-
-      <section id="tab-agents" class="hidden">
-        <div class="head" style="margin-top:10px;">
-          <span class="meta" id="agents-summary">正在读取本地 Agent 插件状态...</span>
-          <button type="button" class="btn-ghost" id="agents-sync-detected-btn">一键安装/刷新已检测 Agent</button>
-        </div>
-        <div id="agents-list" class="list"></div>
-      </section>
-
-      <section id="tab-updates" class="hidden">
-        <div class="row" style="margin-top:10px;">
-          <span class="meta">安装模式: <strong id="install-mode-label">-</strong></span>
-          <span class="meta">最新版本: <strong id="latest-version-label">-</strong></span>
-        </div>
-        <div class="row" style="margin-top:8px;">
-          <label class="meta">来源:
-            <select id="source-select">
-              <option value="npm">npm</option>
-              <option value="github-release">GitHub Releases</option>
-            </select>
-          </label>
-          <label class="meta">渠道:
-            <select id="channel-select">
-              <option value="stable">stable</option>
-              <option value="beta">beta</option>
-            </select>
-          </label>
-          <label class="meta"><input type="checkbox" id="auto-check-box"> 自动检查</label>
-          <button type="button" class="btn-ghost" id="save-policy-btn">保存策略</button>
-          <button type="button" class="btn" id="check-update-btn">立即检查更新</button>
-        </div>
-        <div id="audit-list" class="list" style="margin-top:10px;"></div>
-      </section>
+  <div class="card">
+    <h1>SCALE Governance Dashboard</h1>
+    <p id="status">正在连接 SEP-1865 宿主...</p>
+    <div>
+      <button class="btn" data-page="agents">Agents</button>
+      <button class="btn" data-page="standards">Standards</button>
+      <button class="btn" data-page="shadow-replay">Shadow Replay</button>
+      <a class="btn" id="open-browser-btn" href="${escapeHtml(initialUrl)}" target="_blank" rel="noopener noreferrer">Browser</a>
     </div>
   </div>
+  <script id="scale-initial-snapshot" type="application/json">${safeSnapshotJson}</script>
   <script>
     (function () {
-      var rpcSeq = 1;
-      var activePage = 'agents';
-      var hostCaps = {};
-      var pendingRpc = {};
-
-      function sendToHost(payload) {
-        if (window.parent && window.parent !== window) {
-          window.parent.postMessage(payload, '*');
-        }
-      }
-
-      function requestHost(method, params, cb) {
-        if (!window.parent || window.parent === window) return;
-        var id = 'scale-app-' + (rpcSeq++);
-        pendingRpc[id] = cb || function () {};
-        sendToHost({ jsonrpc: '2.0', id: id, method: method, params: params || {} });
-      }
-
-      function applyThemeContext(ctx) {
-        if (!ctx || typeof ctx !== 'object') return;
-        if (ctx.theme === 'light' || ctx.theme === 'dark') {
-          document.documentElement.setAttribute('data-theme', ctx.theme);
-          document.documentElement.style.colorScheme = ctx.theme;
-        }
-        var vars = ctx.styles && ctx.styles.variables;
-        if (vars && typeof vars === 'object') {
-          Object.keys(vars).forEach(function (k) {
-            if (typeof vars[k] === 'string') document.documentElement.style.setProperty(k, vars[k]);
-          });
-        }
-      }
-
-      function markActivePage(page) {
-        activePage = page;
-        document.querySelectorAll('[data-page]').forEach(function (btn) {
-          btn.setAttribute('data-active', btn.getAttribute('data-page') === page ? 'true' : 'false');
-        });
-        var cmd = document.getElementById('cli-command');
-        if (cmd) cmd.textContent = 'scale open --page ' + page;
-      }
-
-      function switchTab(tab) {
-        document.querySelectorAll('[data-tab]').forEach(function (btn) {
-          btn.setAttribute('data-active', btn.getAttribute('data-tab') === tab ? 'true' : 'false');
-        });
-        ['overview', 'agents', 'updates'].forEach(function (name) {
-          var el = document.getElementById('tab-' + name);
-          if (el) el.classList.toggle('hidden', name !== tab);
-        });
-      }
-
-      function setText(id, value) {
-        var el = document.getElementById(id);
-        if (el && value !== undefined && value !== null) el.textContent = String(value);
-      }
-
-      function createCapEl(text) {
-        var span = document.createElement('span');
-        span.className = 'cap';
-        span.textContent = text;
-        return span;
-      }
-
-      function createUninstallBtn(agentId) {
-        var rmBtn = document.createElement('button');
-        rmBtn.type = 'button';
-        rmBtn.className = 'btn-ghost btn-danger';
-        rmBtn.textContent = '卸载';
-        rmBtn.onclick = function () {
-          if (rmBtn.dataset.armed === '1') {
-            callAction('uninstall_apply', { agents: [agentId] });
-            return;
-          }
-          rmBtn.dataset.armed = '1';
-          rmBtn.textContent = '确认卸载';
-          setTimeout(function () { rmBtn.dataset.armed = ''; rmBtn.textContent = '卸载'; }, 4000);
-        };
-        return rmBtn;
-      }
-
-      function createAgentRowEl(agent) {
-        var row = document.createElement('div');
-        row.className = 'item';
-        var left = document.createElement('div');
-        var title = document.createElement('div');
-        title.className = 'item-name';
-        title.textContent = agent.displayName + ' ';
-        var statusPill = document.createElement('span');
-        statusPill.className = 'pill ' + (agent.installed ? 'ok' : 'warn');
-        statusPill.textContent = agent.installed ? '已接入' : '待安装';
-        title.appendChild(statusPill);
-        left.appendChild(title);
-
-        var caps = document.createElement('div');
-        caps.className = 'caps';
-        [['rules','规则'],['hooks','Hooks'],['mcp','MCP'],['pluginBundle','插件包']].forEach(function (pair) {
-          if (agent.capabilities && agent.capabilities[pair[0]]) caps.appendChild(createCapEl(pair[1]));
-        });
-        caps.appendChild(createCapEl(agent.uiPanelLabel || agent.uiPanelMode || ''));
-        left.appendChild(caps);
-
-        var right = document.createElement('div');
-        right.className = 'row';
-        var syncBtn = document.createElement('button');
-        syncBtn.type = 'button';
-        syncBtn.className = 'btn-ghost';
-        syncBtn.textContent = agent.installed ? '刷新' : '安装';
-        syncBtn.onclick = function () { callAction('sync_agents', { agents: [agent.id] }); };
-        right.appendChild(syncBtn);
-        if (agent.installed) right.appendChild(createUninstallBtn(agent.id));
-        row.appendChild(left);
-        row.appendChild(right);
-        return row;
-      }
-
-      function renderAgents(agents) {
-        var list = document.getElementById('agents-list');
-        if (!list || !Array.isArray(agents)) return;
-        var installedCount = agents.filter(function (a) { return a.installed; }).length;
-        var detectedCount = agents.filter(function (a) { return a.detected; }).length;
-        setText('agent-connected-count', installedCount + '/' + detectedCount);
-        setText('agents-summary', '已检测 ' + detectedCount + ' 个宿主 · 已接入 ' + installedCount + ' 个');
-        list.innerHTML = '';
-        agents.filter(function (a) { return a.detected || a.installed; }).forEach(function (agent) {
-          list.appendChild(createAgentRowEl(agent));
-        });
-      }
-
-      function renderState(state) {
-        if (!state || typeof state !== 'object') return;
-        if (state.version) setText('version-badge', 'v' + state.version);
-        if (state.projectDir) setText('project-dir', state.projectDir);
-        if (typeof state.artifactCount === 'number') setText('artifact-count', state.artifactCount);
-        if (typeof state.eventCount === 'number') setText('event-count', state.eventCount);
-        if (state.dashboardUrl) {
-          var link = document.getElementById('open-browser-btn');
-          if (link) link.setAttribute('href', state.dashboardUrl.replace(/#.*$/, '') + '/#' + encodeURIComponent(activePage));
-        }
-        if (state.standards) {
-          setText('custom-rules-count', state.standards.enabledCustomRulesCount + '/' + state.standards.customRulesCount);
-          setText('pending-cand-count', state.standards.pendingCandidatesCount);
-        }
-        if (Array.isArray(state.agents)) renderAgents(state.agents);
-        setText('install-mode-label', state.installMode || '-');
-        if (state.update && state.update.policy) {
-          var p = state.update.policy;
-          setText('latest-version-label', p.latestVersion ? 'v' + p.latestVersion : '未检查');
-          var srcEl = document.getElementById('source-select');
-          if (srcEl) srcEl.value = p.source || 'npm';
-          var ch = document.getElementById('channel-select');
-          if (ch) ch.value = p.channel || 'stable';
-          var ac = document.getElementById('auto-check-box');
-          if (ac) ac.checked = Boolean(p.autoCheck);
-        }
-        var audits = state.update && state.update.recentAudits;
-        var auditBox = document.getElementById('audit-list');
-        if (auditBox && Array.isArray(audits)) {
-          auditBox.innerHTML = '';
-          audits.slice(0, 5).forEach(function (item) {
-            var div = document.createElement('div');
-            div.className = 'item';
-            div.textContent = '[' + item.action + '] ' + item.target + ' — ' + item.outcome;
-            auditBox.appendChild(div);
-          });
-        }
-      }
-
-      function applyPayload(data) {
-        if (!data || typeof data !== 'object') return;
-        if (data.state) renderState(data.state);
-        if (Array.isArray(data.agents)) renderState(data);
-        if (typeof data.url === 'string' && /^https?:\\/\\//i.test(data.url)) {
-          var link = document.getElementById('open-browser-btn');
-          if (link) link.setAttribute('href', data.url);
-        }
-        if (typeof data.serviceStatus === 'string' && data.serviceStatus) setText('service-status', data.serviceStatus);
-        if (typeof data.summary === 'string' && data.summary) setText('summary-line', data.summary);
-        if (data.check && typeof data.check.latestVersion === 'string') {
-          setText('summary-line', data.check.updateAvailable ? ('发现新版本 v' + data.check.latestVersion) : ('当前已是最新 v' + data.check.currentVersion));
-        }
-        if (typeof data.page === 'string' && data.page) markActivePage(data.page);
-      }
-
-      function extractResultPayload(res) {
-        if (!res || typeof res !== 'object') return null;
-        if (res.structuredContent && typeof res.structuredContent === 'object') return res.structuredContent;
-        var content = Array.isArray(res.content) ? res.content : [];
-        for (var i = 0; i < content.length; i++) {
-          if (content[i] && typeof content[i].text === 'string') {
-            try { return JSON.parse(content[i].text); } catch (e) {}
-          }
-        }
-        return null;
-      }
-
-      function callHostTool(toolName, args, cb) {
-        if (!window.parent || window.parent === window) {
-          setText('summary-line', '独立预览模式：点击按钮或运行 scale open 查看完整控制台。');
-          return;
-        }
-        requestHost('tools/call', { name: toolName, arguments: args || {} }, function (res) {
-          var payload = extractResultPayload(res);
-          applyPayload(payload);
-          if (cb) cb(payload);
-        });
-      }
-
-      function callAction(action, extra) {
-        setText('summary-line', '正在执行: ' + action + '...');
-        callHostTool('scale_app_action', Object.assign({ action: action }, extra || {}));
-      }
-
-      document.querySelectorAll('[data-tab]').forEach(function (btn) {
-        btn.addEventListener('click', function () { switchTab(btn.getAttribute('data-tab') || 'overview'); });
-      });
-      document.querySelectorAll('[data-page]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          var page = btn.getAttribute('data-page') || 'agents';
-          markActivePage(page);
-          callHostTool('scale_open_dashboard', { page: page, openBrowser: false });
-        });
-      });
-
-      document.getElementById('refresh-btn').addEventListener('click', function () {
-        callHostTool('scale_stats', {});
-        callHostTool('scale_app_state', {});
-      });
-      document.getElementById('sync-all-btn').addEventListener('click', function () { callAction('sync_agents', {}); });
-      document.getElementById('agents-sync-detected-btn').addEventListener('click', function () { callAction('sync_agents', {}); });
-      document.getElementById('check-update-btn').addEventListener('click', function () {
-        var ch = document.getElementById('channel-select');
-        var srcEl = document.getElementById('source-select');
-        callAction('check_update', {
-          channel: ch ? ch.value : 'stable',
-          source: srcEl ? srcEl.value : 'npm'
-        });
-      });
-      document.getElementById('save-policy-btn').addEventListener('click', function () {
-        var ch = document.getElementById('channel-select');
-        var srcEl = document.getElementById('source-select');
-        var ac = document.getElementById('auto-check-box');
-        callAction('save_update_policy', {
-          channel: ch ? ch.value : 'stable',
-          source: srcEl ? srcEl.value : 'npm',
-          autoCheck: ac ? ac.checked : true
-        });
-      });
-      document.getElementById('open-browser-btn').addEventListener('click', function (ev) {
-        var href = ev.currentTarget.getAttribute('href');
-        if (window.parent && window.parent !== window) {
-          ev.preventDefault();
-          if (hostCaps.openLinks && href) {
-            requestHost('ui/open-link', { url: href });
-          } else {
-            callAction('open_browser', { page: activePage });
-          }
-        }
-      });
-      document.getElementById('copy-cli-btn').addEventListener('click', function () {
-        var cmd = 'scale open --page ' + activePage;
-        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-          navigator.clipboard.writeText(cmd).then(function () { setText('summary-line', '已复制: ' + cmd); }).catch(function () {});
-        }
-      });
-
-      window.addEventListener('message', function (event) {
-        var msg = event && event.data;
+      var seq = 1;
+      function post(msg) { if (window.parent && window.parent !== window) window.parent.postMessage(msg, '*'); }
+      window.addEventListener('message', function (ev) {
+        var msg = ev && ev.data;
         if (!msg || typeof msg !== 'object') return;
-        if (msg.method === 'ping' && msg.id !== undefined) {
-          sendToHost({ jsonrpc: '2.0', id: msg.id, result: {} });
-          return;
-        }
-        if (msg.method === 'ui/notifications/host-context-changed' && msg.params) {
-          applyThemeContext(msg.params);
-          return;
-        }
+        if (msg.method === 'ping' && msg.id !== undefined) post({ jsonrpc: '2.0', id: msg.id, result: {} });
         if (msg.method === 'ui/notifications/tool-result' && msg.params) {
-          applyPayload(extractResultPayload(msg.params));
-          return;
+          document.getElementById('status').textContent = 'Ready';
         }
-        if (msg.id && pendingRpc[msg.id]) {
-          var cb = pendingRpc[msg.id];
-          delete pendingRpc[msg.id];
-          cb(msg.result);
+        if (msg.id === 'init-1') {
+          post({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} });
+          post({ jsonrpc: '2.0', id: 's-' + (seq++), method: 'tools/call', params: { name: 'scale_app_state', arguments: {} } });
+          post({ jsonrpc: '2.0', id: 's-' + (seq++), method: 'tools/call', params: { name: 'scale_stats', arguments: {} } });
         }
       });
-
       if (window.parent && window.parent !== window) {
-        requestHost('ui/initialize', {
-          protocolVersion: '2026-01-26',
-          appInfo: { name: 'SCALE Governance Dashboard', version: '${escapeHtml(SCALE_ENGINE_VERSION)}' },
-          appCapabilities: {}
-        }, function (res) {
-          if (res && res.hostCapabilities) hostCaps = res.hostCapabilities;
-          if (res && res.hostContext) applyThemeContext(res.hostContext);
-          sendToHost({ jsonrpc: '2.0', method: 'ui/notifications/initialized', params: {} });
-          callHostTool('scale_app_state', {});
-        });
+        post({ jsonrpc: '2.0', id: 'init-1', method: 'ui/initialize', params: { protocolVersion: '2026-01-26', appInfo: { name: 'SCALE Governance Dashboard', version: '${escapeHtml(SCALE_ENGINE_VERSION)}' }, appCapabilities: {} } });
       }
     })();
   </script>
 </body>
 </html>`
+}
+
+function parseRuleSeverity(value: unknown): RuleSeverity {
+  const s = optionalTrimmedString(value)?.toLowerCase()
+  if (s === 'warn' || s === 'off') return s
+  return 'block'
 }
 
 function parseSourceArg(value: unknown): ScaleUpdateSource | undefined {

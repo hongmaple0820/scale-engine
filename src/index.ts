@@ -264,6 +264,8 @@ export { ScaleMCPServer } from './api/mcp.js'
 export {
   SCALE_DASHBOARD_APP_URI,
   SCALE_DASHBOARD_APP_MIME,
+  collectScaleAppState,
+  executeScaleAppAction,
   executeScaleOpenDashboard,
   renderScaleDashboardMcpAppHtml,
 } from './api/mcpAppDashboard.js'
@@ -272,6 +274,8 @@ export type {
   ScaleOpenDashboardOptions,
   ScaleOpenDashboardResult,
   ScaleDashboardAppSnapshot,
+  StudioWorkspaceState,
+  ScaleAppLiveState,
 } from './api/mcpAppDashboard.js'
 export {
   GLOBAL_AGENT_REGISTRY,
@@ -354,6 +358,216 @@ export {
   extractZipBuffer,
 } from './standards/OfflineArchive.js'
 export type { ZipInputEntry, ZipExtractedEntry } from './standards/OfflineArchive.js'
+export {
+  BUILTIN_GATE_RULES,
+  isPluginInstallPath,
+  readRecentWorkspaces,
+  rememberWorkspaceDir,
+  resolveActiveWorkspaceDir,
+  inspectWorkspaceGovernance,
+  diagnoseGovernanceHealth,
+  previewSelfHealPlan,
+  runSafeL1AutoHeal,
+  runGovernanceSelfHeal,
+} from './standards/GovernanceSelfHeal.js'
+export type {
+  BuiltinGateRuleMeta,
+  SelfHealStatus,
+  SelfHealTier,
+  StudioTabId,
+  SelfHealCheckItem,
+  SelfHealPlanItem,
+  SelfHealPlanPreview,
+  GovernanceHealthReport,
+  SelfHealExecutionResult,
+  WorkspaceGovernanceSummary,
+} from './standards/GovernanceSelfHeal.js'
+export {
+  collectCommandCenterSnapshot,
+  promoteObservationToCandidate,
+} from './dashboard/CommandCenterFacade.js'
+export type {
+  ShieldRuleHitSummary,
+  ObservationTrendPoint,
+  CommandCenterSnapshot,
+} from './dashboard/CommandCenterFacade.js'
+export {
+  createRegisteredWorkflowFsm,
+  collectWorkflowSnapshot,
+  createAgentOsTaskAction,
+  mutateAgentOsTaskAction,
+  WORKFLOW_INITIAL_STATES,
+} from './dashboard/WorkflowFacade.js'
+export type {
+  WorkflowArtifactItem,
+  TopologyViewNode,
+  TopologyViewEdge,
+  WorkflowSnapshot,
+} from './dashboard/WorkflowFacade.js'
+export {
+  collectIntegrationsSnapshot,
+  saveAgentControlSessionAction,
+  sendAgentControlMessageAction,
+  saveFeishuRouteAction,
+  healIntegrationsReadiness,
+  readImScenarios,
+  saveImScenariosAction,
+  buildDailyGovernanceDigest,
+} from './dashboard/IntegrationsFacade.js'
+export type {
+  FeishuRouteItem,
+  IntegrationReadinessCheck,
+  ImScenarioConfig,
+  DailyGovernanceDigest,
+  ImHubSnapshot,
+  IntegrationsSnapshot,
+} from './dashboard/IntegrationsFacade.js'
+export {
+  collectContentStudioSnapshot,
+  listWechatDrafts,
+  readWechatDraftAction,
+  saveWechatDraftAction,
+  buildWechatAgentPromptAction,
+  buildMediaAgentPromptAction,
+  estimateContentCostAction,
+  createContentJobAction,
+  decideContentApprovalAction,
+  exportContentPackageAction,
+} from './dashboard/ContentStudioFacade.js'
+export type {
+  ContentTrack,
+  ContentSkillSource,
+  ContentSkillProbe,
+  WechatDraftSummary,
+  WechatDraftContent,
+  WechatPromptStage,
+  ContentProviderInfo,
+  ContentStudioJobPreview,
+  MusicJobRecord,
+  ContentStudioJobItem,
+  ContentStudioSnapshot,
+  EstimateContentCostOptions,
+  CreateContentJobOptions,
+  CreateContentJobResult,
+  DecideContentApprovalOptions,
+  ExportContentPackageOptions,
+  BuildWechatAgentPromptOptions,
+  BuildMediaAgentPromptOptions,
+  ContentAgentPromptResult,
+} from './dashboard/ContentStudioFacade.js'
+export {
+  CHANNEL_DESCRIPTORS,
+  CHANNEL_KINDS,
+  normalizeMaskedSecretRef,
+  listChannelConfigs,
+  saveChannelConfig,
+  removeChannelConfig,
+  describeWechatReadonlyChannel,
+  getChannelAdapter,
+  probeAllChannels,
+  sendChannelTestMessage,
+} from './communication/ChannelAdapter.js'
+export type {
+  ChannelKind,
+  ChannelCapabilities,
+  ChannelDescriptor,
+  ChannelConfigEntry,
+  SaveChannelInput,
+  ChannelHealthResult,
+  ChannelDispatchInput,
+  ChannelDispatchResult,
+  IChannelAdapter,
+} from './communication/ChannelAdapter.js'
+export {
+  generatePureTsQrMatrix,
+  renderQrMatrixSvg,
+  startFeishuQrLogin,
+  pollFeishuAuthStatus,
+  listFeishuChats,
+} from './communication/FeishuQrAuth.js'
+export type {
+  FeishuAuthState,
+  FeishuQrLoginResult,
+  FeishuAuthStatusResult,
+  FeishuChatOption,
+  FeishuChatListResult,
+} from './communication/FeishuQrAuth.js'
+export { parseFeishuInboundCommand } from './communication/FeishuBridge.js'
+export type { FeishuInboundIntent, RoutedFeishuCommand } from './communication/FeishuBridge.js'
+export {
+  collectKnowledgeStudioSnapshot,
+  createStudioMediaJobAction,
+  readProjectDocumentAction,
+  saveProjectDocumentAction,
+  addMemoryNodeAction,
+  reviewMemoryNodeAction,
+  optimizeStudioPromptAction,
+  toggleMemoryProviderAction,
+  reorderMemoryProvidersAction,
+  bindMemorySpaceAction,
+  testMemoryRecallAction,
+  launchMemloomStudioAction,
+  saveCustomPromptAction,
+  deleteCustomPromptAction,
+  forkBuiltinPromptAction,
+  togglePromptFavoriteAction,
+} from './dashboard/KnowledgeStudioFacade.js'
+export {
+  inspectMemoryHub,
+  toggleMemoryHubProvider,
+  reorderMemoryHubProviders,
+  bindProjectMemorySpace,
+  recallAcrossMemoryProviders,
+} from './memory/MemoryProviders.js'
+export type {
+  MemoryProviderKind,
+  MemoryHubProviderState,
+  MemoryHubRecallItem,
+  MemoryHubRecallReport,
+  MemoryHubSnapshot,
+} from './memory/MemoryProviders.js'
+export { extractPromptVariables } from './prompts/PhasePromptRegistry.js'
+export type { PromptDomain } from './prompts/PhasePromptRegistry.js'
+export {
+  listCustomPrompts,
+  listPromptFavorites,
+  saveCustomPrompt,
+  deleteCustomPrompt,
+  togglePromptFavorite,
+  forkBuiltinPrompt,
+  buildUnifiedPromptLibrary,
+} from './prompts/CustomPromptStore.js'
+export type {
+  CustomPromptScope,
+  UnifiedPromptSource,
+  CustomPromptEntry,
+  SaveCustomPromptInput,
+  UnifiedPromptItem,
+  UnifiedPromptLibrarySnapshot,
+} from './prompts/CustomPromptStore.js'
+export type {
+  KnowledgeMemoryItem,
+  ProjectDocGroup,
+  ProjectDocItem,
+  ProjectDocTreeNode,
+  ProjectDocTreeGroup,
+  KnowledgeStudioSnapshot,
+} from './dashboard/KnowledgeStudioFacade.js'
+export {
+  listRegisteredWorkspaces,
+  getActiveRegisteredWorkspace,
+  setActiveRegisteredWorkspace,
+  registerWorkspace,
+  removeRegisteredWorkspace,
+  updateWorkspaceMetadata,
+  resolveWorkspacePartition,
+} from './dashboard/WorkspaceRegistry.js'
+export type {
+  RegisteredWorkspace,
+  RegisterWorkspaceInput,
+  WorkspaceMetadataPatch,
+  WorkspacePartition,
+} from './dashboard/WorkspaceRegistry.js'
 
 // Shield（供 DSH 插件直接调用）
 export {
