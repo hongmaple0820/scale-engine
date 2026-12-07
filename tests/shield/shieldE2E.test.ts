@@ -5,6 +5,9 @@ import { spawnSync } from 'node:child_process'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PolicyCompiler } from '../../src/shield/PolicyCompiler.js'
 import { shouldPatchShieldSettings } from '../../src/cli/shieldCommands.js'
+import { resolveGitBinary } from '../../src/shield/CraftsmanshipGate.js'
+
+const gitBin = resolveGitBinary() ?? 'git'
 
 const dirs: string[] = []
 
@@ -15,7 +18,7 @@ function makeDir(prefix: string): string {
 }
 
 afterEach(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 })
   dirs.length = 0
 })
 
@@ -24,15 +27,22 @@ function runHook(projectDir: string, input: object): { exitCode: number; stderr:
   return runHookScript(hookPath, input)
 }
 
-function runHookScript(hookPath: string, input: object): { exitCode: number; stderr: string; stdout: string } {
-  const result = spawnSync('node', [hookPath, JSON.stringify(input)], {
+function runHookScript(
+  hookPath: string,
+  input: object,
+  envOverrides?: NodeJS.ProcessEnv,
+): { exitCode: number; stderr: string; stdout: string } {
+  const result = spawnSync(process.execPath, [hookPath, JSON.stringify(input)], {
     encoding: 'utf-8',
-    timeout: 5000,
+    timeout: 15000,
+    windowsHide: true,
     stdio: ['pipe', 'pipe', 'pipe'],
+    env: envOverrides ? { ...process.env, ...envOverrides } : process.env,
   })
+  const errorNote = result.error ? `\n[spawnSync error: ${result.error.message}]` : ''
   return {
     exitCode: result.status ?? 1,
-    stderr: result.stderr ?? '',
+    stderr: `${result.stderr ?? ''}${errorNote}`,
     stdout: result.stdout ?? '',
   }
 }
@@ -146,7 +156,7 @@ describe('Shield E2E', () => {
 
     for (const input of safeInputs) {
       const result = runHook(dir, { session_id: 'test', cwd: dir, ...input })
-      expect(result.exitCode).toBe(0)
+      expect(result.exitCode, JSON.stringify({ input, stderr: result.stderr })).toBe(0)
     }
   })
 
@@ -363,7 +373,7 @@ describe('Shield Stop hook — dirty worktree', () => {
   function makeGitRepo(prefix: string): string {
     const dir = makeDir(prefix)
     mkdirSync(join(dir, '.scale'), { recursive: true })
-    const git = (args: string[]) => spawnSync('git', args, { cwd: dir, encoding: 'utf-8' })
+    const git = (args: string[]) => spawnSync(gitBin, args, { cwd: dir, encoding: 'utf-8', windowsHide: true })
     git(['init', '-q'])
     git(['config', 'user.email', 'test@example.com'])
     git(['config', 'user.name', 'Test'])
@@ -375,8 +385,8 @@ describe('Shield Stop hook — dirty worktree', () => {
 
   /** Commit the compiled .scale/.claude baseline so only the change under test stays dirty. */
   function commitBaseline(dir: string): void {
-    spawnSync('git', ['add', '-A'], { cwd: dir, encoding: 'utf-8' })
-    spawnSync('git', ['commit', '-qm', 'chore: baseline'], { cwd: dir, encoding: 'utf-8' })
+    spawnSync(gitBin, ['add', '-A'], { cwd: dir, encoding: 'utf-8', windowsHide: true })
+    spawnSync(gitBin, ['commit', '-qm', 'chore: baseline'], { cwd: dir, encoding: 'utf-8', windowsHide: true })
   }
 
   function runStopHook(projectDir: string, cwd = projectDir) {
@@ -448,7 +458,7 @@ describe('Shield Stop hook — dirty worktree', () => {
     new PolicyCompiler().compile(dir)
     commitBaseline(dir)
     writeFileSync(join(dir, 'README.md'), '# staged change\n', 'utf-8')
-    spawnSync('git', ['add', 'README.md'], { cwd: dir, encoding: 'utf-8' })
+    spawnSync(gitBin, ['add', 'README.md'], { cwd: dir, encoding: 'utf-8', windowsHide: true })
 
     const result = runStopHook(dir)
     expect(result.exitCode).toBe(0)
@@ -463,5 +473,34 @@ describe('Shield Stop hook — dirty worktree', () => {
     const result = runStopHook(dir)
     expect(result.exitCode).toBe(0)
     expect(result.stderr).not.toContain('Uncommitted changes detected')
+  })
+
+  it('embeds Windows env-aware git candidates in Stop hook and respects GIT_BIN override', () => {
+    const dir = makeGitRepo('shield-stop-git-env-')
+    new PolicyCompiler().compile(dir)
+    commitBaseline(dir)
+    writeFileSync(join(dir, 'README.md'), '# dirty via GIT_BIN\n', 'utf-8')
+
+    const stopHookPath = join(dir, '.claude', 'hooks', 'shield-require-clean-worktree.cjs')
+    const script = readFileSync(stopHookPath, 'utf-8')
+    expect(script).toContain('ProgramFiles')
+    expect(script).toContain('LOCALAPPDATA')
+    expect(script).toContain('GIT_BIN')
+
+    const prevGitBin = process.env.GIT_BIN
+    process.env.GIT_BIN = gitBin
+    try {
+      expect(resolveGitBinary()).toBeTruthy()
+    } finally {
+      if (prevGitBin === undefined) {
+        delete process.env.GIT_BIN
+      } else {
+        process.env.GIT_BIN = prevGitBin
+      }
+    }
+
+    const result = runHookScript(stopHookPath, { tool_name: 'Stop', cwd: dir }, { GIT_BIN: gitBin })
+    expect(result.exitCode).toBe(0)
+    expect(result.stderr).toContain('Uncommitted changes detected')
   })
 })

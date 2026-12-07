@@ -157,6 +157,13 @@ export function copyBundledRuntimeIntoPlugin(packageRoot: string, targetDir: str
     copyFileSync(logoSrc, logoPath)
   }
 
+  const studioHtmlSrc = resolve(packageRoot, 'dist', 'plugin-bundle', 'dashboard-app.html')
+  if (existsSync(studioHtmlSrc)) {
+    const uiDir = join(targetDir, 'ui')
+    mkdirSync(uiDir, { recursive: true })
+    copyFileSync(studioHtmlSrc, join(uiDir, 'dashboard.html'))
+  }
+
   return {
     mcpPath: mcpDest,
     gatePath: gateDest,

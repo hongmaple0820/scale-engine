@@ -62,15 +62,27 @@ const FRONTEND_EXTS = new Set(['.vue', '.jsx', '.tsx', '.js', '.ts', '.html'])
 const CODE_EXTS = new Set(['.java', '.ts', '.tsx', '.js', '.jsx', '.vue', '.py', '.go'])
 
 /**
- * 兼容 Windows/Unix 探测可用的 git 可执行路径，找不到时返回 null（安全降级）。
+ * 兼容 Windows/Unix 探测可用的 git 可执行路径，支持 GIT_BIN 与常见 Windows 安装目录，找不到时返回 null（安全降级）。
  */
 export function resolveGitBinary(): string | null {
   const candidates = process.platform === 'win32'
-    ? ['git', 'D:\\Program Files\\Git\\cmd\\git.exe', 'C:\\Program Files\\Git\\cmd\\git.exe']
-    : ['git']
+    ? Array.from(new Set([
+        process.env.GIT_BIN,
+        'git',
+        process.env.ProgramFiles ? join(process.env.ProgramFiles, 'Git', 'cmd', 'git.exe') : '',
+        process.env['ProgramFiles(x86)'] ? join(process.env['ProgramFiles(x86)'], 'Git', 'cmd', 'git.exe') : '',
+        process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'Programs', 'Git', 'cmd', 'git.exe') : '',
+        'D:\\Program Files\\Git\\cmd\\git.exe',
+        'C:\\Program Files\\Git\\cmd\\git.exe',
+      ].filter((item): item is string => Boolean(item))))
+    : Array.from(new Set([process.env.GIT_BIN, 'git'].filter((item): item is string => Boolean(item))))
   for (const bin of candidates) {
     try {
-      execFileSync(bin, ['--version'], { stdio: ['ignore', 'ignore', 'ignore'] })
+      execFileSync(bin, ['--version'], {
+        stdio: ['ignore', 'ignore', 'ignore'],
+        windowsHide: true,
+        timeout: 5000,
+      })
       return bin
     } catch {
       // try next candidate

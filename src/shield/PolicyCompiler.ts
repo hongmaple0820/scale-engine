@@ -456,10 +456,34 @@ function check(input) {
       case 'dirty_tree': {
         try {
           const cp = require('child_process');
-          const gitStatus = cp.spawnSync('git', ['status', '--porcelain'], {
+          const fs = require('fs');
+          const path = require('path');
+          const gitCandidates = Array.from(new Set([
+            process.env.GIT_BIN,
+            'git',
+            process.env.ProgramFiles ? path.join(process.env.ProgramFiles, 'Git', 'cmd', 'git.exe') : '',
+            process.env['ProgramFiles(x86)'] ? path.join(process.env['ProgramFiles(x86)'], 'Git', 'cmd', 'git.exe') : '',
+            process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs', 'Git', 'cmd', 'git.exe') : '',
+            'C:\\\\Program Files\\\\Git\\\\cmd\\\\git.exe',
+            'D:\\\\Program Files\\\\Git\\\\cmd\\\\git.exe',
+          ].filter(Boolean)));
+          let gitBin = 'git';
+          for (const candidate of gitCandidates) {
+            if (candidate === 'git' || fs.existsSync(candidate)) {
+              const probe = cp.spawnSync(candidate, ['--version'], { encoding: 'utf-8', windowsHide: true, timeout: 5000 });
+              if (!probe.error && probe.status === 0) { gitBin = candidate; break; }
+            }
+          }
+          const gitStatus = cp.spawnSync(gitBin, ['status', '--porcelain'], {
             cwd: input.cwd || process.cwd(),
             encoding: 'utf-8',
+            windowsHide: true,
+            timeout: 5000,
           });
+          if (gitStatus.error) {
+            process.stderr.write('[SCALE SHIELD WARN] dirty-tree check skipped: ' + (gitStatus.error.message || String(gitStatus.error)) + '\\n');
+            break;
+          }
           const lines = String(gitStatus.stdout || '').split(/\\r?\\n/).filter(l => l.trim().length > 0);
           let allowRe = null;
           if (cond.pattern) {

@@ -1204,11 +1204,15 @@ export class DashboardServer {
   // ── SPA Serves ───────────────────────────────────────────────────────
 
   private setupSPA(): void {
-    // Vue dashboard is the canonical UI and is served from the dashboard root.
+    // Unified Preact Studio is the canonical UI served from both MCP App and browser root.
     const packagedVueSpa = join(__dirname, 'spa')
     const projectVueSpa = join(__dirname, '..', '..', 'dist', 'dashboard', 'spa')
-    const hasVueDashboard = (dir: string) => existsSync(join(dir, 'index.html')) && existsSync(join(dir, 'assets'))
-    const vueSpaDir = hasVueDashboard(packagedVueSpa) ? packagedVueSpa : hasVueDashboard(projectVueSpa) ? projectVueSpa : ''
+    const hasVueDashboard = (dir: string) => existsSync(join(dir, 'index.html'))
+    const vueSpaDir = hasVueDashboard(projectVueSpa)
+      ? projectVueSpa
+      : hasVueDashboard(packagedVueSpa) && !packagedVueSpa.replace(/\\/g, '/').endsWith('/src/dashboard/spa')
+        ? packagedVueSpa
+        : ''
     const mimeTypes: Record<string, string> = {
       '.html': 'text/html; charset=utf-8',
       '.js': 'application/javascript; charset=utf-8',
@@ -2141,7 +2145,13 @@ export class DashboardServer {
 
     this.app.get('/api/agent-control', (c) => c.json(this.getAgentControlReport()))
     registerMediaApi(this.app, { projectDir: this.projectDir })
-    registerStandardsApi(this.app, { projectDir: this.projectDir, homeDir: this.homeDir })
+    registerStandardsApi(this.app, {
+      projectDir: this.projectDir,
+      scaleDir: this.scaleDir,
+      homeDir: this.homeDir,
+      store: this.store ?? undefined,
+      fsm: this.fsm ?? undefined,
+    })
     this.app.get('/api/agent-control/transcripts', (c) => c.json(
       this.getAgentControlPlane().searchTranscripts({
         query: c.req.query('query'),
