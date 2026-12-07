@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { externalCommandExists } from '../core/ExternalCommand.js'
 import { runGbrainCommandSync } from '../core/GbrainRuntime.js'
-import { MemoryBrain, type MemoryNode } from './MemoryBrain.js'
+import { isSqliteUnavailableError, MemoryBrain, SQLITE_STANDALONE_UNAVAILABLE_REASON, type MemoryNode } from './MemoryBrain.js'
 
 export type MemoryProviderKind =
   | 'memloom'
@@ -783,11 +783,12 @@ function recallHrain(
 ): MemoryProviderRecallItem[] {
   const dbPath = hrainDbPath(provider, projectDir, scaleDir)
   if (!existsSync(dbPath)) return []
-  const brain = new MemoryBrain({
-    projectDir,
-    dbPath,
-  })
+  let brain: MemoryBrain | null = null
   try {
+    brain = new MemoryBrain({
+      projectDir,
+      dbPath,
+    })
     const query = [input.query, input.task, ...(input.files ?? [])].filter(Boolean).join('\n')
     const active = brain.query(query, { limit, status: 'active' }).nodes
     const candidates = input.includeCandidates && active.length < limit
@@ -796,8 +797,11 @@ function recallHrain(
     return [...active, ...candidates]
       .slice(0, limit)
       .map(node => hrainNodeToRecallItem(provider, node, projectDir, scaleDir))
+  } catch (err) {
+    if (isSqliteUnavailableError(err)) return []
+    throw err
   } finally {
-    brain.close()
+    try { brain?.close() } catch { /* ignore close error */ }
   }
 }
 
@@ -1335,6 +1339,36 @@ function scoreKeywordMatch(text: string, query: string): number {
   return Math.min(0.99, Math.round((0.55 + (hits / tokens.length) * 0.44) * 100) / 100)
 }
 
+function probeLocalScaleBrainProvider(
+  base: Omit<MemoryHubProviderState, 'available' | 'detectedPaths' | 'itemCount' | 'reason'>,
+  stored: { enabled: boolean },
+  ctx: { projectDir: string | null; scaleDir?: string },
+): MemoryHubProviderState {
+  const dbPath = ctx.projectDir
+    ? join(resolveScaleRoot(resolve(ctx.projectDir), ctx.scaleDir), 'memory', 'brain.sqlite')
+    : null
+  const hasDb = Boolean(dbPath && existsSync(dbPath))
+  const detectedPaths = hasDb && dbPath ? [dbPath] : []
+  if (!hasDb || !dbPath || !ctx.projectDir) {
+    const reason = !stored.enabled ? '已在 Memory Hub 停用' : '当前项目尚未初始化本地记忆库'
+    return { ...base, available: false, detectedPaths, itemCount: 0, reason }
+  }
+  let brain: MemoryBrain | null = null
+  try {
+    brain = new MemoryBrain({ projectDir: resolve(ctx.projectDir), scaleDir: ctx.scaleDir, dbPath })
+    const itemCount = brain.list({}).length
+    const reason = stored.enabled ? `本地 MemoryBrain 已就绪（${itemCount} 条）` : '已在 Memory Hub 停用'
+    return { ...base, available: stored.enabled, detectedPaths, itemCount, reason }
+  } catch (err) {
+    const reason = isSqliteUnavailableError(err)
+      ? SQLITE_STANDALONE_UNAVAILABLE_REASON
+      : '本地记忆库暂时无法读取，请检查数据库文件状态'
+    return { ...base, available: false, detectedPaths, itemCount: 0, reason }
+  } finally {
+    try { brain?.close() } catch { /* ignore close error */ }
+  }
+}
+
 function probeHubProvider(
   seed: HubProviderSeed,
   stored: { enabled: boolean; endpoint?: string; apiKeyEnv?: string },
@@ -1363,14 +1397,7 @@ function probeHubProvider(
     return { ...base, available, detectedPaths: roots, itemCount: count, reason }
   }
   if (seed.kind === 'scale-brain') {
-    const dbPath = ctx.projectDir ? join(resolveScaleRoot(resolve(ctx.projectDir), ctx.scaleDir), 'memory', 'brain.sqlite') : null
-    let itemCount = 0
-    if (dbPath && existsSync(dbPath) && ctx.projectDir) {
-      const brain = new MemoryBrain({ projectDir: resolve(ctx.projectDir), scaleDir: ctx.scaleDir, dbPath })
-      try { itemCount = brain.list({}).length } finally { brain.close() }
-    }
-    const ready = stored.enabled && Boolean(dbPath && existsSync(dbPath))
-    return { ...base, available: ready, detectedPaths: dbPath && existsSync(dbPath) ? [dbPath] : [], itemCount, reason: ready ? `本地 MemoryBrain 已就绪（${itemCount} 条）` : '当前项目尚未初始化 brain.sqlite' }
+    return probeLocalScaleBrainProvider(base, stored, ctx)
   }
   if (seed.kind === 'gbrain' || seed.kind === 'hrain') {
     const leg = ctx.legacyMap.get(seed.id)
@@ -1539,8 +1566,9 @@ function recallFromLocalBrainHub(
 ): MemoryHubRecallItem[] {
   const dbPath = join(resolveScaleRoot(projectDir, scaleDir), 'memory', 'brain.sqlite')
   if (!existsSync(dbPath)) return []
-  const brain = new MemoryBrain({ projectDir, scaleDir, dbPath })
+  let brain: MemoryBrain | null = null
   try {
+    brain = new MemoryBrain({ projectDir, scaleDir, dbPath })
     const nodes = brain.query(query, { limit }).nodes
     const latencyMs = Math.max(1, Date.now() - started)
     return nodes.map((n): MemoryHubRecallItem => ({
@@ -1556,8 +1584,13 @@ function recallFromLocalBrainHub(
       memorySpace,
       evidencePaths: n.evidencePaths,
     }))
+  } catch (err) {
+    if (isSqliteUnavailableError(err)) {
+      throw new Error(SQLITE_STANDALONE_UNAVAILABLE_REASON)
+    }
+    throw err
   } finally {
-    brain.close()
+    try { brain?.close() } catch { /* ignore close error */ }
   }
 }
 

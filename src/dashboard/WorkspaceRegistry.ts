@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import {
+  isNonProjectSystemPath,
   isPluginInstallPath,
   readRecentWorkspaces,
   rememberWorkspaceDir,
@@ -113,12 +114,12 @@ function sortWorkspaces(items: RegisteredWorkspace[]): RegisteredWorkspace[] {
   })
 }
 
-function sanitizeWorkspaceEntry(raw: unknown): RegisteredWorkspace | null {
+function sanitizeWorkspaceEntry(raw: unknown, homeDir: string): RegisteredWorkspace | null {
   if (!raw || typeof raw !== 'object') return null
   const item = raw as Record<string, unknown>
   if (typeof item.projectDir !== 'string' || !item.projectDir.trim()) return null
   const resolvedDir = resolve(item.projectDir)
-  if (!isExistingDirectory(resolvedDir) || isPluginInstallPath(resolvedDir)) return null
+  if (!isExistingDirectory(resolvedDir) || isNonProjectSystemPath(resolvedDir, homeDir)) return null
   const now = new Date().toISOString()
   return {
     id: typeof item.id === 'string' && item.id.trim() ? item.id.trim() : buildWorkspaceId(resolvedDir),
@@ -142,7 +143,7 @@ function readRegistryFile(homeDir: string): WorkspaceRegistryFile {
     const rawList = Array.isArray(parsed.workspaces) ? parsed.workspaces : []
     const dedup = new Map<string, RegisteredWorkspace>()
     for (const raw of rawList) {
-      const entry = sanitizeWorkspaceEntry(raw)
+      const entry = sanitizeWorkspaceEntry(raw, homeDir)
       if (!entry) continue
       const key = normalizeDirKey(entry.projectDir)
       if (!dedup.has(key)) dedup.set(key, entry)
@@ -209,6 +210,9 @@ export function registerWorkspace(input: RegisterWorkspaceInput): RegisteredWork
   if (isPluginInstallPath(resolvedDir)) {
     throw new Error(`不可将插件安装目录设为工作区: ${resolvedDir}`)
   }
+  if (isNonProjectSystemPath(resolvedDir, homeDir)) {
+    throw new Error(`不可将用户家目录或系统根目录设为工作区: ${resolvedDir}`)
+  }
 
   rememberWorkspaceDir(resolvedDir, homeDir)
   const registry = readRegistryFile(homeDir)
@@ -258,7 +262,7 @@ export function setActiveRegisteredWorkspace(
   const idx = findWorkspaceIndex(registry.workspaces, idOrProjectDir)
   if (idx < 0) {
     const candidate = resolve(idOrProjectDir)
-    if (isExistingDirectory(candidate) && !isPluginInstallPath(candidate)) {
+    if (isExistingDirectory(candidate) && !isNonProjectSystemPath(candidate, homeDir)) {
       return registerWorkspace({ projectDir: candidate, activate: true, homeDir })
     }
     throw new Error(`未找到目标工作区: ${idOrProjectDir}`)
@@ -398,7 +402,7 @@ function resolvePartitionTarget(
 ): { workspace: RegisteredWorkspace | null; projectDir: string | null } {
   if (workspaceOrDir && typeof workspaceOrDir === 'object') {
     const dir = resolve(workspaceOrDir.projectDir)
-    if (!isExistingDirectory(dir) || isPluginInstallPath(dir)) return { workspace: null, projectDir: null }
+    if (!isExistingDirectory(dir) || isNonProjectSystemPath(dir, homeDir)) return { workspace: null, projectDir: null }
     return { workspace: workspaceOrDir, projectDir: dir }
   }
   if (typeof workspaceOrDir === 'string' && workspaceOrDir.trim()) {
@@ -406,7 +410,7 @@ function resolvePartitionTarget(
     const idx = findWorkspaceIndex(list, workspaceOrDir)
     if (idx >= 0) return { workspace: list[idx], projectDir: list[idx].projectDir }
     const dir = resolve(workspaceOrDir)
-    if (isExistingDirectory(dir) && !isPluginInstallPath(dir)) return { workspace: null, projectDir: dir }
+    if (isExistingDirectory(dir) && !isNonProjectSystemPath(dir, homeDir)) return { workspace: null, projectDir: dir }
     return { workspace: null, projectDir: null }
   }
   const active = getActiveRegisteredWorkspace({ homeDir })

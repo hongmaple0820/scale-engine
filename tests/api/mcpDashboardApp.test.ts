@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Hono } from 'hono'
@@ -7,6 +7,7 @@ import { ScaleMCPServer } from '../../src/api/mcp.js'
 import { SCALE_DASHBOARD_APP_MIME, SCALE_DASHBOARD_APP_URI } from '../../src/api/mcpAppDashboard.js'
 import { registerStandardsApi } from '../../src/dashboard/StandardsControlPlane.js'
 import type { DashboardServiceStatus } from '../../src/dashboard/DashboardServiceSupervisor.js'
+import { isSqliteUnavailableError } from '../../src/memory/MemoryBrain.js'
 
 let tmpDir: string
 
@@ -414,5 +415,49 @@ describe('ScaleMCPServer SEP-1865 Dashboard App & scale_open_dashboard', () => {
     expect(fallback?.ok).toBe(true)
     expect(fallback?.serviceStatus).toBe('standalone-mcp')
     expect(fallback?.warnings?.[0]).toContain('Dashboard service worker not found')
+  })
+
+  it('detects standalone SQLite shim errors and degrades scale_open_dashboard / scale_app_state cleanly when brain.sqlite cannot open', async () => {
+    expect(isSqliteUnavailableError(new Error('Optional dependency better-sqlite3 is unavailable in standalone plugin runtime.'))).toBe(true)
+    expect(isSqliteUnavailableError(new Error('The module was compiled against NODE_MODULE_VERSION 115'))).toBe(true)
+    expect(isSqliteUnavailableError(new Error('Something else failed'))).toBe(false)
+
+    const memDir = join(tmpDir, '.scale', 'memory')
+    mkdirSync(memDir, { recursive: true })
+    writeFileSync(join(memDir, 'brain.sqlite'), 'not-a-valid-sqlite-database', 'utf-8')
+
+    const degradedServer = new ScaleMCPServer(join(tmpDir, '.scale'), { projectDir: tmpDir })
+    const openRes = await degradedServer.handleRequest({
+      jsonrpc: '2.0',
+      id: 9,
+      method: 'tools/call',
+      params: { name: 'scale_open_dashboard', arguments: {} },
+    })
+    expect(openRes.error).toBeUndefined()
+    const openPayload = (openRes.result as {
+      structuredContent?: {
+        ok?: boolean
+        serviceStatus?: string
+        state?: { knowledge?: { memoryHub?: { providers?: Array<{ id: string; available: boolean }> } } }
+      }
+    }).structuredContent
+    expect(openPayload?.ok).toBe(true)
+    expect(openPayload?.serviceStatus).toBe('embedded-ready')
+    const providers = openPayload?.state?.knowledge?.memoryHub?.providers ?? []
+    expect(providers.some(p => p.id === 'memloom')).toBe(true)
+    expect(providers.find(p => p.id === 'scale-brain')?.available).toBe(false)
+
+    const stateRes = await degradedServer.handleRequest({
+      jsonrpc: '2.0',
+      id: 10,
+      method: 'tools/call',
+      params: { name: 'scale_app_state', arguments: {} },
+    })
+    expect(stateRes.error).toBeUndefined()
+    const statePayload = (stateRes.result as {
+      structuredContent?: { knowledge?: { memoryHub?: { providers?: Array<{ id: string; available: boolean }> } } }
+    }).structuredContent
+    expect(statePayload?.knowledge?.memoryHub?.providers?.some(p => p.id === 'memloom')).toBe(true)
+    expect(statePayload?.knowledge?.memoryHub?.providers?.find(p => p.id === 'scale-brain')?.available).toBe(false)
   })
 })

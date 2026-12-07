@@ -127,6 +127,23 @@ export interface MemoryRefineReport {
   warnings: string[]
 }
 
+/** 独立插件运行时缺少 better-sqlite3 原生扩展时的统一降级提示。 */
+export const SQLITE_STANDALONE_UNAVAILABLE_REASON =
+  '当前独立插件运行时未内置本地数据库扩展，MemoryBrain 已自动降级；推荐优先使用零依赖 Memloom，或运行 scale open 启动完整本地控制台。'
+
+/**
+ * 判断异常是否由 better-sqlite3 不可用或原生 ABI 不匹配引起，用于独立插件环境优雅降级。
+ */
+export function isSqliteUnavailableError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error ?? '')
+  return (
+    message.includes('better-sqlite3')
+    || message.includes('OptionalDependencyUnavailable')
+    || (message.includes('Optional dependency') && message.includes('unavailable'))
+    || message.includes('NODE_MODULE_VERSION')
+  )
+}
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS memory_nodes (
   id TEXT PRIMARY KEY,
@@ -178,11 +195,16 @@ export class MemoryBrain {
     this.now = options.now ?? (() => new Date())
     mkdirSync(dirname(this.dbPath), { recursive: true })
     this.db = new Database(this.dbPath)
-    this.db.pragma('journal_mode = WAL')
-    this.db.pragma('busy_timeout = 5000')
-    this.db.exec(SCHEMA)
-    this.migrate()
-    this.writeManifest()
+    try {
+      this.db.pragma('journal_mode = WAL')
+      this.db.pragma('busy_timeout = 5000')
+      this.db.exec(SCHEMA)
+      this.migrate()
+      this.writeManifest()
+    } catch (err) {
+      try { this.db.close() } catch { /* ignore close error during failed init */ }
+      throw err
+    }
   }
 
   private migrate(): void {

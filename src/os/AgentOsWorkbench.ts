@@ -21,7 +21,7 @@ import {
   type RuntimeEvidenceRecord,
   type RuntimeEvidenceSummary,
 } from '../runtime/RuntimeEvidenceLedger.js'
-import { MemoryBrain, type MemoryContradiction, type MemoryNode } from '../memory/MemoryBrain.js'
+import { isSqliteUnavailableError, MemoryBrain, type MemoryContradiction, type MemoryNode } from '../memory/MemoryBrain.js'
 
 export interface AgentOsWorkbenchOptions {
   projectDir?: string
@@ -379,12 +379,13 @@ export class AgentOsWorkbench {
   }
 
   private readMemory(): AgentOsWorkbenchSnapshot['memory'] {
-    const brain = new MemoryBrain({
-      projectDir: this.projectDir,
-      scaleDir: this.scaleDir,
-      now: this.now,
-    })
+    let brain: MemoryBrain | null = null
     try {
+      brain = new MemoryBrain({
+        projectDir: this.projectDir,
+        scaleDir: this.scaleDir,
+        now: this.now,
+      })
       const nodes = brain.list()
       const contradictions = brain.contradictions().contradictions
       return {
@@ -399,8 +400,17 @@ export class AgentOsWorkbench {
         contradictions,
         candidates: nodes.filter(node => node.status === 'candidate').slice(0, 10),
       }
+    } catch (err) {
+      if (isSqliteUnavailableError(err)) {
+        return {
+          summary: { total: 0, active: 0, candidate: 0, stale: 0, rejected: 0, contradictions: 0 },
+          contradictions: [],
+          candidates: [],
+        }
+      }
+      throw err
     } finally {
-      brain.close()
+      try { brain?.close() } catch { /* ignore close error */ }
     }
   }
 }

@@ -360,6 +360,7 @@ export {
 export type { ZipInputEntry, ZipExtractedEntry } from './standards/OfflineArchive.js'
 export {
   BUILTIN_GATE_RULES,
+  isNonProjectSystemPath,
   isPluginInstallPath,
   readRecentWorkspaces,
   rememberWorkspaceDir,

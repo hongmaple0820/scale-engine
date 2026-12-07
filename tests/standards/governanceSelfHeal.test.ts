@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   diagnoseGovernanceHealth,
+  isNonProjectSystemPath,
   isPluginInstallPath,
   previewSelfHealPlan,
   rememberWorkspaceDir,
@@ -40,10 +41,17 @@ describe('GovernanceSelfHeal & real workspace resolution', () => {
     // When only plugin path is passed and no workspace is remembered, return null
     expect(resolveActiveWorkspaceDir(fakePluginDir, tmpHome)).toBeNull()
 
+    expect(isNonProjectSystemPath(tmpHome, tmpHome)).toBe(true)
+    expect(isNonProjectSystemPath(tmpProj, tmpHome)).toBe(false)
+    mkdirSync(join(tmpHome, '.scale'), { recursive: true })
+    expect(() => rememberWorkspaceDir(tmpHome, tmpHome)).toThrow(/用户家目录或系统根目录/)
+    expect(resolveActiveWorkspaceDir(tmpHome, tmpHome)).toBeNull()
+
     const list = rememberWorkspaceDir(tmpProj, tmpHome)
     expect(list[0]).toBe(tmpProj)
-    // Falls back from plugin dir to remembered project dir
+    // Falls back from plugin dir and home dir to remembered project dir
     expect(resolveActiveWorkspaceDir(fakePluginDir, tmpHome)).toBe(tmpProj)
+    expect(resolveActiveWorkspaceDir(tmpHome, tmpHome)).toBe(tmpProj)
   })
 
   it('diagnoses broken overrides, missing agent sync, and stale AGY sidecars, then self-heals to higher score', () => {

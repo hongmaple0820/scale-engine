@@ -43,6 +43,7 @@ describe('WorkspaceRegistry & Multi-Project Partition Isolation', () => {
     const pluginDir = join(tmpHome, '.gemini', 'config', 'plugins', 'scale-engine')
     mkdirSync(pluginDir, { recursive: true })
     expect(() => registerWorkspace({ projectDir: pluginDir, homeDir: tmpHome })).toThrow('插件安装目录')
+    expect(() => registerWorkspace({ projectDir: tmpHome, homeDir: tmpHome })).toThrow(/用户家目录或系统根目录/)
     expect(() => registerWorkspace({ projectDir: join(tmpHome, 'missing-proj'), homeDir: tmpHome })).toThrow('不存在')
 
     const wsA = registerWorkspace({

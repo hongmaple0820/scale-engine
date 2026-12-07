@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, parse, resolve } from 'node:path'
 import { evaluateIncrementalDiff, resolveGitBinary, type CraftsmanshipFinding } from '../shield/CraftsmanshipGate.js'
 import {
   appendLifecycleAudit,
@@ -130,6 +130,19 @@ export function isPluginInstallPath(dir: string): boolean {
   return PLUGIN_INSTALL_PATH_SEGMENTS.some(seg => norm.includes(seg) || norm.endsWith(`${seg}/`))
 }
 
+/**
+ * 判断路径是否属于插件安装目录、用户家目录或文件系统根目录。
+ * 这类目录即便存在全局 `~/.scale`，也不应被识别为业务项目工作区，避免触发全盘/家目录扫描超时。
+ */
+export function isNonProjectSystemPath(dir: string, homeDir: string = homedir()): boolean {
+  const resolved = resolve(dir)
+  if (isPluginInstallPath(resolved)) return true
+  const norm = (p: string) => (process.platform === 'win32' ? p.toLowerCase() : p)
+  if (norm(resolved) === norm(resolve(homeDir))) return true
+  if (norm(resolved) === norm(parse(resolved).root)) return true
+  return false
+}
+
 function getRecentWorkspacesPath(homeDir: string): string {
   return join(homeDir, '.scale', 'recent-workspaces.json')
 }
@@ -145,7 +158,7 @@ export function readRecentWorkspaces(homeDir: string = homedir()): string[] {
     for (const item of parsed.workspaces) {
       if (typeof item !== 'string' || !item.trim()) continue
       const resolved = resolve(item)
-      if (!isExistingDir(resolved) || isPluginInstallPath(resolved)) continue
+      if (!isExistingDir(resolved) || isNonProjectSystemPath(resolved, homeDir)) continue
       if (!valid.includes(resolved)) valid.push(resolved)
     }
     return valid
@@ -163,6 +176,9 @@ export function rememberWorkspaceDir(dir: string, homeDir: string = homedir()): 
   if (isPluginInstallPath(resolved)) {
     throw new Error(`不可将插件安装目录设为工作区: ${resolved}`)
   }
+  if (isNonProjectSystemPath(resolved, homeDir)) {
+    throw new Error(`不可将用户家目录或系统根目录设为工作区: ${resolved}`)
+  }
   const current = readRecentWorkspaces(homeDir).filter(
     item => item.toLowerCase() !== resolved.toLowerCase(),
   )
@@ -178,7 +194,7 @@ export function resolveActiveWorkspaceDir(candidateDir?: string, homeDir: string
   const recent = readRecentWorkspaces(homeDir)
   if (candidateDir && candidateDir.trim()) {
     const resolved = resolve(candidateDir)
-    if (isExistingDir(resolved) && !isPluginInstallPath(resolved)) {
+    if (isExistingDir(resolved) && !isNonProjectSystemPath(resolved, homeDir)) {
       const hasMarker = existsSync(join(resolved, '.git')) || existsSync(join(resolved, '.scale'))
       const known = recent.some(item => item.toLowerCase() === resolved.toLowerCase())
       if (hasMarker || known) return resolved
@@ -205,7 +221,7 @@ export function inspectWorkspaceGovernance(
   const recentDirs = readRecentWorkspaces(homeDir)
   const gitAvailable = resolveGitBinary() !== null
 
-  if (!projectDir || !isExistingDir(projectDir) || isPluginInstallPath(projectDir)) {
+  if (!projectDir || !isExistingDir(projectDir) || isNonProjectSystemPath(projectDir, homeDir)) {
     return {
       activeDir: null,
       recentDirs,

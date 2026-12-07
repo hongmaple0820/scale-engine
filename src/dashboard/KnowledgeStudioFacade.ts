@@ -6,7 +6,7 @@ import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node
 import { createJob, listProjectJobs, listTemplates } from '../media/index.js'
 import { listProviders } from '../media/providers/ProviderRegistry.js'
 import type { MediaJob, Storyboard } from '../media/types.js'
-import { MemoryBrain, type MemoryNode } from '../memory/MemoryBrain.js'
+import { isSqliteUnavailableError, MemoryBrain, SQLITE_STANDALONE_UNAVAILABLE_REASON, type MemoryNode } from '../memory/MemoryBrain.js'
 import {
   bindProjectMemorySpace,
   inspectMemoryHub,
@@ -32,7 +32,7 @@ import {
 import { extractPromptVariables, PhasePromptRegistry, type PromptDomain } from '../prompts/PhasePromptRegistry.js'
 import { optimizeCodingPrompt, type PromptOptimizationLanguageInput, type PromptOptimizationResult } from '../prompts/PromptOptimizer.js'
 import { listVisualVibePacks, listVisualVibeTemplates } from '../prompts/VibeTemplateGallery.js'
-import { isPluginInstallPath } from '../standards/GovernanceSelfHeal.js'
+import { isNonProjectSystemPath, isPluginInstallPath } from '../standards/GovernanceSelfHeal.js'
 
 /** 记忆脑节点轻量视图项。 */
 export interface KnowledgeMemoryItem {
@@ -122,10 +122,10 @@ function resolveScaleRoot(projectDir: string, scaleDir?: string): string {
 
 const MAX_DOCS_PER_GROUP = 60
 
-function isValidProjectRoot(projectDir: string | null | undefined): projectDir is string {
+function isValidProjectRoot(projectDir: string | null | undefined, homeDir?: string): projectDir is string {
   if (!projectDir || !projectDir.trim() || !existsSync(projectDir)) return false
   try {
-    return statSync(projectDir).isDirectory() && !isPluginInstallPath(projectDir)
+    return statSync(projectDir).isDirectory() && !isNonProjectSystemPath(projectDir, homeDir)
   } catch {
     return false
   }
@@ -232,6 +232,7 @@ function buildGroupTreeNodes(group: ProjectDocGroup, rootPath: string, items: Pr
 function collectProjectDocBundle(
   projectDir: string | null | undefined,
   scaleDir?: string,
+  homeDir?: string,
 ): { documents: ProjectDocItem[]; docTree: ProjectDocTreeGroup[] } {
   const defs: Array<{ id: ProjectDocGroup; label: string; rootPath: string }> = [
     { id: 'root', label: '项目根目录', rootPath: '.' },
@@ -239,7 +240,7 @@ function collectProjectDocBundle(
     { id: 'reports', label: '工作流报告', rootPath: '.scale/reports/workflow' },
     { id: 'content', label: '内容创作 (.scale/content)', rootPath: '.scale/content' },
   ]
-  if (!isValidProjectRoot(projectDir)) {
+  if (!isValidProjectRoot(projectDir, homeDir)) {
     return {
       documents: [],
       docTree: defs.map(d => ({ ...d, count: 0, items: [], nodes: [] })),
@@ -360,7 +361,7 @@ export function collectKnowledgeStudioSnapshot(options: {
     templates = []
   }
 
-  const docBundle = collectProjectDocBundle(options.projectDir, options.scaleDir)
+  const docBundle = collectProjectDocBundle(options.projectDir, options.scaleDir, options.homeDir)
 
   return {
     generatedAt: new Date().toISOString(),
@@ -444,16 +445,20 @@ export function addMemoryNodeAction(options: {
   const title = options.title.trim()
   const summary = options.summary.trim()
   if (!title || !summary) throw new Error('title and summary are required')
-  const brain = new MemoryBrain({ projectDir: resolve(options.projectDir), scaleDir: options.scaleDir })
+  let brain: MemoryBrain | null = null
   try {
+    brain = new MemoryBrain({ projectDir: resolve(options.projectDir), scaleDir: options.scaleDir })
     return brain.addNode({
       type: options.type ?? 'decision',
       title,
       summary,
       source: 'manual',
     })
+  } catch (err) {
+    if (isSqliteUnavailableError(err)) throw new Error(SQLITE_STANDALONE_UNAVAILABLE_REASON)
+    throw err
   } finally {
-    brain.close()
+    try { brain?.close() } catch { /* ignore close error */ }
   }
 }
 
@@ -467,14 +472,18 @@ export function reviewMemoryNodeAction(options: {
 }): unknown {
   const nodeId = options.nodeId.trim()
   if (!nodeId) throw new Error('nodeId is required')
-  const brain = new MemoryBrain({ projectDir: resolve(options.projectDir), scaleDir: options.scaleDir })
+  let brain: MemoryBrain | null = null
   try {
+    brain = new MemoryBrain({ projectDir: resolve(options.projectDir), scaleDir: options.scaleDir })
     return brain.review(nodeId, options.action, {
       reason: options.reason?.trim() || 'Reviewed in SCALE Studio',
       actor: 'studio-operator',
     })
+  } catch (err) {
+    if (isSqliteUnavailableError(err)) throw new Error(SQLITE_STANDALONE_UNAVAILABLE_REASON)
+    throw err
   } finally {
-    brain.close()
+    try { brain?.close() } catch { /* ignore close error */ }
   }
 }
 
