@@ -1,10 +1,18 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { externalCommandExists } from '../core/ExternalCommand.js'
 import { runGbrainCommandSync } from '../core/GbrainRuntime.js'
 import { MemoryBrain, type MemoryNode } from './MemoryBrain.js'
 
-export type MemoryProviderKind = 'gbrain' | 'hrain'
+export type MemoryProviderKind =
+  | 'memloom'
+  | 'scale-brain'
+  | 'gbrain'
+  | 'hrain'
+  | 'hindsight'
+  | 'mem0'
+  | 'custom-http'
 export type MemoryProviderCapability = 'semantic-recall' | 'graph-recall' | 'session-memory' | 'mcp' | 'write-memory'
 export type MemoryProviderSafetyLevel = 'review-required' | 'blocked'
 export type MemoryProviderWriteMode = 'disabled' | 'candidate-only' | 'enabled'
@@ -989,7 +997,10 @@ function resolveProviderPath(value: string, projectDir: string): string {
 }
 
 function normalizeKind(value: unknown, fallback: MemoryProviderKind = 'gbrain'): MemoryProviderKind {
-  return value === 'gbrain' || value === 'hrain' ? value : fallback
+  const allowed: MemoryProviderKind[] = ['memloom', 'scale-brain', 'gbrain', 'hrain', 'hindsight', 'mem0', 'custom-http']
+  return typeof value === 'string' && allowed.includes(value as MemoryProviderKind)
+    ? value as MemoryProviderKind
+    : fallback
 }
 
 function normalizeSafety(value: unknown, fallback: MemoryProviderSafetyLevel = 'review-required'): MemoryProviderSafetyLevel {
@@ -1047,4 +1058,692 @@ function clampNumber(value: unknown, fallback: number): number {
 
 function truncate(value: string, maxChars: number): string {
   return value.length > maxChars ? `${value.slice(0, maxChars - 3)}...` : value
+}
+
+// ============================================================================
+// M2 Memory Hub（多源记忆中枢，Memloom 默认 #1）
+// ============================================================================
+
+/** Memory Hub 单个记忆源运行态视图。 */
+export interface MemoryHubProviderState {
+  id: string
+  kind: MemoryProviderKind
+  name: string
+  badge: string
+  enabled: boolean
+  available: boolean
+  priority: number
+  orderIndex: number
+  isPrimary: boolean
+  endpoint?: string
+  apiKeyEnv?: string
+  apiKeyConfigured?: boolean
+  detectedPaths: string[]
+  memorySpace?: string
+  itemCount: number
+  reason: string
+  capabilities: MemoryProviderCapability[]
+}
+
+/** 跨记忆源统一召回条目（含来源徽章与耗时）。 */
+export interface MemoryHubRecallItem {
+  provider: string
+  providerKind: MemoryProviderKind
+  providerBadge: string
+  id: string
+  title: string
+  summary: string
+  score: number
+  confidence: number
+  latencyMs: number
+  memorySpace?: string
+  evidencePaths: string[]
+  sourceUrl?: string
+  metadata?: Record<string, unknown>
+}
+
+/** 跨记忆源实时召回报告。 */
+export interface MemoryHubRecallReport {
+  ok: boolean
+  query: string
+  projectDir: string
+  memorySpace: string
+  generatedAt: string
+  totalLatencyMs: number
+  providerMetrics: Array<{
+    providerId: string
+    providerBadge: string
+    available: boolean
+    hitCount: number
+    latencyMs: number
+    error?: string
+  }>
+  items: MemoryHubRecallItem[]
+  tokenSavings: {
+    naiveContextTokens: number
+    recalledTokens: number
+    savedTokens: number
+    reductionPercent: number
+  }
+  warnings: string[]
+}
+
+/** Memory Hub 全量状态快照。 */
+export interface MemoryHubSnapshot {
+  generatedAt: string
+  projectDir: string | null
+  memorySpace: string
+  configPath: string | null
+  memloomDetected: boolean
+  memloomCliAvailable: boolean
+  memloomPaths: string[]
+  providers: MemoryHubProviderState[]
+  availableCount: number
+}
+
+interface HubProviderSeed {
+  id: string
+  kind: MemoryProviderKind
+  name: string
+  badge: string
+  enabled: boolean
+  priority: number
+  apiKeyEnv?: string
+  capabilities: MemoryProviderCapability[]
+}
+
+interface HubStoredConfig {
+  version: '1.0'
+  memorySpace?: string
+  order: string[]
+  providers: Array<{
+    id: string
+    enabled: boolean
+    endpoint?: string
+    apiKeyEnv?: string
+  }>
+}
+
+const HUB_PROVIDER_SEEDS: HubProviderSeed[] = [
+  { id: 'memloom', kind: 'memloom', name: 'Memloom', badge: 'Memloom', enabled: true, priority: 100, capabilities: ['semantic-recall', 'graph-recall', 'session-memory'] },
+  { id: 'scale-brain', kind: 'scale-brain', name: 'SCALE MemoryBrain', badge: 'MemoryBrain', enabled: true, priority: 90, capabilities: ['semantic-recall', 'session-memory', 'write-memory'] },
+  { id: 'gbrain', kind: 'gbrain', name: 'gbrain', badge: 'gbrain', enabled: true, priority: 80, apiKeyEnv: 'GBRAIN_API_KEY', capabilities: ['semantic-recall', 'graph-recall', 'mcp'] },
+  { id: 'hrain', kind: 'hrain', name: 'hrain Local', badge: 'hrain', enabled: true, priority: 70, capabilities: ['semantic-recall', 'session-memory'] },
+  { id: 'hindsight', kind: 'hindsight', name: 'Hindsight', badge: 'Hindsight', enabled: false, priority: 60, apiKeyEnv: 'HINDSIGHT_API_KEY', capabilities: ['semantic-recall', 'session-memory'] },
+  { id: 'mem0', kind: 'mem0', name: 'Mem0', badge: 'Mem0', enabled: false, priority: 50, apiKeyEnv: 'MEM0_API_KEY', capabilities: ['semantic-recall'] },
+  { id: 'custom-http', kind: 'custom-http', name: 'Custom HTTP', badge: 'HTTP', enabled: false, priority: 40, apiKeyEnv: 'MEMORY_HUB_CUSTOM_API_KEY', capabilities: ['semantic-recall'] },
+]
+
+function memoryHubConfigPath(projectDir: string, scaleDir?: string): string {
+  return join(resolveScaleRoot(projectDir, scaleDir), 'memory-hub.json')
+}
+
+function loadMemoryHubConfig(projectDir: string | null | undefined, scaleDir?: string, fallbackSpace?: string): HubStoredConfig {
+  const defaultOrder = HUB_PROVIDER_SEEDS.map(s => s.id)
+  const defaultCfg: HubStoredConfig = {
+    version: '1.0',
+    ...(fallbackSpace ? { memorySpace: fallbackSpace } : {}),
+    order: defaultOrder,
+    providers: HUB_PROVIDER_SEEDS.map(s => ({ id: s.id, enabled: s.enabled, ...(s.apiKeyEnv ? { apiKeyEnv: s.apiKeyEnv } : {}) })),
+  }
+  if (!projectDir || !existsSync(projectDir)) return defaultCfg
+  const filePath = memoryHubConfigPath(resolve(projectDir), scaleDir)
+  if (!existsSync(filePath)) return defaultCfg
+  try {
+    const parsed = JSON.parse(readFileSync(filePath, 'utf-8')) as Partial<HubStoredConfig>
+    const seedIds = new Set(defaultOrder)
+    const rawOrder = Array.isArray(parsed.order) ? parsed.order.map(String) : defaultOrder
+    const order = normalizeProviderOrder(rawOrder, seedIds, defaultOrder)
+    const byId = new Map((Array.isArray(parsed.providers) ? parsed.providers : []).map(p => [p.id, p]))
+    return {
+      version: '1.0',
+      memorySpace: typeof parsed.memorySpace === 'string' && parsed.memorySpace.trim() ? parsed.memorySpace.trim() : fallbackSpace,
+      order,
+      providers: HUB_PROVIDER_SEEDS.map(seed => {
+        const stored = byId.get(seed.id)
+        return {
+          id: seed.id,
+          enabled: typeof stored?.enabled === 'boolean' ? stored.enabled : seed.enabled,
+          ...(typeof stored?.endpoint === 'string' && stored.endpoint.trim() ? { endpoint: stored.endpoint.trim() } : {}),
+          ...(seed.apiKeyEnv ? { apiKeyEnv: seed.apiKeyEnv } : {}),
+        }
+      }),
+    }
+  } catch {
+    return defaultCfg
+  }
+}
+
+function saveMemoryHubConfig(projectDir: string, scaleDir: string | undefined, config: HubStoredConfig): void {
+  const filePath = memoryHubConfigPath(resolve(projectDir), scaleDir)
+  mkdirSync(dirname(filePath), { recursive: true })
+  writeFileSync(filePath, JSON.stringify(config, null, 2), 'utf-8')
+}
+
+function detectMemloomRoots(projectDir: string | null | undefined, homeDir: string): string[] {
+  const candidates = [
+    ...(projectDir ? [join(resolve(projectDir), '.mnemon'), join(resolve(projectDir), '.memloom')] : []),
+    join(homeDir, '.memloom'),
+    join(homeDir, '.mnemon'),
+  ]
+  const seen = new Set<string>()
+  const existing: string[] = []
+  for (const dir of candidates) {
+    const abs = resolve(dir)
+    const key = process.platform === 'win32' ? abs.toLowerCase() : abs
+    if (seen.has(key)) continue
+    seen.add(key)
+    try {
+      if (existsSync(abs) && statSync(abs).isDirectory()) existing.push(abs)
+    } catch {
+      // ignore unreadable path
+    }
+  }
+  return existing
+}
+
+interface MemloomRawRecord {
+  id: string
+  title: string
+  summary: string
+  space?: string
+  score: number
+  evidencePath: string
+}
+
+function extractMemloomJsonRecords(raw: unknown, relPath: string, defaultSpace?: string): MemloomRawRecord[] {
+  const list = extractExternalResults(raw)
+  return list.slice(0, 120).map((item, idx) => {
+    const title = firstString(item.title, item.name, item.key, item.topic, item.summary, item.content) ?? `Memloom #${idx + 1}`
+    const summary = firstString(item.summary, item.content, item.text, item.fact, item.description) ?? title
+    const space = firstString(item.space, item.memorySpace, item.namespace, defaultSpace)
+    return {
+      id: firstString(item.id, item.uuid, item.key) ?? `memloom-${basename(relPath)}-${idx + 1}`,
+      title: truncate(title, 140),
+      summary: truncate(summary, 500),
+      ...(space ? { space } : {}),
+      score: clampNumber(item.score ?? item.confidence, 0.86),
+      evidencePath: relPath,
+    }
+  })
+}
+
+function extractMemloomMarkdownRecords(content: string, relPath: string): MemloomRawRecord[] {
+  const sections = content.split(/\n(?=#{1,3}\s+)/).map(s => s.trim()).filter(Boolean)
+  const items: MemloomRawRecord[] = []
+  for (let i = 0; i < sections.length && items.length < 40; i += 1) {
+    const lines = sections[i].split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+    if (lines.length === 0) continue
+    const heading = lines[0].replace(/^#+\s*/, '').trim() || basename(relPath)
+    const body = lines.slice(1).join(' ').trim() || heading
+    items.push({
+      id: `memloom-md-${basename(relPath)}-${i + 1}`,
+      title: truncate(heading, 140),
+      summary: truncate(body, 500),
+      score: 0.82,
+      evidencePath: relPath,
+    })
+  }
+  return items
+}
+
+function readMemloomRecordsFromRoot(rootDir: string): MemloomRawRecord[] {
+  const records: MemloomRawRecord[] = []
+  for (const rel of ['runtime/memories.json', 'documents/index.json']) {
+    const abs = join(rootDir, rel)
+    if (!existsSync(abs)) continue
+    try {
+      const parsed = JSON.parse(readFileSync(abs, 'utf-8')) as unknown
+      records.push(...extractMemloomJsonRecords(parsed, abs))
+    } catch {
+      // skip invalid json
+    }
+  }
+  const spacesDir = join(rootDir, 'spaces')
+  if (existsSync(spacesDir)) {
+    try {
+      for (const name of readdirSync(spacesDir).filter(f => f.endsWith('.json')).slice(0, 20)) {
+        const abs = join(spacesDir, name)
+        const parsed = JSON.parse(readFileSync(abs, 'utf-8')) as unknown
+        records.push(...extractMemloomJsonRecords(parsed, abs, name.replace(/\.json$/, '')))
+      }
+    } catch {
+      // skip unreadable spaces
+    }
+  }
+  for (const mdName of ['USER.md', 'MEMORY.md']) {
+    const abs = join(rootDir, mdName)
+    if (!existsSync(abs)) continue
+    try {
+      records.push(...extractMemloomMarkdownRecords(readFileSync(abs, 'utf-8'), abs))
+    } catch {
+      // skip unreadable markdown
+    }
+  }
+  return records
+}
+
+function scoreKeywordMatch(text: string, query: string): number {
+  const tokens = query.toLowerCase().split(/[\s,，;；]+/).filter(Boolean)
+  if (tokens.length === 0) return 0.5
+  const lower = text.toLowerCase()
+  let hits = 0
+  for (const tok of tokens) {
+    if (lower.includes(tok)) hits += 1
+  }
+  if (hits === 0) return 0
+  return Math.min(0.99, Math.round((0.55 + (hits / tokens.length) * 0.44) * 100) / 100)
+}
+
+function probeHubProvider(
+  seed: HubProviderSeed,
+  stored: { enabled: boolean; endpoint?: string; apiKeyEnv?: string },
+  ctx: { projectDir: string | null; scaleDir?: string; homeDir: string; memorySpace: string; orderIndex: number; legacyMap: Map<string, MemoryProviderStatus> },
+): MemoryHubProviderState {
+  const base = {
+    id: seed.id,
+    kind: seed.kind,
+    name: seed.name,
+    badge: seed.badge,
+    enabled: stored.enabled,
+    priority: seed.priority,
+    orderIndex: ctx.orderIndex,
+    isPrimary: ctx.orderIndex === 0,
+    ...(stored.endpoint ? { endpoint: stored.endpoint } : {}),
+    ...(seed.apiKeyEnv ? { apiKeyEnv: seed.apiKeyEnv, apiKeyConfigured: Boolean(process.env[seed.apiKeyEnv]?.trim()) } : {}),
+    memorySpace: ctx.memorySpace,
+    capabilities: seed.capabilities,
+  }
+  if (seed.kind === 'memloom') {
+    const roots = detectMemloomRoots(ctx.projectDir, ctx.homeDir)
+    const cliReady = commandExists('memloom')
+    const count = roots.reduce((sum, r) => sum + readMemloomRecordsFromRoot(r).length, 0)
+    const available = stored.enabled && (roots.length > 0 || cliReady)
+    const reason = !stored.enabled ? '已在 Memory Hub 停用' : available ? `已发现 ${roots.length} 个本地 Memloom 目录（${count} 条记忆）` : '未检测到 .mnemon / ~/.memloom 或 memloom CLI'
+    return { ...base, available, detectedPaths: roots, itemCount: count, reason }
+  }
+  if (seed.kind === 'scale-brain') {
+    const dbPath = ctx.projectDir ? join(resolveScaleRoot(resolve(ctx.projectDir), ctx.scaleDir), 'memory', 'brain.sqlite') : null
+    let itemCount = 0
+    if (dbPath && existsSync(dbPath) && ctx.projectDir) {
+      const brain = new MemoryBrain({ projectDir: resolve(ctx.projectDir), scaleDir: ctx.scaleDir, dbPath })
+      try { itemCount = brain.list({}).length } finally { brain.close() }
+    }
+    const ready = stored.enabled && Boolean(dbPath && existsSync(dbPath))
+    return { ...base, available: ready, detectedPaths: dbPath && existsSync(dbPath) ? [dbPath] : [], itemCount, reason: ready ? `本地 MemoryBrain 已就绪（${itemCount} 条）` : '当前项目尚未初始化 brain.sqlite' }
+  }
+  if (seed.kind === 'gbrain' || seed.kind === 'hrain') {
+    const leg = ctx.legacyMap.get(seed.id)
+    const available = stored.enabled && Boolean(leg?.available || stored.endpoint)
+    return { ...base, available, detectedPaths: [], itemCount: 0, reason: leg?.reason ?? (stored.endpoint ? '已配置远端 Endpoint' : '未就绪') }
+  }
+  if (seed.kind === 'hindsight') {
+    const dir = join(ctx.homeDir, '.hindsight')
+    const hasDir = existsSync(dir)
+    const hasEndpoint = Boolean(stored.endpoint || process.env.HINDSIGHT_ENDPOINT)
+    const available = stored.enabled && (hasDir || hasEndpoint)
+    return { ...base, available, detectedPaths: hasDir ? [dir] : [], itemCount: 0, reason: available ? 'Hindsight 本地目录或接口已就绪' : '未检测到 ~/.hindsight 或 Endpoint' }
+  }
+  if (seed.kind === 'mem0') {
+    const hasKey = Boolean(process.env.MEM0_API_KEY?.trim())
+    const hasEndpoint = Boolean(stored.endpoint || process.env.MEM0_ENDPOINT)
+    const available = stored.enabled && (hasKey || hasEndpoint)
+    return { ...base, available, detectedPaths: [], itemCount: 0, reason: available ? 'Mem0 凭证或 Endpoint 已配置' : '需配置 MEM0_API_KEY 环境变量或 Endpoint' }
+  }
+  const available = stored.enabled && Boolean(stored.endpoint)
+  return { ...base, available, detectedPaths: [], itemCount: 0, reason: available ? `已配置自定义检索接口 ${stored.endpoint}` : '需配置自定义 HTTP Endpoint' }
+}
+
+/** 采集 M2 Memory Hub 全量记忆源状态（Memloom 默认 #1）。 */
+export function inspectMemoryHub(options: {
+  projectDir?: string | null
+  scaleDir?: string
+  homeDir?: string
+  memorySpace?: string
+} = {}): MemoryHubSnapshot {
+  const homeDir = options.homeDir ?? homedir()
+  const projectDir = options.projectDir && existsSync(options.projectDir) ? resolve(options.projectDir) : null
+  const cfg = loadMemoryHubConfig(projectDir, options.scaleDir, options.memorySpace)
+  const memorySpace = options.memorySpace?.trim() || cfg.memorySpace || (projectDir ? basename(projectDir) : 'default')
+  const legacy = projectDir ? inspectMemoryProviders({ projectDir, scaleDir: options.scaleDir }) : null
+  const legacyMap = new Map((legacy?.providers ?? []).map(p => [p.id, p]))
+  const memloomPaths = detectMemloomRoots(projectDir, homeDir)
+  const byId = new Map(cfg.providers.map(p => [p.id, p]))
+
+  const providers = cfg.order.map((id, idx) => {
+    const seed = HUB_PROVIDER_SEEDS.find(s => s.id === id)!
+    const stored = byId.get(id) ?? { id, enabled: seed.enabled, ...(seed.apiKeyEnv ? { apiKeyEnv: seed.apiKeyEnv } : {}) }
+    return probeHubProvider(seed, stored, { projectDir, scaleDir: options.scaleDir, homeDir, memorySpace, orderIndex: idx, legacyMap })
+  })
+
+  return {
+    generatedAt: new Date().toISOString(),
+    projectDir,
+    memorySpace,
+    configPath: projectDir ? memoryHubConfigPath(projectDir, options.scaleDir) : null,
+    memloomDetected: memloomPaths.length > 0,
+    memloomCliAvailable: commandExists('memloom'),
+    memloomPaths,
+    providers,
+    availableCount: providers.filter(p => p.available).length,
+  }
+}
+
+/** 开关或更新指定 Memory Hub 记忆源配置。 */
+export function toggleMemoryHubProvider(options: {
+  projectDir: string
+  scaleDir?: string
+  homeDir?: string
+  providerId: string
+  enabled: boolean
+  endpoint?: string
+}): MemoryHubSnapshot {
+  const projectDir = resolve(options.projectDir)
+  const cfg = loadMemoryHubConfig(projectDir, options.scaleDir)
+  const idx = cfg.providers.findIndex(p => p.id === options.providerId)
+  if (idx < 0) throw new Error(`未知的记忆源: ${options.providerId}`)
+  cfg.providers[idx] = {
+    ...cfg.providers[idx],
+    enabled: options.enabled,
+    ...(typeof options.endpoint === 'string' && options.endpoint.trim() ? { endpoint: options.endpoint.trim() } : {}),
+  }
+  saveMemoryHubConfig(projectDir, options.scaleDir, cfg)
+  return inspectMemoryHub({ projectDir, scaleDir: options.scaleDir, homeDir: options.homeDir })
+}
+
+/** 调整 Memory Hub 记忆源优先级排序（支持整体顺序或上移/下移）。 */
+export function reorderMemoryHubProviders(options: {
+  projectDir: string
+  scaleDir?: string
+  homeDir?: string
+  providerId?: string
+  direction?: 'up' | 'down'
+  order?: string[]
+}): MemoryHubSnapshot {
+  const projectDir = resolve(options.projectDir)
+  const cfg = loadMemoryHubConfig(projectDir, options.scaleDir)
+  const validIds = new Set(HUB_PROVIDER_SEEDS.map(s => s.id))
+  if (Array.isArray(options.order) && options.order.length > 0) {
+    cfg.order = normalizeProviderOrder(options.order, validIds, HUB_PROVIDER_SEEDS.map(s => s.id))
+  } else if (options.providerId && options.direction) {
+    const idx = cfg.order.indexOf(options.providerId)
+    const swapIdx = options.direction === 'up' ? idx - 1 : idx + 1
+    if (idx >= 0 && swapIdx >= 0 && swapIdx < cfg.order.length) {
+      const next = [...cfg.order]
+      const temp = next[idx]
+      next[idx] = next[swapIdx]
+      next[swapIdx] = temp
+      cfg.order = next
+    }
+  }
+  saveMemoryHubConfig(projectDir, options.scaleDir, cfg)
+  return inspectMemoryHub({ projectDir, scaleDir: options.scaleDir, homeDir: options.homeDir })
+}
+
+/** 为当前项目绑定 Memory Hub 记忆空间名称。 */
+export function bindProjectMemorySpace(options: {
+  projectDir: string
+  scaleDir?: string
+  homeDir?: string
+  memorySpace: string
+}): MemoryHubSnapshot {
+  const space = options.memorySpace.trim()
+  if (!space) throw new Error('memorySpace is required')
+  const projectDir = resolve(options.projectDir)
+  const cfg = loadMemoryHubConfig(projectDir, options.scaleDir)
+  cfg.memorySpace = space
+  saveMemoryHubConfig(projectDir, options.scaleDir, cfg)
+  return inspectMemoryHub({ projectDir, scaleDir: options.scaleDir, homeDir: options.homeDir, memorySpace: space })
+}
+
+function recallFromMemloomHub(
+  provider: MemoryHubProviderState,
+  query: string,
+  limit: number,
+  memorySpace: string,
+  started: number,
+): MemoryHubRecallItem[] {
+  const allRecords = provider.detectedPaths.flatMap(readMemloomRecordsFromRoot)
+  return allRecords
+    .map((rec) => {
+      const matchScore = scoreKeywordMatch(`${rec.title}\n${rec.summary}`, query)
+      const spaceBoost = rec.space && rec.space.toLowerCase() === memorySpace.toLowerCase() ? 0.05 : 0
+      return { rec, finalScore: matchScore > 0 ? Math.min(1, matchScore + spaceBoost) : 0 }
+    })
+    .filter(entry => entry.finalScore > 0)
+    .sort((a, b) => b.finalScore - a.finalScore)
+    .slice(0, limit)
+    .map(({ rec, finalScore }): MemoryHubRecallItem => ({
+      provider: provider.id,
+      providerKind: provider.kind,
+      providerBadge: provider.badge,
+      id: rec.id,
+      title: rec.title,
+      summary: rec.summary,
+      score: finalScore,
+      confidence: rec.score,
+      latencyMs: Math.max(1, Date.now() - started),
+      memorySpace: rec.space ?? memorySpace,
+      evidencePaths: [rec.evidencePath],
+    }))
+}
+
+function recallFromLocalBrainHub(
+  provider: MemoryHubProviderState,
+  query: string,
+  limit: number,
+  projectDir: string,
+  scaleDir: string | undefined,
+  memorySpace: string,
+  started: number,
+): MemoryHubRecallItem[] {
+  const dbPath = join(resolveScaleRoot(projectDir, scaleDir), 'memory', 'brain.sqlite')
+  if (!existsSync(dbPath)) return []
+  const brain = new MemoryBrain({ projectDir, scaleDir, dbPath })
+  try {
+    const nodes = brain.query(query, { limit }).nodes
+    const latencyMs = Math.max(1, Date.now() - started)
+    return nodes.map((n): MemoryHubRecallItem => ({
+      provider: provider.id,
+      providerKind: provider.kind,
+      providerBadge: provider.badge,
+      id: n.id,
+      title: truncate(n.title, 140),
+      summary: truncate(n.summary, 500),
+      score: clampNumber(n.confidence, 0.78),
+      confidence: n.confidence,
+      latencyMs,
+      memorySpace,
+      evidencePaths: n.evidencePaths,
+    }))
+  } finally {
+    brain.close()
+  }
+}
+
+async function recallFromRemoteHub(
+  provider: MemoryHubProviderState,
+  query: string,
+  limit: number,
+  memorySpace: string,
+  started: number,
+): Promise<MemoryHubRecallItem[]> {
+  if (!provider.endpoint) return []
+  const res = await fetch(new URL('/search', provider.endpoint), {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      ...(provider.apiKeyEnv && process.env[provider.apiKeyEnv] ? { authorization: `Bearer ${process.env[provider.apiKeyEnv]}` } : {}),
+    },
+    body: JSON.stringify({ query, limit, memorySpace }),
+    signal: AbortSignal.timeout(2500),
+  })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const raw = extractExternalResults(await res.json())
+  const latencyMs = Math.max(1, Date.now() - started)
+  return raw.slice(0, limit).map((item, idx) => ({
+    ...externalToRecall(provider.id, item, idx),
+    providerKind: provider.kind,
+    providerBadge: provider.badge,
+    latencyMs,
+    memorySpace,
+  }))
+}
+
+async function recallFromSingleHubProvider(
+  provider: MemoryHubProviderState,
+  query: string,
+  limit: number,
+  projectDir: string,
+  scaleDir: string | undefined,
+  memorySpace: string,
+): Promise<{ items: MemoryHubRecallItem[]; latencyMs: number; error?: string }> {
+  const started = Date.now()
+  try {
+    if (provider.kind === 'memloom') {
+      const items = recallFromMemloomHub(provider, query, limit, memorySpace, started)
+      return { items, latencyMs: Math.max(1, Date.now() - started) }
+    }
+    if (provider.kind === 'scale-brain' || provider.kind === 'hrain') {
+      const items = recallFromLocalBrainHub(provider, query, limit, projectDir, scaleDir, memorySpace, started)
+      return { items, latencyMs: Math.max(1, Date.now() - started) }
+    }
+    if (provider.kind === 'gbrain' && (commandExists('gbrain') || provider.endpoint)) {
+      const report = await recallMemoryProviders({ projectDir, scaleDir, provider: 'gbrain', query, limit })
+      const latencyMs = Math.max(1, Date.now() - started)
+      const items = report.items.map(i => ({
+        provider: provider.id,
+        providerKind: provider.kind,
+        providerBadge: provider.badge,
+        id: i.id,
+        title: i.title,
+        summary: i.summary,
+        score: i.score,
+        confidence: i.confidence,
+        latencyMs,
+        memorySpace,
+        evidencePaths: i.evidencePaths,
+        sourceUrl: i.sourceUrl,
+      }))
+      return { items, latencyMs }
+    }
+    const items = await recallFromRemoteHub(provider, query, limit, memorySpace, started)
+    return { items, latencyMs: Math.max(1, Date.now() - started) }
+  } catch (err) {
+    return { items: [], latencyMs: Math.max(1, Date.now() - started), error: err instanceof Error ? err.message : String(err) }
+  }
+}
+
+/** 在全部已启用且就绪的记忆源中执行统一实时召回，返回带来源徽章、耗时与 Token 节省率的结果。 */
+export async function recallAcrossMemoryProviders(options: {
+  projectDir?: string | null
+  scaleDir?: string
+  homeDir?: string
+  query: string
+  memorySpace?: string
+  providerId?: string
+  limit?: number
+}): Promise<MemoryHubRecallReport> {
+  const query = options.query.trim()
+  if (!query) throw new Error('query is required')
+  const started = Date.now()
+  const hub = inspectMemoryHub({
+    projectDir: options.projectDir,
+    scaleDir: options.scaleDir,
+    homeDir: options.homeDir,
+    memorySpace: options.memorySpace,
+  })
+  const projectDir = hub.projectDir ?? resolve(options.projectDir ?? process.cwd())
+  const limit = Math.max(1, Math.min(30, options.limit ?? 8))
+  const targets = hub.providers.filter(p => p.enabled && (!options.providerId || p.id === options.providerId))
+
+  const providerMetrics: MemoryHubRecallReport['providerMetrics'] = []
+  const allItems: MemoryHubRecallItem[] = []
+  const warnings: string[] = []
+
+  for (const provider of targets) {
+    if (!provider.available) {
+      providerMetrics.push({ providerId: provider.id, providerBadge: provider.badge, available: false, hitCount: 0, latencyMs: 0 })
+      continue
+    }
+    const res = await recallFromSingleHubProvider(provider, query, limit, projectDir, options.scaleDir, hub.memorySpace)
+    providerMetrics.push({
+      providerId: provider.id,
+      providerBadge: provider.badge,
+      available: true,
+      hitCount: res.items.length,
+      latencyMs: res.latencyMs,
+      ...(res.error ? { error: res.error } : {}),
+    })
+    if (res.error) warnings.push(`${provider.badge}: ${res.error}`)
+    allItems.push(...res.items)
+  }
+
+  const ranked = allItems.sort((a, b) => b.score - a.score || a.latencyMs - b.latencyMs).slice(0, limit)
+  const recalledTokens = estimateTokens(ranked.map(i => `${i.title}\n${i.summary}`).join('\n'))
+  const naiveContextTokens = Math.max(recalledTokens, ranked.length * 420)
+  const savedTokens = Math.max(0, naiveContextTokens - recalledTokens)
+  const reductionPercent = naiveContextTokens > 0 ? Math.round((savedTokens / naiveContextTokens) * 100) : 0
+
+  return {
+    ok: true,
+    query,
+    projectDir,
+    memorySpace: hub.memorySpace,
+    generatedAt: new Date().toISOString(),
+    totalLatencyMs: Math.max(1, Date.now() - started),
+    providerMetrics,
+    items: ranked,
+    tokenSavings: { naiveContextTokens, recalledTokens, savedTokens, reductionPercent },
+    warnings,
+  }
+}
+
+/** 探测并返回 Memloom Studio 启动方式与本地目录就绪状态（绝不阻塞或抛错）。 */
+export function launchMemloomStudioAction(options: {
+  projectDir?: string | null
+  homeDir?: string
+} = {}): {
+  ok: boolean
+  available: boolean
+  launched: boolean
+  mode: 'cli' | 'directory' | 'unavailable'
+  command: string
+  detectedPaths: string[]
+  message: string
+} {
+  const homeDir = options.homeDir ?? homedir()
+  const detectedPaths = detectMemloomRoots(options.projectDir, homeDir)
+  const cliReady = commandExists('memloom')
+  if (cliReady) {
+    return {
+      ok: true,
+      available: true,
+      launched: false,
+      mode: 'cli',
+      command: 'memloom studio',
+      detectedPaths,
+      message: '已检测到 Memloom CLI，可执行 `memloom studio` 启动独立图形控制台',
+    }
+  }
+  if (detectedPaths.length > 0) {
+    return {
+      ok: true,
+      available: true,
+      launched: false,
+      mode: 'directory',
+      command: 'npx memloom studio',
+      detectedPaths,
+      message: `已挂载本地 Memloom 记忆目录（${detectedPaths[0]}），可直接执行实时召回`,
+    }
+  }
+  return {
+    ok: false,
+    available: false,
+    launched: false,
+    mode: 'unavailable',
+    command: 'memloom studio',
+    detectedPaths: [],
+    message: '未检测到本地 Memloom 目录或 CLI，请先安装或初始化 Memloom',
+  }
 }

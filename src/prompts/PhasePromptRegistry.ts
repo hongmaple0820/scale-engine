@@ -10,6 +10,9 @@ import { homedir } from 'node:os'
 // 提示词阶段定义
 // ============================================================================
 
+/** 提示词库所属三大垂直领域。 */
+export type PromptDomain = 'engineering' | 'specialist' | 'content'
+
 /** 6阶段开发流程 */
 export type VibePhase =
   | 'idea'      // 0. 想法验证
@@ -22,6 +25,22 @@ export type VibePhase =
 /** 用户技术背景 */
 export type UserLevel = 'vibe-coder' | 'developer' | 'intermediate'
 
+/** 从提示词正文自动提取占位符变量名（支持 `{{var}}` 与 `{PascalVar}`）。 */
+export function extractPromptVariables(template: string): string[] {
+  const vars: string[] = []
+  const seen = new Set<string>()
+  const pattern = /\{\{([a-zA-Z0-9_.-]+)\}\}|\{([A-Z][a-zA-Z0-9_.-]+)\}/g
+  let match: RegExpExecArray | null
+  while ((match = pattern.exec(template))) {
+    const key = (match[1] ?? match[2] ?? '').trim()
+    if (key && !seen.has(key)) {
+      seen.add(key)
+      vars.push(key)
+    }
+  }
+  return vars
+}
+
 /** 提示词模板元信息 */
 export interface PromptTemplate {
   id: string
@@ -32,6 +51,10 @@ export interface PromptTemplate {
   userLevels: UserLevel[]  // 适用用户
   dependencies: VibePhase[]  // 前置阶段
   outputFile?: string  // 输出文件名
+  domain?: PromptDomain
+  tags?: string[]
+  suggestedSkills?: string[]
+  variables?: string[]
   template: string  // 提示词模板内容
 }
 
@@ -471,7 +494,13 @@ export class PhasePromptRegistry {
 
   private loadBuiltin(): void {
     for (const prompt of BUILTIN_PROMPTS) {
-      this.prompts.set(prompt.id, prompt)
+      this.prompts.set(prompt.id, {
+        ...prompt,
+        domain: prompt.domain ?? 'engineering',
+        tags: prompt.tags ?? ['工程全周期', prompt.phase],
+        suggestedSkills: prompt.suggestedSkills ?? ['planning', 'verification'],
+        variables: extractPromptVariables(prompt.template),
+      })
     }
     for (const pack of BUILTIN_PACKS) {
       this.packs.set(pack.id, pack)
@@ -505,6 +534,10 @@ export class PhasePromptRegistry {
             estimatedTime: 'varies',
             userLevels: ['vibe-coder', 'developer', 'intermediate'],
             dependencies: [],
+            domain: 'engineering',
+            tags: ['custom', source],
+            suggestedSkills: [],
+            variables: extractPromptVariables(content),
             template: content,
           }
           this.prompts.set(prompt.id, prompt)
