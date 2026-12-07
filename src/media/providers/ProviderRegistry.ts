@@ -11,7 +11,8 @@
 import type { MediaProvider, ProviderConfigStatus } from './types.js'
 import { MockImageProvider } from './image/MockImageProvider.js'
 import { OpenAICompatibleImageProvider } from './image/OpenAICompatibleImageProvider.js'
-import { SunoApiExperimentalProvider } from './music/SunoApiExperimentalProvider.js'
+import { isSunoEnabled, SunoApiExperimentalProvider } from './music/SunoApiExperimentalProvider.js'
+import { resolveEffectiveSpeechConfig, resolveEffectiveVideoMode } from '../config/ContentStudioConfig.js'
 import { MockVideoProvider } from './video/MockVideoProvider.js'
 import { MockSpeechProvider } from './speech/MockSpeechProvider.js'
 import { OpenAISpeechProvider } from './speech/OpenAISpeechProvider.js'
@@ -36,11 +37,20 @@ export interface ProviderSummary {
 function featureMode(envName: string): { mode: FeatureMode; raw?: string } {
   const raw = process.env[envName]?.trim().toLowerCase()
   if (raw === 'mock' || raw === 'live') return { mode: raw }
+  if (raw === 'off') return { mode: 'off' }
+  if (raw === undefined || raw === '') {
+    const persisted = envName === 'MEDIA_FEATURE_VIDEO' ? resolveEffectiveVideoMode() : resolveEffectiveSpeechConfig().mode
+    return { mode: persisted }
+  }
   return { mode: 'off', raw }
 }
 
 function registryEntries(): MediaProvider[] {
-  const entries: MediaProvider[] = [MockImageProvider, OpenAICompatibleImageProvider, SunoApiExperimentalProvider]
+  const entries: MediaProvider[] = [
+    MockImageProvider,
+    OpenAICompatibleImageProvider,
+    { ...SunoApiExperimentalProvider, enabled: isSunoEnabled() },
+  ]
 
   const video = featureMode('MEDIA_FEATURE_VIDEO')
   if (video.mode === 'mock') entries.push(MockVideoProvider)

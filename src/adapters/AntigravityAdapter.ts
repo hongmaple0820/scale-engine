@@ -42,7 +42,7 @@ export function buildAntigravityHooksPayload(
       {
         type: 'command',
         command: commandForEvent('SessionStart'),
-        timeout: 5,
+        timeout: 15,
       },
     ],
     PreToolUse: [
@@ -52,7 +52,7 @@ export function buildAntigravityHooksPayload(
           {
             type: 'command',
             command: commandForEvent('PreToolUse'),
-            timeout: 5,
+            timeout: 15,
           },
         ],
       },
@@ -64,7 +64,7 @@ export function buildAntigravityHooksPayload(
           {
             type: 'command',
             command: commandForEvent('PostToolUse'),
-            timeout: 8,
+            timeout: 20,
           },
         ],
       },
@@ -73,14 +73,14 @@ export function buildAntigravityHooksPayload(
       {
         type: 'command',
         command: commandForEvent('PreInvocation'),
-        timeout: 5,
+        timeout: 15,
       },
     ],
     Stop: [
       {
         type: 'command',
         command: commandForEvent('Stop'),
-        timeout: 8,
+        timeout: 20,
       },
     ],
   }

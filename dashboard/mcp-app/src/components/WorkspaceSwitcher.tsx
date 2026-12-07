@@ -1,6 +1,14 @@
 import { useMemo, useState } from 'preact/hooks'
-import type { AppActionResponse, RegisteredWorkspace, StudioAppState } from '../types'
+import type {
+  AgentHostId,
+  AppActionResponse,
+  DiscoveredHostWorkspace,
+  HostWorkspaceGroup,
+  RegisteredWorkspace,
+  StudioAppState,
+} from '../types'
 import { Icon } from './Icon'
+import { SessionPickerModal } from './SessionPickerModal'
 
 interface WorkspaceSwitcherProps {
   state: StudioAppState
@@ -81,6 +89,11 @@ function WorkspaceOptionRow({
 
 function WorkspaceDropdownMenu({
   workspaces,
+  discovered,
+  hostGroups,
+  currentHostId,
+  selectedHost,
+  onSelectHost,
   activeDir,
   activeWs,
   busy,
@@ -88,10 +101,18 @@ function WorkspaceDropdownMenu({
   onNewPath,
   onSwitch,
   onTogglePin,
+  onAdoptDiscovered,
+  onScanHosts,
+  onOpenSessions,
   onRegister,
   onManage,
 }: {
   workspaces: RegisteredWorkspace[]
+  discovered: DiscoveredHostWorkspace[]
+  hostGroups: HostWorkspaceGroup[]
+  currentHostId?: AgentHostId | 'unknown'
+  selectedHost: 'all' | AgentHostId
+  onSelectHost: (h: 'all' | AgentHostId) => void
   activeDir: string | null
   activeWs?: RegisteredWorkspace | null
   busy: boolean
@@ -99,18 +120,36 @@ function WorkspaceDropdownMenu({
   onNewPath: (v: string) => void
   onSwitch: (ws: RegisteredWorkspace) => void
   onTogglePin: (ws: RegisteredWorkspace) => void
+  onAdoptDiscovered: (projectDir: string, name: string) => void
+  onScanHosts: () => void
+  onOpenSessions: () => void
   onRegister: () => void
   onManage: () => void
 }) {
+  const registeredKeys = new Set(workspaces.map(w => w.projectDir.toLowerCase()))
+  const scopedList = selectedHost === 'all'
+    ? discovered
+    : (hostGroups.find(h => h.hostId === selectedHost)?.workspaces ?? discovered.filter(d => d.sources.includes(selectedHost)))
+  const unregistered = scopedList.filter(d => !d.registered && !registeredKeys.has(d.projectDir.toLowerCase()))
+  const activeGroup = selectedHost !== 'all' ? hostGroups.find(h => h.hostId === selectedHost) : undefined
+
   return (
     <div class="ws-menu" role="dialog" aria-label="切换项目工作区" data-testid="workspace-switcher-menu">
       <div class="ws-menu-head">
         <span>已注册项目工作区</span>
-        <button type="button" class="btn btn-ghost btn-sm" onClick={onManage}>管理</button>
+        <div class="row-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-testid="open-session-picker-btn" onClick={onOpenSessions}>
+            宿主会话
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" data-testid="workspace-scan-btn" disabled={busy} onClick={onScanHosts}>
+            扫描宿主
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" onClick={onManage}>管理</button>
+        </div>
       </div>
       <div class="ws-list">
         {workspaces.length === 0 ? (
-          <div class="row-sub" style={{ padding: '6px' }}>暂无已注册项目，请在下方输入路径</div>
+          <div class="row-sub" style={{ padding: '6px' }}>暂无已注册项目，可直接选用下方扫描结果</div>
         ) : workspaces.map(ws => (
           <WorkspaceOptionRow
             key={ws.id}
@@ -122,11 +161,71 @@ function WorkspaceDropdownMenu({
           />
         ))}
       </div>
+      {hostGroups.length > 0 ? (
+        <div class="host-filter-bar" style={{ borderTop: '1px solid var(--line-2)', paddingTop: '8px' }}>
+          <button
+            type="button"
+            class={`host-pill ${selectedHost === 'all' ? 'active' : ''}`}
+            data-testid="host-filter-all"
+            onClick={() => onSelectHost('all')}
+          >
+            {`全部 (${discovered.length})`}
+          </button>
+          {hostGroups.map(g => (
+            <button
+              key={g.hostId}
+              type="button"
+              class={`host-pill ${selectedHost === g.hostId ? 'active' : ''}`}
+              data-testid={`host-filter-${g.hostId}`}
+              onClick={() => onSelectHost(g.hostId)}
+            >
+              <span>{g.displayName}</span>
+              <span class="num">{g.workspaceCount}</span>
+              {currentHostId === g.hostId ? <span class="pill pill-ok" style={{ fontSize: '9px', padding: '0 4px' }}>当前宿主</span> : null}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div class="ws-menu-head">
+        <span>
+          {activeGroup
+            ? `${activeGroup.displayName} · ${unregistered.length} 未注册工作区 / ${activeGroup.sessionCount} 会话`
+            : `自动发现的宿主项目 (${unregistered.length})`}
+        </span>
+      </div>
+      <div class="ws-list" data-testid="workspace-discovered-list">
+        {unregistered.length === 0 ? (
+          <div class="row-sub" style={{ padding: '4px 6px' }}>当前筛选宿主下暂无未注册工作区</div>
+        ) : unregistered.slice(0, 12).map(item => (
+          <button
+            key={`${item.projectDir}-${selectedHost}`}
+            type="button"
+            class="ws-option"
+            data-testid="workspace-discovered-btn"
+            data-project-dir={item.projectDir}
+            disabled={busy}
+            onClick={() => onAdoptDiscovered(item.projectDir, item.name)}
+          >
+            <span class="ws-option-main" style={{ flex: 1 }}>
+              <span class="ws-option-title">
+                <span>{item.name}</span>
+                {item.sources.slice(0, 3).map(src => (
+                  <span key={src} class="pill pill-accent" style={{ fontSize: '10px', padding: '0 5px' }}>{src}</span>
+                ))}
+                {item.sessionCount ? (
+                  <span class="pill pill-neutral num" style={{ fontSize: '10px', padding: '0 5px' }}>{`${item.sessionCount} 会话`}</span>
+                ) : null}
+              </span>
+              <span class="ws-option-path">{item.projectDir}</span>
+            </span>
+          </button>
+        ))}
+      </div>
       <div class="ws-add-row">
         <input
           class="input"
           data-testid="workspace-register-input"
-          placeholder="输入项目路径，例如 F:\\maple\\app"
+          placeholder="手动输入项目路径，例如 F:\\maple\\app"
           value={newPath}
           onInput={e => onNewPath((e.target as HTMLInputElement).value)}
           onKeyDown={(e) => { if (e.key === 'Enter') onRegister() }}
@@ -139,11 +238,19 @@ function WorkspaceDropdownMenu({
   )
 }
 
-/** 顶部多项目工作区切换器：支持切换项目分区、注册新仓库路径、置顶与管理入口。 */
+/** 顶部多项目工作区切换器：按 Antigravity / DSH / IDE 宿主平台隔离筛选工作区与会话。 */
 export function WorkspaceSwitcher({ state, busy, onRunAction, onOpenWorkspaceTab }: WorkspaceSwitcherProps) {
   const [open, setOpen] = useState(false)
+  const [sessionModalOpen, setSessionModalOpen] = useState(false)
+  const [selectedHost, setSelectedHost] = useState<'all' | AgentHostId>('all')
   const [newPath, setNewPath] = useState('')
   const workspaces = useMemo(() => normalizeWorkspaceList(state), [state.workspace])
+  const hostDiscovery = state.workspace.hostDiscovery
+  const hostGroups = useMemo(
+    () => (hostDiscovery?.hosts ?? []).filter(h => h.detected || h.workspaceCount > 0 || h.sessionCount > 0),
+    [hostDiscovery],
+  )
+  const discovered = state.workspace.discoveredWorkspaces ?? []
   const activeWs = state.workspace.activeWorkspace
   const activeDir = activeWs?.projectDir ?? state.workspace.activeDir
   const triggerLabel = deriveWorkspaceLabel(activeDir, activeWs)
@@ -157,12 +264,16 @@ export function WorkspaceSwitcher({ state, busy, onRunAction, onOpenWorkspaceTab
     )
   }
 
-  const handleRegister = async () => {
-    const dir = newPath.trim()
+  const handleRegister = async (dirOverride?: string, nameOverride?: string) => {
+    const dir = (dirOverride ?? newPath).trim()
     if (!dir) return
-    setNewPath('')
+    if (!dirOverride) setNewPath('')
     setOpen(false)
-    await onRunAction('register_workspace', { projectDir: dir, activate: true }, `已注册并切换至 ${deriveWorkspaceLabel(dir)}`)
+    await onRunAction(
+      'register_workspace',
+      { projectDir: dir, ...(nameOverride ? { name: nameOverride } : {}), activate: true },
+      `已切换至项目：${nameOverride || deriveWorkspaceLabel(dir)}`,
+    )
   }
 
   const handleTogglePin = async (ws: RegisteredWorkspace) => {
@@ -179,16 +290,24 @@ export function WorkspaceSwitcher({ state, busy, onRunAction, onOpenWorkspaceTab
         type="button"
         class="ws-trigger"
         data-testid="workspace-switcher-btn"
-        title={activeDir ?? '选择或注册项目工作区'}
+        title={activeDir ?? '选择或自动发现宿主工作区'}
         onClick={() => setOpen(v => !v)}
       >
         <Icon name="folder" size={14} />
         <span class="ws-trigger-name">{triggerLabel}</span>
+        {hostDiscovery && hostDiscovery.totalSessions > 0 ? (
+          <span class="pill pill-neutral num" style={{ fontSize: '10px', padding: '0 5px' }}>{`${hostDiscovery.totalSessions} 会话`}</span>
+        ) : null}
         <Icon name="chevronDown" size={13} />
       </button>
       {open ? (
         <WorkspaceDropdownMenu
           workspaces={workspaces}
+          discovered={discovered}
+          hostGroups={hostGroups}
+          currentHostId={hostDiscovery?.currentHostId}
+          selectedHost={selectedHost}
+          onSelectHost={setSelectedHost}
           activeDir={activeDir}
           activeWs={activeWs}
           busy={busy}
@@ -196,10 +315,20 @@ export function WorkspaceSwitcher({ state, busy, onRunAction, onOpenWorkspaceTab
           onNewPath={setNewPath}
           onSwitch={ws => void handleSwitch(ws)}
           onTogglePin={ws => void handleTogglePin(ws)}
+          onAdoptDiscovered={(dir, name) => void handleRegister(dir, name)}
+          onScanHosts={() => void onRunAction('scan_host_workspaces', {}, '已重新扫描本机宿主工作区')}
+          onOpenSessions={() => { setOpen(false); setSessionModalOpen(true) }}
           onRegister={() => void handleRegister()}
           onManage={() => { setOpen(false); onOpenWorkspaceTab() }}
         />
       ) : null}
+      <SessionPickerModal
+        open={sessionModalOpen}
+        hostDiscovery={hostDiscovery}
+        busy={busy}
+        onClose={() => setSessionModalOpen(false)}
+        onSelectWorkspace={(dir, name) => void handleRegister(dir, name)}
+      />
     </div>
   )
 }

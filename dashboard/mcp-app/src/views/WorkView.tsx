@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks'
 import { Drawer } from '../components/Drawer'
 import { TopologyGraph } from '../components/TopologyGraph'
-import type { AgentOsTaskItem, AppActionResponse, StudioAppState, WorkSubTab } from '../types'
+import { UniversalFilePreview } from '../components/UniversalFilePreview'
+import type { AgentOsTaskItem, AppActionResponse, StudioAppState, WorkflowArtifactItem, WorkSubTab } from '../types'
 
 interface WorkViewProps {
   state: StudioAppState
@@ -9,19 +10,20 @@ interface WorkViewProps {
   busy: boolean
   onOpenShield?: (query?: string) => void
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
+  onToast?: (text: string, tone?: 'ok' | 'error') => void
 }
 
 const ARTIFACT_TYPES = ['Need', 'Insight', 'Spec', 'Plan', 'TestPlan', 'Task', 'Change', 'Evidence', 'Defect', 'Lesson', 'Release'] as const
 
 /** 任务编排领域完全体：Artifact FSM 状态流转、AgentOS 任务全生命周期、多会话与拓扑视图。 */
-export function WorkView({ state, subTab, busy, onOpenShield, onRunAction }: WorkViewProps) {
+export function WorkView({ state, subTab, busy, onOpenShield, onRunAction, onToast }: WorkViewProps) {
   if (subTab === 'agentos') {
     return <AgentOsTasksSubView state={state} busy={busy} onOpenShield={onOpenShield} onRunAction={onRunAction} />
   }
   if (subTab === 'topology') {
     return <TopologySubView state={state} />
   }
-  return <ArtifactsSubView state={state} busy={busy} onRunAction={onRunAction} />
+  return <ArtifactsSubView state={state} busy={busy} onRunAction={onRunAction} onToast={onToast} />
 }
 
 interface SubProps {
@@ -29,12 +31,192 @@ interface SubProps {
   busy: boolean
   onOpenShield?: (query?: string) => void
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
+  onToast?: (text: string, tone?: 'ok' | 'error') => void
 }
 
-/** 产物状态机子视图，支持类型过滤、创建与状态流转。 */
-export function ArtifactsSubView({ state, busy, onRunAction }: SubProps) {
+function ArtifactDetailDrawer({
+  detailArt,
+  linkedDoc,
+  busy,
+  onClose,
+  onTransition,
+  onToast,
+}: {
+  detailArt: WorkflowArtifactItem | null
+  linkedDoc: { path: string; content: string; kind?: string } | null
+  busy: boolean
+  onClose: () => void
+  onTransition: (id: string, tx: string) => void
+  onToast?: (text: string, tone?: 'ok' | 'error') => void
+}) {
+  return (
+    <Drawer
+      open={Boolean(detailArt)}
+      title={detailArt ? `${detailArt.type} · ${detailArt.title}` : ''}
+      onClose={onClose}
+      footer={detailArt ? (
+        <>
+          {detailArt.availableTransitions.map(tx => (
+            <button key={tx} type="button" class="btn btn-soft btn-sm" disabled={busy} onClick={() => onTransition(detailArt.id, tx)}>
+              {tx}
+            </button>
+          ))}
+          <button type="button" class="btn btn-primary btn-sm" onClick={onClose}>完成</button>
+        </>
+      ) : null}
+    >
+      {detailArt ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div class="row-actions">
+            <span class="pill pill-accent">{detailArt.type}</span>
+            <span class="pill pill-ok">{detailArt.status}</span>
+            <span class="pill pill-neutral num">{`v${detailArt.version}`}</span>
+            {detailArt.tags?.map(t => <span key={t} class="pill pill-neutral">{t}</span>)}
+          </div>
+          {detailArt.contentRef ? <div class="mono">{`关联文档: ${detailArt.contentRef}`}</div> : null}
+          {linkedDoc ? (
+            <UniversalFilePreview
+              path={linkedDoc.path}
+              content={linkedDoc.content}
+              kind={linkedDoc.kind}
+              testId="artifact-linked-doc-preview"
+              onToast={onToast}
+            />
+          ) : null}
+          {detailArt.payload && Object.keys(detailArt.payload).length > 0 ? (
+            <div>
+              <div class="field-label" style={{ marginBottom: '6px' }}>结构化 Payload</div>
+              <UniversalFilePreview
+                path={`${detailArt.id}.json`}
+                content={JSON.stringify(detailArt.payload, null, 2)}
+                kind="json"
+                testId="artifact-payload-preview"
+                onToast={onToast}
+              />
+            </div>
+          ) : null}
+          {detailArt.statusHistory && detailArt.statusHistory.length > 0 ? (
+            <div class="card" style={{ padding: '10px 12px' }}>
+              <div class="field-label" style={{ marginBottom: '6px' }}>状态迁徙历史</div>
+              <div class="list">
+                {detailArt.statusHistory.map((h, idx) => (
+                  <div key={idx} class="row-sub mono">{`${h.from} -> ${h.to}${h.reason ? ` (${h.reason})` : ''}`}</div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </Drawer>
+  )
+}
+
+function CreateArtifactDrawer({
+  open,
+  artifactType,
+  title,
+  objective,
+  busy,
+  onClose,
+  onType,
+  onTitle,
+  onObjective,
+  onSubmit,
+}: {
+  open: boolean
+  artifactType: string
+  title: string
+  objective: string
+  busy: boolean
+  onClose: () => void
+  onType: (v: string) => void
+  onTitle: (v: string) => void
+  onObjective: (v: string) => void
+  onSubmit: () => void
+}) {
+  return (
+    <Drawer
+      open={open}
+      title="新建工作流 Artifact"
+      onClose={onClose}
+      footer={(
+        <>
+          <button type="button" class="btn btn-ghost" onClick={onClose}>取消</button>
+          <button type="button" class="btn btn-primary" disabled={busy || !title.trim()} onClick={onSubmit}>创建</button>
+        </>
+      )}
+    >
+      <div class="field">
+        <span class="field-label">产物类型</span>
+        <select class="select" value={artifactType} onChange={e => onType((e.target as HTMLSelectElement).value)}>
+          {ARTIFACT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+        </select>
+      </div>
+      <div class="field"><span class="field-label">标题</span><input class="input" value={title} onInput={e => onTitle((e.target as HTMLInputElement).value)} /></div>
+      <div class="field"><span class="field-label">目标描述（可选）</span><textarea class="textarea" value={objective} onInput={e => onObjective((e.target as HTMLTextAreaElement).value)} /></div>
+    </Drawer>
+  )
+}
+
+interface ArtifactListCardProps {
+  artifacts: WorkflowArtifactItem[]
+  busy: boolean
+  onOpenDetail: (art: WorkflowArtifactItem) => void
+  onTransition: (id: string, targetStatus: string) => void
+}
+
+function ArtifactListCard({ artifacts, busy, onOpenDetail, onTransition }: ArtifactListCardProps) {
+  return (
+    <div class="card">
+      <div class="card-head"><h3 class="card-title">{`Artifact 状态机列表 (${artifacts.length})`}</h3></div>
+      <div class="list">
+        {artifacts.length === 0 ? (
+          <div class="row-card"><span class="row-sub">当前暂无工作流产物，可点击右上角新建</span></div>
+        ) : artifacts.map(art => (
+          <div key={art.id} class="row-card">
+            <div class="row-main">
+              <div class="row-title">
+                <span class="pill pill-accent">{art.type}</span>
+                <span>{art.title}</span>
+                <span class="pill pill-ok">{art.status}</span>
+              </div>
+              <div class="row-sub mono">{`${art.id} · v${art.version}`}</div>
+            </div>
+            <div class="row-actions">
+              <button
+                type="button"
+                class="btn btn-soft btn-sm"
+                data-testid="artifact-detail-btn"
+                disabled={busy}
+                onClick={() => onOpenDetail(art)}
+              >
+                详情预览
+              </button>
+              {art.availableTransitions.slice(0, 3).map(tx => (
+                <button
+                  key={tx}
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                  disabled={busy}
+                  onClick={() => onTransition(art.id, tx)}
+                >
+                  {tx}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** 产物状态机子视图，支持类型过滤、创建、详情富文本预览与状态流转。 */
+export function ArtifactsSubView({ state, busy, onRunAction, onToast }: SubProps) {
   const [typeFilter, setTypeFilter] = useState<string>('all')
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [detailArt, setDetailArt] = useState<WorkflowArtifactItem | null>(null)
+  const [linkedDoc, setLinkedDoc] = useState<{ path: string; content: string; kind?: string } | null>(null)
   const [artifactType, setArtifactType] = useState<string>('Task')
   const [title, setTitle] = useState('')
   const [objective, setObjective] = useState('')
@@ -42,103 +224,60 @@ export function ArtifactsSubView({ state, busy, onRunAction }: SubProps) {
   const wf = state.workflow
   const filtered = typeFilter === 'all' ? wf.artifacts : wf.artifacts.filter(a => a.type === typeFilter)
 
+  const openArtifactDetail = async (art: WorkflowArtifactItem) => {
+    setDetailArt(art)
+    setLinkedDoc(null)
+    if (!art.contentRef?.trim()) return
+    const res = await onRunAction('read_document', { docPath: art.contentRef.trim() })
+    if (res.document?.content !== undefined) {
+      setLinkedDoc({ path: res.document.path, content: res.document.content, kind: res.document.kind })
+    }
+  }
+
   const submitCreate = async () => {
     if (!title.trim()) return
     setDrawerOpen(false)
-    await onRunAction('create_artifact', {
-      artifactType,
-      title: title.trim(),
-      ...(objective.trim() ? { objective: objective.trim() } : {}),
-    }, 'Artifact 已创建')
+    const input = { artifactType, title: title.trim(), ...(objective.trim() ? { objective: objective.trim() } : {}) }
+    await onRunAction('create_artifact', input, 'Artifact 已创建')
     setTitle('')
     setObjective('')
   }
 
+  const handleTransition = (id: string, tx: string) =>
+    void onRunAction('transition_artifact', { artifactId: id, targetStatus: tx }, `${id} -> ${tx}`)
+
   return (
     <>
       <div class="kpi-grid">
-        <div class="kpi">
-          <span class="kpi-label">工作流产物数</span>
-          <span class="kpi-val">{String(wf.artifacts.length)}</span>
-          <span class="row-sub num">{`总事件 ${state.eventCount}`}</span>
-        </div>
-        <div class="kpi">
-          <span class="kpi-label">AgentOS 活跃任务</span>
-          <span class="kpi-val">{String(wf.taskCounts.running)}</span>
-          <span class="row-sub num">{`总任务 ${wf.taskCounts.total}`}</span>
-        </div>
-        <div class="kpi">
-          <span class="kpi-label">多会话文件重叠风险</span>
-          <span class="kpi-val">{String(wf.coordination.fileOverlaps.length)}</span>
-          <span class="row-sub num">{`活跃会话 ${wf.coordination.activeSessions}`}</span>
-        </div>
+        <div class="kpi"><span class="kpi-label">工作流产物数</span><span class="kpi-val">{String(wf.artifacts.length)}</span><span class="row-sub num">{`总事件 ${state.eventCount}`}</span></div>
+        <div class="kpi"><span class="kpi-label">AgentOS 活跃任务</span><span class="kpi-val">{String(wf.taskCounts.running)}</span><span class="row-sub num">{`总任务 ${wf.taskCounts.total}`}</span></div>
+        <div class="kpi"><span class="kpi-label">多会话文件重叠风险</span><span class="kpi-val">{String(wf.coordination.fileOverlaps.length)}</span><span class="row-sub num">{`活跃会话 ${wf.coordination.activeSessions}`}</span></div>
       </div>
 
       <div class="toolbar">
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <select class="select" style={{ width: '160px' }} value={typeFilter} onChange={e => setTypeFilter((e.target as HTMLSelectElement).value)}>
-            <option value="all">全部产物类型</option>
-            {ARTIFACT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-          </select>
-        </div>
-        <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => setDrawerOpen(true)}>
-          + 新建 Artifact
-        </button>
+        <select class="select" style={{ width: '160px' }} value={typeFilter} onChange={e => setTypeFilter((e.target as HTMLSelectElement).value)}>
+          <option value="all">全部产物类型</option>
+          {ARTIFACT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+        </select>
+        <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => setDrawerOpen(true)}>+ 新建 Artifact</button>
       </div>
 
-      <div class="card">
-        <div class="card-head"><h3 class="card-title">{`Artifact 状态机列表 (${filtered.length})`}</h3></div>
-        <div class="list">
-          {filtered.length === 0 ? (
-            <div class="row-card"><span class="row-sub">当前暂无工作流产物，可点击右上角新建</span></div>
-          ) : filtered.map(art => (
-            <div key={art.id} class="row-card">
-              <div class="row-main">
-                <div class="row-title">
-                  <span class="pill pill-accent">{art.type}</span>
-                  <span>{art.title}</span>
-                  <span class="pill pill-ok">{art.status}</span>
-                </div>
-                <div class="row-sub mono">{`${art.id} · v${art.version}`}</div>
-              </div>
-              <div class="row-actions">
-                {art.availableTransitions.slice(0, 3).map(tx => (
-                  <button
-                    key={tx}
-                    type="button"
-                    class="btn btn-ghost btn-sm"
-                    disabled={busy}
-                    onClick={() => void onRunAction('transition_artifact', { artifactId: art.id, targetStatus: tx }, `${art.id} -> ${tx}`)}
-                  >
-                    {tx}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <ArtifactListCard artifacts={filtered} busy={busy} onOpenDetail={art => void openArtifactDetail(art)} onTransition={handleTransition} />
 
-      <Drawer
-        open={drawerOpen}
-        title="新建工作流 Artifact"
-        onClose={() => setDrawerOpen(false)}
-        footer={(
-          <>
-            <button type="button" class="btn btn-ghost" onClick={() => setDrawerOpen(false)}>取消</button>
-            <button type="button" class="btn btn-primary" disabled={busy || !title.trim()} onClick={() => void submitCreate()}>创建</button>
-          </>
-        )}
-      >
-        <div class="field">
-          <span class="field-label">产物类型</span>
-          <select class="select" value={artifactType} onChange={e => setArtifactType((e.target as HTMLSelectElement).value)}>
-            {ARTIFACT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-          </select>
-        </div>
-        <div class="field"><span class="field-label">标题</span><input class="input" value={title} onInput={e => setTitle((e.target as HTMLInputElement).value)} /></div>
-        <div class="field"><span class="field-label">目标描述（可选）</span><textarea class="textarea" value={objective} onInput={e => setObjective((e.target as HTMLTextAreaElement).value)} /></div>
-      </Drawer>
+      <ArtifactDetailDrawer
+        detailArt={detailArt}
+        linkedDoc={linkedDoc}
+        busy={busy}
+        onClose={() => setDetailArt(null)}
+        onTransition={(id, tx) => { setDetailArt(null); handleTransition(id, tx) }}
+        onToast={onToast}
+      />
+
+      <CreateArtifactDrawer
+        open={drawerOpen} artifactType={artifactType} title={title} objective={objective} busy={busy}
+        onClose={() => setDrawerOpen(false)} onType={setArtifactType} onTitle={setTitle} onObjective={setObjective}
+        onSubmit={() => void submitCreate()}
+      />
     </>
   )
 }

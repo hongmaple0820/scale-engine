@@ -148,6 +148,44 @@ function buildStateForProject(
       findings: [],
       workspaces,
       activeWorkspace: activeWs,
+      discoveredWorkspaces: [
+        { projectDir: 'f:/discovered-app', name: 'discovered-app', sources: ['trae', 'claude-code'], hasGit: true, hasScale: false, registered: false },
+      ],
+      hostDiscovery: {
+        currentHostId: 'antigravity',
+        scannedAt: '2026-12-07T12:00:00.000Z',
+        hosts: [
+          {
+            hostId: 'antigravity',
+            displayName: 'Antigravity',
+            kind: 'agent-platform',
+            detected: true,
+            isCurrentHost: true,
+            workspaceCount: 1,
+            sessionCount: 1,
+            activeSessionCount: 1,
+            workspaces: [{ projectDir: 'f:/alpha', name: 'Alpha', sources: ['antigravity'], hasGit: true, hasScale: true, registered: true }],
+            sessions: [{ id: 'agy-s1', hostId: 'antigravity', title: 'Antigravity 修复会话', workspacePath: 'f:/alpha', workspaceName: 'Alpha', active: true, updatedAt: '2026-12-07T12:00:00.000Z' }],
+          },
+          {
+            hostId: 'dsh',
+            displayName: 'DSH / Claude Desktop',
+            kind: 'agent-platform',
+            detected: true,
+            isCurrentHost: false,
+            workspaceCount: 1,
+            sessionCount: 1,
+            activeSessionCount: 0,
+            workspaces: [{ projectDir: 'f:/discovered-app', name: 'discovered-app', sources: ['dsh'], hasGit: true, hasScale: false, registered: false }],
+            sessions: [{ id: 'dsh-s1', hostId: 'dsh', title: 'DSH 原型评审', workspacePath: 'f:/discovered-app', workspaceName: 'discovered-app', active: false, model: 'claude-4', updatedAt: '2026-12-07T11:00:00.000Z' }],
+          },
+        ],
+        allWorkspaces: [
+          { projectDir: 'f:/discovered-app', name: 'discovered-app', sources: ['trae', 'claude-code'], hasGit: true, hasScale: false, registered: false },
+        ],
+        totalSessions: 2,
+        activeSessions: 1,
+      },
     },
     health: {
       checkedAt: '2026-12-06T12:00:00.000Z',
@@ -312,6 +350,23 @@ function buildStateForProject(
           previewUrl: null,
         },
       ],
+      settings: {
+        configPath: '~/.scale/content-studio.json',
+        channels: [
+          { id: 'default', name: 'OpenAI 官方', presetId: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-image-1', videoModel: 'sora-2', allowLocal: false, enabled: true, secretConfigured: false },
+        ],
+        activeImageChannelId: 'default',
+        activeVideoChannelId: 'default',
+        image: { baseUrl: 'https://api.openai.com/v1', model: 'gpt-image-1', allowLocal: false, secretConfigured: false, envOverridden: false },
+        speech: { mode: 'off', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini-tts', voice: 'alloy', secretConfigured: false, envOverridden: false },
+        video: { mode: 'off', envOverridden: false },
+        music: { experimentalEnabled: false, sunoBaseUrl: '', envOverridden: false },
+        budget: { dailyBudgetCny: 100, approvalMode: 'threshold', approvalThresholdCny: 5, envOverridden: false },
+        wechat: { appId: '', defaultAuthor: 'SCALE Team', defaultTheme: 'editorial', secretConfigured: false },
+      },
+      diagnostics: [
+        { id: 'diag-1', timestamp: '2026-12-07T12:00:00.000Z', scope: 'provider', level: 'info', summary: 'OpenAI 通道就绪', latencyMs: 112 },
+      ],
     },
     imHub: {
       feishuAuth: { cliAvailable: true, state: 'pending' },
@@ -321,6 +376,7 @@ function buildStateForProject(
         { kind: 'dingtalk', name: '钉钉 DingTalk', description: '钉钉机器人 Webhook 通知', supportsOutbound: true, supportsInboundCommands: false, requiredSecretEnvHint: '$DINGTALK_WEBHOOK_URL' },
         { kind: 'telegram', name: 'Telegram', description: 'Telegram Bot API 控制', supportsOutbound: true, supportsInboundCommands: true, requiredSecretEnvHint: '$TELEGRAM_BOT_TOKEN' },
         { kind: 'slack', name: 'Slack', description: 'Slack Incoming Webhook', supportsOutbound: true, supportsInboundCommands: false, requiredSecretEnvHint: '$SLACK_WEBHOOK_URL' },
+        { kind: 'discord', name: 'Discord Webhook / Bot', description: 'Discord 频道通知与指令同步', supportsOutbound: true, supportsInboundCommands: true, requiredSecretEnvHint: '$DISCORD_WEBHOOK_URL' },
         { kind: 'wechat-readonly', name: '微信个人情报 (只读)', description: '本地只读聊天情报汇总，禁止外发', supportsOutbound: false, supportsInboundCommands: false },
       ],
       channels: [
@@ -334,8 +390,49 @@ function buildStateForProject(
         dailyGovernanceDigest: true,
         projectRouteIsolation: true,
       },
+      governance: {
+        acceptMode: 'observe',
+        groupTrigger: 'mention-only',
+        allowedSenders: ['ou_maple'],
+        updatedAt: '2026-12-06T12:00:00.000Z',
+      },
+      outbox: [
+        {
+          id: 'outbox-1',
+          channelId: 'ch-feishu-1',
+          kind: 'feishu',
+          targetId: 'oc_alpha_1',
+          text: 'Init Ping',
+          status: 'dry-run',
+          attempts: 1,
+          summary: '飞书预演投递成功',
+          createdAt: '2026-12-06T12:00:00.000Z',
+          updatedAt: '2026-12-06T12:00:00.000Z',
+        },
+      ],
       dailyDigest: null,
     },
+    contextDiet: {
+      generatedAt: '2026-12-06T12:00:00.000Z',
+      grade: 'moderate',
+      estimatedStaticTokens: 5400,
+      savedTokens7d: 8900,
+      cacheSavedTokens7d: 3200,
+      totalFilesScanned: 4,
+      items: [
+        { id: 'r1', label: 'AGENTS.md', category: 'project-rules', path: 'AGENTS.md', bytes: 6400, estimatedTokens: 2100, status: 'warn', tip: '体积偏大（≥1200 tokens）' },
+      ],
+      recommendations: [
+        { id: 'rec1', title: '精简 AGENTS.md（预计省 ~900 tokens/轮）', savingEstimateTokens: 900, actionPrompt: '压缩 AGENTS.md 示例' },
+      ],
+    },
+    playbooks: [
+      { id: 'delivery', title: '研发交付闭环', summary: '项目分区文档树、Artifact 状态机、AgentOS 队列与 Shield 防线。', icon: 'layers', domain: 'delivery', subTab: 'documents', steps: ['核对文档', '运行 verify'], promptTemplate: '在 {{projectDir}} 执行闭环', builtin: true },
+      { id: 'memory', title: '记忆沉淀与防线', summary: '多源记忆检索与知识沉淀。', icon: 'book', domain: 'memory-prompts', subTab: 'memory', steps: ['检索记忆'], promptTemplate: '梳理 {{projectDir}} 记忆', builtin: true },
+      { id: 'prompts', title: 'Prompt 结构化工坊', summary: '结构化工程 Prompt 生成。', icon: 'sparkles', domain: 'memory-prompts', subTab: 'prompts', steps: ['选模板'], promptTemplate: '生成 {{projectDir}} Prompt', builtin: true },
+      { id: 'content', title: '内容与多媒体工坊', summary: '公众号推草稿箱与导演分镜。', icon: 'palette', domain: 'content', subTab: 'wechat', steps: ['排版推稿'], promptTemplate: '规划 {{projectDir}} 物料', builtin: true },
+      { id: 'governance', title: '通道协同与宿主同步', summary: '多 IM 通道与多宿主同步。', icon: 'sliders', domain: 'channels-governance', subTab: 'agents', steps: ['同步规则'], promptTemplate: '检查 {{projectDir}} 通道', builtin: true },
+    ],
   }
 }
 
@@ -421,7 +518,13 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
           res.end(JSON.stringify({
             ok: true,
             action,
-            document: { path: docPath, content: `# ${docPath}\n\n- **Project**: ${state.workspace.activeWorkspace?.name}`, bytes: 64 },
+            document: {
+              path: docPath,
+              kind: 'markdown',
+              editable: true,
+              content: `# ${docPath}\n\n## Section One\n\n- **Project**: ${state.workspace.activeWorkspace?.name}\n\n## Section Two\n\n| Key | Value |\n| --- | --- |\n| Mode | v3 |\n\n\`\`\`mermaid\nflowchart LR\n  A[Start] --> B[End]\n\`\`\``,
+              bytes: 164,
+            },
           }))
           return
         }
@@ -595,7 +698,74 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
             prompt: '多规格发布包导出', createdAt: '2026-12-06T12:20:00.000Z', updatedAt: '2026-12-06T12:20:00.000Z', previews: [], previewUrl: null,
           })
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
-          res.end(JSON.stringify({ ok: true, action, state }))
+          res.end(JSON.stringify({ ok: true, action, job: state.contentStudio.jobs[0], state }))
+          return
+        }
+        if (action === 'save_content_config' && state.contentStudio?.settings) {
+          const img = (body.image as Record<string, unknown> | undefined) ?? {}
+          const bud = (body.budget as Record<string, unknown> | undefined) ?? {}
+          state.contentStudio.settings.image.model = String(img.model || state.contentStudio.settings.image.model)
+          state.contentStudio.settings.budget.dailyBudgetCny = Number(bud.dailyBudgetCny ?? state.contentStudio.settings.budget.dailyBudgetCny)
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ ok: true, action, settings: state.contentStudio.settings, state }))
+          return
+        }
+        if (action === 'test_content_provider') {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ ok: true, action, providerTest: { ok: true, target: String(body.target || 'image'), status: 200, message: '连通正常 (HTTP 200)' } }))
+          return
+        }
+        if (action === 'preview_wechat_html' || action === 'push_wechat_draft') {
+          const md = String(body.markdown || '')
+          const theme = (String(body.theme || 'editorial') as 'editorial')
+          const preview = {
+            title: String(body.title || 'Alpha 首篇'),
+            author: String(body.author || 'SCALE Team'),
+            digest: '摘要预览',
+            theme,
+            html: `<section data-theme="${theme}"><h1>${String(body.title || 'Alpha 首篇')}</h1><p>${md.length} chars · <strong>正文</strong></p></section>`,
+            wordCount: 42,
+            readingMinutes: 1,
+            missingFields: body.thumbMediaId ? [] : ['封面 media_id'],
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ ok: true, action, wechatPreview: preview, wechatPush: { ok: true, dryRun: true, preview, message: '已完成公众号排版与字段预演校验' } }))
+          return
+        }
+        if (action === 'plan_director_storyboard') {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({
+            ok: true,
+            action,
+            directorShots: [
+              { id: 'shot-1', title: '1. 开场定调', shotType: 'establishing', cameraMove: 'zoom-in', durationSec: 4, visualPrompt: '主视觉开场', narration: '开场旁白' },
+              { id: 'shot-2', title: '2. 痛点场景', shotType: 'medium', cameraMove: 'pan-left', durationSec: 4, visualPrompt: '场景痛点', narration: '痛点说明' },
+              { id: 'shot-3', title: '3. 核心演示', shotType: 'demo', cameraMove: 'dolly', durationSec: 4, visualPrompt: '工作流演示', narration: '演示旁白' },
+              { id: 'shot-4', title: '4. 收束落版', shotType: 'cta', cameraMove: 'static', durationSec: 4, visualPrompt: '品牌标语', narration: '立即体验' },
+            ],
+          }))
+          return
+        }
+        if (action === 'analyze_context_diet' && state.contextDiet) {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ ok: true, action, contextDiet: state.contextDiet, state }))
+          return
+        }
+        if (action === 'save_playbook' && state.playbooks) {
+          const pb = {
+            id: `custom-${state.playbooks.length + 1}`,
+            title: String(body.title || '自定义剧本'),
+            summary: String(body.summary || '自定义工作流'),
+            icon: 'zap' as const,
+            domain: 'delivery' as const,
+            subTab: 'documents',
+            steps: Array.isArray(body.steps) ? body.steps.map(String) : ['执行'],
+            promptTemplate: String(body.promptTemplate || ''),
+            builtin: false,
+          }
+          state.playbooks.push(pb)
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ ok: true, action, playbook: pb, playbooks: state.playbooks, state }))
           return
         }
         if (action === 'feishu_qr_start') {
@@ -633,7 +803,8 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
           const channel = {
             id: String(body.id || `ch-${kind}-1`), kind, name: String(body.name || kind),
             enabled: body.enabled !== false,
-            secretRef: typeof body.secretRef === 'string' ? body.secretRef : undefined,
+            secretRef: body.secretPlaintext ? `vault:channel_${kind}` : typeof body.secretRef === 'string' ? body.secretRef : undefined,
+            secretHint: body.secretPlaintext ? 'https://***hook' : undefined,
             targetId: typeof body.targetId === 'string' ? body.targetId : undefined,
             commandPrefix: String(body.commandPrefix || '/scale'),
             updatedAt: '2026-12-06T12:25:00.000Z',
@@ -643,6 +814,25 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
           else state.imHub.channels.push(channel)
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
           res.end(JSON.stringify({ ok: true, action, channel, state }))
+          return
+        }
+        if (action === 'save_im_governance' && state.imHub) {
+          const patch = (body.policy ?? {}) as Partial<NonNullable<typeof state.imHub.governance>>
+          state.imHub.governance = {
+            acceptMode: patch.acceptMode ?? 'observe',
+            groupTrigger: patch.groupTrigger ?? 'mention-only',
+            allowedSenders: patch.allowedSenders ?? [],
+            updatedAt: '2026-12-06T12:26:00.000Z',
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ ok: true, action, governance: state.imHub.governance, state }))
+          return
+        }
+        if (action === 'retry_im_outbox' && state.imHub?.outbox) {
+          const rec = state.imHub.outbox.find(r => r.id === body.receiptId)
+          if (rec) rec.attempts += 1
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ ok: true, action, receipt: rec, state }))
           return
         }
         if (action === 'test_im_channel') {
@@ -667,6 +857,58 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
           state.imHub.dailyDigest = digest
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
           res.end(JSON.stringify({ ok: true, action, digest, state }))
+          return
+        }
+        if (action === 'get_im_onboarding_kit') {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({
+            ok: true,
+            action,
+            onboardingKit: {
+              kind: String(body.kind || 'slack'),
+              displayName: String(body.kind || 'Slack'),
+              autoBindMode: 'slack-manifest',
+              consoleUrl: 'https://api.slack.com/apps',
+              consoleLabel: '打开 Slack App 控制台',
+              actionUrl: 'https://api.slack.com/apps?new_app=1&manifest_yaml=demo',
+              qrSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21"><rect width="21" height="21" fill="#fff"/><rect x="2" y="2" width="7" height="7" fill="#000"/></svg>',
+              guideSteps: ['点击一键创建', '粘贴 Webhook'],
+            },
+          }))
+          return
+        }
+        if (action === 'save_content_channel' && state.contentStudio?.settings) {
+          const chId = String(body.id || 'siliconflow')
+          state.contentStudio.settings.channels = [
+            ...(state.contentStudio.settings.channels ?? []),
+            { id: chId, name: String(body.name || chId), presetId: String(body.presetId || ''), baseUrl: String(body.baseUrl || ''), model: String(body.model || 'FLUX.1'), allowLocal: false, enabled: true, secretConfigured: true },
+          ]
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ ok: true, action, settings: state.contentStudio.settings, state }))
+          return
+        }
+        if (action === 'discover_content_models') {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({
+            ok: true,
+            action,
+            discoveredModels: { ok: true, baseUrl: String(body.baseUrl || ''), models: ['FLUX.1-dev', 'Kolors'], message: '成功获取 2 个可用模型' },
+            state,
+          }))
+          return
+        }
+        if (action === 'enhance_content_prompt') {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({
+            ok: true,
+            action,
+            enhancedPrompt: { enhancedPrompt: `${String(body.prompt || '')}，柔和棚拍主光`, addedElements: ['专业打光'] },
+          }))
+          return
+        }
+        if (action === 'open_external_url') {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ ok: true, action, external: { ok: true, url: String(body.url || ''), opened: true, message: '已在浏览器打开' } }))
           return
         }
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
@@ -714,6 +956,15 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     }
     await page.getByTestId('actionable-inbox').waitFor({ state: 'visible' })
     await page.getByText('禁止未授权表单提示小字').waitFor({ state: 'visible' })
+    await page.getByTestId('context-diet-card').waitFor({ state: 'visible' })
+    await page.getByTestId('workflow-trace-card').waitFor({ state: 'visible' })
+
+    // Create a custom Playbook via UI drawer
+    await page.getByTestId('playbook-create-btn').click()
+    await page.getByTestId('playbook-title-input').fill('发版冒烟剧本')
+    await page.getByTestId('playbook-save-btn').click()
+    await page.getByTestId('launch-card-custom-6').getByText('发版冒烟剧本').waitFor({ state: 'visible' })
+    expect(recordedActions.some(a => a.action === 'save_playbook')).toBe(true)
 
     if (shotDir) {
       await page.evaluate(() => {
@@ -739,7 +990,10 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.locator('[data-testid="doc-tree-node"][data-doc-path=".scale/content/alpha-post.md"]').click()
     await page.getByTestId('doc-editor-textarea').waitFor({ state: 'visible' })
     await page.getByTestId('doc-preview-pane').waitFor({ state: 'visible' })
+    await page.getByTestId('preview-toc').waitFor({ state: 'visible' })
     expect(await page.getByTestId('doc-preview-pane').textContent()).toContain('Project Alpha')
+    expect(await page.locator('[data-testid="doc-preview-pane"] .mm-svg').count()).toBeGreaterThanOrEqual(1)
+    expect(await page.locator('[data-testid="doc-preview-pane"] .md-table').count()).toBeGreaterThanOrEqual(1)
     await page.getByTestId('doc-editor-textarea').fill('# Alpha Content\n\n- **Verified** split preview')
     await page.waitForFunction(() => document.querySelector('[data-testid="doc-preview-pane"] strong')?.textContent === 'Verified')
     await page.getByTestId('doc-save-btn').click()
@@ -756,9 +1010,10 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
       await page.screenshot({ path: join(shotDir, 'm1-dark-delivery-doc-tree.png') })
     }
 
-    // 5. Switch Workspace via WorkspaceSwitcher & verify strict doc isolation
+    // 5. Switch Workspace via WorkspaceSwitcher & verify host discovery + strict doc isolation
     await page.getByTestId('workspace-switcher-btn').click()
     await page.getByTestId('workspace-switcher-menu').waitFor({ state: 'visible' })
+    await page.getByTestId('workspace-discovered-list').waitFor({ state: 'visible' })
     await page.locator('[data-testid="workspace-option-btn"][data-project-dir="f:/beta"]').click()
     await page.locator('[data-testid="doc-tree-node"][data-doc-path="docs/beta-only.md"]').waitFor({ state: 'visible' })
     expect(await page.locator('[data-testid="doc-tree-node"][data-doc-path="docs/alpha-arch.md"]').count()).toBe(0)
@@ -796,8 +1051,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
 
     await page.getByTestId('provider-toggle-gbrain').click()
     await page.getByTestId('provider-up-gbrain').click()
-    await page.getByTestId('memory-space-input').fill('alpha-space')
-    await page.getByTestId('memory-space-bind-btn').click()
+    await page.getByText('全局多源记忆引擎矩阵').waitFor({ state: 'visible' })
 
     await page.getByTestId('memory-recall-input').fill('鉴权幂等')
     await page.getByTestId('memory-recall-btn').click()
@@ -853,13 +1107,17 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('theme-btn-light').click()
     await page.goto(`${baseUrl}/#content`, { waitUntil: 'networkidle' })
 
-    // 1. Readiness strip + config guide drawer (no secrets exposed)
+    // 1. Readiness strip + Editable Content Config Drawer (test connection + save config)
     await page.getByTestId('content-readiness-bar').waitFor({ state: 'visible' })
     await page.getByTestId('content-config-btn').click()
-    await page.getByText('SUNO_API_KEY').waitFor({ state: 'visible' })
+    await page.getByTestId('content-image-model').fill('gpt-image-2')
+    await page.getByTestId('content-test-provider-btn').click()
+    await page.getByTestId('content-provider-test-result').waitFor({ state: 'visible' })
+    await page.getByTestId('content-save-config-btn').click()
+    expect(recordedActions.some(a => a.action === 'save_content_config')).toBe(true)
     await page.locator('.drawer-head button', { hasText: '关闭' }).click()
 
-    // 2. Track 1: WeChat 5-stage wizard + Dual Mode + draft split preview & save
+    // 2. Track 1: WeChat 5-stage wizard + 4-theme preview + phone toggle + draft push drawer
     await page.getByTestId('wechat-stage-write').click()
     await page.getByTestId('wechat-topic-input').fill('AI Agent 治理实践')
     await page.getByTestId('wechat-build-prompt-btn').click()
@@ -869,15 +1127,22 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
 
     await page.getByTestId('wechat-draft-item').first().click()
     await page.waitForFunction(() => document.querySelector('[data-testid="wechat-draft-preview"] strong')?.textContent === '正文')
+    await page.getByTestId('wechat-theme-select').selectOption('tech-minimal')
+    expect(recordedActions.some(a => a.action === 'preview_wechat_html')).toBe(true)
+    await page.getByTestId('wechat-phone-toggle').click()
     await page.getByTestId('wechat-save-draft-btn').click()
     expect(recordedActions.some(a => a.action === 'save_wechat_draft')).toBe(true)
+    await page.getByTestId('wechat-push-open-btn').click()
+    await page.getByTestId('wechat-push-dryrun-btn').click()
+    await page.getByTestId('wechat-push-result').waitFor({ state: 'visible' })
+    await page.locator('.drawer-head button', { hasText: '关闭' }).first().click()
 
     if (shotDir) {
       await page.evaluate(() => { const el = document.querySelector('main.content'); if (el) el.scrollTop = 0 })
       await page.screenshot({ path: join(shotDir, 'm3-light-content-wechat.png') })
     }
 
-    // 3. Track 2: AI Image + Cost Estimate + Generate + Asset Gallery
+    // 3. Track 2: AI Image + Cost Estimate + Generate + Asset Gallery & Lightbox
     await page.locator('.subtab', { hasText: 'AI 生图' }).click()
     await page.getByTestId('image-prompt-input').fill('SCALE Studio 架构封面')
     await page.getByTestId('image-estimate-btn').click()
@@ -885,10 +1150,16 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     expect(await page.getByTestId('image-estimate-pill').textContent()).toContain('0.42')
     await page.getByTestId('image-create-btn').click()
     await page.getByText('SCALE Studio 架构封面').first().waitFor({ state: 'visible' })
+    await page.getByTestId('media-lightbox-open').first().click()
+    await page.getByTestId('media-lightbox').waitFor({ state: 'visible' })
+    await page.getByTestId('media-lightbox-close').click()
     await page.getByTestId('copy-asset-ref-btn').first().click()
 
-    // 4. Track 3: Video & Storyboard + Approval + Export Package
+    // 4. Track 3: Video & Storyboard + Director Pre-Plan + Approval + Export Package
     await page.locator('.subtab', { hasText: '视频与分镜' }).click()
+    await page.getByTestId('video-prompt-input').fill('30 秒发布片')
+    await page.getByTestId('director-plan-btn').click()
+    await page.getByTestId('director-shot-card').first().waitFor({ state: 'visible' })
     await page.getByTestId('video-approvals-card').waitFor({ state: 'visible' })
     await page.getByTestId('approval-approve-btn').click()
     expect(recordedActions.some(a => a.action === 'decide_content_approval' && a.approve === true)).toBe(true)
@@ -931,21 +1202,30 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('feishu-bind-chat-btn').click()
     expect(recordedActions.some(a => a.action === 'save_im_channel' && a.targetId === 'oc_alpha_1')).toBe(true)
 
-    // 2. 6 IM closed-loop scenarios + Daily Digest preview + test message
+    // 2. Multi-IM Matrix (7 channels, clear descriptions) + configure WeCom with $ENV_VAR masked ref & Vault option
+    await page.getByTestId('im-channels-matrix').waitFor({ state: 'visible' })
+    await page.getByTestId('im-channel-card-wechat-readonly').getByText('只读情报').waitFor({ state: 'visible' })
+    await page.getByTestId('im-channel-card-discord').waitFor({ state: 'visible' })
+    await page.getByTestId('im-channel-config-wecom').click()
+    await page.getByTestId('im-secret-vault-input').waitFor({ state: 'visible' })
+    await page.getByTestId('im-cred-mode-env').click()
+    await page.getByTestId('im-secret-ref-input').fill('$WECOM_WEBHOOK_URL')
+    await page.getByTestId('im-channel-save-btn').click()
+    expect(recordedActions.some(a => a.action === 'save_im_channel' && a.kind === 'wecom' && a.secretRef === '$WECOM_WEBHOOK_URL')).toBe(true)
+
+    // 3. IM Governance (off/observe/auto) + 6 IM closed-loop scenarios + Daily Digest preview + Outbox receipts
     await page.getByTestId('im-scenarios-board').waitFor({ state: 'visible' })
+    await page.getByTestId('im-accept-auto').click()
+    await page.getByTestId('im-governance-save-btn').click()
+    expect(recordedActions.some(a => a.action === 'save_im_governance')).toBe(true)
     await page.getByTestId('im-scenario-contentCreationTrigger').click()
     expect(recordedActions.some(a => a.action === 'save_im_scenarios')).toBe(true)
     await page.getByTestId('preview-digest-btn').click()
     await page.getByTestId('digest-preview-card').waitFor({ state: 'visible' })
     expect(await page.getByTestId('digest-preview-card').textContent()).toContain('SCALE 每日巡检日报')
-
-    // 3. Multi-IM Matrix: configure WeCom with $ENV_VAR masked ref & test connectivity
-    await page.getByTestId('im-channels-matrix').waitFor({ state: 'visible' })
-    await page.getByTestId('im-channel-card-wechat-readonly').getByText('只读情报').waitFor({ state: 'visible' })
-    await page.getByTestId('im-channel-config-wecom').click()
-    await page.getByTestId('im-secret-ref-input').fill('$WECOM_WEBHOOK_URL')
-    await page.getByTestId('im-channel-save-btn').click()
-    expect(recordedActions.some(a => a.action === 'save_im_channel' && a.kind === 'wecom' && a.secretRef === '$WECOM_WEBHOOK_URL')).toBe(true)
+    await page.getByTestId('im-outbox-panel').waitFor({ state: 'visible' })
+    await page.getByTestId('im-outbox-retry-outbox-1').click()
+    expect(recordedActions.some(a => a.action === 'retry_im_outbox' && a.receiptId === 'outbox-1')).toBe(true)
 
     if (shotDir) {
       await page.evaluate(() => { const el = document.querySelector('main.content'); if (el) el.scrollTop = 0 })
@@ -965,6 +1245,54 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
       await page.evaluate((h) => { window.location.hash = h }, hash)
       await page.waitForTimeout(40)
     }
+    expect(pageErrors).toEqual([])
+  }, 60000)
+
+  it('renders Studio v4 host isolation filter, session picker modal, IM QR onboarding & 3-column Content Workbench', async () => {
+    state = buildStateForProject(workspaces, wsAlpha, 'alpha')
+    recordedActions.length = 0
+    await page.goto(`${baseUrl}/#overview`, { waitUntil: 'networkidle' })
+
+    // 1. Host filter pills + SessionPickerModal
+    await page.getByTestId('workspace-switcher-btn').click()
+    await page.getByTestId('host-filter-dsh').click()
+    await page.getByTestId('open-session-picker-btn').click()
+    await page.getByTestId('session-picker-modal').waitFor({ state: 'visible' })
+    await page.getByTestId('session-host-tab-dsh').click()
+    await page.getByText('DSH 原型评审').waitFor({ state: 'visible' })
+    await page.locator('[data-testid="session-picker-modal"] button').first().click()
+
+    // 2. IM QR Onboarding Modal (default subtab '飞书与外部通道') & Host isolated sessions card ('Agent 控制队列')
+    await page.goto(`${baseUrl}/#integrations`, { waitUntil: 'networkidle' })
+    await page.getByTestId('im-channel-guide-slack').click()
+    await page.getByTestId('im-onboarding-modal-slack').waitFor({ state: 'visible' })
+    await page.getByTestId('im-onboarding-qr-box').waitFor({ state: 'visible' })
+    await page.getByTestId('im-modal-console-btn-slack').click()
+    expect(recordedActions.some(a => a.action === 'open_external_url')).toBe(true)
+    await page.locator('[data-testid="im-onboarding-modal-slack"] button').first().click()
+    await page.locator('.subtab', { hasText: 'Agent 控制队列' }).click()
+    await page.getByTestId('host-sessions-isolation-card').waitFor({ state: 'visible' })
+
+    // 3. Content Studio v4: 11 presets + 3-column workbench + templates + inspiration + diagnostics
+    await page.goto(`${baseUrl}/#content`, { waitUntil: 'networkidle' })
+    await page.getByTestId('content-config-btn').click()
+    await page.getByTestId('content-preset-grid').waitFor({ state: 'visible' })
+    await page.getByTestId('preset-chip-siliconflow').click()
+    await page.getByTestId('content-save-channel-btn').click()
+    expect(recordedActions.some(a => a.action === 'save_content_channel')).toBe(true)
+    await page.locator('.drawer-head button', { hasText: '关闭' }).click()
+
+    await page.locator('.subtab', { hasText: 'AI 生图' }).click()
+    await page.getByTestId('image-workbench-grid').waitFor({ state: 'visible' })
+    await page.getByTestId('studio-param-pills').waitFor({ state: 'visible' })
+    await page.getByTestId('inspiration-wall').waitFor({ state: 'visible' })
+    await page.getByTestId('studio-history-rail').waitFor({ state: 'visible' })
+    await page.getByTestId('inspiration-card-insp-1').click()
+    await page.getByTestId('image-enhance-btn').click()
+    expect(recordedActions.some(a => a.action === 'enhance_content_prompt')).toBe(true)
+
+    await page.getByTestId('content-diagnostics-btn').click()
+    await page.getByTestId('content-diagnostics-drawer').waitFor({ state: 'visible' })
     expect(pageErrors).toEqual([])
   }, 60000)
 })

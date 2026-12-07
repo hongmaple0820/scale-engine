@@ -1,7 +1,10 @@
 import { useState } from 'preact/hooks'
+import { ContextDietCard } from '../components/ContextDietCard'
 import { HealPreviewDrawer } from '../components/HealPreviewDrawer'
-import { Icon, type IconName } from '../components/Icon'
+import { Icon } from '../components/Icon'
+import { PlaybooksSection } from '../components/PlaybooksSection'
 import { ScoreRing, Sparkline } from '../components/Sparkline'
+import { WorkflowTraceCard } from '../components/WorkflowTraceCard'
 import { buildHealthScoreTrend } from '../utils/sparklineUtils'
 import type {
   AppActionResponse,
@@ -19,64 +22,6 @@ interface HomeViewProps {
   onToast: (text: string, tone?: 'ok' | 'error') => void
 }
 
-interface ScenarioCardDef {
-  id: string
-  title: string
-  summary: string
-  icon: IconName
-  domain: WorkspaceDomainId
-  subTab: string
-  buildPrompt: (projectDir: string) => string
-}
-
-const SCENARIO_CARDS: readonly ScenarioCardDef[] = [
-  {
-    id: 'delivery',
-    title: '研发交付闭环',
-    summary: '项目分区文档树、Artifact 状态机、AgentOS 队列与 Shield 防线。',
-    icon: 'layers',
-    domain: 'delivery',
-    subTab: 'documents',
-    buildPrompt: dir => `在项目 ${dir} 执行研发交付闭环：检查 docs/ 与 .scale/ 规范文档，创建或推进 AgentOS 任务并验证门禁。`,
-  },
-  {
-    id: 'memory',
-    title: '记忆沉淀与防线',
-    summary: '检索 MemoryBrain 项目记忆节点，审核决策/踩坑并同步规则。',
-    icon: 'book',
-    domain: 'memory-prompts',
-    subTab: 'memory',
-    buildPrompt: dir => `梳理项目 ${dir} 近期踩坑与架构决策，沉淀为 MemoryBrain 节点并完成采纳审核。`,
-  },
-  {
-    id: 'prompts',
-    title: 'Prompt 结构化工坊',
-    summary: '将零散需求提炼为带上下文约束与验收标准的工程化 Prompt。',
-    icon: 'sparkles',
-    domain: 'memory-prompts',
-    subTab: 'prompts',
-    buildPrompt: dir => `针对项目 ${dir} 当前待开发需求，使用 SCALE 阶段模板生成结构化工程 Prompt 与验收标准。`,
-  },
-  {
-    id: 'content',
-    title: '内容与多媒体工坊',
-    summary: '围绕当前项目生成图文封面、分镜脚本文档与媒体渲染任务。',
-    icon: 'palette',
-    domain: 'content',
-    subTab: 'media',
-    buildPrompt: dir => `为项目 ${dir} 规划内容发布物料：在 .scale/content/ 编写 Markdown 草稿并生成配套视觉任务。`,
-  },
-  {
-    id: 'governance',
-    title: '通道协同与宿主同步',
-    summary: '管理 23 类 AI 宿主插件同步、L3 进化审核与飞书控制队列。',
-    icon: 'sliders',
-    domain: 'channels-governance',
-    subTab: 'agents',
-    buildPrompt: dir => `检查项目 ${dir} 的工程规范同步覆盖率、待审进化候选及飞书/Agent 控制通道连通状态。`,
-  },
-]
-
 async function copyText(text: string): Promise<boolean> {
   try {
     if (navigator?.clipboard?.writeText) {
@@ -89,152 +34,50 @@ async function copyText(text: string): Promise<boolean> {
   return false
 }
 
-function LaunchCardsSection({
-  projectDir,
-  hasSession,
-  busy,
-  onOpen,
-  onCopy,
-  onDispatch,
-}: {
-  projectDir: string
-  hasSession: boolean
-  busy: boolean
-  onOpen: (card: ScenarioCardDef) => void
-  onCopy: (card: ScenarioCardDef) => void
-  onDispatch: (card: ScenarioCardDef) => void
-}) {
-  return (
-    <div class="card">
-      <div class="card-head">
-        <h3 class="card-title">五大场景一键启动</h3>
-        <span class="mono">{projectDir || '未绑定工作区'}</span>
-      </div>
-      <div class="launch-grid">
-        {SCENARIO_CARDS.map((card) => (
-          <div key={card.id} class="launch-card" data-testid={`launch-card-${card.id}`}>
-            <div>
-              <div class="launch-head">
-                <div class="launch-title-wrap">
-                  <span class="launch-ico"><Icon name={card.icon} size={15} /></span>
-                  <span>{card.title}</span>
-                </div>
-              </div>
-              <div class="launch-desc" style={{ marginTop: '8px' }}>{card.summary}</div>
-            </div>
-            <div class="launch-foot">
-              <button
-                type="button"
-                class="btn btn-primary btn-sm"
-                data-testid={`launch-open-${card.id}`}
-                onClick={() => onOpen(card)}
-              >
-                <Icon name="arrowRight" size={13} />
-                <span>打开</span>
-              </button>
-              <div class="row-actions">
-                <button
-                  type="button"
-                  class="btn btn-ghost btn-sm"
-                  data-testid={`launch-copy-${card.id}`}
-                  onClick={() => onCopy(card)}
-                >
-                  <Icon name="copy" size={13} />
-                  <span>复制</span>
-                </button>
-                {hasSession ? (
-                  <button
-                    type="button"
-                    class="btn btn-soft btn-sm"
-                    disabled={busy}
-                    data-testid={`launch-dispatch-${card.id}`}
-                    onClick={() => onDispatch(card)}
-                  >
-                    <Icon name="play" size={12} />
-                    <span>下发</span>
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function InboxHealthCheckRows({
-  checks,
-  busy,
-  onNavigate,
-  onPreviewHeal,
-}: {
-  checks: StudioAppState['health']['checks']
-  busy: boolean
-  onNavigate: (domain: WorkspaceDomainId, subTab?: string) => void
-  onPreviewHeal: (checkIds?: string[]) => void
-}) {
-  return (
-    <>
-      {checks.map(chk => (
-        <div key={chk.id} class="row-card">
-          <div class="row-main">
-            <div class="row-title">
-              <span class={`dot dot-${chk.status}`} />
-              <span>{chk.title}</span>
-              <span class="pill pill-accent">{chk.tier}</span>
-            </div>
-            <div class="row-sub">{chk.summary}</div>
-          </div>
-          {chk.autoHealable ? (
-            <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => onPreviewHeal([chk.id])}>
-              预览修复
-            </button>
-          ) : (
-            <button
-              type="button"
-              class="btn btn-ghost btn-sm"
-              onClick={() => onNavigate('channels-governance', chk.actionTab === 'overview' ? 'standards' : chk.actionTab)}
-            >
-              去处理
-            </button>
-          )}
-        </div>
-      ))}
-    </>
-  )
-}
-
 function ActionableInboxPanel({
   state,
   busy,
   onOpenShield,
   onNavigate,
   onPreviewHeal,
+  onDecideApproval,
 }: {
   state: StudioAppState
   busy: boolean
   onOpenShield: (query?: string) => void
   onNavigate: (domain: WorkspaceDomainId, subTab?: string) => void
   onPreviewHeal: (checkIds?: string[]) => void
+  onDecideApproval: (approvalId: string, approve: boolean) => void
 }) {
   const blockedTasks = state.workflow.tasks.filter(t => t.status === 'blocked' || t.status === 'failed')
   const pendingEvo = state.evolution.candidates.filter(c => c.status === 'pending-review')
+  const pendingMedia = (state.contentStudio?.approvals ?? []).filter(a => a.status === 'pending')
+  const failedOutbox = (state.imHub?.outbox ?? []).filter(r => r.status === 'failed')
   const warnChecks = state.health.checks.filter(c => c.status !== 'ok')
-  const totalCount = blockedTasks.length + pendingEvo.length + warnChecks.length
+  const totalCount = blockedTasks.length + pendingEvo.length + pendingMedia.length + failedOutbox.length + warnChecks.length
+
+  if (totalCount === 0) {
+    return (
+      <div class="quiet-banner" data-testid="actionable-inbox" data-quiet="true">
+        <div class="row-actions">
+          <span class="dot dot-ok" />
+          <strong>现在无需人工介入</strong>
+          <span class="row-sub">无阻塞任务、待批预算、待审进化或自愈告警（Quiet-by-Default）</span>
+        </div>
+        <span class="pill pill-ok num">0 项待办</span>
+      </div>
+    )
+  }
 
   return (
-    <div class="card" data-testid="actionable-inbox">
+    <div class="card" data-testid="actionable-inbox" data-quiet="false">
       <div class="card-head">
-        <h3 class="card-title">待办收件箱</h3>
-        <span class={`pill ${totalCount > 0 ? 'pill-warn' : 'pill-ok'} num`}>{`${totalCount} 项待处理`}</span>
+        <div class="row-actions">
+          <h3 class="card-title">1. 现在需要你处理</h3>
+          <span class="pill pill-warn num">{`${totalCount} 项待拍板`}</span>
+        </div>
       </div>
       <div class="list">
-        {totalCount === 0 ? (
-          <div class="row-card">
-            <span class="row-sub">当前工作区无阻塞任务、待审进化或自愈告警</span>
-          </div>
-        ) : null}
         {blockedTasks.map(task => (
           <div key={task.taskId} class="row-card">
             <div class="row-main">
@@ -242,6 +85,18 @@ function ActionableInboxPanel({
               <div class="row-sub mono">{task.taskId}</div>
             </div>
             <button type="button" class="btn btn-danger btn-sm" onClick={() => onOpenShield(task.taskId)}>查看 Shield</button>
+          </div>
+        ))}
+        {pendingMedia.map(ap => (
+          <div key={ap.id} class="row-card">
+            <div class="row-main">
+              <div class="row-title"><span class="pill pill-warn">内容费用审批</span><span class="mono">{ap.taskId}</span></div>
+              <div class="row-sub">{ap.estimatedCny !== undefined && ap.estimatedCny !== null ? `预估费用 ¥${ap.estimatedCny}` : '未知定价，需人工放行'}</div>
+            </div>
+            <div class="row-actions">
+              <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => onDecideApproval(ap.id, true)}>批准</button>
+              <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => onDecideApproval(ap.id, false)}>驳回</button>
+            </div>
           </div>
         ))}
         {pendingEvo.map(cand => (
@@ -253,7 +108,28 @@ function ActionableInboxPanel({
             <button type="button" class="btn btn-ghost btn-sm" onClick={() => onNavigate('channels-governance', 'evolution')}>去审核</button>
           </div>
         ))}
-        <InboxHealthCheckRows checks={warnChecks} busy={busy} onNavigate={onNavigate} onPreviewHeal={onPreviewHeal} />
+        {failedOutbox.map(r => (
+          <div key={r.id} class="row-card">
+            <div class="row-main">
+              <div class="row-title"><span class="pill pill-error">IM 投递失败</span><span>{`[${r.kind}] ${r.text}`}</span></div>
+              <div class="row-sub">{r.error ?? r.summary}</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" onClick={() => onNavigate('channels-governance', 'channels')}>去重试</button>
+          </div>
+        ))}
+        {warnChecks.map(chk => (
+          <div key={chk.id} class="row-card">
+            <div class="row-main">
+              <div class="row-title"><span class={`dot dot-${chk.status}`} /><span>{chk.title}</span><span class="pill pill-accent">{chk.tier}</span></div>
+              <div class="row-sub">{chk.summary}</div>
+            </div>
+            {chk.autoHealable ? (
+              <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => onPreviewHeal([chk.id])}>预览修复</button>
+            ) : (
+              <button type="button" class="btn btn-ghost btn-sm" onClick={() => onNavigate('channels-governance', chk.actionTab === 'overview' ? 'standards' : chk.actionTab)}>去处理</button>
+            )}
+          </div>
+        ))}
       </div>
     </div>
   )
@@ -281,7 +157,7 @@ function HomeHeroAndKpis({
           <ScoreRing score={state.health.score} status={state.health.status} />
           <div>
             <div class="row-title">
-              <span>治理控制面健康度</span>
+              <span>2. 系统健康与 Token 效能</span>
               <span class={`pill pill-${state.health.status === 'ok' ? 'ok' : state.health.status === 'error' ? 'error' : 'warn'}`}>{statusLabel}</span>
               {state.health.autoHealedL1?.length ? <span class="pill pill-ok">{`L1 已自动修复 ${state.health.autoHealedL1.length} 项`}</span> : null}
             </div>
@@ -309,7 +185,7 @@ function HomeHeroAndKpis({
           <span class="kpi-label">待审核进化候选</span><span class="kpi-val">{String(pendingEvo)}</span><span class="row-sub num">{`总候选 ${state.evolution.candidates.length} 条`}</span>
         </button>
         <button type="button" class="kpi" onClick={() => onNavigate('channels-governance', 'agents')}>
-          <span class="kpi-label">宿主平台覆盖</span><span class="kpi-val">{`${installedAgents}/${state.agents.length}`}</span><span class="row-sub num">{`节省 ${state.commandCenter.metrics.commandRuns.savedEstimatedTokens.toLocaleString()} tokens`}</span>
+          <span class="kpi-label">宿主覆盖与省 Token</span><span class="kpi-val">{`${installedAgents}/${state.agents.length}`}</span><span class="row-sub num">{`节省 ${state.commandCenter.metrics.commandRuns.savedEstimatedTokens.toLocaleString()} tokens`}</span>
         </button>
       </div>
     </>
@@ -338,7 +214,7 @@ function HealthTrendCard({ score, trend }: { score: number; trend: Array<{ date:
   )
 }
 
-/** 场景化首页 Launchpad：治理评分环、7 日健康趋势、五大场景启动卡与待办收件箱。 */
+/** Superagent 三问式场景总览首页：1. 需要我处理吗(Quiet-by-Default) → 2. 系统健康与 Context Diet → 3. 剧本启动与链路追踪。 */
 export function HomeView({ state, busy, onNavigate, onOpenShield, onRunAction, onToast }: HomeViewProps) {
   const [healPreview, setHealPreview] = useState<SelfHealPlanPreview | null>(null)
   const activeDir = state.workspace.activeWorkspace?.projectDir ?? state.workspace.activeDir ?? state.projectDir ?? '当前项目'
@@ -356,23 +232,27 @@ export function HomeView({ state, busy, onNavigate, onOpenShield, onRunAction, o
     await onRunAction('run_self_heal', ids?.length ? { checkIds: ids } : {}, '分级自愈已执行')
   }
 
-  const handleCopyPrompt = async (card: ScenarioCardDef) => {
-    const prompt = card.buildPrompt(activeDir)
-    const copied = await copyText(prompt)
-    onToast(copied ? `已复制「${card.title}」Agent 指令` : `指令已就绪：${prompt}`, 'ok')
+  const copyPromptToast = async (label: string, text: string) => {
+    const ok = await copyText(text)
+    onToast(ok ? `已复制「${label}」指令` : `指令已就绪：${text}`, 'ok')
   }
 
-  const handleDispatchPrompt = async (card: ScenarioCardDef) => {
+  const dispatchPrompt = async (label: string, text: string) => {
     if (!defaultSession) return
-    await onRunAction('send_control_message', {
-      sessionId: defaultSession.sessionId,
-      text: card.buildPrompt(activeDir),
-      dryRun: defaultSession.mode === 'dry-run',
-    }, `已向会话 ${defaultSession.name} 下发「${card.title}」指令`)
+    await onRunAction('send_control_message', { sessionId: defaultSession.sessionId, text, dryRun: defaultSession.mode === 'dry-run' }, `已向会话 ${defaultSession.name} 下发「${label}」`)
   }
 
   return (
     <>
+      <ActionableInboxPanel
+        state={state}
+        busy={busy}
+        onOpenShield={onOpenShield}
+        onNavigate={onNavigate}
+        onPreviewHeal={ids => void openHealPreview(ids)}
+        onDecideApproval={(id, approve) => void onRunAction('decide_content_approval', { approvalId: id, approve }, approve ? '已批准内容任务' : '已驳回内容任务')}
+      />
+
       <HomeHeroAndKpis
         state={state}
         busy={busy}
@@ -381,26 +261,36 @@ export function HomeView({ state, busy, onNavigate, onOpenShield, onRunAction, o
         onDiagnose={() => void onRunAction('diagnose_health', {}, '已完成 6 项治理体检')}
         onOpenHeal={() => void openHealPreview()}
       />
-      <div class="home-grid">
-        <div class="stack" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <LaunchCardsSection
-            projectDir={activeDir}
-            hasSession={Boolean(defaultSession)}
-            busy={busy}
-            onOpen={card => onNavigate(card.domain, card.subTab)}
-            onCopy={card => void handleCopyPrompt(card)}
-            onDispatch={card => void handleDispatchPrompt(card)}
-          />
-          <HealthTrendCard score={state.health.score} trend={healthTrend} />
-        </div>
-        <ActionableInboxPanel
-          state={state}
+
+      <div class="content-split">
+        <ContextDietCard
+          report={state.contextDiet}
           busy={busy}
-          onOpenShield={onOpenShield}
-          onNavigate={onNavigate}
-          onPreviewHeal={ids => void openHealPreview(ids)}
+          onRefresh={() => void onRunAction('analyze_context_diet', {}, 'Context Diet 体检已刷新')}
+          onCopyPrompt={p => void copyPromptToast('Context Diet 瘦身', p)}
+          onDispatchPrompt={defaultSession ? (p => void dispatchPrompt('Context Diet 瘦身', p)) : undefined}
         />
+        <HealthTrendCard score={state.health.score} trend={healthTrend} />
       </div>
+
+      <PlaybooksSection
+        playbooks={state.playbooks}
+        projectDir={activeDir}
+        hasSession={Boolean(defaultSession)}
+        busy={busy}
+        onOpen={(domain, subTab) => onNavigate(domain, subTab)}
+        onCopy={(title, prompt) => void copyPromptToast(title, prompt)}
+        onDispatch={(title, prompt) => void dispatchPrompt(title, prompt)}
+        onSavePlaybook={async input => {
+          await onRunAction('save_playbook', input as unknown as Record<string, unknown>, `已保存剧本「${input.title}」`)
+        }}
+        onDeletePlaybook={async id => {
+          await onRunAction('delete_playbook', { id }, '已删除自定义剧本')
+        }}
+      />
+
+      <WorkflowTraceCard state={state} onNavigate={onNavigate} />
+
       <HealPreviewDrawer preview={healPreview} busy={busy} onClose={() => setHealPreview(null)} onExecute={() => void executeHealedPlan()} />
     </>
   )

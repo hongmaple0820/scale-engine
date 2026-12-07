@@ -65,5 +65,6 @@ try {
   } catch {
     // ignore logging failure
   }
-  process.stdout.write('{}')
+  const { event, claude } = parseArgs(process.argv.slice(2))
+  process.stdout.write(event === 'PreToolUse' && !claude ? '{"decision":"allow"}' : '{}')
 }

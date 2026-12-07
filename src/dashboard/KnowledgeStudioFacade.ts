@@ -46,6 +46,21 @@ export interface KnowledgeMemoryItem {
   updatedAt: string
 }
 
+/** 预览文件语义类型。 */
+export type PreviewDocumentKind =
+  | 'markdown'
+  | 'json'
+  | 'yaml'
+  | 'csv'
+  | 'html'
+  | 'svg'
+  | 'diff'
+  | 'image'
+  | 'video'
+  | 'audio'
+  | 'code'
+  | 'text'
+
 /** 项目文档所属分区。 */
 export type ProjectDocGroup = 'root' | 'docs' | 'reports' | 'content'
 
@@ -55,6 +70,7 @@ export interface ProjectDocItem {
   name: string
   bytes: number
   group: ProjectDocGroup
+  kind?: PreviewDocumentKind
 }
 
 /** 项目文档树节点（目录或 Markdown 文件）。 */
@@ -121,6 +137,46 @@ function resolveScaleRoot(projectDir: string, scaleDir?: string): string {
 }
 
 const MAX_DOCS_PER_GROUP = 60
+const MAX_TEXT_PREVIEW_BYTES = 512 * 1024
+const MAX_BINARY_PREVIEW_BYTES = 5 * 1024 * 1024
+
+const PREVIEW_META_BY_EXT: Record<string, { kind: PreviewDocumentKind; mimeType: string; binary?: boolean }> = {
+  '.md': { kind: 'markdown', mimeType: 'text/markdown; charset=utf-8' },
+  '.markdown': { kind: 'markdown', mimeType: 'text/markdown; charset=utf-8' },
+  '.json': { kind: 'json', mimeType: 'application/json; charset=utf-8' },
+  '.yaml': { kind: 'yaml', mimeType: 'application/yaml; charset=utf-8' },
+  '.yml': { kind: 'yaml', mimeType: 'application/yaml; charset=utf-8' },
+  '.csv': { kind: 'csv', mimeType: 'text/csv; charset=utf-8' },
+  '.tsv': { kind: 'csv', mimeType: 'text/tab-separated-values; charset=utf-8' },
+  '.html': { kind: 'html', mimeType: 'text/html; charset=utf-8' },
+  '.htm': { kind: 'html', mimeType: 'text/html; charset=utf-8' },
+  '.svg': { kind: 'svg', mimeType: 'image/svg+xml' },
+  '.diff': { kind: 'diff', mimeType: 'text/x-diff; charset=utf-8' },
+  '.patch': { kind: 'diff', mimeType: 'text/x-diff; charset=utf-8' },
+  '.txt': { kind: 'text', mimeType: 'text/plain; charset=utf-8' },
+  '.log': { kind: 'text', mimeType: 'text/plain; charset=utf-8' },
+  '.ts': { kind: 'code', mimeType: 'text/typescript; charset=utf-8' },
+  '.tsx': { kind: 'code', mimeType: 'text/tsx; charset=utf-8' },
+  '.js': { kind: 'code', mimeType: 'text/javascript; charset=utf-8' },
+  '.mjs': { kind: 'code', mimeType: 'text/javascript; charset=utf-8' },
+  '.css': { kind: 'code', mimeType: 'text/css; charset=utf-8' },
+  '.png': { kind: 'image', mimeType: 'image/png', binary: true },
+  '.jpg': { kind: 'image', mimeType: 'image/jpeg', binary: true },
+  '.jpeg': { kind: 'image', mimeType: 'image/jpeg', binary: true },
+  '.webp': { kind: 'image', mimeType: 'image/webp', binary: true },
+  '.gif': { kind: 'image', mimeType: 'image/gif', binary: true },
+  '.mp4': { kind: 'video', mimeType: 'video/mp4', binary: true },
+  '.webm': { kind: 'video', mimeType: 'video/webm', binary: true },
+  '.mp3': { kind: 'audio', mimeType: 'audio/mpeg', binary: true },
+  '.wav': { kind: 'audio', mimeType: 'audio/wav', binary: true },
+}
+
+function getPreviewMeta(filePath: string): { kind: PreviewDocumentKind; mimeType: string; binary: boolean } {
+  const ext = extname(filePath).toLowerCase()
+  const found = PREVIEW_META_BY_EXT[ext]
+  if (found) return { ...found, binary: Boolean(found.binary) }
+  return { kind: 'text', mimeType: 'text/plain; charset=utf-8', binary: false }
+}
 
 function isValidProjectRoot(projectDir: string | null | undefined, homeDir?: string): projectDir is string {
   if (!projectDir || !projectDir.trim() || !existsSync(projectDir)) return false
@@ -131,7 +187,7 @@ function isValidProjectRoot(projectDir: string | null | undefined, homeDir?: str
   }
 }
 
-function walkMarkdownFiles(baseDir: string, rootDir: string, group: ProjectDocGroup, out: ProjectDocItem[], depth = 0): void {
+function walkProjectFiles(baseDir: string, rootDir: string, group: ProjectDocGroup, out: ProjectDocItem[], depth = 0): void {
   if (!existsSync(baseDir) || depth > 4 || out.length >= MAX_DOCS_PER_GROUP) return
   let entries
   try {
@@ -145,28 +201,30 @@ function walkMarkdownFiles(baseDir: string, rootDir: string, group: ProjectDocGr
     const abs = join(baseDir, entry.name)
     if (entry.isDirectory()) {
       if (entry.name === 'node_modules' || entry.name === 'dist') continue
-      walkMarkdownFiles(abs, rootDir, group, out, depth + 1)
-    } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
-      try {
-        const rel = relative(rootDir, abs).replace(/\\/g, '/')
-        if (!rel || rel.startsWith('..') || isAbsolute(rel)) continue
-        const lower = rel.toLowerCase()
-        if (lower.startsWith('.env') || lower.includes('/.env') || lower.includes('secrets/')) continue
-        out.push({ path: rel, name: entry.name, bytes: statSync(abs).size, group })
-      } catch {
-        // skip unreadable stat
-      }
+      walkProjectFiles(abs, rootDir, group, out, depth + 1)
+      continue
+    }
+    const ext = extname(entry.name).toLowerCase()
+    if (!entry.isFile() || !(ext in PREVIEW_META_BY_EXT)) continue
+    try {
+      const rel = relative(rootDir, abs).replace(/\\/g, '/')
+      if (!rel || rel.startsWith('..') || isAbsolute(rel)) continue
+      const lower = rel.toLowerCase()
+      if (lower.startsWith('.env') || lower.includes('/.env') || lower.includes('secrets/')) continue
+      out.push({ path: rel, name: entry.name, bytes: statSync(abs).size, group, kind: getPreviewMeta(rel).kind })
+    } catch {
+      // skip unreadable stat
     }
   }
 }
 
 function collectGroupItems(absRoot: string, scaleRoot: string): Record<ProjectDocGroup, ProjectDocItem[]> {
   const rootItems: ProjectDocItem[] = []
-  for (const name of ['README.md', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'CHANGELOG.md']) {
+  for (const name of ['README.md', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'CHANGELOG.md', 'package.json']) {
     const abs = join(absRoot, name)
     if (!existsSync(abs)) continue
     try {
-      rootItems.push({ path: name, name, bytes: statSync(abs).size, group: 'root' })
+      rootItems.push({ path: name, name, bytes: statSync(abs).size, group: 'root', kind: getPreviewMeta(name).kind })
     } catch {
       // skip unreadable root doc
     }
@@ -174,9 +232,9 @@ function collectGroupItems(absRoot: string, scaleRoot: string): Record<ProjectDo
   const docsItems: ProjectDocItem[] = []
   const reportItems: ProjectDocItem[] = []
   const contentItems: ProjectDocItem[] = []
-  walkMarkdownFiles(join(absRoot, 'docs'), absRoot, 'docs', docsItems)
-  walkMarkdownFiles(join(scaleRoot, 'reports', 'workflow'), absRoot, 'reports', reportItems)
-  walkMarkdownFiles(join(scaleRoot, 'content'), absRoot, 'content', contentItems)
+  walkProjectFiles(join(absRoot, 'docs'), absRoot, 'docs', docsItems)
+  walkProjectFiles(join(scaleRoot, 'reports', 'workflow'), absRoot, 'reports', reportItems)
+  walkProjectFiles(join(scaleRoot, 'content'), absRoot, 'content', contentItems)
   return { root: rootItems, docs: docsItems, reports: reportItems, content: contentItems }
 }
 
@@ -408,15 +466,54 @@ function resolveSafeProjectDocPath(projectDir: string, relPath: string): { absPa
   return { absPath: absTarget, relNorm: cleaned }
 }
 
-/** 安全读取当前工作区内的 Markdown / 文档文件。 */
+/** 安全读取当前工作区内的多格式文档与媒体预览内容（含 MIME、二进制 Data URI 与截断状态）。 */
 export function readProjectDocumentAction(options: {
   projectDir: string
   relPath: string
-}): { path: string; content: string; bytes: number } {
+}): {
+  path: string
+  content: string
+  bytes: number
+  kind: PreviewDocumentKind
+  mimeType: string
+  dataUri?: string
+  truncated?: boolean
+  editable: boolean
+} {
   const { absPath, relNorm } = resolveSafeProjectDocPath(options.projectDir, options.relPath)
   if (!existsSync(absPath)) throw new Error(`文档不存在: ${relNorm}`)
-  const content = readFileSync(absPath, 'utf-8')
-  return { path: relNorm, content, bytes: Buffer.byteLength(content, 'utf-8') }
+  const st = statSync(absPath)
+  const meta = getPreviewMeta(relNorm)
+  const editable = extname(relNorm).toLowerCase() === '.md'
+
+  if (meta.binary) {
+    if (st.size > MAX_BINARY_PREVIEW_BYTES) {
+      return { path: relNorm, content: '', bytes: st.size, kind: meta.kind, mimeType: meta.mimeType, truncated: true, editable: false }
+    }
+    const base64 = readFileSync(absPath).toString('base64')
+    return {
+      path: relNorm,
+      content: '',
+      bytes: st.size,
+      kind: meta.kind,
+      mimeType: meta.mimeType,
+      dataUri: `data:${meta.mimeType};base64,${base64}`,
+      editable: false,
+    }
+  }
+
+  const rawBuf = readFileSync(absPath)
+  const truncated = rawBuf.length > MAX_TEXT_PREVIEW_BYTES
+  const content = (truncated ? rawBuf.subarray(0, MAX_TEXT_PREVIEW_BYTES) : rawBuf).toString('utf-8')
+  return {
+    path: relNorm,
+    content,
+    bytes: st.size,
+    kind: meta.kind,
+    mimeType: meta.mimeType,
+    ...(truncated ? { truncated: true } : {}),
+    editable: editable && !truncated,
+  }
 }
 
 /** 安全写入当前工作区内的 Markdown 文档（仅允许 `.md` 后缀，严格拦截路径穿越）。 */
@@ -551,9 +648,9 @@ export function createStudioMediaJobAction(options: {
   return { job: res.job, deduplicated: res.deduplicated }
 }
 
-/** 开关或更新指定 Memory Hub 记忆源配置。 */
+/** 开关或更新指定全局 Memory Hub 记忆源配置。 */
 export function toggleMemoryProviderAction(options: {
-  projectDir: string
+  projectDir?: string | null
   scaleDir?: string
   homeDir?: string
   providerId: string
@@ -563,9 +660,9 @@ export function toggleMemoryProviderAction(options: {
   return toggleMemoryHubProvider(options)
 }
 
-/** 调整 Memory Hub 记忆源优先级顺序。 */
+/** 调整全局 Memory Hub 记忆源优先级顺序。 */
 export function reorderMemoryProvidersAction(options: {
-  projectDir: string
+  projectDir?: string | null
   scaleDir?: string
   homeDir?: string
   providerId?: string
@@ -575,9 +672,9 @@ export function reorderMemoryProvidersAction(options: {
   return reorderMemoryHubProviders(options)
 }
 
-/** 为当前项目绑定 Memory Space。 */
+/** 绑定全局 Memory Space。 */
 export function bindMemorySpaceAction(options: {
-  projectDir: string
+  projectDir?: string | null
   scaleDir?: string
   homeDir?: string
   memorySpace: string

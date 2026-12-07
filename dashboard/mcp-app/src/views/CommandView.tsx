@@ -93,6 +93,13 @@ export function CommandView(props: CommandViewProps) {
             <span class="kpi-val">{`$${(m.modelUsage.estimatedCostUsd ?? 0).toFixed(2)}`}</span>
             <span class="row-sub num">{`${m.modelUsage.totalTokens.toLocaleString()} tokens`}</span>
           </div>
+          {state.contextDiet ? (
+            <div class="kpi">
+              <span class="kpi-label">静态上下文体积 (Context Diet)</span>
+              <span class="kpi-val">{`~${state.contextDiet.estimatedStaticTokens.toLocaleString()}`}</span>
+              <span class="row-sub">{`评级: ${state.contextDiet.grade} · 扫描 ${state.contextDiet.totalFilesScanned} 项`}</span>
+            </div>
+          ) : null}
         </div>
 
         <div class="card">

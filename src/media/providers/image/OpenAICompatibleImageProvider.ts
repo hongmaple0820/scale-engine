@@ -5,16 +5,18 @@
 // denied.
 
 import { MediaError } from '../../errors.js'
+import { resolveEffectiveImageConfig } from '../../config/ContentStudioConfig.js'
 import type { ImageGenerationRequest, ImageGenerationResult, MediaProvider, ProviderCapabilities, ProviderConfigStatus } from '../types.js'
 
 export const OPENAI_COMPATIBLE_ID = 'openai-compatible'
 
+/** 返回图像供应商接口基础 URL。 */
 export function resolveProviderBaseUrl(): string | undefined {
-  const base = process.env.MEDIA_OPENAI_BASE_URL?.trim() || 'https://api.openai.com/v1'
-  return base.replace(/\/+$/, '')
+  return resolveEffectiveImageConfig().baseUrl
 }
 
-export function isProviderUrlAllowed(rawUrl: string): { ok: boolean; reason?: string } {
+/** 校验外部供应商 HTTP/HTTPS 端点安全性（默认仅允许 HTTPS，本地回环需显式允许）。 */
+export function isProviderUrlAllowed(rawUrl: string, allowLocalOverride?: boolean): { ok: boolean; reason?: string } {
   let parsed: URL
   try {
     parsed = new URL(rawUrl)
@@ -22,7 +24,8 @@ export function isProviderUrlAllowed(rawUrl: string): { ok: boolean; reason?: st
     return { ok: false, reason: `provider URL is not a valid URL: ${rawUrl}` }
   }
   const host = parsed.hostname.toLowerCase()
-  const localAllowed = process.env.MEDIA_PROVIDER_ALLOW_LOCAL === '1' && (host === '127.0.0.1' || host === 'localhost' || host === '[::1]')
+  const allowLocal = allowLocalOverride ?? resolveEffectiveImageConfig().allowLocal
+  const localAllowed = allowLocal && (host === '127.0.0.1' || host === 'localhost' || host === '[::1]')
   if (parsed.protocol === 'http:' && !localAllowed) {
     return { ok: false, reason: 'provider URL must use HTTPS (loopback HTTP needs MEDIA_PROVIDER_ALLOW_LOCAL=1)' }
   }
@@ -36,7 +39,7 @@ export function isProviderUrlAllowed(rawUrl: string): { ok: boolean; reason?: st
 }
 
 function apiKey(): string | undefined {
-  return process.env.MEDIA_OPENAI_API_KEY?.trim() || undefined
+  return resolveEffectiveImageConfig().apiKey
 }
 
 export const OpenAICompatibleImageProvider: MediaProvider = {
@@ -46,7 +49,7 @@ export const OpenAICompatibleImageProvider: MediaProvider = {
   getCapabilities(): ProviderCapabilities {
     return {
       kind: 'image',
-      models: [process.env.MEDIA_OPENAI_IMAGE_MODEL?.trim() || 'gpt-image-1'],
+      models: [resolveEffectiveImageConfig().model],
       async: false,
       canEstimate: false,
       canCancel: false,
@@ -70,7 +73,7 @@ export const OpenAICompatibleImageProvider: MediaProvider = {
     const key = apiKey()
     if (!key) throw new MediaError('MEDIA_PROVIDER_UNAVAILABLE', 'MEDIA_OPENAI_API_KEY is not set', { retryable: false })
 
-    const model = request.model?.trim() || process.env.MEDIA_OPENAI_IMAGE_MODEL?.trim() || 'gpt-image-1'
+    const model = request.model?.trim() || resolveEffectiveImageConfig().model
     let response: Response
     try {
       response = await fetch(`${base}/images/generations`, {

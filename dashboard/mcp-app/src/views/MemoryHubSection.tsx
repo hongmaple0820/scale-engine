@@ -170,10 +170,9 @@ function RecallBenchPanel({
   )
 }
 
-/** 多源记忆 Hub 视图：Memloom #1 引擎接入、Space 绑定、跨源召回测试与 MemoryBrain 节点管理。 */
+/** 全局多源记忆 Hub 视图：Memloom #1 引擎接入、全局供应商启停与优先级排序、跨源召回测试与 MemoryBrain 节点管理。 */
 export function MemoryHubSection({ state, busy, onRunAction, onToast }: MemoryHubSectionProps) {
   const hub = state.knowledge.memoryHub
-  const [spaceInput, setSpaceInput] = useState(hub?.memorySpace ?? 'default')
   const [recallQuery, setRecallQuery] = useState('')
   const [recallReport, setRecallReport] = useState<MemoryHubRecallReport | null>(null)
 
@@ -184,7 +183,7 @@ export function MemoryHubSection({ state, busy, onRunAction, onToast }: MemoryHu
   )
   const handleTestRecall = async () => {
     if (!recallQuery.trim()) return
-    const res = await onRunAction('test_memory_recall', { query: recallQuery.trim(), memorySpace: spaceInput.trim() || undefined })
+    const res = await onRunAction('test_memory_recall', { query: recallQuery.trim() })
     if (res.recallReport) setRecallReport(res.recallReport)
   }
   const handleLaunchMemloom = async () => {
@@ -197,13 +196,8 @@ export function MemoryHubSection({ state, busy, onRunAction, onToast }: MemoryHu
       {hub ? (
         <div class="card" data-testid="memory-hub-providers">
           <div class="card-head">
-            <h3 class="card-title">{`多源记忆引擎矩阵 (${hub.availableCount}/${hub.providers.length} 可用)`}</h3>
-            <div class="row-actions">
-              <input class="input" style={{ width: '160px' }} data-testid="memory-space-input" placeholder="记忆空间 ID" value={spaceInput} onInput={e => setSpaceInput((e.target as HTMLInputElement).value)} />
-              <button type="button" class="btn btn-ghost btn-sm" data-testid="memory-space-bind-btn" disabled={busy || !spaceInput.trim()} onClick={() => spaceInput.trim() && void onRunAction('bind_memory_space', { memorySpace: spaceInput.trim() }, `已绑定记忆空间：${spaceInput.trim()}`)}>
-                绑定 Space
-              </button>
-            </div>
+            <h3 class="card-title">{`全局多源记忆引擎矩阵 (${hub.availableCount}/${hub.providers.length} 可用)`}</h3>
+            <span class="pill pill-accent">全局记忆配置 · 各供应商内部自动分层</span>
           </div>
           <div class="provider-grid">
             {hub.providers.map((p, idx) => (

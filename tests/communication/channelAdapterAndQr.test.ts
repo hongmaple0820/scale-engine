@@ -6,10 +6,14 @@ import {
   CHANNEL_KINDS,
   describeWechatReadonlyChannel,
   listChannelConfigs,
+  listImOutboxReceipts,
   normalizeMaskedSecretRef,
   probeAllChannels,
+  readImGovernancePolicy,
   removeChannelConfig,
+  retryImOutboxReceipt,
   saveChannelConfig,
+  saveImGovernancePolicy,
   sendChannelTestMessage,
 } from '../../src/communication/ChannelAdapter.js'
 import {
@@ -39,7 +43,7 @@ describe('ChannelAdapter & FeishuQrAuth', () => {
   })
 
   it('persists per-project masked env-ref channel configs, blocks plaintext secrets, and isolates projects', async () => {
-    expect(CHANNEL_KINDS).toEqual(['feishu', 'wecom', 'dingtalk', 'telegram', 'slack', 'wechat-readonly'])
+    expect(CHANNEL_KINDS).toEqual(['feishu', 'wecom', 'dingtalk', 'telegram', 'slack', 'discord', 'wechat-readonly'])
     expect(normalizeMaskedSecretRef('env:WECOM_WEBHOOK_URL')).toBe('$WECOM_WEBHOOK_URL')
     expect(() => normalizeMaskedSecretRef('https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=plaintext123')).toThrow('环境变量引用')
     expect(() => saveChannelConfig({
@@ -205,5 +209,64 @@ describe('ChannelAdapter & FeishuQrAuth', () => {
     const chatsMissing = await listFeishuChats({ commandExists: () => false })
     expect(chatsMissing.state).toBe('cli-missing')
     expect(chatsMissing.chats).toEqual([])
+  })
+
+  it('encrypts secrets into CredentialVault, supports Discord, tracks Outbox receipts, and persists IM governance', async () => {
+    const tmpHome = mkdtempSync(join(tmpdir(), `scale-chan-vault-${Date.now()}-`))
+    try {
+      const sampleHook = 'https://example.invalid/discord-hook-01'
+      const saved = saveChannelConfig({
+        projectDir: projA,
+        channel: {
+          id: 'discord-dev',
+          kind: 'discord',
+          name: 'Dev Discord',
+          secretPlaintext: sampleHook,
+          homeDir: tmpHome,
+        },
+      })
+      expect(saved.secretRef).toBe('vault:channel_discord-dev')
+      expect(saved.secretHint).toContain('***')
+      const rawChannels = readFileSync(join(projA, '.scale', 'integrations', 'channels.json'), 'utf-8')
+      expect(rawChannels).not.toContain(sampleHook)
+
+      const statuses = await probeAllChannels({ projectDir: projA, deps: { homeDir: tmpHome } })
+      const discordStatus = statuses.find(s => s.channelId === 'discord-dev')
+      expect(discordStatus?.healthy).toBe(true)
+      expect(discordStatus?.secretConfigured).toBe(true)
+
+      const fetchMock = vi.fn(async () => new Response(null, { status: 204 }))
+      const dispatch = await sendChannelTestMessage({
+        projectDir: projA,
+        channelId: 'discord-dev',
+        text: 'Vault Live Ping',
+        dryRun: false,
+        deps: { homeDir: tmpHome, fetchImpl: fetchMock as unknown as typeof fetch },
+      })
+      expect(dispatch.dispatched).toBe(true)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+
+      const receipts = listImOutboxReceipts({ projectDir: projA })
+      expect(receipts.length).toBeGreaterThanOrEqual(1)
+      expect(receipts[0].status).toBe('sent')
+
+      const retried = await retryImOutboxReceipt({
+        projectDir: projA,
+        receiptId: receipts[0].id,
+        dryRun: true,
+        deps: { homeDir: tmpHome },
+      })
+      expect(retried.receipt.attempts).toBe(2)
+
+      expect(readImGovernancePolicy({ projectDir: projA }).acceptMode).toBe('observe')
+      const updatedGov = saveImGovernancePolicy({
+        projectDir: projA,
+        policy: { acceptMode: 'auto', groupTrigger: 'all-messages', allowedSenders: ['ou_alice', 'ou_bob'] },
+      })
+      expect(updatedGov.acceptMode).toBe('auto')
+      expect(updatedGov.allowedSenders).toEqual(['ou_alice', 'ou_bob'])
+    } finally {
+      if (existsSync(tmpHome)) rmSync(tmpHome, { recursive: true, force: true })
+    }
   })
 })

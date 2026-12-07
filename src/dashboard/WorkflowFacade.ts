@@ -19,7 +19,7 @@ import {
 import { classifyLayers } from '../topology/LayerClassifier.js'
 import { SessionCoordinator, type CoordinationStatus } from '../workflow/SessionCoordinator.js'
 
-/** 经过裁剪的 Artifact 视图项（附当前状态合法迁移动作）。 */
+/** 经过裁剪的 Artifact 视图项（附当前状态合法迁移动作与预览明细）。 */
 export interface WorkflowArtifactItem {
   id: string
   type: ArtifactType
@@ -28,6 +28,11 @@ export interface WorkflowArtifactItem {
   version: number
   updatedAt: number
   availableTransitions: string[]
+  contentRef?: string
+  payload?: Record<string, unknown>
+  tags?: string[]
+  createdAt?: number
+  statusHistory?: Array<{ from: string; to: string; timestamp: number; reason?: string }>
 }
 
 /** 轻量拓扑图节点视图（用于零依赖 SVG 渲染）。 */
@@ -207,6 +212,20 @@ export function collectWorkflowSnapshot(options: {
     version: item.version,
     updatedAt: item.updatedAt,
     availableTransitions: computeAvailableTransitions(item, fsm),
+    ...(item.contentRef ? { contentRef: item.contentRef } : {}),
+    ...(item.payload && typeof item.payload === 'object' && !Array.isArray(item.payload)
+      ? { payload: item.payload as Record<string, unknown> }
+      : {}),
+    ...(Array.isArray(item.tags) && item.tags.length > 0 ? { tags: item.tags } : {}),
+    createdAt: item.createdAt,
+    ...(Array.isArray(item.statusHistory) ? {
+      statusHistory: item.statusHistory.slice(-12).map(h => ({
+        from: h.from,
+        to: h.to,
+        timestamp: h.at,
+        ...(h.reason ? { reason: h.reason } : {}),
+      })),
+    } : {}),
   }))
 
   let tasks: AgentOsTaskManifest[] = []

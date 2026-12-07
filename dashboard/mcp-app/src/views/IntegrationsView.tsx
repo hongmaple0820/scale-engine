@@ -2,8 +2,10 @@ import { useState } from 'preact/hooks'
 import { Drawer } from '../components/Drawer'
 import type {
   AgentControlSessionSummary,
+  AgentHostId,
   AppActionResponse,
   FeishuRouteItem,
+  HostDiscoverySnapshot,
   IntegrationsSubTab,
   StudioAppState,
 } from '../types'
@@ -27,6 +29,92 @@ interface SubProps {
   state: StudioAppState
   busy: boolean
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
+}
+
+function HostSessionsIsolationCard({
+  hostDiscovery,
+  busy,
+  onRunAction,
+}: {
+  hostDiscovery?: HostDiscoverySnapshot
+  busy: boolean
+  onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
+}) {
+  const hosts = (hostDiscovery?.hosts ?? []).filter(h => h.detected || h.sessionCount > 0 || h.workspaceCount > 0)
+  const [selectedHost, setSelectedHost] = useState<AgentHostId | ''>('')
+  const activeGroup = hosts.find(h => h.hostId === selectedHost)
+    ?? hosts.find(h => h.isCurrentHost)
+    ?? hosts[0]
+
+  return (
+    <div class="card" data-testid="host-sessions-isolation-card">
+      <div class="card-head">
+        <h3 class="card-title">各宿主原生会话（按平台隔离）</h3>
+        <div class="row-actions">
+          <span class="pill pill-accent num">{`${hostDiscovery?.totalSessions ?? 0} 会话 · ${hostDiscovery?.activeSessions ?? 0} 活跃`}</span>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            disabled={busy}
+            onClick={() => void onRunAction('scan_host_workspaces', {}, '已刷新各宿主会话与工作区列表')}
+          >
+            刷新扫描
+          </button>
+        </div>
+      </div>
+      {hosts.length === 0 ? (
+        <div class="row-sub">暂未探测到 Antigravity / DSH / Claude Code / Codex 会话存储目录</div>
+      ) : (
+        <>
+          <div class="host-filter-bar" style={{ marginBottom: '10px' }}>
+            {hosts.map(g => (
+              <button
+                key={g.hostId}
+                type="button"
+                class={`host-pill ${activeGroup?.hostId === g.hostId ? 'active' : ''}`}
+                data-testid={`integrations-host-tab-${g.hostId}`}
+                onClick={() => setSelectedHost(g.hostId)}
+              >
+                <span>{g.displayName}</span>
+                <span class="num">{`${g.sessionCount} 会话 / ${g.workspaceCount} 项目`}</span>
+                {g.isCurrentHost ? <span class="pill pill-ok">当前宿主</span> : null}
+              </button>
+            ))}
+          </div>
+          <div class="list">
+            {(activeGroup?.sessions ?? []).length === 0 ? (
+              <div class="row-card">
+                <span class="row-sub">{`${activeGroup?.displayName ?? '当前宿主'} 共发现 ${activeGroup?.workspaceCount ?? 0} 个工作区，暂无近期会话日志`}</span>
+              </div>
+            ) : activeGroup!.sessions.slice(0, 8).map(s => (
+              <div key={s.id} class="row-card">
+                <div class="row-main">
+                  <div class="row-title">
+                    <span>{s.title}</span>
+                    {s.active ? <span class="pill pill-ok">活跃</span> : null}
+                    {s.model ? <span class="pill pill-neutral mono">{s.model}</span> : null}
+                  </div>
+                  <div class="row-sub mono">{s.workspacePath ?? s.id}</div>
+                </div>
+                <div class="row-actions">
+                  {s.workspacePath ? (
+                    <button
+                      type="button"
+                      class="btn btn-soft btn-sm"
+                      disabled={busy}
+                      onClick={() => void onRunAction('register_workspace', { projectDir: s.workspacePath, name: s.workspaceName, activate: true }, `已切换至 ${s.workspaceName ?? s.workspacePath}`)}
+                    >
+                      切换工作区
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
 }
 
 function SessionsSubView({ state, busy, onRunAction }: SubProps) {
@@ -80,6 +168,7 @@ function SessionsSubView({ state, busy, onRunAction }: SubProps) {
 
   return (
     <>
+      <HostSessionsIsolationCard hostDiscovery={state.workspace.hostDiscovery} busy={busy} onRunAction={onRunAction} />
       <div class="card">
         <div class="card-head">
           <h3 class="card-title">{`Agent 控制会话 (${ig.sessions.length})`}</h3>

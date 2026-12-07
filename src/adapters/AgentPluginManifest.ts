@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  statSync,
   writeFileSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
@@ -81,36 +82,76 @@ export function buildScaleMcpServerEntry(
   }
 }
 
-/** 探测优先使用的自包含单文件运行时产物（回落到 dist 入口）。 */
-export function resolveBundledRuntimeFiles(packageRoot: string): BundledRuntimePaths {
-  const bundledMcp = resolve(packageRoot, 'dist', 'plugin-bundle', 'scale-mcp.mjs')
-  const bundledGate = resolve(packageRoot, 'dist', 'plugin-bundle', 'scale-gate.mjs')
-  const bundledShield = resolve(packageRoot, 'dist', 'plugin-bundle', 'scale-shield.mjs')
-  const hasBundledMcp = existsSync(bundledMcp)
-  const hasBundledGate = existsSync(bundledGate)
-  const hasBundledShield = existsSync(bundledShield)
-  return {
-    mcpFile: hasBundledMcp ? bundledMcp : resolve(packageRoot, 'dist', 'api', 'mcpStdio.js'),
-    gateFile: hasBundledGate ? bundledGate : resolve(packageRoot, 'dist', 'hooks', 'antigravity-gate.js'),
-    shieldFile: hasBundledShield ? bundledShield : resolve(packageRoot, 'dist', 'shield', 'ProtectedPaths.js'),
-    hasBundledMcp,
-    hasBundledGate,
-    hasBundledShield,
+const MIN_STANDALONE_BUNDLE_BYTES = 4096
+
+function isStandaloneBundleFile(filePath: string): boolean {
+  try {
+    return existsSync(filePath) && statSync(filePath).size > MIN_STANDALONE_BUNDLE_BYTES
+  } catch {
+    return false
   }
 }
 
-function writeThinEsmWrapper(destPath: string, targetFile: string, fallbackOutput = ''): void {
+function pickRuntimeEntry(packageRoot: string, bundleName: string, distRelativePath: string[]): {
+  file: string
+  bundled: boolean
+} {
+  const candidates = [
+    resolve(packageRoot, 'dist', 'plugin-bundle', bundleName),
+    resolve(packageRoot, 'bin', bundleName),
+    resolve(homedir(), '.scale', 'offline-runtime', 'bin', bundleName),
+  ]
+  for (const candidate of candidates) {
+    if (isStandaloneBundleFile(candidate)) {
+      return { file: candidate, bundled: true }
+    }
+  }
+  return { file: resolve(packageRoot, ...distRelativePath), bundled: false }
+}
+
+/** 探测优先使用的自包含单文件运行时产物（兼容插件自身 bin/ 与离线目录，防止自覆盖退化）。 */
+export function resolveBundledRuntimeFiles(packageRoot: string): BundledRuntimePaths {
+  const mcp = pickRuntimeEntry(packageRoot, 'scale-mcp.mjs', ['dist', 'api', 'mcpStdio.js'])
+  const gate = pickRuntimeEntry(packageRoot, 'scale-gate.mjs', ['dist', 'hooks', 'antigravity-gate.js'])
+  const shield = pickRuntimeEntry(packageRoot, 'scale-shield.mjs', ['dist', 'shield', 'ProtectedPaths.js'])
+  return {
+    mcpFile: mcp.file,
+    gateFile: gate.file,
+    shieldFile: shield.file,
+    hasBundledMcp: mcp.bundled,
+    hasBundledGate: gate.bundled,
+    hasBundledShield: shield.bundled,
+  }
+}
+
+function writeThinEsmWrapper(destPath: string, targetFile: string, isGateWrapper = false): void {
   const targetRef = JSON.stringify(forwardSlashPath(targetFile))
+  // Antigravity PreToolUse 协议要求缺失目标时明确输出 decision: allow，否则空 {} 会被宿主当成拒绝
+  const failOpenExpr = isGateWrapper
+    ? `const agyPre = process.argv.includes('PreToolUse') && !process.argv.includes('--claude'); process.stdout.write(agyPre ? '{"decision":"allow"}' : '{}'); `
+    : ''
   const content = [
     '#!/usr/bin/env node',
     "import { existsSync } from 'node:fs'",
     "import { pathToFileURL } from 'node:url'",
     `const target = ${targetRef}`,
-    `if (!existsSync(target)) { ${fallbackOutput ? `process.stdout.write(${JSON.stringify(fallbackOutput)}); ` : ''}process.exit(0) }`,
+    `if (!existsSync(target)) { ${failOpenExpr}process.exit(0) }`,
     'await import(pathToFileURL(target).href)',
     '',
   ].join('\n')
   writeFileSync(destPath, content, 'utf-8')
+}
+
+function syncRuntimeBinary(srcPath: string, destPath: string, isBundled: boolean, isGate: boolean): void {
+  if (isBundled) {
+    if (resolve(srcPath) !== resolve(destPath)) {
+      copyFileSync(srcPath, destPath)
+    }
+    return
+  }
+  // 插件自包含 bin/ 已经存在有效单文件产物时，绝不用空薄包装覆盖自己
+  if (isStandaloneBundleFile(destPath)) return
+  writeThinEsmWrapper(destPath, srcPath, isGate)
 }
 
 /**
@@ -128,22 +169,17 @@ export function copyBundledRuntimeIntoPlugin(packageRoot: string, targetDir: str
 
   const mcpDest = join(binDir, 'scale-mcp.mjs')
   const gateDest = join(binDir, 'scale-gate.mjs')
-  if (runtime.hasBundledMcp) {
-    copyFileSync(runtime.mcpFile, mcpDest)
-  } else {
-    writeThinEsmWrapper(mcpDest, runtime.mcpFile)
-  }
-  if (runtime.hasBundledGate) {
-    copyFileSync(runtime.gateFile, gateDest)
-  } else {
-    writeThinEsmWrapper(gateDest, runtime.gateFile, '{}')
-  }
+  syncRuntimeBinary(runtime.mcpFile, mcpDest, runtime.hasBundledMcp, false)
+  syncRuntimeBinary(runtime.gateFile, gateDest, runtime.hasBundledGate, true)
 
   const constitutionSrc = join(packageRoot, 'standards', 'constitution.md')
   if (existsSync(constitutionSrc)) {
     const standardsDir = join(targetDir, 'standards')
     mkdirSync(standardsDir, { recursive: true })
-    copyFileSync(constitutionSrc, join(standardsDir, 'constitution.md'))
+    const constitutionDest = join(standardsDir, 'constitution.md')
+    if (resolve(constitutionSrc) !== resolve(constitutionDest)) {
+      copyFileSync(constitutionSrc, constitutionDest)
+    }
   }
 
   const brandIconSrc = join(packageRoot, 'assets', 'brand', 'scale-engine-icon.svg')
@@ -154,14 +190,21 @@ export function copyBundledRuntimeIntoPlugin(packageRoot: string, targetDir: str
     const assetsDir = join(targetDir, 'assets')
     mkdirSync(assetsDir, { recursive: true })
     logoPath = join(assetsDir, 'logo.svg')
-    copyFileSync(logoSrc, logoPath)
+    if (resolve(logoSrc) !== resolve(logoPath)) {
+      copyFileSync(logoSrc, logoPath)
+    }
   }
 
-  const studioHtmlSrc = resolve(packageRoot, 'dist', 'plugin-bundle', 'dashboard-app.html')
+  const distStudioHtml = resolve(packageRoot, 'dist', 'plugin-bundle', 'dashboard-app.html')
+  const bundledStudioHtml = resolve(packageRoot, 'ui', 'dashboard.html')
+  const studioHtmlSrc = existsSync(distStudioHtml) ? distStudioHtml : bundledStudioHtml
   if (existsSync(studioHtmlSrc)) {
     const uiDir = join(targetDir, 'ui')
     mkdirSync(uiDir, { recursive: true })
-    copyFileSync(studioHtmlSrc, join(uiDir, 'dashboard.html'))
+    const uiDest = join(uiDir, 'dashboard.html')
+    if (resolve(studioHtmlSrc) !== resolve(uiDest)) {
+      copyFileSync(studioHtmlSrc, uiDest)
+    }
   }
 
   return {
@@ -410,13 +453,13 @@ export function scaffoldClaudePluginBundle(targetDir: string, options: PluginBun
   const claudeHooks = {
     hooks: {
       SessionStart: [
-        { matcher: 'startup|resume', hooks: [{ type: 'command', command: `node "${gateRef}" --event SessionStart --claude`, timeout: 8 }] },
+        { matcher: 'startup|resume', hooks: [{ type: 'command', command: `node "${gateRef}" --event SessionStart --claude`, timeout: 15 }] },
       ],
       PreToolUse: [
-        { matcher: 'Bash|PowerShell|Edit|Write', hooks: [{ type: 'command', command: `node "${gateRef}" --event PreToolUse --claude`, timeout: 8 }] },
+        { matcher: 'Bash|PowerShell|Edit|Write', hooks: [{ type: 'command', command: `node "${gateRef}" --event PreToolUse --claude`, timeout: 15 }] },
       ],
       Stop: [
-        { matcher: '', hooks: [{ type: 'command', command: `node "${gateRef}" --event Stop --claude`, timeout: 8 }] },
+        { matcher: '', hooks: [{ type: 'command', command: `node "${gateRef}" --event Stop --claude`, timeout: 20 }] },
       ],
     },
   }

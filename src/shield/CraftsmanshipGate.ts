@@ -5,7 +5,7 @@
 //   - 双出路引导 + 同会话同规则连续拦截 2 次触发防死循环逃生舱，强制停止重试并向用户汇报选项。
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, extname, join, resolve } from 'node:path'
 import { readOverridesFile, type CustomRuleEntry, type RuleSeverity } from '../standards/GlobalStandardsManager.js'
@@ -64,6 +64,22 @@ const CODE_EXTS = new Set(['.java', '.ts', '.tsx', '.js', '.jsx', '.vue', '.py',
 /**
  * 兼容 Windows/Unix 探测可用的 git 可执行路径，支持 GIT_BIN 与常见 Windows 安装目录，找不到时返回 null（安全降级）。
  */
+function collectPortableGitCandidates(): string[] {
+  const ipcRoot = join(homedir(), '.dsh', 'dsh-ops', 'bash-ipc')
+  if (!existsSync(ipcRoot)) return []
+  try {
+    const out: string[] = []
+    for (const entry of readdirSync(ipcRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue
+      out.push(join(ipcRoot, entry.name, 'cmd', 'git.exe'))
+      out.push(join(ipcRoot, entry.name, 'bin', 'git.exe'))
+    }
+    return out
+  } catch {
+    return []
+  }
+}
+
 export function resolveGitBinary(): string | null {
   const candidates = process.platform === 'win32'
     ? Array.from(new Set([
@@ -72,8 +88,13 @@ export function resolveGitBinary(): string | null {
         process.env.ProgramFiles ? join(process.env.ProgramFiles, 'Git', 'cmd', 'git.exe') : '',
         process.env['ProgramFiles(x86)'] ? join(process.env['ProgramFiles(x86)'], 'Git', 'cmd', 'git.exe') : '',
         process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'Programs', 'Git', 'cmd', 'git.exe') : '',
+        join(homedir(), 'scoop', 'shims', 'git.exe'),
+        'C:\\ProgramData\\chocolatey\\bin\\git.exe',
         'D:\\Program Files\\Git\\cmd\\git.exe',
+        'D:\\Git\\cmd\\git.exe',
         'C:\\Program Files\\Git\\cmd\\git.exe',
+        'C:\\Git\\cmd\\git.exe',
+        ...collectPortableGitCandidates(),
       ].filter((item): item is string => Boolean(item))))
     : Array.from(new Set([process.env.GIT_BIN, 'git'].filter((item): item is string => Boolean(item))))
   for (const bin of candidates) {

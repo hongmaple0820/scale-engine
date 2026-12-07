@@ -8,8 +8,12 @@ import {
   CHANNEL_DESCRIPTORS,
   CHANNEL_KINDS,
   listChannelConfigs,
+  listImOutboxReceipts,
+  readImGovernancePolicy,
   type ChannelConfigEntry,
   type ChannelDescriptor,
+  type ImGovernancePolicy,
+  type ImOutboxReceipt,
 } from '../communication/ChannelAdapter.js'
 import { describeFeishuBridgeReadiness } from '../communication/FeishuBridge.js'
 import type { FeishuAuthState } from '../communication/FeishuQrAuth.js'
@@ -78,12 +82,14 @@ export interface DailyGovernanceDigest {
   markdown: string
 }
 
-/** Multi-IM 协同中枢快照（飞书扫码态、通道配置、6 大场景开关与每日简报）。 */
+/** Multi-IM 协同中枢快照（飞书扫码态、通道配置、6 大场景开关、准入策略、Outbox 回执与每日简报）。 */
 export interface ImHubSnapshot {
   feishuAuth: { cliAvailable: boolean; state: FeishuAuthState }
   descriptors: ChannelDescriptor[]
   channels: ChannelConfigEntry[]
   scenarios: ImScenarioConfig
+  governance: ImGovernancePolicy
+  outbox: ImOutboxReceipt[]
   dailyDigest: DailyGovernanceDigest | null
 }
 
@@ -379,6 +385,8 @@ function buildImHubSnapshot(options: {
       descriptors,
       channels: [],
       scenarios: { ...DEFAULT_IM_SCENARIOS },
+      governance: { acceptMode: 'observe', groupTrigger: 'mention-only', allowedSenders: [], updatedAt: '' },
+      outbox: [],
       dailyDigest: null,
     }
   }
@@ -387,6 +395,8 @@ function buildImHubSnapshot(options: {
     descriptors,
     channels: listChannelConfigs({ projectDir: options.projectDir, scaleDir: options.scaleDir }),
     scenarios: readImScenarios({ projectDir: options.projectDir, scaleDir: options.scaleDir }),
+    governance: readImGovernancePolicy({ projectDir: options.projectDir, scaleDir: options.scaleDir }),
+    outbox: listImOutboxReceipts({ projectDir: options.projectDir, scaleDir: options.scaleDir }),
     dailyDigest: buildDailyGovernanceDigest(options.projectDir, options.homeDir, options.scaleDir),
   }
 }

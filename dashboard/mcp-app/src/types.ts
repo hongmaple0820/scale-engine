@@ -1,3 +1,10 @@
+import type { ChannelConfigEntry, ChannelDescriptor, ChannelKind, ImGovernancePolicy, ImOnboardingKit, ImOutboxReceipt, TelegramQrBindResult, TelegramQrPollResult } from '../../../src/shared/imTypes.js'
+import type { ContentProviderTestResult, ContentStudioSettingsSnapshot, DirectorShotItem, DiscoverModelsResult, SaveContentStudioSettingsInput, StudioDiagnosticEntry, WechatDraftPushResult, WechatFormattedArticle, WechatThemeId } from '../../../src/shared/contentStudioTypes.js'
+import type { ContextDietReport, StudioPlaybookItem } from '../../../src/shared/studioOverviewTypes.js'
+export type * from '../../../src/shared/imTypes.js'
+export type * from '../../../src/shared/contentStudioTypes.js'
+export type * from '../../../src/shared/contentPresetsData.js'
+
 export type WorkspaceDomainId = 'home' | 'delivery' | 'memory-prompts' | 'content' | 'channels-governance'
 export type DeliverySubTab = 'documents' | 'agentos' | 'workflow' | 'topology' | 'shield'
 export type MemoryPromptsSubTab = 'memory' | 'prompts'
@@ -9,6 +16,16 @@ export type GovernanceSubTab = 'standards' | 'evolution' | 'agents' | 'workspace
 export type IntegrationsSubTab = 'sessions' | 'channels'
 export type KnowledgeSubTab = 'memory' | 'documents' | 'prompts' | 'media'
 export type StudioTabId = 'overview' | 'standards' | 'evolution' | 'agents' | 'workspace'
+
+export type {
+  AgentHostId,
+  AgentHostKind,
+  DiscoveredHostWorkspace,
+  HostDiscoverySnapshot,
+  HostSessionSummary,
+  HostWorkspaceGroup,
+  HostWorkspaceSourceId,
+} from '../../../src/shared/hostDiscoveryTypes'
 
 export interface RegisteredWorkspace {
   id: string
@@ -234,6 +251,11 @@ export interface WorkflowArtifactItem {
   version: number
   updatedAt: number
   availableTransitions: string[]
+  contentRef?: string
+  payload?: Record<string, unknown>
+  tags?: string[]
+  createdAt?: number
+  statusHistory?: Array<{ from: string; to: string; timestamp: number; reason?: string }>
 }
 
 export interface AgentOsTaskItem {
@@ -331,27 +353,7 @@ export interface IntegrationsSnapshot {
   checks: Array<{ id: string; title: string; status: 'ok' | 'warn' | 'error'; summary: string; autoHealable: boolean }>
 }
 
-export type ChannelKind = 'feishu' | 'wecom' | 'dingtalk' | 'telegram' | 'slack' | 'wechat-readonly'
-
-export interface ChannelDescriptor {
-  kind: ChannelKind
-  name: string
-  description: string
-  supportsOutbound: boolean
-  supportsInboundCommands: boolean
-  requiredSecretEnvHint?: string
-}
-
-export interface ChannelConfigEntry {
-  id: string
-  kind: ChannelKind
-  name: string
-  enabled: boolean
-  secretRef?: string
-  targetId?: string
-  commandPrefix?: string
-  updatedAt: string
-}
+export type { ContextDietGrade, ContextDietItem, ContextDietRecommendation, ContextDietReport, StudioPlaybookItem }
 
 export interface ImScenarioConfig {
   remoteCodingControl: boolean
@@ -380,6 +382,8 @@ export interface ImHubSnapshot {
   descriptors: ChannelDescriptor[]
   channels: ChannelConfigEntry[]
   scenarios: ImScenarioConfig
+  governance?: ImGovernancePolicy
+  outbox?: ImOutboxReceipt[]
   dailyDigest: DailyGovernanceDigest | null
 }
 
@@ -474,6 +478,8 @@ export interface ContentStudioSnapshot {
   budget: { day: string; budgetCny: number; spentCny: number; remainingCny: number }
   approvals: ContentApprovalRecord[]
   jobs: ContentStudioJobItem[]
+  settings?: ContentStudioSettingsSnapshot
+  diagnostics?: StudioDiagnosticEntry[]
 }
 
 export interface ContentAgentPromptResult {
@@ -510,6 +516,8 @@ export interface StudioAppState {
     findings: CraftsmanshipFinding[]
     workspaces?: RegisteredWorkspace[]
     activeWorkspace?: RegisteredWorkspace | null
+    discoveredWorkspaces?: DiscoveredHostWorkspace[]
+    hostDiscovery?: HostDiscoverySnapshot
   }
   health: GovernanceHealthReport
   standards: {
@@ -544,6 +552,8 @@ export interface StudioAppState {
   knowledge: KnowledgeStudioSnapshot
   contentStudio?: ContentStudioSnapshot
   imHub?: ImHubSnapshot
+  contextDiet?: ContextDietReport
+  playbooks?: StudioPlaybookItem[]
 }
 
 export interface KnowledgeMemoryItem {
@@ -557,6 +567,20 @@ export interface KnowledgeMemoryItem {
   updatedAt: string
 }
 
+export type PreviewDocumentKind =
+  | 'markdown'
+  | 'json'
+  | 'yaml'
+  | 'csv'
+  | 'html'
+  | 'svg'
+  | 'diff'
+  | 'image'
+  | 'video'
+  | 'audio'
+  | 'code'
+  | 'text'
+
 export type ProjectDocGroup = 'root' | 'docs' | 'reports' | 'content'
 
 export interface ProjectDocItem {
@@ -564,6 +588,7 @@ export interface ProjectDocItem {
   name: string
   bytes: number
   group: ProjectDocGroup
+  kind?: PreviewDocumentKind
 }
 
 export interface ProjectDocTreeNode {
@@ -731,11 +756,35 @@ export interface AppActionResponse {
   summary?: string
   error?: string
   preview?: SelfHealPlanPreview
-  document?: { path: string; content?: string; bytes: number }
+  document?: {
+    path: string
+    content?: string
+    bytes: number
+    kind?: PreviewDocumentKind
+    mimeType?: string
+    dataUri?: string
+    truncated?: boolean
+    editable?: boolean
+  }
+  discoveredWorkspaces?: DiscoveredHostWorkspace[]
+  hostDiscovery?: HostDiscoverySnapshot
+  external?: { ok: boolean; url: string; opened: boolean; message: string }
+  governance?: ImGovernancePolicy
+  receipt?: ImOutboxReceipt
   draft?: WechatDraftContent | WechatDraftSummary
   promptResult?: ContentAgentPromptResult
   estimate?: ContentCostEstimate
   job?: ContentStudioJobItem
+  jobs?: ContentStudioJobItem[]
+  settings?: ContentStudioSettingsSnapshot
+  providerTest?: ContentProviderTestResult
+  discoveredModels?: DiscoverModelsResult
+  enhancedPrompt?: { enhancedPrompt: string; addedElements: string[] }
+  wechatPreview?: WechatFormattedArticle
+  wechatPush?: WechatDraftPushResult
+  directorShots?: DirectorShotItem[]
+  contextDiet?: ContextDietReport
+  playbooks?: StudioPlaybookItem[]
   recallReport?: MemoryHubRecallReport
   qr?: {
     ok: boolean
@@ -757,7 +806,10 @@ export interface AppActionResponse {
   }
   chats?: Array<{ chatId: string; name: string; memberCount?: number }>
   channel?: ChannelConfigEntry
-  dispatch?: { ok: boolean; dryRun?: boolean; message?: string }
+  onboardingKit?: ImOnboardingKit
+  telegramQr?: TelegramQrBindResult
+  telegramPoll?: TelegramQrPollResult
+  dispatch?: { ok: boolean; dryRun?: boolean; message?: string; summary?: string }
   scenarios?: ImScenarioConfig
   digest?: DailyGovernanceDigest
   launch?: {

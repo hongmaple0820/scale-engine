@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'preact/hooks'
 import { Icon } from '../components/Icon'
+import { UniversalFilePreview } from '../components/UniversalFilePreview'
 import { buildPartitionedDocTree } from '../utils/docTree'
-import { renderMarkdownSafe } from '../utils/markdownPreview'
 import type {
   AppActionResponse,
   DeliverySubTab,
+  PreviewDocumentKind,
   ProjectDocGroup,
   ProjectDocItem,
   ProjectDocTreeGroup,
@@ -21,6 +22,7 @@ interface DeliveryViewProps {
   onShieldFilterChange: (next: string) => void
   onOpenShield: (query?: string) => void
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
+  onToast?: (text: string, tone?: 'ok' | 'error') => void
 }
 
 function formatBytes(bytes: number): string {
@@ -139,6 +141,7 @@ function DocTreeSidebar({
 function MarkdownPaneHeader({
   activePath,
   dirty,
+  editable,
   mode,
   busy,
   creating,
@@ -150,6 +153,7 @@ function MarkdownPaneHeader({
 }: {
   activePath: string | null
   dirty: boolean
+  editable: boolean
   mode: 'split' | 'edit' | 'preview'
   busy: boolean
   creating: boolean
@@ -176,19 +180,24 @@ function MarkdownPaneHeader({
           <span class="mono" style={{ color: 'var(--ink-1)', fontWeight: 600 }}>{activePath}</span>
         )}
         {dirty ? <span class="pill pill-warn">未保存</span> : null}
+        {!editable && !creating ? <span class="pill pill-neutral">只读预览</span> : null}
       </div>
       <div class="row-actions">
-        <div class="seg">
-          {([['split', '分栏'], ['edit', '编辑'], ['preview', '预览']] as const).map(([id, label]) => (
-            <button key={id} type="button" class="seg-btn" data-active={mode === id ? 'true' : 'false'} onClick={() => onModeChange(id)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        {editable || creating ? (
+          <div class="seg">
+            {([['split', '分栏'], ['edit', '编辑'], ['preview', '预览']] as const).map(([id, label]) => (
+              <button key={id} type="button" class="seg-btn" data-active={mode === id ? 'true' : 'false'} onClick={() => onModeChange(id)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null}
         {creating ? <button type="button" class="btn btn-ghost btn-sm" onClick={onCancelCreate}>取消</button> : null}
-        <button type="button" class="btn btn-primary btn-sm" data-testid="doc-save-btn" disabled={busy || (creating && !newPath.trim())} onClick={onSave}>
-          保存修改
-        </button>
+        {editable || creating ? (
+          <button type="button" class="btn btn-primary btn-sm" data-testid="doc-save-btn" disabled={busy || (creating && !newPath.trim())} onClick={onSave}>
+            保存修改
+          </button>
+        ) : null}
       </div>
     </div>
   )
@@ -198,6 +207,12 @@ function MarkdownSplitPane({
   activePath,
   content,
   savedContent,
+  docKind,
+  docBytes,
+  dataUri,
+  truncated,
+  editable,
+  hasSession,
   mode,
   busy,
   creating,
@@ -207,10 +222,18 @@ function MarkdownSplitPane({
   onModeChange,
   onContentChange,
   onSave,
+  onQuoteEdit,
+  onToast,
 }: {
   activePath: string | null
   content: string
   savedContent: string
+  docKind?: PreviewDocumentKind
+  docBytes?: number
+  dataUri?: string
+  truncated?: boolean
+  editable: boolean
+  hasSession: boolean
   mode: 'split' | 'edit' | 'preview'
   busy: boolean
   creating: boolean
@@ -220,26 +243,30 @@ function MarkdownSplitPane({
   onModeChange: (m: 'split' | 'edit' | 'preview') => void
   onContentChange: (val: string) => void
   onSave: () => void
+  onQuoteEdit: (instruction: string, dispatch: boolean) => void
+  onToast?: (text: string, tone?: 'ok' | 'error') => void
 }) {
-  const renderedHtml = useMemo(() => renderMarkdownSafe(content), [content])
-
   if (!activePath && !creating) {
     return (
       <div class="doc-editor-pane" data-testid="doc-editor-empty">
         <div class="drawer-body" style={{ alignItems: 'center', justifyContent: 'center', color: 'var(--ink-3)' }}>
           <Icon name="file" size={24} />
-          <span>从左侧分区文档树选择 Markdown 文档进行阅读或编辑</span>
+          <span>从左侧分区文档树选择 Markdown、JSON、CSV、HTML、SVG 或媒体文件进行全能预览与编辑</span>
         </div>
       </div>
     )
   }
 
+  const effectiveMode = editable || creating ? mode : 'preview'
+  const effectivePath = creating ? (newPath || 'draft.md') : (activePath ?? 'document')
+
   return (
     <div class="doc-editor-pane" data-testid="doc-editor-pane">
       <MarkdownPaneHeader
         activePath={activePath}
-        dirty={content !== savedContent}
-        mode={mode}
+        dirty={editable && content !== savedContent}
+        editable={editable}
+        mode={effectiveMode}
         busy={busy}
         creating={creating}
         newPath={newPath}
@@ -248,12 +275,23 @@ function MarkdownSplitPane({
         onModeChange={onModeChange}
         onSave={onSave}
       />
-      <div class={`doc-split-body ${mode === 'split' ? '' : 'single'}`}>
-        {mode !== 'preview' ? (
+      <div class={`doc-split-body ${effectiveMode === 'split' ? '' : 'single'}`}>
+        {effectiveMode !== 'preview' ? (
           <textarea class="doc-textarea" data-testid="doc-editor-textarea" value={content} onInput={e => onContentChange((e.target as HTMLTextAreaElement).value)} />
         ) : null}
-        {mode !== 'edit' ? (
-          <div class="doc-preview" data-testid="doc-preview-pane" dangerouslySetInnerHTML={{ __html: renderedHtml }} />
+        {effectiveMode !== 'edit' ? (
+          <UniversalFilePreview
+            path={effectivePath}
+            content={content}
+            kind={creating ? 'markdown' : docKind}
+            bytes={docBytes}
+            dataUri={dataUri}
+            truncated={truncated}
+            hasSession={hasSession}
+            testId="doc-preview-pane"
+            onQuoteEdit={onQuoteEdit}
+            onToast={onToast}
+          />
         ) : null}
       </div>
     </div>
@@ -266,6 +304,11 @@ function useDocEditorController(
   const [selectedPath, setSelectedPath] = useState<string | null>(null)
   const [content, setContent] = useState('')
   const [savedContent, setSavedContent] = useState('')
+  const [docKind, setDocKind] = useState<PreviewDocumentKind | undefined>(undefined)
+  const [docBytes, setDocBytes] = useState<number | undefined>(undefined)
+  const [dataUri, setDataUri] = useState<string | undefined>(undefined)
+  const [truncated, setTruncated] = useState(false)
+  const [editable, setEditable] = useState(true)
   const [mode, setMode] = useState<'split' | 'edit' | 'preview'>('split')
   const [creating, setCreating] = useState(false)
   const [newPath, setNewPath] = useState('.scale/content/draft.md')
@@ -273,10 +316,18 @@ function useDocEditorController(
   const openDoc = async (doc: ProjectDocItem) => {
     setCreating(false)
     const res = await onRunAction('read_document', { docPath: doc.path })
-    if (res.document?.content !== undefined) {
+    if (res.document) {
+      const nextEditable = res.document.editable !== false && res.document.path.toLowerCase().endsWith('.md')
       setSelectedPath(res.document.path)
-      setContent(res.document.content)
-      setSavedContent(res.document.content)
+      setContent(res.document.content ?? '')
+      setSavedContent(res.document.content ?? '')
+      setDocKind(res.document.kind ?? doc.kind)
+      setDocBytes(res.document.bytes)
+      setDataUri(res.document.dataUri)
+      setTruncated(Boolean(res.document.truncated))
+      setEditable(nextEditable)
+      if (!nextEditable) setMode('preview')
+      else if (mode === 'preview' && editable === false) setMode('split')
     }
   }
 
@@ -297,27 +348,52 @@ function useDocEditorController(
     setNewPath('.scale/content/draft.md')
     setContent('# 新建文档\n\n')
     setSavedContent('')
+    setDocKind('markdown')
+    setDataUri(undefined)
+    setTruncated(false)
+    setEditable(true)
+    setMode('split')
   }
 
-  return { selectedPath, content, savedContent, mode, creating, newPath, setMode, setContent, setCreating, setNewPath, openDoc, saveDoc, startNewDoc }
+  return {
+    selectedPath, content, savedContent, docKind, docBytes, dataUri, truncated, editable,
+    mode, creating, newPath, setMode, setContent, setCreating, setNewPath, openDoc, saveDoc, startNewDoc,
+  }
 }
 
 function ProjectDocTreeSubView({
   state,
   busy,
   onRunAction,
+  onToast,
 }: {
   state: StudioAppState
   busy: boolean
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
+  onToast?: (text: string, tone?: 'ok' | 'error') => void
 }) {
   const [filter, setFilter] = useState('')
   const [collapsed, setCollapsed] = useState<Record<ProjectDocGroup, boolean>>({ root: false, docs: false, reports: false, content: false })
   const editor = useDocEditorController(onRunAction)
+  const defaultSession = state.integrations.sessions[0]
   const groups = useMemo(
     () => buildPartitionedDocTree(state.knowledge.documents, state.knowledge.docTree, filter),
     [state.knowledge.documents, state.knowledge.docTree, filter],
   )
+
+  const handleQuoteEdit = (instruction: string, dispatch: boolean) => {
+    if (dispatch && defaultSession) {
+      void onRunAction(
+        'send_control_message',
+        { sessionId: defaultSession.sessionId, text: instruction, dryRun: defaultSession.mode === 'dry-run' },
+        `已将精准定位指令派发给会话 ${defaultSession.name}`,
+      )
+      return
+    }
+    void navigator?.clipboard?.writeText(instruction).then(() => {
+      onToast?.('已复制精准修改指令（可直接发给 Agent）', 'ok')
+    }).catch(() => {})
+  }
 
   return (
     <div class="doc-tree-shell">
@@ -335,6 +411,12 @@ function ProjectDocTreeSubView({
         activePath={editor.selectedPath}
         content={editor.content}
         savedContent={editor.savedContent}
+        docKind={editor.docKind}
+        docBytes={editor.docBytes}
+        dataUri={editor.dataUri}
+        truncated={editor.truncated}
+        editable={editor.editable}
+        hasSession={Boolean(defaultSession)}
         mode={editor.mode}
         busy={busy}
         creating={editor.creating}
@@ -344,6 +426,8 @@ function ProjectDocTreeSubView({
         onModeChange={editor.setMode}
         onContentChange={editor.setContent}
         onSave={() => void editor.saveDoc()}
+        onQuoteEdit={handleQuoteEdit}
+        onToast={onToast}
       />
     </div>
   )
@@ -358,12 +442,13 @@ export function DeliveryView({
   onShieldFilterChange,
   onOpenShield,
   onRunAction,
+  onToast,
 }: DeliveryViewProps) {
   if (subTab === 'agentos') {
     return <AgentOsTasksSubView state={state} busy={busy} onOpenShield={onOpenShield} onRunAction={onRunAction} />
   }
   if (subTab === 'workflow') {
-    return <ArtifactsSubView state={state} busy={busy} onRunAction={onRunAction} />
+    return <ArtifactsSubView state={state} busy={busy} onRunAction={onRunAction} onToast={onToast} />
   }
   if (subTab === 'topology') {
     return <TopologySubView state={state} />
@@ -379,5 +464,5 @@ export function DeliveryView({
       />
     )
   }
-  return <ProjectDocTreeSubView state={state} busy={busy} onRunAction={onRunAction} />
+  return <ProjectDocTreeSubView state={state} busy={busy} onRunAction={onRunAction} onToast={onToast} />
 }

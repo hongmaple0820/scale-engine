@@ -1,15 +1,31 @@
 import { useState } from 'preact/hooks'
+import {
+  describeImageModel,
+  describeVideoModel,
+  type CreationPromptTemplate,
+} from '../../../../src/shared/contentPresetsData.js'
 import { Icon } from '../components/Icon'
+import { InspirationWall } from '../components/InspirationWall'
+import { MediaLightbox } from '../components/MediaLightbox'
+import { PromptTemplateDrawer } from '../components/PromptTemplateDrawer'
+import { ReferenceFramesBox } from '../components/ReferenceFramesBox'
+import { StudioHistoryRail } from '../components/StudioHistoryRail'
+import { StudioParamPills } from '../components/StudioParamPills'
 import { Switch } from '../components/Switch'
 import {
   copyContentText,
   IMAGE_STYLE_PRESETS,
   MUSIC_MOOD_OPTIONS,
   SPEECH_VOICE_OPTIONS,
-  VIDEO_ASPECT_OPTIONS,
-  VIDEO_RESOLUTION_OPTIONS,
 } from '../utils/contentStudio'
-import type { AppActionResponse, ContentStudioJobItem, ContentStudioSnapshot, StudioAppState } from '../types'
+import type {
+  AppActionResponse,
+  ContentStudioJobItem,
+  ContentStudioSnapshot,
+  DirectorShotItem,
+  StudioAppState,
+} from '../types'
+import { DirectorPlanSection } from './DirectorPlanSection'
 
 interface TrackProps {
   state: StudioAppState
@@ -17,6 +33,34 @@ interface TrackProps {
   busy: boolean
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
   onToast: (text: string, tone?: 'ok' | 'error') => void
+}
+
+function sizeFromAspectRatio(ratio: string): string {
+  if (ratio === '16:9' || ratio === '21:9' || ratio === '3:2' || ratio === '4:3') return '1792x1024'
+  if (ratio === '9:16' || ratio === '2:3' || ratio === '3:4') return '1024x1792'
+  return '1024x1024'
+}
+
+function safeVideoRatio(ratio: string): '16:9' | '9:16' | '1:1' {
+  if (ratio === '9:16' || ratio === '3:4') return '9:16'
+  if (ratio === '1:1') return '1:1'
+  return '16:9'
+}
+
+function safeVideoResolution(res: string): '480p' | '720p' | '1080p' {
+  const low = res.toLowerCase()
+  if (low === '480p') return '480p'
+  if (low === '1080p') return '1080p'
+  return '720p'
+}
+
+function buildStarterShots(idea: string): DirectorShotItem[] {
+  const core = idea.trim() || '产品核心价值全景展示'
+  return [
+    { id: 'shot-1', title: '1. 强钩子开场', shotType: 'establishing', cameraMove: 'zoom-in', durationSec: 4, visualPrompt: `${core}，戏剧光影推镜特写`, narration: '快速交代核心痛点与悬念' },
+    { id: 'shot-2', title: '2. 特性细节演练', shotType: 'demo', cameraMove: 'pan-left', durationSec: 5, visualPrompt: `${core}，桌面核心界面流转细节`, narration: '展示关键工作流与自动化省时成果' },
+    { id: 'shot-3', title: '3. 价值定格收尾', shotType: 'cta', cameraMove: 'static', durationSec: 3, visualPrompt: `${core}，品牌视觉稳态定格留白`, narration: '立即体验一体化治理工作台' },
+  ]
 }
 
 function DualPromptBar({
@@ -58,11 +102,13 @@ function DualPromptBar({
 function JobAssetCard({
   job,
   busy,
+  onInspect,
   onCopyRef,
   onExport,
 }: {
   job: ContentStudioJobItem
   busy: boolean
+  onInspect: (job: ContentStudioJobItem) => void
   onCopyRef: (ref: string) => void
   onExport?: (taskId: string) => void
 }) {
@@ -74,12 +120,17 @@ function JobAssetCard({
         <span class="pill pill-accent">{job.track}</span>
         <span class={`pill pill-${job.status === 'succeeded' ? 'ok' : job.status === 'failed' ? 'error' : 'warn'}`}>{job.status}</span>
       </div>
-      {preview?.kind === 'image' && preview.previewUrl ? <img class="media-preview-img" src={preview.previewUrl} alt={job.prompt ?? job.id} /> : null}
+      {preview?.kind === 'image' && preview.previewUrl ? (
+        <img class="media-preview-img" style={{ cursor: 'zoom-in' }} src={preview.previewUrl} alt={job.prompt ?? job.id} onClick={() => onInspect(job)} />
+      ) : null}
       {preview?.kind === 'video' && preview.previewUrl ? <video class="media-preview-video" controls src={preview.previewUrl} /> : null}
       {preview?.kind === 'audio' && preview.previewUrl ? <audio class="media-preview-audio" controls src={preview.previewUrl} /> : null}
       <div class="row-title">{job.prompt ?? job.id}</div>
       {job.musicMeta ? <div class="row-sub">{job.musicMeta.message}</div> : null}
       <div class="row-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-testid="media-lightbox-open" onClick={() => onInspect(job)}>
+          <Icon name="search" size={12} /><span>灯箱预览</span>
+        </button>
         <button type="button" class="btn btn-ghost btn-sm" data-testid="copy-asset-ref-btn" onClick={() => onCopyRef(refText)}>
           <Icon name="copy" size={12} /><span>{`复制 ${refText}`}</span>
         </button>
@@ -112,14 +163,48 @@ async function handleDualPrompt(
   onToast(ok ? '已复制媒体 Agent 指令' : 'Agent 指令已生成', 'ok')
 }
 
-/** Track 2 AI 生图工坊：风格预设、成本估算、直接生成/Agent 指令与画廊预览。 */
+function shotToScene(s: DirectorShotItem, idx: number, dims: { width: number; height: number }) {
+  const headline = (s.title || `镜头 ${idx + 1}`).slice(0, 200)
+  const desc = (s.visualPrompt || s.title || '').slice(0, 200)
+  return {
+    id: `shot-${idx + 1}`,
+    durationMs: Math.max(1000, Math.min(30000, (s.durationSec || 4) * 1000)),
+    narrationText: (s.narration || s.visualPrompt || 'Scene').slice(0, 500),
+    elements: [
+      { type: 'text', x: 'center', y: Math.round(dims.height * 0.4), content: headline, fontFamily: 'sans-serif', fontSize: 38, color: '#f8fafc' },
+      { type: 'text', x: 'center', y: Math.round(dims.height * 0.56), content: desc, fontFamily: 'sans-serif', fontSize: 22, color: '#cbd5e1' },
+    ],
+  }
+}
+
+function shotsToStoryboardPayload(shots: DirectorShotItem[], title: string, aspectRatio: '16:9' | '9:16' | '1:1') {
+  const dims = aspectRatio === '9:16' ? { width: 720, height: 1280 } : aspectRatio === '1:1' ? { width: 1080, height: 1080 } : { width: 1280, height: 720 }
+  return {
+    schemaVersion: '0.4',
+    title: (title || shots[0]?.title || 'Director Plan').slice(0, 80),
+    canvas: { ...dims, fps: 24, background: '#0f172a' },
+    scenes: shots.map((s, idx) => shotToScene(s, idx, dims)),
+  }
+}
+
+/** Track 2 AI 生图三栏工作台：左侧模型/参数/参考图栏、中间舞台与灵感画廊、右侧历史成片栏。 */
 export function ContentImageTrack({ state, cs, busy, onRunAction, onToast }: TrackProps) {
   const [styleId, setStyleId] = useState<string>(IMAGE_STYLE_PRESETS[0].id)
-  const [size, setSize] = useState('1024x1024')
   const [providerId, setProviderId] = useState(() => cs.providers.find(p => p.enabled)?.id ?? 'mock')
+  const [modelOverride, setModelOverride] = useState(() => cs.settings?.image.model || 'gpt-image-1')
+  const [aspectRatio, setAspectRatio] = useState('16:9')
+  const [resolution, setResolution] = useState('2K')
+  const [refImages, setRefImages] = useState<string[]>([])
+  const [compareMode, setCompareMode] = useState(false)
+  const [compareModelsText, setCompareModelsText] = useState('gpt-image-1, dall-e-3')
   const [prompt, setPrompt] = useState('')
   const [estimateText, setEstimateText] = useState<string | null>(null)
+  const [tplOpen, setTplOpen] = useState(false)
+  const [lightboxJob, setLightboxJob] = useState<ContentStudioJobItem | null>(null)
+
   const imageJobs = cs.jobs.filter(j => j.track === 'image')
+  const spec = describeImageModel(modelOverride || 'gpt-image-1')
+  const size = sizeFromAspectRatio(aspectRatio)
   const presetSuffix = IMAGE_STYLE_PRESETS.find(s => s.id === styleId)?.suffix ?? ''
 
   const runEstimate = async () => {
@@ -127,137 +212,289 @@ export function ContentImageTrack({ state, cs, busy, onRunAction, onToast }: Tra
     if (res.estimate) setEstimateText(res.estimate.estimatedCny !== null ? `预估 ¥${res.estimate.estimatedCny.toFixed(2)}` : '本地/免费预估')
   }
 
+  const runEnhance = async () => {
+    if (!prompt.trim()) return
+    const res = await onRunAction('enhance_content_prompt', { prompt: prompt.trim(), track: 'image', aspectRatio, style: presetSuffix })
+    if (res.enhancedPrompt?.enhancedPrompt) {
+      setPrompt(res.enhancedPrompt.enhancedPrompt)
+      onToast(`已 AI 润色并补充：${res.enhancedPrompt.addedElements.join('、') || '光影构图'}`, 'ok')
+    }
+  }
+
+  const applyTemplate = (tpl: CreationPromptTemplate) => {
+    setPrompt(tpl.prompt)
+    setAspectRatio(tpl.aspectRatio)
+  }
+
+  const handleGenerate = () => {
+    const compareModels = compareMode ? compareModelsText.split(',').map(s => s.trim()).filter(Boolean) : undefined
+    void onRunAction('create_content_job', {
+      track: 'image',
+      prompt: `${prompt.trim()}, ${presetSuffix}`,
+      size,
+      providerId,
+      ...(modelOverride.trim() ? { model: modelOverride.trim() } : {}),
+      ...(refImages.length > 0 ? { referenceImages: refImages } : {}),
+      ...(compareModels && compareModels.length >= 2 ? { compareModels } : {}),
+      autoRun: true,
+    }, compareModels && compareModels.length >= 2 ? `已并发创建 ${compareModels.length} 组对比生图任务` : '图像任务已创建')
+  }
+
   return (
     <>
-      <div class="card">
-        <div class="card-head">
-          <h3 class="card-title">Track 2 · AI 生图与画廊</h3>
-          <div class="row-actions">
-            {estimateText ? <span class="pill pill-accent num" data-testid="image-estimate-pill">{estimateText}</span> : null}
-            <button type="button" class="btn btn-ghost btn-sm" data-testid="image-estimate-btn" disabled={busy || !prompt.trim()} onClick={() => void runEstimate()}>估算成本</button>
+      <div class="studio-workbench-grid" data-testid="image-workbench-grid">
+        <div class="card studio-rail-left">
+          <div class="card-head">
+            <h3 class="card-title">生图引擎与参数</h3>
+            <span class="pill pill-accent">{spec.family}</span>
           </div>
-        </div>
-        <div class="cat-pills" style={{ marginBottom: '10px' }}>
-          {IMAGE_STYLE_PRESETS.map(s => (
-            <button key={s.id} type="button" class={`cat-pill ${styleId === s.id ? 'active' : ''}`} onClick={() => setStyleId(s.id)}>{s.label}</button>
-          ))}
-        </div>
-        <div class="content-split" style={{ marginBottom: '10px' }}>
-          <select class="select" value={size} onChange={e => setSize((e.target as HTMLSelectElement).value)}>
-            <option value="1024x1024">1024x1024 (方图)</option><option value="1792x1024">1792x1024 (横版封面)</option><option value="1024x1792">1024x1792 (竖版海报)</option>
-          </select>
-          <select class="select" value={providerId} onChange={e => setProviderId((e.target as HTMLSelectElement).value)}>
-            {cs.providers.map(p => <option key={p.id} value={p.id}>{`${p.name ?? p.id}${p.enabled ? '' : ' (未启用)'}`}</option>)}
-          </select>
-        </div>
-        <textarea class="textarea" data-testid="image-prompt-input" placeholder="输入生图画面描述…" value={prompt} onInput={e => setPrompt((e.target as HTMLTextAreaElement).value)} />
-        <div style={{ marginTop: '10px' }}>
-          <DualPromptBar
-            busy={busy} hasSession={Boolean(state.integrations.sessions[0])} disabled={!prompt.trim()}
-            generateLabel="直接生成图像" generateTestId="image-create-btn" agentTestId="image-agent-btn"
-            onGenerate={() => void onRunAction('create_content_job', { track: 'image', prompt: `${prompt.trim()}, ${presetSuffix}`, size, providerId, autoRun: true }, '图像任务已创建')}
-            onBuildAgentPrompt={d => void handleDualPrompt({ track: 'image', prompt: prompt.trim(), style: styleId }, d, state, onRunAction, onToast)}
+          <div class="field-group">
+            <label class="field-label">供应商通道</label>
+            <select class="select" value={providerId} onChange={e => setProviderId((e.target as HTMLSelectElement).value)}>
+              {cs.providers.map(p => <option key={p.id} value={p.id}>{`${p.name ?? p.id}${p.enabled ? '' : ' (未启用)'}`}</option>)}
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label">当前生图模型</label>
+            <input class="input mono" placeholder="如 gpt-image-1 / FLUX.1-dev" value={modelOverride} onInput={e => setModelOverride((e.target as HTMLInputElement).value)} />
+          </div>
+          <StudioParamPills
+            spec={spec}
+            aspectRatio={aspectRatio}
+            resolution={resolution}
+            onAspectChange={setAspectRatio}
+            onResolutionChange={setResolution}
           />
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-head"><h3 class="card-title">{`图像输出画廊 (${imageJobs.length})`}</h3></div>
-        {imageJobs.length === 0 ? <div class="row-sub">暂无图像任务，输入描述并点击「直接生成图像」</div> : (
-          <div class="media-gallery">
-            {imageJobs.map(j => <JobAssetCard key={j.id} job={j} busy={busy} onCopyRef={r => void copyContentText(r).then(ok => onToast(ok ? `已复制 ${r}` : r, 'ok'))} />)}
+          <div class="field-group">
+            <label class="field-label">视觉风格预设</label>
+            <div class="cat-pills">
+              {IMAGE_STYLE_PRESETS.map(s => <button key={s.id} type="button" class={`cat-pill ${styleId === s.id ? 'active' : ''}`} onClick={() => setStyleId(s.id)}>{s.label}</button>)}
+            </div>
           </div>
-        )}
+          <ReferenceFramesBox mode="image" maxImages={spec.maxRefImages} images={refImages} onImagesChange={setRefImages} />
+          <Switch checked={compareMode} label="开启多模型并行对比" onChange={() => setCompareMode(v => !v)} />
+          {compareMode ? (
+            <input class="input mono" data-testid="compare-models-input" placeholder="模型A, 模型B" value={compareModelsText} onInput={e => setCompareModelsText((e.target as HTMLInputElement).value)} />
+          ) : null}
+        </div>
+
+        <div class="studio-stage-center">
+          <div class="card">
+            <div class="card-head">
+              <h3 class="card-title">Track 2 · AI 生图创作舞台</h3>
+              <div class="row-actions">
+                <button type="button" class="btn btn-ghost btn-sm" data-testid="image-tpl-open-btn" onClick={() => setTplOpen(true)}>
+                  <Icon name="book" size={12} /><span>模板库</span>
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm" data-testid="image-enhance-btn" disabled={busy || !prompt.trim()} onClick={() => void runEnhance()}>
+                  <Icon name="sparkles" size={12} /><span>AI 润色</span>
+                </button>
+                {estimateText ? <span class="pill pill-accent num" data-testid="image-estimate-pill">{estimateText}</span> : null}
+                <button type="button" class="btn btn-ghost btn-sm" data-testid="image-estimate-btn" disabled={busy || !prompt.trim()} onClick={() => void runEstimate()}>估算成本</button>
+              </div>
+            </div>
+            <textarea class="textarea" data-testid="image-prompt-input" placeholder="输入生图画面描述，或从模板库/下方灵感墙一键复用…" value={prompt} onInput={e => setPrompt((e.target as HTMLTextAreaElement).value)} />
+            <div class="row-actions" style={{ justifyContent: 'space-between', marginTop: '10px' }}>
+              <DualPromptBar
+                busy={busy} hasSession={Boolean(state.integrations.sessions[0])} disabled={!prompt.trim()}
+                generateLabel={compareMode ? '多模型对比生成' : '直接生成图像'} generateTestId="image-create-btn" agentTestId="image-agent-btn"
+                onGenerate={handleGenerate}
+                onBuildAgentPrompt={d => void handleDualPrompt({ track: 'image', prompt: prompt.trim(), style: styleId }, d, state, onRunAction, onToast)}
+              />
+              <span class="row-sub num">{`${prompt.length}/${spec.promptCharLimit}`}</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3 class="card-title">{`图像输出画廊 (${imageJobs.length})`}</h3></div>
+            {imageJobs.length === 0 ? (
+              <div class="row-sub">暂未生成成片；点击下方「精选灵感示例」可一键体验创作流程</div>
+            ) : (
+              <div class="media-gallery">
+                {imageJobs.map(j => <JobAssetCard key={j.id} job={j} busy={busy} onInspect={setLightboxJob} onCopyRef={r => void copyContentText(r).then(ok => onToast(ok ? `已复制 ${r}` : r, 'ok'))} />)}
+              </div>
+            )}
+          </div>
+
+          <InspirationWall track="image" onApply={item => { setPrompt(item.prompt); setAspectRatio(item.aspectRatio) }} />
+        </div>
+
+        <StudioHistoryRail title="生图历史" jobs={imageJobs} onInspect={setLightboxJob} onReusePrompt={p => setPrompt(p)} />
       </div>
+      <PromptTemplateDrawer open={tplOpen} trackFilter="image" onClose={() => setTplOpen(false)} onApply={applyTemplate} />
+      <MediaLightbox job={lightboxJob} onClose={() => setLightboxJob(null)} onCopyRef={r => void copyContentText(r).then(ok => onToast(ok ? `已复制 ${r}` : r, 'ok'))} />
     </>
   )
 }
 
-/** Track 3 视频与分镜工坊：模板选择、预算审批与多规格发布包导出。 */
+/** Track 3 视频与分镜三栏工坊：默认开启导演分镜预规划 + 首尾关键帧 + 多规格发布导出。 */
 export function ContentVideoTrack({ state, cs, busy, onRunAction, onToast }: TrackProps) {
   const [templateId, setTemplateId] = useState(cs.templates[0]?.id ?? '')
-  const [aspectRatio, setAspectRatio] = useState<'16:9' | '9:16' | '1:1'>('16:9')
-  const [resolution, setResolution] = useState<'480p' | '720p' | '1080p'>('720p')
-  const [durationSeconds, setDurationSeconds] = useState(15)
+  const [aspectRatio, setAspectRatio] = useState('16:9')
+  const [resolution, setResolution] = useState('720P')
+  const [durationSeconds, setDurationSeconds] = useState(12)
+  const [videoModel, setVideoModel] = useState(() => cs.settings?.channels?.[0]?.videoModel || 'sora-2')
+  const [directorEnabled, setDirectorEnabled] = useState(true)
+  const [firstFrame, setFirstFrame] = useState<string | undefined>()
+  const [lastFrame, setLastFrame] = useState<string | undefined>()
   const [prompt, setPrompt] = useState('')
+  const [shots, setShots] = useState<DirectorShotItem[]>(() => buildStarterShots(''))
+  const [tplOpen, setTplOpen] = useState(false)
+  const [lightboxJob, setLightboxJob] = useState<ContentStudioJobItem | null>(null)
+
+  const spec = describeVideoModel(videoModel)
   const videoJobs = cs.jobs.filter(j => j.track === 'video' || j.track === 'storyboard' || j.track === 'export')
   const pendingApprovals = cs.approvals.filter(a => a.status === 'pending')
+  const normalizedRatio = safeVideoRatio(aspectRatio)
+  const normalizedRes = safeVideoResolution(resolution)
+
+  const planShots = async () => {
+    const res = await onRunAction('plan_director_storyboard', { idea: prompt.trim(), aspectRatio: normalizedRatio, durationSeconds }, '已生成 4 镜导演预规划')
+    if (res.directorShots) setShots(res.directorShots)
+  }
+
+  const runEnhance = async () => {
+    if (!prompt.trim()) return
+    const res = await onRunAction('enhance_content_prompt', { prompt: prompt.trim(), track: 'video', aspectRatio })
+    if (res.enhancedPrompt?.enhancedPrompt) {
+      setPrompt(res.enhancedPrompt.enhancedPrompt)
+      onToast('已优化视频镜头与光影提示词', 'ok')
+    }
+  }
 
   return (
     <>
-      <div class="card">
-        <div class="card-head">
-          <h3 class="card-title">Track 3 · 视频分镜与预算审批</h3>
-          <span class="pill pill-neutral num">{`日预算剩余 ¥${cs.budget.remainingCny.toFixed(2)} / ¥${cs.budget.budgetCny.toFixed(2)}`}</span>
-        </div>
-        <div class="content-split" style={{ marginBottom: '10px' }}>
-          <select class="select" data-testid="video-template-select" value={templateId} onChange={e => setTemplateId((e.target as HTMLSelectElement).value)}>
-            <option value="">自由分镜脚本</option>
-            {cs.templates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-          <div class="row-actions">
-            <select class="select" style={{ flex: 1 }} value={aspectRatio} onChange={e => setAspectRatio((e.target as HTMLSelectElement).value as '16:9' | '9:16' | '1:1')}>
-              {VIDEO_ASPECT_OPTIONS.map(a => <option key={a} value={a}>{a}</option>)}
-            </select>
-            <select class="select" style={{ flex: 1 }} value={resolution} onChange={e => setResolution((e.target as HTMLSelectElement).value as '480p' | '720p' | '1080p')}>
-              {VIDEO_RESOLUTION_OPTIONS.map(r => <option key={r} value={r}>{r}</option>)}
-            </select>
-            <input class="input" style={{ width: '80px' }} type="number" min={5} max={120} value={String(durationSeconds)} onInput={e => setDurationSeconds(Number((e.target as HTMLInputElement).value) || 15)} />
+      <div class="studio-workbench-grid" data-testid="video-workbench-grid">
+        <div class="card studio-rail-left">
+          <div class="card-head">
+            <h3 class="card-title">视频规格与首尾帧</h3>
+            <span class="pill pill-accent">{spec.family}</span>
           </div>
-        </div>
-        <textarea class="textarea" data-testid="video-prompt-input" placeholder="输入分镜剧情、镜头节奏与旁白说明…" value={prompt} onInput={e => setPrompt((e.target as HTMLTextAreaElement).value)} />
-        <div style={{ marginTop: '10px' }}>
-          <DualPromptBar
-            busy={busy} hasSession={Boolean(state.integrations.sessions[0])} disabled={!prompt.trim()}
-            generateLabel="创建视频/分镜任务" generateTestId="video-create-btn" agentTestId="video-agent-btn"
-            onGenerate={() => void onRunAction('create_content_job', { track: 'storyboard', prompt: prompt.trim(), aspectRatio, resolution, durationSeconds, ...(templateId ? { templateId } : {}) }, '分镜/视频任务已创建')}
-            onBuildAgentPrompt={d => void handleDualPrompt({ track: 'storyboard', prompt: prompt.trim(), aspectRatio, durationSeconds, ...(templateId ? { templateId } : {}) }, d, state, onRunAction, onToast)}
+          <div class="field-group">
+            <label class="field-label">视频引擎模型</label>
+            <input class="input mono" value={videoModel} onInput={e => setVideoModel((e.target as HTMLInputElement).value)} />
+          </div>
+          <div class="field-group">
+            <label class="field-label">分镜脚本模板</label>
+            <select class="select" data-testid="video-template-select" value={templateId} onChange={e => setTemplateId((e.target as HTMLSelectElement).value)}>
+              <option value="">自由分镜脚本</option>
+              {cs.templates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </div>
+          <StudioParamPills
+            spec={spec}
+            aspectRatio={aspectRatio}
+            resolution={resolution}
+            durationSec={durationSeconds}
+            onAspectChange={setAspectRatio}
+            onResolutionChange={setResolution}
+            onDurationChange={setDurationSeconds}
           />
+          <ReferenceFramesBox
+            mode="video"
+            images={[]}
+            firstFrame={firstFrame}
+            lastFrame={lastFrame}
+            onFirstFrameChange={setFirstFrame}
+            onLastFrameChange={setLastFrame}
+          />
+          <Switch checked={directorEnabled} label="导演分镜预规划 (默认开启)" onChange={() => setDirectorEnabled(v => !v)} />
         </div>
-      </div>
-      {pendingApprovals.length > 0 ? (
-        <div class="card" data-testid="video-approvals-card">
-          <div class="card-head"><h3 class="card-title">{`待预算审批 (${pendingApprovals.length})`}</h3></div>
-          <div class="list">
-            {pendingApprovals.map(ap => (
-              <div key={ap.id} class="row-card">
-                <div class="row-main"><div class="row-title"><span class="mono">{ap.taskId}</span><span class="pill pill-warn">{ap.status}</span></div></div>
-                <div class="row-actions">
-                  <button type="button" class="btn btn-primary btn-sm" data-testid="approval-approve-btn" disabled={busy} onClick={() => void onRunAction('decide_content_approval', { approvalId: ap.id, approve: true }, '已批准执行')}>批准</button>
-                  <button type="button" class="btn btn-danger btn-sm" data-testid="approval-reject-btn" disabled={busy} onClick={() => void onRunAction('decide_content_approval', { approvalId: ap.id, approve: false }, '已驳回任务')}>驳回</button>
-                </div>
+
+        <div class="studio-stage-center">
+          <div class="card">
+            <div class="card-head">
+              <h3 class="card-title">Track 3 · 视频分镜与导演预规划</h3>
+              <div class="row-actions">
+                <button type="button" class="btn btn-ghost btn-sm" onClick={() => setTplOpen(true)}>
+                  <Icon name="book" size={12} /><span>模板库</span>
+                </button>
+                <button type="button" class="btn btn-ghost btn-sm" disabled={busy || !prompt.trim()} onClick={() => void runEnhance()}>
+                  <Icon name="sparkles" size={12} /><span>AI 润色</span>
+                </button>
+                <span class="pill pill-neutral num">{`日预算余 ¥${cs.budget.remainingCny.toFixed(2)}`}</span>
               </div>
-            ))}
-          </div>
-        </div>
-      ) : null}
-      <div class="card">
-        <div class="card-head"><h3 class="card-title">{`视频与分镜任务 (${videoJobs.length})`}</h3></div>
-        {videoJobs.length === 0 ? <div class="row-sub">暂无视频或分镜任务</div> : (
-          <div class="media-gallery">
-            {videoJobs.map(j => (
-              <JobAssetCard
-                key={j.id} job={j} busy={busy}
-                onCopyRef={r => void copyContentText(r).then(ok => onToast(ok ? `已复制 ${r}` : r, 'ok'))}
-                onExport={taskId => void onRunAction('export_content_package', { sourceTaskId: taskId }, '已创建多规格导出任务')}
+            </div>
+            <textarea class="textarea" data-testid="video-prompt-input" placeholder="输入核心创意或剧情说明，导演工作台将协助拆镜、润色与首尾帧生片…" value={prompt} onInput={e => setPrompt((e.target as HTMLTextAreaElement).value)} />
+            {directorEnabled ? (
+              <DirectorPlanSection
+                shots={shots}
+                busy={busy}
+                disabled={!prompt.trim()}
+                onPlan={() => void planShots()}
+                onChangeShot={(i, patch) => setShots(prev => prev.map((s, idx) => idx === i ? { ...s, ...patch } : s))}
+                onAddShot={() => setShots(prev => [...prev, { id: `shot-${Date.now()}`, title: `${prev.length + 1}. 新增镜头`, shotType: 'medium', cameraMove: 'static', durationSec: 4, visualPrompt: prompt.trim() || '补充画面', narration: '' }])}
+                onRemoveShot={i => setShots(prev => prev.filter((_, idx) => idx !== i))}
+                onClear={() => setShots([])}
               />
-            ))}
+            ) : null}
+            <div style={{ marginTop: '10px' }}>
+              <DualPromptBar
+                busy={busy} hasSession={Boolean(state.integrations.sessions[0])} disabled={!prompt.trim() && shots.length === 0}
+                generateLabel={directorEnabled && shots.length > 0 ? '按分镜表创建渲染任务' : '创建视频/分镜任务'} generateTestId="video-create-btn" agentTestId="video-agent-btn"
+                onGenerate={() => void onRunAction('create_content_job', {
+                  track: 'storyboard',
+                  prompt: prompt.trim() || shots[0]?.visualPrompt || 'Storyboard',
+                  aspectRatio: normalizedRatio,
+                  resolution: normalizedRes,
+                  durationSeconds,
+                  ...(firstFrame ? { firstFrameImage: firstFrame } : {}),
+                  ...(lastFrame ? { lastFrameImage: lastFrame } : {}),
+                  ...(directorEnabled && shots.length > 0 ? { storyboard: shotsToStoryboardPayload(shots, prompt.trim(), normalizedRatio) } : templateId ? { templateId } : {}),
+                }, '分镜/视频任务已创建')}
+                onBuildAgentPrompt={d => void handleDualPrompt({ track: 'storyboard', prompt: prompt.trim(), aspectRatio: normalizedRatio, durationSeconds, ...(templateId ? { templateId } : {}) }, d, state, onRunAction, onToast)}
+              />
+            </div>
           </div>
-        )}
+
+          {pendingApprovals.length > 0 ? (
+            <div class="card" data-testid="video-approvals-card">
+              <div class="card-head"><h3 class="card-title">{`待预算审批 (${pendingApprovals.length})`}</h3></div>
+              <div class="list">
+                {pendingApprovals.map(ap => (
+                  <div key={ap.id} class="row-card">
+                    <div class="row-main"><div class="row-title"><span class="mono">{ap.taskId}</span><span class="pill pill-warn">{ap.status}</span></div></div>
+                    <div class="row-actions">
+                      <button type="button" class="btn btn-primary btn-sm" data-testid="approval-approve-btn" disabled={busy} onClick={() => void onRunAction('decide_content_approval', { approvalId: ap.id, approve: true }, '已批准执行')}>批准</button>
+                      <button type="button" class="btn btn-danger btn-sm" data-testid="approval-reject-btn" disabled={busy} onClick={() => void onRunAction('decide_content_approval', { approvalId: ap.id, approve: false }, '已驳回任务')}>驳回</button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <div class="card">
+            <div class="card-head"><h3 class="card-title">{`视频与分镜成片 (${videoJobs.length})`}</h3></div>
+            {videoJobs.length === 0 ? <div class="row-sub">暂无视频或分镜任务</div> : (
+              <div class="media-gallery">
+                {videoJobs.map(j => <JobAssetCard key={j.id} job={j} busy={busy} onInspect={setLightboxJob} onCopyRef={r => void copyContentText(r).then(ok => onToast(ok ? `已复制 ${r}` : r, 'ok'))} onExport={taskId => void onRunAction('export_content_package', { sourceTaskId: taskId }, '已创建多规格导出任务')} />)}
+              </div>
+            )}
+          </div>
+
+          <InspirationWall track="video" onApply={item => { setPrompt(item.prompt); setAspectRatio(item.aspectRatio) }} />
+        </div>
+
+        <StudioHistoryRail title="视频历史" jobs={videoJobs} onInspect={setLightboxJob} onReusePrompt={p => setPrompt(p)} />
       </div>
+      <PromptTemplateDrawer open={tplOpen} trackFilter="video" onClose={() => setTplOpen(false)} onApply={tpl => { setPrompt(tpl.prompt); setAspectRatio(tpl.aspectRatio) }} />
+      <MediaLightbox job={lightboxJob} onClose={() => setLightboxJob(null)} onCopyRef={r => void copyContentText(r).then(ok => onToast(ok ? `已复制 ${r}` : r, 'ok'))} />
     </>
   )
 }
 
-/** Track 4 音乐与配音工坊：Suno 词曲创作与 TTS 语音合成 + 内联音频播放。 */
+/** Track 4 音乐与配音工坊：Suno 词曲创作与 TTS 语音合成 + 内联音频播放与灯箱。 */
 export function ContentAudioTrack({ state, cs, busy, onRunAction, onToast }: TrackProps) {
   const [subMode, setSubMode] = useState<'music' | 'speech'>('music')
   const [mood, setMood] = useState<string>(MUSIC_MOOD_OPTIONS[0])
   const [title, setTitle] = useState('')
   const [lyrics, setLyrics] = useState('')
   const [instrumental, setInstrumental] = useState(false)
-  const [voice, setVoice] = useState<string>(SPEECH_VOICE_OPTIONS[0])
+  const [voice, setVoice] = useState<string>(() => cs.settings?.speech.voice || SPEECH_VOICE_OPTIONS[0])
   const [format, setFormat] = useState<'mp3' | 'wav'>('mp3')
   const [prompt, setPrompt] = useState('')
+  const [lightboxJob, setLightboxJob] = useState<ContentStudioJobItem | null>(null)
   const audioJobs = cs.jobs.filter(j => j.track === 'music' || j.track === 'speech')
 
   return (
@@ -311,10 +548,11 @@ export function ContentAudioTrack({ state, cs, busy, onRunAction, onToast }: Tra
         <div class="card-head"><h3 class="card-title">{`音乐与音频作品 (${audioJobs.length})`}</h3></div>
         {audioJobs.length === 0 ? <div class="row-sub">暂无音频创作记录</div> : (
           <div class="media-gallery">
-            {audioJobs.map(j => <JobAssetCard key={j.id} job={j} busy={busy} onCopyRef={r => void copyContentText(r).then(ok => onToast(ok ? `已复制 ${r}` : r, 'ok'))} />)}
+            {audioJobs.map(j => <JobAssetCard key={j.id} job={j} busy={busy} onInspect={setLightboxJob} onCopyRef={r => void copyContentText(r).then(ok => onToast(ok ? `已复制 ${r}` : r, 'ok'))} />)}
           </div>
         )}
       </div>
+      <MediaLightbox job={lightboxJob} onClose={() => setLightboxJob(null)} onCopyRef={r => void copyContentText(r).then(ok => onToast(ok ? `已复制 ${r}` : r, 'ok'))} />
     </>
   )
 }

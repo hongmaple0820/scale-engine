@@ -37,7 +37,39 @@ import {
   SUNO_API_ID,
   SunoApiExperimentalProvider,
 } from '../media/providers/music/SunoApiExperimentalProvider.js'
+import {
+  deleteContentModelChannel,
+  discoverChannelModels,
+  enhanceCreationPrompt,
+  getContentStudioSettingsSnapshot,
+  saveContentModelChannel,
+  saveContentStudioSettings,
+  testContentProviderConnection,
+} from '../media/config/ContentStudioConfig.js'
+import {
+  pushWechatDraftToMpBox,
+  renderWechatArticleHtml,
+  WECHAT_THEMES,
+} from '../media/publish/WechatMpClient.js'
+import type {
+  ContentStudioSettingsSnapshot,
+  DirectorShotItem,
+  StudioDiagnosticEntry,
+} from '../shared/contentStudioTypes.js'
 import { DEFAULT_SKILL_ROUTING_POLICY } from '../skills/routing/SkillPolicy.js'
+
+export {
+  deleteContentModelChannel,
+  discoverChannelModels,
+  enhanceCreationPrompt,
+  getContentStudioSettingsSnapshot,
+  pushWechatDraftToMpBox,
+  renderWechatArticleHtml,
+  saveContentModelChannel,
+  saveContentStudioSettings,
+  testContentProviderConnection,
+  WECHAT_THEMES,
+}
 
 /** 内容创作四轨标识（含细分的分镜/视频/语音/音乐）。 */
 export type ContentTrack = 'image' | 'video' | 'storyboard' | 'speech' | 'music'
@@ -172,6 +204,8 @@ export interface ContentStudioSnapshot {
   }
   approvals: ApprovalRecord[]
   jobs: ContentStudioJobItem[]
+  settings: ContentStudioSettingsSnapshot
+  diagnostics: StudioDiagnosticEntry[]
 }
 
 /** 内容成本估算请求参数。 */
@@ -213,6 +247,10 @@ export interface CreateContentJobOptions {
   requestedBy?: string
   idempotencyKey?: string
   autoRun?: boolean
+  compareModels?: string[]
+  referenceImages?: string[]
+  firstFrameImage?: string
+  lastFrameImage?: string
 }
 
 /** 创建内容创作任务返回结果。 */
@@ -220,6 +258,7 @@ export interface CreateContentJobResult {
   track: ContentTrack
   deduplicated: boolean
   job: ContentStudioJobItem
+  jobs?: ContentStudioJobItem[]
   mediaJob?: MediaJob
   musicJob?: MusicJobRecord
 }
@@ -655,6 +694,117 @@ function resolveStoryboardForTrack(options: {
 }
 
 /**
+ * 基于一句话创作创意生成 4 镜结构化导演分镜规划（供前端可视编辑并一键转渲染）。
+ */
+export function buildDirectorStoryboardPlan(options: {
+  idea: string
+  aspectRatio?: '16:9' | '9:16' | '1:1'
+  durationSeconds?: number
+  style?: string
+}): DirectorShotItem[] {
+  const cleanIdea = options.idea.trim() || '核心产品价值演示'
+  const totalSec = Math.max(8, Math.min(90, Math.round(options.durationSeconds ?? 20)))
+  const perShot = Math.max(2, Math.round(totalSec / 4))
+  const styleHint = options.style?.trim() ? `（${options.style.trim()}）` : ''
+  const ratio = options.aspectRatio ?? '16:9'
+  return [
+    {
+      id: 'shot-1',
+      title: '1. 开场定调',
+      shotType: 'establishing',
+      cameraMove: 'zoom-in',
+      durationSec: perShot,
+      visualPrompt: `${ratio} 宽景开场，展示主题「${cleanIdea}」核心视觉锚点${styleHint}`,
+      narration: `聚焦核心问题：${cleanIdea}`,
+    },
+    {
+      id: 'shot-2',
+      title: '2. 痛点与场景',
+      shotType: 'medium',
+      cameraMove: 'pan-left',
+      durationSec: perShot,
+      visualPrompt: `中景切换真实使用场景与对比反差${styleHint}`,
+      narration: '传统流程耗时复杂，关键卡点往往被忽略。',
+    },
+    {
+      id: 'shot-3',
+      title: '3. 核心能力演示',
+      shotType: 'demo',
+      cameraMove: 'dolly',
+      durationSec: perShot,
+      visualPrompt: `特写关键界面与自动化执行过程，突出结果质感${styleHint}`,
+      narration: `通过一站式工作流自动完成关键步骤，效率显著提升。`,
+    },
+    {
+      id: 'shot-4',
+      title: '4. 收束与行动',
+      shotType: 'cta',
+      cameraMove: 'static',
+      durationSec: Math.max(2, totalSec - perShot * 3),
+      visualPrompt: `简洁品牌收尾画面与核心标语落版${styleHint}`,
+      narration: '立即开启标准化高质交付闭环。',
+    },
+  ]
+}
+
+/**
+ * 将编辑后的导演分镜列表转换为符合 `STORYBOARD_LIMITS` 校验白名单的正式 `Storyboard`。
+ */
+export function convertDirectorShotsToStoryboard(
+  shots: DirectorShotItem[],
+  options: { title?: string; aspectRatio?: '16:9' | '9:16' | '1:1' } = {},
+): Storyboard {
+  const canvasDims = options.aspectRatio === '9:16'
+    ? { width: 720, height: 1280 }
+    : options.aspectRatio === '1:1'
+      ? { width: 1080, height: 1080 }
+      : { width: 1280, height: 720 }
+  const defaultFont = STORYBOARD_LIMITS.fontWhitelist.find(font => font === 'sans-serif') ?? 'sans-serif'
+  const validShots = shots.slice(0, STORYBOARD_LIMITS.maxScenes)
+  let remainingMs: number = STORYBOARD_LIMITS.maxTotalDurationMs
+
+  const scenes = validShots.map((shot, idx) => {
+    const desiredMs = Math.max(1000, Math.min(STORYBOARD_LIMITS.maxDurationPerSceneMs, Math.round((shot.durationSec || 3) * 1000)))
+    const durationMs = Math.max(1000, Math.min(desiredMs, remainingMs))
+    remainingMs = Math.max(1000, remainingMs - durationMs)
+    const headline = (shot.title || `镜头 ${idx + 1}`).slice(0, STORYBOARD_LIMITS.maxTextLength)
+    const visual = (shot.visualPrompt || shot.title || 'Scene').slice(0, STORYBOARD_LIMITS.maxTextLength)
+    return {
+      id: `shot-${idx + 1}`,
+      durationMs,
+      narrationText: (shot.narration || visual).slice(0, STORYBOARD_LIMITS.maxNarrationTextLength),
+      elements: [
+        {
+          type: 'text' as const,
+          x: 'center' as const,
+          y: Math.round(canvasDims.height * 0.38),
+          content: headline,
+          fontFamily: defaultFont,
+          fontSize: 40,
+          color: '#f8fafc',
+        },
+        {
+          type: 'text' as const,
+          x: 'center' as const,
+          y: Math.round(canvasDims.height * 0.56),
+          content: visual,
+          fontFamily: defaultFont,
+          fontSize: 24,
+          color: '#cbd5e1',
+        },
+      ],
+    }
+  })
+
+  return {
+    schemaVersion: STORYBOARD_LIMITS.schemaVersion,
+    title: (options.title?.trim() || validShots[0]?.title || 'Director Storyboard').slice(0, 80),
+    canvas: { ...canvasDims, fps: 24, background: '#0f172a' },
+    scenes: scenes.length > 0 ? scenes : buildDefaultStoryboard(options.title || 'Director Storyboard').scenes,
+  }
+}
+
+/**
  * 估算四轨内容创作任务的成本（复用 `src/media` 静态价格表与 fail-closed 策略）。
  */
 export function estimateContentCostAction(options: EstimateContentCostOptions): CostEstimate {
@@ -945,8 +1095,60 @@ function buildMediaCreatePayload(options: CreateContentJobOptions, prompt: strin
   }
 }
 
+const MAX_DIAGNOSTICS = 30
+const diagnosticsRingBuffer: StudioDiagnosticEntry[] = []
+
+/** 记录内容创作台运行时诊断事件（保留最近 30 条，不含明文凭据）。 */
+export function recordStudioDiagnostic(entry: Omit<StudioDiagnosticEntry, 'id' | 'timestamp'>): StudioDiagnosticEntry {
+  const full: StudioDiagnosticEntry = {
+    id: `diag_${randomUUID().slice(0, 8)}`,
+    timestamp: new Date().toISOString(),
+    ...entry,
+  }
+  diagnosticsRingBuffer.unshift(full)
+  if (diagnosticsRingBuffer.length > MAX_DIAGNOSTICS) {
+    diagnosticsRingBuffer.length = MAX_DIAGNOSTICS
+  }
+  return full
+}
+
+/** 获取最近的内容创作台诊断事件列表。 */
+export function listStudioDiagnostics(): StudioDiagnosticEntry[] {
+  return [...diagnosticsRingBuffer]
+}
+
+function buildEffectivePromptWithRefs(options: CreateContentJobOptions, prompt: string): string {
+  const notes: string[] = []
+  if (options.referenceImages && options.referenceImages.length > 0) {
+    notes.push(`参考图 ${options.referenceImages.length} 张`)
+  }
+  if (options.firstFrameImage) notes.push('含首帧约束')
+  if (options.lastFrameImage) notes.push('含尾帧约束')
+  return notes.length > 0 ? `${prompt} [${notes.join(' · ')}]` : prompt
+}
+
+function runCompareModelJobs(
+  options: CreateContentJobOptions,
+  effectivePrompt: string,
+  absProject: string,
+  projectId: string,
+): ContentStudioJobItem[] {
+  const models = [...new Set((options.compareModels ?? []).map(m => m.trim()).filter(Boolean))].slice(0, 3)
+  return models.map((model, idx) => {
+    const created = createJob(buildMediaCreatePayload({
+      ...options,
+      model,
+      ...(options.idempotencyKey ? { idempotencyKey: `${options.idempotencyKey}:m${idx}` } : {}),
+    }, effectivePrompt))
+    if (options.autoRun && created.job.status === 'created') {
+      void runJob({ root: absProject, projectId, taskId: created.job.id, expectedStatus: 'created' }).catch(() => undefined)
+    }
+    return toMediaJobView(absProject, projectId, created.job)
+  })
+}
+
 /**
- * 创建四轨内容创作任务（支持 `image` / `video` / `storyboard` / `speech` / `music`）。
+ * 创建四轨内容创作任务（支持 `image` / `video` / `storyboard` / `speech` / `music` 以及多模型并行对比）。
  * - `storyboard` 默认采用 `STORYBOARD_LIMITS.fontWhitelist` 中的 `'sans-serif'`；
  * - `music` 持久化结构化 `.scale/content/music/*.json` 并记录 Suno 可用状态，未配置密钥时绝不伪造外部调用。
  */
@@ -956,11 +1158,13 @@ export function createContentJobAction(options: CreateContentJobOptions): Create
   }
   const absProject = requireProjectDir(options.projectDir)
   const projectId = parseProjectId(options.projectId)
-  const prompt = typeof options.prompt === 'string' ? options.prompt.trim() : ''
-  if (!prompt) throw new Error('prompt is required')
+  const rawPrompt = typeof options.prompt === 'string' ? options.prompt.trim() : ''
+  if (!rawPrompt) throw new Error('prompt is required')
+  const prompt = buildEffectivePromptWithRefs(options, rawPrompt)
 
   if (options.track === 'music') {
     const { musicJob, deduplicated } = createMusicJobRecord(options, absProject, projectId)
+    recordStudioDiagnostic({ scope: 'job', level: 'info', summary: `创建音乐任务 ${musicJob.id}`, detail: prompt.slice(0, 80) })
     return {
       track: 'music',
       deduplicated,
@@ -969,10 +1173,17 @@ export function createContentJobAction(options: CreateContentJobOptions): Create
     }
   }
 
+  if ((options.track === 'image' || options.track === 'video') && (options.compareModels?.length ?? 0) >= 2) {
+    const jobs = runCompareModelJobs(options, prompt, absProject, projectId)
+    recordStudioDiagnostic({ scope: 'job', level: 'info', summary: `多模型对比创建 ${jobs.length} 个任务`, detail: options.compareModels?.join(', ') })
+    return { track: options.track, deduplicated: false, job: jobs[0], jobs }
+  }
+
   const created = createJob(buildMediaCreatePayload(options, prompt))
   if (options.autoRun && created.job.status === 'created') {
     void runJob({ root: absProject, projectId, taskId: created.job.id, expectedStatus: 'created' }).catch(() => undefined)
   }
+  recordStudioDiagnostic({ scope: 'job', level: 'info', summary: `创建 ${options.track} 任务 ${created.job.id}`, detail: options.model ?? options.providerId })
   return {
     track: options.track,
     deduplicated: created.deduplicated,
@@ -1092,5 +1303,7 @@ export function collectContentStudioSnapshot(options: {
     },
     approvals,
     jobs,
+    settings: getContentStudioSettingsSnapshot(options.homeDir),
+    diagnostics: listStudioDiagnostics(),
   }
 }

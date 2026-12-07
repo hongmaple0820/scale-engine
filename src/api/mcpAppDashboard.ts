@@ -24,19 +24,42 @@ import {
   type IntegrationsSnapshot,
 } from '../dashboard/IntegrationsFacade.js'
 import {
-  saveChannelConfig,
-  sendChannelTestMessage,
   CHANNEL_KINDS,
+  listChannelConfigs,
+  retryImOutboxReceipt,
+  saveChannelConfig,
+  saveImGovernancePolicy,
+  sendChannelTestMessage,
   type ChannelKind,
+  type ImGovernancePolicy,
 } from '../communication/ChannelAdapter.js'
+import { openSafeExternalUrl } from '../core/ExternalUrlOpener.js'
+import {
+  scanHostDiscovery,
+  type DiscoveredHostWorkspace,
+  type HostDiscoverySnapshot,
+} from '../dashboard/HostWorkspaceScanner.js'
 import {
   listFeishuChats,
   pollFeishuAuthStatus,
   startFeishuQrLogin,
 } from '../communication/FeishuQrAuth.js'
+import {
+  buildChannelOnboardingKit,
+  pollTelegramQrBinding,
+  startTelegramQrBinding,
+} from '../communication/ImOnboardingFlows.js'
 import * as ContentStudio from '../dashboard/ContentStudioFacade.js'
 import type { ContentStudioSnapshot, ContentTrack, WechatPromptStage } from '../dashboard/ContentStudioFacade.js'
-import type { ExportProfileId, MediaTemplateId, TemplateSlotValues } from '../media/index.js'
+import { analyzeContextDiet } from '../dashboard/ContextDietAnalyzer.js'
+import { deleteStudioPlaybook, listStudioPlaybooks, saveStudioPlaybook } from '../dashboard/PlaybookRegistry.js'
+import type {
+  SaveContentModelChannelInput,
+  SaveContentStudioSettingsInput,
+  WechatThemeId,
+} from '../shared/contentStudioTypes.js'
+import type { ContextDietReport, StudioPlaybookItem } from '../shared/studioOverviewTypes.js'
+import type { ExportProfileId, MediaTemplateId, Storyboard, TemplateSlotValues } from '../media/index.js'
 import {
   collectWorkflowSnapshot,
   createAgentOsTaskAction,
@@ -185,6 +208,8 @@ export interface ScaleAppBuiltinGateState {
 export interface StudioWorkspaceState extends WorkspaceGovernanceSummary {
   workspaces: RegisteredWorkspace[]
   activeWorkspace: RegisteredWorkspace | null
+  discoveredWorkspaces: DiscoveredHostWorkspace[]
+  hostDiscovery: HostDiscoverySnapshot
 }
 
 export interface ScaleAppLiveState {
@@ -229,6 +254,8 @@ export interface ScaleAppLiveState {
   imHub: ImHubSnapshot
   knowledge: KnowledgeStudioSnapshot
   contentStudio: ContentStudioSnapshot
+  contextDiet: ContextDietReport
+  playbooks: StudioPlaybookItem[]
 }
 
 function shouldAutoOpenBrowser(args: ScaleOpenDashboardInput): boolean {
@@ -466,7 +493,7 @@ function buildStandardsSnapshot(
   }
 }
 
-function emptyContentStudioSnapshot(): ContentStudioSnapshot {
+function emptyContentStudioSnapshot(homeDir: string): ContentStudioSnapshot {
   return {
     generatedAt: new Date().toISOString(),
     wechat: { installedSkills: [], missingSkills: [], totalSkills: 10, drafts: [] },
@@ -476,6 +503,8 @@ function emptyContentStudioSnapshot(): ContentStudioSnapshot {
     budget: { day: new Date().toISOString().slice(0, 10), budgetCny: 0, spentCny: 0, remainingCny: 0 },
     approvals: [],
     jobs: [],
+    settings: ContentStudio.getContentStudioSettingsSnapshot(homeDir),
+    diagnostics: ContentStudio.listStudioDiagnostics(),
   }
 }
 
@@ -484,7 +513,7 @@ function collectSafeContentStudioSnapshot(
   scaleDir: string,
   homeDir: string,
 ): ContentStudioSnapshot {
-  if (!activeDir || !existsSync(activeDir)) return emptyContentStudioSnapshot()
+  if (!activeDir || !existsSync(activeDir)) return emptyContentStudioSnapshot(homeDir)
   return ContentStudio.collectContentStudioSnapshot({ projectDir: activeDir, scaleDir, homeDir })
 }
 
@@ -509,10 +538,18 @@ export function collectScaleAppState(options: {
   const bundle = loadStandardsBundle({ homeDir, projectDir: activeDir ?? undefined })
   const candidates = listCandidates({ homeDir })
   const pendingCount = candidates.filter(c => c.status === 'pending-review').length
+  const hostDiscovery = scanHostDiscovery({
+    homeDir,
+    registeredDirs: workspaces.map(w => w.projectDir),
+    currentProjectDir: activeDir ?? options.projectDir,
+  })
+  const discoveredWorkspaces = hostDiscovery.allWorkspaces
   const workspace: StudioWorkspaceState = {
     ...inspectWorkspaceGovernance(activeDir, { homeDir, scanDiff: options.scanWorkspaceDiff ?? false }),
     workspaces,
     activeWorkspace,
+    discoveredWorkspaces,
+    hostDiscovery,
   }
   const health = diagnoseGovernanceHealth({
     homeDir,
@@ -559,6 +596,14 @@ export function collectScaleAppState(options: {
       memorySpace: activeWorkspace?.memorySpace,
     }),
     contentStudio: collectSafeContentStudioSnapshot(activeDir, scaleDir, homeDir),
+    contextDiet: analyzeContextDiet({
+      projectDir: activeDir,
+      scaleDir,
+      homeDir,
+      savedTokens7d: commandCenter.metrics.commandRuns.savedEstimatedTokens,
+      cacheSavedTokens7d: commandCenter.metrics.modelUsage.cacheSavingsTokens,
+    }),
+    playbooks: listStudioPlaybooks({ homeDir }),
   }
 }
 
@@ -981,8 +1026,8 @@ async function handleMemoryHubAppAction(
   if (action === 'toggle_memory_provider') {
     const activeDir = resolveActiveWorkspaceDir(ctx.workspaceDir ?? ctx.projectDir, ctx.homeDir)
     const providerId = optionalTrimmedString(args.providerId)
-    if (!activeDir || !providerId || typeof args.enabled !== 'boolean') {
-      throw new Error('projectDir, providerId, and boolean enabled are required')
+    if (!providerId || typeof args.enabled !== 'boolean') {
+      throw new Error('providerId and boolean enabled are required')
     }
     const memoryHub = toggleMemoryProviderAction({
       projectDir: activeDir,
@@ -996,7 +1041,6 @@ async function handleMemoryHubAppAction(
   }
   if (action === 'reorder_memory_providers') {
     const activeDir = resolveActiveWorkspaceDir(ctx.workspaceDir ?? ctx.projectDir, ctx.homeDir)
-    if (!activeDir) throw new Error('projectDir is required')
     const direction = args.direction === 'up' || args.direction === 'down' ? args.direction : undefined
     const order = Array.isArray(args.order) ? args.order.map(String).filter(Boolean) : undefined
     const memoryHub = reorderMemoryProvidersAction({
@@ -1209,14 +1253,27 @@ function handleContentJobAndApprovalAction(
       format: args.format === 'wav' ? 'wav' : args.format === 'mp3' ? 'mp3' : undefined,
       templateId: optionalTrimmedString(args.templateId) as MediaTemplateId | undefined,
       templateSlots: (args.templateSlots && typeof args.templateSlots === 'object') ? (args.templateSlots as TemplateSlotValues) : undefined,
+      storyboard: (args.storyboard && typeof args.storyboard === 'object') ? (args.storyboard as Storyboard) : undefined,
       title: optionalTrimmedString(args.title),
       lyrics: optionalTrimmedString(args.lyrics),
       custom: typeof args.custom === 'boolean' ? args.custom : undefined,
       instrumental: typeof args.instrumental === 'boolean' ? args.instrumental : undefined,
       autoRun: typeof args.autoRun === 'boolean' ? args.autoRun : undefined,
+      compareModels: Array.isArray(args.compareModels) ? args.compareModels.map(String) : undefined,
+      referenceImages: Array.isArray(args.referenceImages) ? args.referenceImages.map(String) : undefined,
+      firstFrameImage: optionalTrimmedString(args.firstFrameImage),
+      lastFrameImage: optionalTrimmedString(args.lastFrameImage),
       idempotencyKey: optionalTrimmedString(args.idempotencyKey),
     })
-    return { ok: true, action, result, job: result.job, deduplicated: result.deduplicated, state: collectScaleAppState(ctx) }
+    return {
+      ok: true,
+      action,
+      result,
+      job: result.job,
+      ...(result.jobs ? { jobs: result.jobs } : {}),
+      deduplicated: result.deduplicated,
+      state: collectScaleAppState(ctx),
+    }
   }
   if (action === 'decide_content_approval') {
     const approvalId = optionalTrimmedString(args.approvalId)
@@ -1248,6 +1305,147 @@ function handleContentJobAndApprovalAction(
   return null
 }
 
+async function handleContentStudioConfigAndPublishAction(
+  action: string,
+  args: Record<string, unknown>,
+  ctx: AppStateContext,
+): Promise<Record<string, unknown> | null> {
+  const activeDir = resolveActiveWorkspaceDir(ctx.workspaceDir ?? ctx.projectDir, ctx.homeDir)
+  if (action === 'save_content_config') {
+    const rawCfg = (args.settings && typeof args.settings === 'object' ? args.settings : args) as SaveContentStudioSettingsInput
+    const settings = ContentStudio.saveContentStudioSettings(rawCfg, { homeDir: ctx.homeDir })
+    return { ok: true, action, settings, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'save_content_channel') {
+    const channel = (args.channel && typeof args.channel === 'object' ? args.channel : args) as SaveContentModelChannelInput
+    const settings = ContentStudio.saveContentModelChannel(channel, { homeDir: ctx.homeDir })
+    ContentStudio.recordStudioDiagnostic({ scope: 'provider', level: 'info', summary: `保存模型通道 ${channel.name ?? channel.id ?? ''}` })
+    return { ok: true, action, settings, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'delete_content_channel') {
+    const channelId = optionalTrimmedString(args.channelId) ?? optionalTrimmedString(args.id)
+    if (!channelId) throw new Error('channelId is required')
+    const settings = ContentStudio.deleteContentModelChannel(channelId, { homeDir: ctx.homeDir })
+    return { ok: true, action, settings, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'discover_content_models') {
+    const discoveredModels = await ContentStudio.discoverChannelModels({
+      channelId: optionalTrimmedString(args.channelId),
+      baseUrl: optionalTrimmedString(args.baseUrl),
+      secretPlaintext: optionalTrimmedString(args.secretPlaintext),
+      allowLocal: typeof args.allowLocal === 'boolean' ? args.allowLocal : undefined,
+      homeDir: ctx.homeDir,
+    })
+    ContentStudio.recordStudioDiagnostic({
+      scope: 'provider',
+      level: discoveredModels.ok ? 'info' : 'warn',
+      summary: discoveredModels.message,
+      latencyMs: discoveredModels.latencyMs,
+    })
+    return { ok: discoveredModels.ok, action, discoveredModels, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'enhance_content_prompt') {
+    const prompt = optionalTrimmedString(args.prompt) ?? ''
+    const enhancedPrompt = ContentStudio.enhanceCreationPrompt({
+      prompt,
+      track: args.track === 'video' ? 'video' : 'image',
+      aspectRatio: optionalTrimmedString(args.aspectRatio),
+      style: optionalTrimmedString(args.style),
+    })
+    return { ok: true, action, enhancedPrompt }
+  }
+  if (action === 'test_content_provider') {
+    const rawTarget = optionalTrimmedString(args.target)
+    const target = (rawTarget === 'speech' || rawTarget === 'music' || rawTarget === 'wechat') ? rawTarget : 'image'
+    const providerTest = await ContentStudio.testContentProviderConnection({ target, homeDir: ctx.homeDir })
+    ContentStudio.recordStudioDiagnostic({
+      scope: target === 'wechat' ? 'wechat' : 'provider',
+      level: providerTest.ok ? 'info' : 'warn',
+      summary: providerTest.message,
+      latencyMs: providerTest.latencyMs,
+    })
+    return { ok: providerTest.ok, action, providerTest, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'preview_wechat_html') {
+    const markdown = typeof args.markdown === 'string' ? args.markdown : (typeof args.content === 'string' ? args.content : '')
+    const wechatPreview = ContentStudio.renderWechatArticleHtml({
+      markdown,
+      title: optionalTrimmedString(args.title),
+      author: optionalTrimmedString(args.author),
+      digest: optionalTrimmedString(args.digest),
+      theme: optionalTrimmedString(args.theme) as WechatThemeId | undefined,
+    })
+    return { ok: true, action, wechatPreview }
+  }
+  if (action === 'push_wechat_draft') {
+    if (!activeDir) throw new Error('projectDir is required')
+    const markdown = typeof args.markdown === 'string' ? args.markdown : (typeof args.content === 'string' ? args.content : '')
+    const wechatPush = await ContentStudio.pushWechatDraftToMpBox({
+      projectDir: activeDir,
+      markdown,
+      title: optionalTrimmedString(args.title),
+      author: optionalTrimmedString(args.author),
+      digest: optionalTrimmedString(args.digest),
+      theme: optionalTrimmedString(args.theme) as WechatThemeId | undefined,
+      thumbMediaId: optionalTrimmedString(args.thumbMediaId),
+      coverImagePath: optionalTrimmedString(args.coverImagePath),
+      contentSourceUrl: optionalTrimmedString(args.contentSourceUrl),
+      needOpenComment: args.needOpenComment === true,
+      dryRun: args.dryRun === false ? false : true,
+      confirmPush: args.confirmPush === true,
+      homeDir: ctx.homeDir,
+    })
+    return { ok: wechatPush.ok, action, wechatPush, wechatPreview: wechatPush.preview }
+  }
+  if (action === 'plan_director_storyboard') {
+    const idea = optionalTrimmedString(args.idea) ?? optionalTrimmedString(args.prompt) ?? ''
+    const ratio = args.aspectRatio === '9:16' || args.aspectRatio === '1:1' ? args.aspectRatio : '16:9'
+    const directorShots = ContentStudio.buildDirectorStoryboardPlan({
+      idea,
+      aspectRatio: ratio,
+      durationSeconds: typeof args.durationSeconds === 'number' ? args.durationSeconds : undefined,
+      style: optionalTrimmedString(args.style),
+    })
+    return { ok: true, action, directorShots }
+  }
+  return null
+}
+
+function handleOverviewDietPlaybookAction(
+  action: string,
+  args: Record<string, unknown>,
+  ctx: AppStateContext,
+): Record<string, unknown> | null {
+  const activeDir = resolveActiveWorkspaceDir(ctx.workspaceDir ?? ctx.projectDir, ctx.homeDir)
+  if (action === 'analyze_context_diet') {
+    const contextDiet = analyzeContextDiet({ projectDir: activeDir, scaleDir: ctx.scaleDir, homeDir: ctx.homeDir })
+    return { ok: true, action, contextDiet, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'save_playbook') {
+    const title = optionalTrimmedString(args.title)
+    const promptTemplate = optionalTrimmedString(args.promptTemplate)
+    if (!title || !promptTemplate) throw new Error('title and promptTemplate are required')
+    const saved = saveStudioPlaybook({
+      homeDir: ctx.homeDir,
+      id: optionalTrimmedString(args.id),
+      title,
+      summary: optionalTrimmedString(args.summary),
+      domain: (optionalTrimmedString(args.domain) as StudioPlaybookItem['domain']) ?? 'delivery',
+      subTab: optionalTrimmedString(args.subTab) ?? 'documents',
+      steps: Array.isArray(args.steps) ? args.steps.map(String) : undefined,
+      promptTemplate,
+    })
+    return { ok: true, action, playbook: saved.playbook, playbooks: saved.playbooks, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'delete_playbook') {
+    const id = optionalTrimmedString(args.id)
+    if (!id) throw new Error('id is required')
+    const res = deleteStudioPlaybook({ homeDir: ctx.homeDir, id })
+    return { ok: true, action, ...res, state: collectScaleAppState(ctx) }
+  }
+  return null
+}
+
 async function handleImHubAppAction(
   action: string,
   args: Record<string, unknown>,
@@ -1266,6 +1464,37 @@ async function handleImHubAppAction(
     const chatList = await listFeishuChats()
     return { ok: chatList.ok, action, chats: chatList.chats, chatList }
   }
+  if (action === 'get_im_onboarding_kit') {
+    const kind = optionalTrimmedString(args.kind) as ChannelKind | undefined
+    if (!kind || !CHANNEL_KINDS.includes(kind)) throw new Error('valid channel kind is required')
+    const onboardingKit = buildChannelOnboardingKit(kind, {
+      appId: optionalTrimmedString(args.appId),
+      botUsername: optionalTrimmedString(args.botUsername),
+      bindCode: optionalTrimmedString(args.bindCode),
+      appName: optionalTrimmedString(args.appName),
+    })
+    return { ok: true, action, onboardingKit }
+  }
+  if (action === 'telegram_qr_start') {
+    if (!activeDir) throw new Error('projectDir is required')
+    const telegramQr = await startTelegramQrBinding({
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+      homeDir: ctx.homeDir,
+      channelId: optionalTrimmedString(args.channelId),
+      botToken: optionalTrimmedString(args.botToken),
+    })
+    return { ok: telegramQr.ok, action, telegramQr, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'telegram_qr_poll') {
+    const bindCode = optionalTrimmedString(args.bindCode)
+    if (!bindCode) throw new Error('bindCode is required')
+    const telegramPoll = await pollTelegramQrBinding({
+      bindCode,
+      projectDir: activeDir ?? undefined,
+    })
+    return { ok: telegramPoll.ok, action, telegramPoll, state: collectScaleAppState(ctx) }
+  }
   if (action === 'save_im_channel') {
     const kind = optionalTrimmedString(args.kind) as ChannelKind | undefined
     if (!activeDir || !kind || !CHANNEL_KINDS.includes(kind)) {
@@ -1280,6 +1509,12 @@ async function handleImHubAppAction(
         name: optionalTrimmedString(args.name),
         enabled: typeof args.enabled === 'boolean' ? args.enabled : undefined,
         secretRef: optionalTrimmedString(args.secretRef),
+        secretPlaintext: optionalTrimmedString(args.secretPlaintext),
+        signSecretRef: optionalTrimmedString(args.signSecretRef),
+        signSecretPlaintext: optionalTrimmedString(args.signSecretPlaintext),
+        appId: optionalTrimmedString(args.appId),
+        botUsername: optionalTrimmedString(args.botUsername),
+        homeDir: ctx.homeDir,
         targetId: optionalTrimmedString(args.targetId),
         commandPrefix: optionalTrimmedString(args.commandPrefix),
       },
@@ -1296,8 +1531,27 @@ async function handleImHubAppAction(
       channelId,
       text,
       dryRun: args.dryRun !== false,
+      deps: { homeDir: ctx.homeDir },
     })
-    return { ok: dispatch.ok, action, dispatch }
+    return { ok: dispatch.ok, action, dispatch, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'save_im_governance') {
+    if (!activeDir) throw new Error('projectDir is required')
+    const rawPolicy = (args.policy && typeof args.policy === 'object' ? args.policy : args) as Partial<ImGovernancePolicy>
+    const governance = saveImGovernancePolicy({ projectDir: activeDir, scaleDir: ctx.scaleDir, policy: rawPolicy })
+    return { ok: true, action, governance, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'retry_im_outbox') {
+    const receiptId = optionalTrimmedString(args.receiptId) ?? optionalTrimmedString(args.id)
+    if (!activeDir || !receiptId) throw new Error('projectDir and receiptId are required')
+    const retried = await retryImOutboxReceipt({
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+      receiptId,
+      dryRun: args.dryRun !== false,
+      deps: { homeDir: ctx.homeDir },
+    })
+    return { ok: retried.dispatch.ok, action, ...retried, state: collectScaleAppState(ctx) }
   }
   if (action === 'save_im_scenarios') {
     if (!activeDir) throw new Error('projectDir is required')
@@ -1366,6 +1620,21 @@ function handleWorkspaceAppAction(
   args: Record<string, unknown>,
   ctx: AppStateContext,
 ): Record<string, unknown> | null {
+  if (action === 'scan_host_workspaces') {
+    const registered = listRegisteredWorkspaces({ homeDir: ctx.homeDir })
+    const hostDiscovery = scanHostDiscovery({
+      homeDir: ctx.homeDir,
+      registeredDirs: registered.map(w => w.projectDir),
+      currentProjectDir: ctx.workspaceDir ?? ctx.projectDir,
+    })
+    return {
+      ok: true,
+      action,
+      discoveredWorkspaces: hostDiscovery.allWorkspaces,
+      hostDiscovery,
+      state: collectScaleAppState(ctx),
+    }
+  }
   if (action === 'register_workspace') {
     const dir = optionalTrimmedString(args.projectDir)
     if (!dir) throw new Error('projectDir is required')
@@ -1462,6 +1731,12 @@ export async function executeScaleAppAction(
   const contentJobRes = handleContentJobAndApprovalAction(action, args, ctx)
   if (contentJobRes) return contentJobRes
 
+  const contentCfgRes = await handleContentStudioConfigAndPublishAction(action, args, ctx)
+  if (contentCfgRes) return contentCfgRes
+
+  const overviewRes = handleOverviewDietPlaybookAction(action, args, ctx)
+  if (overviewRes) return overviewRes
+
   const imHubRes = await handleImHubAppAction(action, args, ctx)
   if (imHubRes) return imHubRes
 
@@ -1523,6 +1798,12 @@ export async function executeScaleAppAction(
       options,
     )
     return { action, ...launched }
+  }
+  if (action === 'open_external_url') {
+    const url = optionalTrimmedString(args.url)
+    if (!url) throw new Error('url is required')
+    const external = await openSafeExternalUrl(url)
+    return { ok: external.ok, action, external }
   }
   throw new Error(`Unknown app action: ${action}`)
 }

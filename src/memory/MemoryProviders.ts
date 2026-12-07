@@ -1178,21 +1178,32 @@ const HUB_PROVIDER_SEEDS: HubProviderSeed[] = [
   { id: 'custom-http', kind: 'custom-http', name: 'Custom HTTP', badge: 'HTTP', enabled: false, priority: 40, apiKeyEnv: 'MEMORY_HUB_CUSTOM_API_KEY', capabilities: ['semantic-recall'] },
 ]
 
+function globalMemoryHubConfigPath(homeDir: string = homedir()): string {
+  return join(homeDir, '.scale', 'memory-hub.json')
+}
+
 function memoryHubConfigPath(projectDir: string, scaleDir?: string): string {
   return join(resolveScaleRoot(projectDir, scaleDir), 'memory-hub.json')
 }
 
-function loadMemoryHubConfig(projectDir: string | null | undefined, scaleDir?: string, fallbackSpace?: string): HubStoredConfig {
+function loadMemoryHubConfig(
+  projectDir: string | null | undefined,
+  scaleDir?: string,
+  fallbackSpace?: string,
+  homeDir: string = homedir(),
+): HubStoredConfig {
   const defaultOrder = HUB_PROVIDER_SEEDS.map(s => s.id)
+  const resolvedSpace = fallbackSpace ?? 'global'
   const defaultCfg: HubStoredConfig = {
     version: '1.0',
-    ...(fallbackSpace ? { memorySpace: fallbackSpace } : {}),
+    memorySpace: resolvedSpace,
     order: defaultOrder,
     providers: HUB_PROVIDER_SEEDS.map(s => ({ id: s.id, enabled: s.enabled, ...(s.apiKeyEnv ? { apiKeyEnv: s.apiKeyEnv } : {}) })),
   }
-  if (!projectDir || !existsSync(projectDir)) return defaultCfg
-  const filePath = memoryHubConfigPath(resolve(projectDir), scaleDir)
-  if (!existsSync(filePath)) return defaultCfg
+  const globalPath = globalMemoryHubConfigPath(homeDir)
+  const legacyPath = projectDir && existsSync(projectDir) ? memoryHubConfigPath(resolve(projectDir), scaleDir) : null
+  const filePath = existsSync(globalPath) ? globalPath : (legacyPath && existsSync(legacyPath) ? legacyPath : null)
+  if (!filePath) return defaultCfg
   try {
     const parsed = JSON.parse(readFileSync(filePath, 'utf-8')) as Partial<HubStoredConfig>
     const seedIds = new Set(defaultOrder)
@@ -1201,7 +1212,7 @@ function loadMemoryHubConfig(projectDir: string | null | undefined, scaleDir?: s
     const byId = new Map((Array.isArray(parsed.providers) ? parsed.providers : []).map(p => [p.id, p]))
     return {
       version: '1.0',
-      memorySpace: typeof parsed.memorySpace === 'string' && parsed.memorySpace.trim() ? parsed.memorySpace.trim() : fallbackSpace,
+      memorySpace: typeof parsed.memorySpace === 'string' && parsed.memorySpace.trim() ? parsed.memorySpace.trim() : resolvedSpace,
       order,
       providers: HUB_PROVIDER_SEEDS.map(seed => {
         const stored = byId.get(seed.id)
@@ -1218,8 +1229,8 @@ function loadMemoryHubConfig(projectDir: string | null | undefined, scaleDir?: s
   }
 }
 
-function saveMemoryHubConfig(projectDir: string, scaleDir: string | undefined, config: HubStoredConfig): void {
-  const filePath = memoryHubConfigPath(resolve(projectDir), scaleDir)
+function saveMemoryHubConfig(homeDir: string, config: HubStoredConfig): void {
+  const filePath = globalMemoryHubConfigPath(homeDir)
   mkdirSync(dirname(filePath), { recursive: true })
   writeFileSync(filePath, JSON.stringify(config, null, 2), 'utf-8')
 }
@@ -1430,8 +1441,8 @@ export function inspectMemoryHub(options: {
 } = {}): MemoryHubSnapshot {
   const homeDir = options.homeDir ?? homedir()
   const projectDir = options.projectDir && existsSync(options.projectDir) ? resolve(options.projectDir) : null
-  const cfg = loadMemoryHubConfig(projectDir, options.scaleDir, options.memorySpace)
-  const memorySpace = options.memorySpace?.trim() || cfg.memorySpace || (projectDir ? basename(projectDir) : 'default')
+  const cfg = loadMemoryHubConfig(projectDir, options.scaleDir, options.memorySpace, homeDir)
+  const memorySpace = options.memorySpace?.trim() || cfg.memorySpace || 'global'
   const legacy = projectDir ? inspectMemoryProviders({ projectDir, scaleDir: options.scaleDir }) : null
   const legacyMap = new Map((legacy?.providers ?? []).map(p => [p.id, p]))
   const memloomPaths = detectMemloomRoots(projectDir, homeDir)
@@ -1447,7 +1458,7 @@ export function inspectMemoryHub(options: {
     generatedAt: new Date().toISOString(),
     projectDir,
     memorySpace,
-    configPath: projectDir ? memoryHubConfigPath(projectDir, options.scaleDir) : null,
+    configPath: globalMemoryHubConfigPath(homeDir),
     memloomDetected: memloomPaths.length > 0,
     memloomCliAvailable: commandExists('memloom'),
     memloomPaths,
@@ -1456,17 +1467,18 @@ export function inspectMemoryHub(options: {
   }
 }
 
-/** 开关或更新指定 Memory Hub 记忆源配置。 */
+/** 开关或更新指定全局 Memory Hub 记忆源配置。 */
 export function toggleMemoryHubProvider(options: {
-  projectDir: string
+  projectDir?: string | null
   scaleDir?: string
   homeDir?: string
   providerId: string
   enabled: boolean
   endpoint?: string
 }): MemoryHubSnapshot {
-  const projectDir = resolve(options.projectDir)
-  const cfg = loadMemoryHubConfig(projectDir, options.scaleDir)
+  const homeDir = options.homeDir ?? homedir()
+  const projectDir = options.projectDir && existsSync(options.projectDir) ? resolve(options.projectDir) : null
+  const cfg = loadMemoryHubConfig(projectDir, options.scaleDir, undefined, homeDir)
   const idx = cfg.providers.findIndex(p => p.id === options.providerId)
   if (idx < 0) throw new Error(`未知的记忆源: ${options.providerId}`)
   cfg.providers[idx] = {
@@ -1474,21 +1486,22 @@ export function toggleMemoryHubProvider(options: {
     enabled: options.enabled,
     ...(typeof options.endpoint === 'string' && options.endpoint.trim() ? { endpoint: options.endpoint.trim() } : {}),
   }
-  saveMemoryHubConfig(projectDir, options.scaleDir, cfg)
-  return inspectMemoryHub({ projectDir, scaleDir: options.scaleDir, homeDir: options.homeDir })
+  saveMemoryHubConfig(homeDir, cfg)
+  return inspectMemoryHub({ projectDir, scaleDir: options.scaleDir, homeDir })
 }
 
-/** 调整 Memory Hub 记忆源优先级排序（支持整体顺序或上移/下移）。 */
+/** 调整全局 Memory Hub 记忆源优先级排序（支持整体顺序或上移/下移）。 */
 export function reorderMemoryHubProviders(options: {
-  projectDir: string
+  projectDir?: string | null
   scaleDir?: string
   homeDir?: string
   providerId?: string
   direction?: 'up' | 'down'
   order?: string[]
 }): MemoryHubSnapshot {
-  const projectDir = resolve(options.projectDir)
-  const cfg = loadMemoryHubConfig(projectDir, options.scaleDir)
+  const homeDir = options.homeDir ?? homedir()
+  const projectDir = options.projectDir && existsSync(options.projectDir) ? resolve(options.projectDir) : null
+  const cfg = loadMemoryHubConfig(projectDir, options.scaleDir, undefined, homeDir)
   const validIds = new Set(HUB_PROVIDER_SEEDS.map(s => s.id))
   if (Array.isArray(options.order) && options.order.length > 0) {
     cfg.order = normalizeProviderOrder(options.order, validIds, HUB_PROVIDER_SEEDS.map(s => s.id))
@@ -1503,24 +1516,25 @@ export function reorderMemoryHubProviders(options: {
       cfg.order = next
     }
   }
-  saveMemoryHubConfig(projectDir, options.scaleDir, cfg)
-  return inspectMemoryHub({ projectDir, scaleDir: options.scaleDir, homeDir: options.homeDir })
+  saveMemoryHubConfig(homeDir, cfg)
+  return inspectMemoryHub({ projectDir, scaleDir: options.scaleDir, homeDir })
 }
 
-/** 为当前项目绑定 Memory Hub 记忆空间名称。 */
+/** 兼容保留：绑定全局记忆空间名称。 */
 export function bindProjectMemorySpace(options: {
-  projectDir: string
+  projectDir?: string | null
   scaleDir?: string
   homeDir?: string
   memorySpace: string
 }): MemoryHubSnapshot {
   const space = options.memorySpace.trim()
   if (!space) throw new Error('memorySpace is required')
-  const projectDir = resolve(options.projectDir)
-  const cfg = loadMemoryHubConfig(projectDir, options.scaleDir)
+  const homeDir = options.homeDir ?? homedir()
+  const projectDir = options.projectDir && existsSync(options.projectDir) ? resolve(options.projectDir) : null
+  const cfg = loadMemoryHubConfig(projectDir, options.scaleDir, space, homeDir)
   cfg.memorySpace = space
-  saveMemoryHubConfig(projectDir, options.scaleDir, cfg)
-  return inspectMemoryHub({ projectDir, scaleDir: options.scaleDir, homeDir: options.homeDir, memorySpace: space })
+  saveMemoryHubConfig(homeDir, cfg)
+  return inspectMemoryHub({ projectDir, scaleDir: options.scaleDir, homeDir, memorySpace: space })
 }
 
 function recallFromMemloomHub(

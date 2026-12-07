@@ -3,6 +3,7 @@
 // threshold must never turn into "run everything".
 
 import type { MediaActionManifest } from '../actions/types.js'
+import { resolveEffectiveBudgetPolicy } from '../config/ContentStudioConfig.js'
 import type { ApprovalDecision, ApprovalMode } from './types.js'
 
 export const DEFAULT_APPROVAL_THRESHOLD_CNY = 5
@@ -21,7 +22,7 @@ function numberEnv(name: string, fallback: number, min: number): number {
 export function approvalMode(): ApprovalMode {
   const raw = process.env.MEDIA_APPROVAL_MODE?.trim().toLowerCase()
   if (raw === 'off' || raw === 'always' || raw === 'threshold') return raw
-  return 'threshold'
+  return resolveEffectiveBudgetPolicy().approvalMode ?? 'threshold'
 }
 
 export function approvalThresholdCny(manifestThreshold: number | undefined): number {
@@ -29,6 +30,8 @@ export function approvalThresholdCny(manifestThreshold: number | undefined): num
   if (explicit !== undefined && explicit !== '') {
     return numberEnv('MEDIA_APPROVAL_THRESHOLD_CNY', DEFAULT_APPROVAL_THRESHOLD_CNY, 0)
   }
+  const persisted = resolveEffectiveBudgetPolicy().approvalThresholdCny
+  if (typeof persisted === 'number' && persisted >= 0) return persisted
   return typeof manifestThreshold === 'number' && manifestThreshold >= 0 ? manifestThreshold : DEFAULT_APPROVAL_THRESHOLD_CNY
 }
 
@@ -37,7 +40,11 @@ export function approvalTtlMinutes(): number {
 }
 
 export function dailyBudgetCny(): number {
-  return numberEnv('MEDIA_DAILY_BUDGET_CNY', DEFAULT_DAILY_BUDGET_CNY, 0)
+  const explicit = process.env.MEDIA_DAILY_BUDGET_CNY?.trim()
+  if (explicit !== undefined && explicit !== '') {
+    return numberEnv('MEDIA_DAILY_BUDGET_CNY', DEFAULT_DAILY_BUDGET_CNY, 0)
+  }
+  return resolveEffectiveBudgetPolicy().dailyBudgetCny ?? DEFAULT_DAILY_BUDGET_CNY
 }
 
 export function budgetReservationTtlMinutes(): number {

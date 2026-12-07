@@ -321,7 +321,7 @@ function DomainBody({
     return (
       <DeliveryView
         state={state} subTab={deliverySub} busy={busy} shieldFilter={shieldFilter}
-        onShieldFilterChange={onShieldFilterChange} onOpenShield={onOpenShield} onRunAction={onRunAction}
+        onShieldFilterChange={onShieldFilterChange} onOpenShield={onOpenShield} onRunAction={onRunAction} onToast={onToast}
       />
     )
   }
@@ -366,8 +366,8 @@ function StudioSidebar({
         return (
           <button key={item.id} type="button" class="nav-btn" data-active={domain === item.id ? 'true' : 'false'} onClick={() => onSelectDomain(item.id)} title={item.label}>
             <span class="nav-left">
-              <span class="nav-icon"><Icon name={item.icon} size={15} /></span>
-              {!collapsed ? <span>{item.label}</span> : null}
+              <span class="nav-icon"><Icon name={item.icon} size={16} /></span>
+              <span class={collapsed ? 'nav-rail-caption' : ''}>{item.label}</span>
             </span>
             {!collapsed && badge ? (
               <span class={`pill num ${item.id === 'channels-governance' && pendingEvo > 0 ? 'pill-warn' : 'pill-neutral'}`}>{badge}</span>
@@ -409,7 +409,7 @@ function useStudioAppState() {
   const [contentSub, setContentSub] = useState<ContentSubTab>(initialHash.contentSub ?? 'wechat')
   const [chanGovSub, setChanGovSub] = useState<ChannelsGovernanceSubTab>(initialHash.chanGovSub ?? 'channels')
   const [theme, setTheme] = useState<ThemeMode>(() => readStoredTheme())
-  const [collapsed, setCollapsed] = useState(false)
+  const [collapsed, setCollapsed] = useState(true)
   const [cmdOpen, setCmdOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [toasts, setToasts] = useState<ToastMessage[]>([])

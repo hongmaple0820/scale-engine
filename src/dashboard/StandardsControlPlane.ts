@@ -67,13 +67,29 @@ import * as KnowledgeStudio from './KnowledgeStudioFacade.js'
 import * as ContentStudio from './ContentStudioFacade.js'
 import type { ContentTrack, WechatPromptStage } from './ContentStudioFacade.js'
 import type { ExportProfileId, MediaTemplateId, TemplateSlotValues } from '../media/index.js'
-import { CHANNEL_KINDS, listChannelConfigs, saveChannelConfig, sendChannelTestMessage, type ChannelKind } from '../communication/ChannelAdapter.js'
+import {
+  CHANNEL_KINDS,
+  listChannelConfigs,
+  retryImOutboxReceipt,
+  saveChannelConfig,
+  saveImGovernancePolicy,
+  sendChannelTestMessage,
+  type ChannelKind,
+  type ImGovernancePolicy,
+} from '../communication/ChannelAdapter.js'
+import { openSafeExternalUrl } from '../core/ExternalUrlOpener.js'
+import { scanHostDiscovery } from './HostWorkspaceScanner.js'
 import { listFeishuChats, pollFeishuAuthStatus, startFeishuQrLogin } from '../communication/FeishuQrAuth.js'
+import { buildChannelOnboardingKit, pollTelegramQrBinding, startTelegramQrBinding } from '../communication/ImOnboardingFlows.js'
 import { buildUnifiedPromptLibrary } from '../prompts/CustomPromptStore.js'
 import { inspectMemoryHub } from '../memory/MemoryProviders.js'
 import type { IFSM } from '../artifact/fsm.js'
 import type { IArtifactStore } from '../artifact/store.js'
 import { collectScaleAppState, executeScaleAppAction } from '../api/mcpAppDashboard.js'
+import { analyzeContextDiet } from './ContextDietAnalyzer.js'
+import { deleteStudioPlaybook, listStudioPlaybooks, saveStudioPlaybook } from './PlaybookRegistry.js'
+import type { SaveContentModelChannelInput, SaveContentStudioSettingsInput, WechatThemeId } from '../shared/contentStudioTypes.js'
+import type { StudioPlaybookItem } from '../shared/studioOverviewTypes.js'
 import * as WorkspaceReg from './WorkspaceRegistry.js'
 
 export interface StandardsApiOptions {
@@ -86,11 +102,44 @@ export interface StandardsApiOptions {
 
 function registerWorkspaceRoutes(app: Hono, options: StandardsApiOptions, homeDir: string): void {
   app.get('/api/studio/workspaces', (c) => {
+    const workspaces = WorkspaceReg.listRegisteredWorkspaces({ homeDir })
+    const hostDiscovery = scanHostDiscovery({
+      homeDir,
+      registeredDirs: workspaces.map(w => w.projectDir),
+      currentProjectDir: options.projectDir,
+    })
     return c.json({
       ok: true,
-      workspaces: WorkspaceReg.listRegisteredWorkspaces({ homeDir }),
+      workspaces,
       activeWorkspace: WorkspaceReg.getActiveRegisteredWorkspace({ homeDir }),
+      discoveredWorkspaces: hostDiscovery.allWorkspaces,
+      hostDiscovery,
     })
+  })
+
+  app.get('/api/studio/workspaces/discover', (c) => {
+    const workspaces = WorkspaceReg.listRegisteredWorkspaces({ homeDir })
+    const hostDiscovery = scanHostDiscovery({
+      homeDir,
+      registeredDirs: workspaces.map(w => w.projectDir),
+      currentProjectDir: options.projectDir,
+    })
+    return c.json({
+      ok: true,
+      discoveredWorkspaces: hostDiscovery.allWorkspaces,
+      hostDiscovery,
+    })
+  })
+
+  app.post('/api/studio/external/open', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { url?: string }
+    if (!body.url?.trim()) return c.json({ ok: false, error: 'url is required' }, 400)
+    try {
+      const external = await openSafeExternalUrl(body.url)
+      return c.json({ ok: external.ok, external })
+    } catch (error) {
+      return c.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400)
+    }
   })
 
   app.post('/api/studio/workspaces', async (c) => {
@@ -186,8 +235,8 @@ function registerMemoryHubRoutes(app: Hono, options: StandardsApiOptions, homeDi
   app.post('/api/studio/memory/providers/toggle', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { projectDir?: string; providerId?: string; enabled?: boolean; endpoint?: string }
     const projectDir = body.projectDir?.trim() || options.projectDir
-    if (!projectDir || !body.providerId?.trim() || typeof body.enabled !== 'boolean') {
-      return c.json({ ok: false, error: 'projectDir, providerId, and boolean enabled are required' }, 400)
+    if (!body.providerId?.trim() || typeof body.enabled !== 'boolean') {
+      return c.json({ ok: false, error: 'providerId and boolean enabled are required' }, 400)
     }
     try {
       return c.json({
@@ -209,7 +258,6 @@ function registerMemoryHubRoutes(app: Hono, options: StandardsApiOptions, homeDi
   app.post('/api/studio/memory/providers/reorder', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { projectDir?: string; providerId?: string; direction?: 'up' | 'down'; order?: string[] }
     const projectDir = body.projectDir?.trim() || options.projectDir
-    if (!projectDir) return c.json({ ok: false, error: 'projectDir is required' }, 400)
     return c.json({
       ok: true,
       memoryHub: KnowledgeStudio.reorderMemoryProvidersAction({
@@ -368,10 +416,109 @@ function registerContentStudioRoutes(app: Hono, options: StandardsApiOptions, ho
     })
   })
 
-  registerContentMediaRoutes(app, options)
+  registerContentMediaRoutes(app, options, homeDir)
 }
 
-function registerContentMediaRoutes(app: Hono, options: StandardsApiOptions): void {
+function registerContentMediaRoutes(app: Hono, options: StandardsApiOptions, homeDir: string): void {
+  app.post('/api/studio/content/config', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as SaveContentStudioSettingsInput
+    try {
+      return c.json({ ok: true, settings: ContentStudio.saveContentStudioSettings(body, { homeDir }) })
+    } catch (error) {
+      return c.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400)
+    }
+  })
+
+  app.post('/api/studio/content/channels', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as SaveContentModelChannelInput
+    try {
+      const settings = ContentStudio.saveContentModelChannel(body, { homeDir })
+      return c.json({ ok: true, settings })
+    } catch (error) {
+      return c.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400)
+    }
+  })
+
+  app.delete('/api/studio/content/channels/:id', (c) => {
+    const id = c.req.param('id')
+    const settings = ContentStudio.deleteContentModelChannel(id, { homeDir })
+    return c.json({ ok: true, settings })
+  })
+
+  app.post('/api/studio/content/models/discover', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { channelId?: string; baseUrl?: string; secretPlaintext?: string; allowLocal?: boolean }
+    const discoveredModels = await ContentStudio.discoverChannelModels({ ...body, homeDir })
+    return c.json({ ok: discoveredModels.ok, discoveredModels })
+  })
+
+  app.post('/api/studio/content/prompt/enhance', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { prompt?: string; track?: 'image' | 'video'; aspectRatio?: string; style?: string }
+    try {
+      const enhancedPrompt = ContentStudio.enhanceCreationPrompt({
+        prompt: body.prompt ?? '',
+        track: body.track === 'video' ? 'video' : 'image',
+        aspectRatio: body.aspectRatio,
+        style: body.style,
+      })
+      return c.json({ ok: true, enhancedPrompt })
+    } catch (error) {
+      return c.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400)
+    }
+  })
+
+  app.post('/api/studio/content/config/test', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { target?: 'image' | 'speech' | 'music' | 'wechat' }
+    const target = body.target === 'speech' || body.target === 'music' || body.target === 'wechat' ? body.target : 'image'
+    const providerTest = await ContentStudio.testContentProviderConnection({ target, homeDir })
+    return c.json({ ok: providerTest.ok, providerTest })
+  })
+
+  app.post('/api/studio/content/wechat/preview', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { markdown?: string; title?: string; author?: string; digest?: string; theme?: WechatThemeId }
+    const wechatPreview = ContentStudio.renderWechatArticleHtml({
+      markdown: body.markdown ?? '',
+      title: body.title,
+      author: body.author,
+      digest: body.digest,
+      theme: body.theme,
+    })
+    return c.json({ ok: true, wechatPreview })
+  })
+
+  app.post('/api/studio/content/wechat/push', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      projectDir?: string; markdown?: string; title?: string; author?: string; digest?: string; theme?: WechatThemeId
+      thumbMediaId?: string; coverImagePath?: string; contentSourceUrl?: string; needOpenComment?: boolean; dryRun?: boolean; confirmPush?: boolean
+    }
+    const projectDir = body.projectDir?.trim() || options.projectDir
+    const wechatPush = await ContentStudio.pushWechatDraftToMpBox({
+      projectDir,
+      markdown: body.markdown ?? '',
+      title: body.title,
+      author: body.author,
+      digest: body.digest,
+      theme: body.theme,
+      thumbMediaId: body.thumbMediaId,
+      coverImagePath: body.coverImagePath,
+      contentSourceUrl: body.contentSourceUrl,
+      needOpenComment: body.needOpenComment === true,
+      dryRun: body.dryRun === false ? false : true,
+      confirmPush: body.confirmPush === true,
+      homeDir,
+    })
+    return c.json({ ok: wechatPush.ok, wechatPush, wechatPreview: wechatPush.preview }, wechatPush.ok ? 200 : 400)
+  })
+
+  app.post('/api/studio/content/director/plan', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { idea?: string; aspectRatio?: '16:9' | '9:16' | '1:1'; durationSeconds?: number; style?: string }
+    const directorShots = ContentStudio.buildDirectorStoryboardPlan({
+      idea: body.idea ?? '',
+      aspectRatio: body.aspectRatio,
+      durationSeconds: body.durationSeconds,
+      style: body.style,
+    })
+    return c.json({ ok: true, directorShots })
+  })
   app.post('/api/studio/content/media/prompt', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { track?: ContentTrack | 'export'; prompt?: string; style?: string; aspectRatio?: '16:9' | '9:16' | '1:1'; durationSeconds?: number; templateId?: MediaTemplateId; voice?: string; lyrics?: string }
     if (!body.prompt?.trim()) return c.json({ ok: false, error: 'prompt is required' }, 400)
@@ -450,6 +597,42 @@ function registerImHubRoutes(app: Hono, options: StandardsApiOptions, homeDir: s
     return c.json({ ok: chatList.ok, chats: chatList.chats, chatList })
   })
 
+  app.post('/api/studio/im/onboarding', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { kind?: ChannelKind; appId?: string; botUsername?: string; bindCode?: string; appName?: string }
+    if (!body.kind || !CHANNEL_KINDS.includes(body.kind)) {
+      return c.json({ ok: false, error: 'valid channel kind is required' }, 400)
+    }
+    return c.json({
+      ok: true,
+      onboardingKit: buildChannelOnboardingKit(body.kind, {
+        appId: body.appId,
+        botUsername: body.botUsername,
+        bindCode: body.bindCode,
+        appName: body.appName,
+      }),
+    })
+  })
+
+  app.post('/api/studio/im/telegram/qr/start', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { projectDir?: string; channelId?: string; botToken?: string }
+    const projectDir = body.projectDir?.trim() || options.projectDir
+    const telegramQr = await startTelegramQrBinding({
+      projectDir,
+      scaleDir: options.scaleDir,
+      homeDir,
+      channelId: body.channelId,
+      botToken: body.botToken,
+    })
+    return c.json({ ok: telegramQr.ok, telegramQr }, telegramQr.ok ? 200 : 400)
+  })
+
+  app.post('/api/studio/im/telegram/qr/poll', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { bindCode?: string; projectDir?: string }
+    if (!body.bindCode?.trim()) return c.json({ ok: false, error: 'bindCode is required' }, 400)
+    const telegramPoll = await pollTelegramQrBinding({ bindCode: body.bindCode.trim(), projectDir: body.projectDir })
+    return c.json({ ok: telegramPoll.ok, telegramPoll }, telegramPoll.ok ? 200 : 400)
+  })
+
   app.get('/api/studio/im/channels', (c) => {
     const projectDir = c.req.query('projectDir') || options.projectDir
     return c.json({ ok: true, channels: listChannelConfigs({ projectDir, scaleDir: options.scaleDir }) })
@@ -472,6 +655,12 @@ function registerImHubRoutes(app: Hono, options: StandardsApiOptions, homeDir: s
           name: typeof body.name === 'string' ? body.name : undefined,
           enabled: typeof body.enabled === 'boolean' ? body.enabled : undefined,
           secretRef: typeof body.secretRef === 'string' ? body.secretRef : undefined,
+          secretPlaintext: typeof body.secretPlaintext === 'string' ? body.secretPlaintext : undefined,
+          signSecretRef: typeof body.signSecretRef === 'string' ? body.signSecretRef : undefined,
+          signSecretPlaintext: typeof body.signSecretPlaintext === 'string' ? body.signSecretPlaintext : undefined,
+          appId: typeof body.appId === 'string' ? body.appId : undefined,
+          botUsername: typeof body.botUsername === 'string' ? body.botUsername : undefined,
+          homeDir,
           targetId: typeof body.targetId === 'string' ? body.targetId : undefined,
           commandPrefix: typeof body.commandPrefix === 'string' ? body.commandPrefix : undefined,
         },
@@ -486,8 +675,23 @@ function registerImHubRoutes(app: Hono, options: StandardsApiOptions, homeDir: s
     const body = (await c.req.json().catch(() => ({}))) as { projectDir?: string; channelId?: string; text?: string; dryRun?: boolean }
     const projectDir = body.projectDir?.trim() || options.projectDir
     if (!projectDir || !body.channelId?.trim()) return c.json({ ok: false, error: 'projectDir and channelId are required' }, 400)
-    const dispatch = await sendChannelTestMessage({ projectDir, scaleDir: options.scaleDir, channelId: body.channelId, text: body.text?.trim() || 'SCALE Studio 测试消息', dryRun: body.dryRun !== false })
+    const dispatch = await sendChannelTestMessage({ projectDir, scaleDir: options.scaleDir, channelId: body.channelId, text: body.text?.trim() || 'SCALE Studio 测试消息', dryRun: body.dryRun !== false, deps: { homeDir } })
     return c.json({ ok: dispatch.ok, dispatch })
+  })
+
+  app.post('/api/studio/im/governance', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { projectDir?: string; policy?: Partial<ImGovernancePolicy> } & Partial<ImGovernancePolicy>
+    const projectDir = body.projectDir?.trim() || options.projectDir
+    const governance = saveImGovernancePolicy({ projectDir, scaleDir: options.scaleDir, policy: body.policy ?? body })
+    return c.json({ ok: true, governance })
+  })
+
+  app.post('/api/studio/im/outbox/retry', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { projectDir?: string; receiptId?: string; dryRun?: boolean }
+    const projectDir = body.projectDir?.trim() || options.projectDir
+    if (!projectDir || !body.receiptId?.trim()) return c.json({ ok: false, error: 'projectDir and receiptId are required' }, 400)
+    const retried = await retryImOutboxReceipt({ projectDir, scaleDir: options.scaleDir, receiptId: body.receiptId, dryRun: body.dryRun !== false, deps: { homeDir } })
+    return c.json({ ok: retried.dispatch.ok, ...retried })
   })
 
   app.post('/api/studio/im/scenarios', async (c) => {
@@ -926,6 +1130,44 @@ export function registerStandardsApi(app: Hono, options: StandardsApiOptions): v
       evidenceRef: body.evidenceRef,
     })
     return c.json({ ok: true, candidate })
+  })
+
+  app.get('/api/studio/context-diet', (c) => {
+    const projectDir = c.req.query('projectDir') || options.projectDir
+    return c.json({ ok: true, contextDiet: analyzeContextDiet({ projectDir, scaleDir: options.scaleDir, homeDir }) })
+  })
+
+  app.get('/api/studio/playbooks', (c) => {
+    return c.json({ ok: true, playbooks: listStudioPlaybooks({ homeDir }) })
+  })
+
+  app.post('/api/studio/playbooks', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      id?: string; title?: string; summary?: string; domain?: StudioPlaybookItem['domain']; subTab?: string; steps?: string[]; promptTemplate?: string
+    }
+    try {
+      const saved = saveStudioPlaybook({
+        homeDir,
+        id: body.id,
+        title: body.title ?? '',
+        summary: body.summary,
+        domain: body.domain,
+        subTab: body.subTab,
+        steps: body.steps,
+        promptTemplate: body.promptTemplate ?? '',
+      })
+      return c.json({ ok: true, ...saved })
+    } catch (error) {
+      return c.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400)
+    }
+  })
+
+  app.delete('/api/studio/playbooks/:id', (c) => {
+    try {
+      return c.json({ ok: true, ...deleteStudioPlaybook({ homeDir, id: c.req.param('id') }) })
+    } catch (error) {
+      return c.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400)
+    }
   })
 
   app.get('/api/studio/workflow/snapshot', (c) => {

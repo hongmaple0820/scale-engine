@@ -463,6 +463,11 @@ export {
   listChannelConfigs,
   saveChannelConfig,
   removeChannelConfig,
+  readImGovernancePolicy,
+  saveImGovernancePolicy,
+  listImOutboxReceipts,
+  appendImOutboxReceipt,
+  retryImOutboxReceipt,
   describeWechatReadonlyChannel,
   getChannelAdapter,
   probeAllChannels,
@@ -470,6 +475,11 @@ export {
 } from './communication/ChannelAdapter.js'
 export type {
   ChannelKind,
+  ChannelAuthMode,
+  ImAcceptMode,
+  ImGroupTriggerMode,
+  ImGovernancePolicy,
+  ImOutboxReceipt,
   ChannelCapabilities,
   ChannelDescriptor,
   ChannelConfigEntry,
@@ -479,6 +489,27 @@ export type {
   ChannelDispatchResult,
   IChannelAdapter,
 } from './communication/ChannelAdapter.js'
+export {
+  scanHostWorkspaces,
+  decodeFileUriToPath,
+} from './dashboard/HostWorkspaceScanner.js'
+export type {
+  HostWorkspaceSourceId,
+  DiscoveredHostWorkspace,
+  ScanHostWorkspacesOptions,
+} from './dashboard/HostWorkspaceScanner.js'
+export {
+  isVaultRef,
+  parseVaultRefKey,
+  maskSecret,
+  setVaultSecret,
+  getVaultSecret,
+  hasVaultSecret,
+  deleteVaultSecret,
+  listVaultKeys,
+  resolveMaskedOrVaultSecret,
+} from './security/CredentialVault.js'
+export type { VaultEntrySummary, VaultOptions } from './security/CredentialVault.js'
 export {
   generatePureTsQrMatrix,
   renderQrMatrixSvg,
@@ -599,6 +630,52 @@ export { BrandThemeLoader } from './output/BrandThemeLoader.js'
 export type { BrandTheme, BrandColors, BrandTypography, BrandSpacing, BrandShadows } from './output/BrandThemeLoader.js'
 export { UIPrototypeRenderer } from './output/UIPrototypeRenderer.js'
 export type { PageSpec, ComponentSpec, NavItem, DashboardLayout, DashboardWidget, UIPrototypeOptions } from './output/UIPrototypeRenderer.js'
+
+export {
+  getContentStudioSettingsSnapshot,
+  saveContentStudioSettings,
+  testContentProviderConnection,
+  resolveEffectiveImageConfig,
+  resolveEffectiveSpeechConfig,
+  resolveEffectiveVideoMode,
+  resolveEffectiveMusicConfig,
+  resolveEffectiveBudgetPolicy,
+  resolveEffectiveWechatConfig,
+} from './media/config/ContentStudioConfig.js'
+export {
+  WECHAT_THEMES,
+  renderWechatArticleHtml,
+  pushWechatDraftToMpBox,
+} from './media/publish/WechatMpClient.js'
+export {
+  buildDirectorStoryboardPlan,
+  convertDirectorShotsToStoryboard,
+} from './dashboard/ContentStudioFacade.js'
+export {
+  analyzeContextDiet,
+  estimateTextTokens,
+} from './dashboard/ContextDietAnalyzer.js'
+export {
+  listStudioPlaybooks,
+  saveStudioPlaybook,
+  deleteStudioPlaybook,
+} from './dashboard/PlaybookRegistry.js'
+export type {
+  WechatThemeId,
+  ContentStudioSettingsSnapshot,
+  SaveContentStudioSettingsInput,
+  ContentProviderTestResult,
+  WechatFormattedArticle,
+  WechatDraftPushResult,
+  DirectorShotItem,
+} from './shared/contentStudioTypes.js'
+export type {
+  ContextDietGrade,
+  ContextDietItem,
+  ContextDietRecommendation,
+  ContextDietReport,
+  StudioPlaybookItem,
+} from './shared/studioOverviewTypes.js'
 
 export { SCALE_ENGINE_VERSION, getScaleEngineVersion, getScaleEngineReleaseManifest } from './version.js'
 export type { ScaleEngineReleaseManifest } from './version.js'

@@ -8,10 +8,15 @@ import type {
   ChannelDescriptor,
   ChannelKind,
   DailyGovernanceDigest,
+  ImAcceptMode,
+  ImGovernancePolicy,
+  ImGroupTriggerMode,
   ImHubSnapshot,
+  ImOutboxReceipt,
   ImScenarioConfig,
   StudioAppState,
 } from '../types'
+import { ImOnboardingModal } from './ImOnboardingModal'
 
 interface ImChannelsSectionProps {
   state: StudioAppState
@@ -25,9 +30,9 @@ const SCENARIO_ITEMS: ReadonlyArray<{ key: keyof ImScenarioConfig; label: string
   { key: 'remoteCodingControl', label: '远程编码控制', desc: '通过 /scale 指令在 IM 群内遥控受控 Agent 队列' },
   { key: 'approvalCards', label: '审批卡片回执', desc: '媒体预算与 L3 规范进化通过 /approve /reject 交互处理' },
   { key: 'contentCreationTrigger', label: '内容创作触发', desc: '使用 /create 直接在项目隔离目录触发四轨创作' },
-  { key: 'chatMemoryCapture', label: '群聊记忆捕获', desc: '通过 /remember 将决策沉淀到当前项目 MemoryBrain' },
-  { key: 'dailyGovernanceDigest', label: '每日治理巡检', desc: '定时汇总健康分值、高频命中与任务统计日报' },
-  { key: 'projectRouteIsolation', label: '项目路由隔离', desc: '按活跃工作区绑定独立 IM 群聊与密钥环境变量引用' },
+  { key: 'chatMemoryCapture', label: '群聊记忆捕获', desc: '通过 /remember 将决策沉淀到记忆库并可回溯检索' },
+  { key: 'dailyGovernanceDigest', label: '每日治理巡检', desc: '定时汇总健康分值、Token 节省与高频门禁命中日报' },
+  { key: 'projectRouteIsolation', label: '项目路由隔离', desc: '按活跃工作区绑定独立 IM 群聊与密钥凭据引用' },
 ]
 
 function FeishuAuthCard({
@@ -56,12 +61,12 @@ function FeishuAuthCard({
       <div class="hero-left">
         <div>
           <div class="row-title">
-            <span>飞书开放平台一键扫码授权</span>
+            <span>阶段 1 · 飞书一键扫码授权与群聊绑定</span>
             <span class={`pill pill-${isAuthed ? 'ok' : auth.state === 'cli-missing' ? 'error' : 'warn'}`}>{auth.state}</span>
             {auth.identity ? <span class="pill pill-accent">{auth.identity}</span> : null}
           </div>
           <div class="row-sub" style={{ marginTop: '4px' }}>
-            {auth.tenantName ? `组织: ${auth.tenantName}` : auth.cliAvailable ? 'lark-cli 已就绪，可扫码授权并拉取群聊列表' : '未检测到 lark-cli'}
+            {auth.tenantName ? `组织: ${auth.tenantName}` : auth.cliAvailable ? 'lark-cli 已就绪，可扫码授权并拉取群聊列表' : '未检测到 lark-cli，可在下方配置其他 6 大 IM 通道'}
           </div>
         </div>
       </div>
@@ -124,88 +129,77 @@ function FeishuQrModal({
   )
 }
 
-function ImScenariosPanel({
-  scenarios,
-  digest,
-  busy,
-  onToggle,
-  onPreviewDigest,
-  onTestSend,
-}: {
-  scenarios: ImScenarioConfig
-  digest: DailyGovernanceDigest | null
-  busy: boolean
-  onToggle: (key: keyof ImScenarioConfig) => void
-  onPreviewDigest: () => void
-  onTestSend: () => void
-}) {
-  return (
-    <div class="card" data-testid="im-scenarios-board">
-      <div class="card-head">
-        <h3 class="card-title">6 大 IM 闭环场景开关</h3>
-        <div class="row-actions">
-          <button type="button" class="btn btn-ghost btn-sm" data-testid="preview-digest-btn" disabled={busy} onClick={onPreviewDigest}>
-            预览今日巡检日报
-          </button>
-          <button type="button" class="btn btn-primary btn-sm" data-testid="im-test-send-btn" disabled={busy} onClick={onTestSend}>
-            一键发送测试消息
-          </button>
-        </div>
-      </div>
-      <div class="scenario-grid">
-        {SCENARIO_ITEMS.map(item => (
-          <div key={item.key} class="scenario-card">
-            <div class="row-main" style={{ minWidth: 0 }}>
-              <div class="row-title">{item.label}</div>
-              <div class="row-sub">{item.desc}</div>
-            </div>
-            <Switch checked={Boolean(scenarios[item.key])} disabled={busy} testId={`im-scenario-${item.key}`} onChange={() => onToggle(item.key)} />
-          </div>
-        ))}
-      </div>
-      {digest ? (
-        <pre class="prompt-code-box" style={{ marginTop: '12px' }} data-testid="digest-preview-card">{digest.markdown}</pre>
-      ) : null}
-    </div>
-  )
-}
-
 function MultiImMatrixPanel({
   descriptors,
   channels,
   busy,
   onConfigure,
+  onGuide,
+  onOpenConsole,
   onTest,
 }: {
   descriptors: ChannelDescriptor[]
   channels: ChannelConfigEntry[]
   busy: boolean
   onConfigure: (desc: ChannelDescriptor, existing?: ChannelConfigEntry) => void
+  onGuide: (desc: ChannelDescriptor, existing?: ChannelConfigEntry) => void
+  onOpenConsole: (url: string, label: string) => void
   onTest: (ch: ChannelConfigEntry) => void
 }) {
   return (
     <div class="card" data-testid="im-channels-matrix">
-      <div class="card-head"><h3 class="card-title">多平台 IM 通道矩阵</h3></div>
+      <div class="card-head">
+        <h3 class="card-title">{`阶段 2 · 多平台 IM 通道矩阵 (${descriptors.length} 大渠道)`}</h3>
+        <span class="pill pill-accent">AES-256-GCM 加密凭据 / 一键控制台与扫码引导</span>
+      </div>
       <div class="channel-grid">
         {descriptors.map(desc => {
           const cfg = channels.find(c => c.kind === desc.kind)
-          const isReadonly = desc.kind === 'wechat-readonly'
+          const isReadonly = desc.kind === 'wechat-readonly' || desc.capabilities?.readOnly
+          const label = desc.displayName ?? desc.name
+          const inbound = desc.supportsInboundCommands || desc.capabilities?.inbound
+          const outbound = desc.supportsOutbound || desc.capabilities?.outbound
           return (
             <div key={desc.kind} class="channel-card" data-testid={`im-channel-card-${desc.kind}`}>
               <div>
                 <div class="row-actions" style={{ justifyContent: 'space-between' }}>
-                  <span class="row-title">{desc.name}</span>
+                  <span class="row-title">{label}</span>
                   <span class={`pill pill-${cfg?.enabled ? 'ok' : isReadonly ? 'accent' : 'neutral'}`}>
-                    {isReadonly ? '只读情报' : cfg?.enabled ? '已启用' : '未配置'}
+                    {isReadonly ? '只读情报' : cfg?.enabled ? '已启用' : '待配置'}
                   </span>
                 </div>
                 <div class="row-sub" style={{ marginTop: '6px' }}>{desc.description}</div>
-                {cfg?.secretRef ? <div class="mono" style={{ marginTop: '4px' }}>{`引用: ${cfg.secretRef}`}</div> : null}
+                <div class="row-actions" style={{ marginTop: '6px' }}>
+                  {inbound ? <span class="pill pill-neutral">入站指令</span> : null}
+                  {outbound ? <span class="pill pill-neutral">主动推送</span> : null}
+                  {desc.supportsQrBind ? <span class="pill pill-accent">扫码 / OAuth 引导</span> : null}
+                  {desc.supportsSignSecret ? <span class="pill pill-neutral">HMAC 加签</span> : null}
+                </div>
+                {cfg?.secretRef ? (
+                  <div class="mono" style={{ marginTop: '6px' }}>
+                    {cfg.secretHint ? `加密凭据: ${cfg.secretHint}` : `引用: ${cfg.secretRef}`}
+                  </div>
+                ) : null}
               </div>
               <div class="row-actions">
                 {!isReadonly ? (
-                  <button type="button" class="btn btn-ghost btn-sm" data-testid={`im-channel-config-${desc.kind}`} onClick={() => onConfigure(desc, cfg)}>
-                    配置
+                  <>
+                    <button type="button" class="btn btn-soft btn-sm" data-testid={`im-channel-guide-${desc.kind}`} disabled={busy} onClick={() => onGuide(desc, cfg)}>
+                      扫码 / 引导
+                    </button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-testid={`im-channel-config-${desc.kind}`} onClick={() => onConfigure(desc, cfg)}>
+                      配置接入
+                    </button>
+                  </>
+                ) : null}
+                {desc.consoleUrl && !isReadonly ? (
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-sm"
+                    data-testid={`im-channel-console-${desc.kind}`}
+                    onClick={() => onOpenConsole(desc.consoleUrl!, desc.consoleLabel ?? label)}
+                  >
+                    控制台
                   </button>
                 ) : null}
                 {cfg ? (
@@ -222,6 +216,172 @@ function MultiImMatrixPanel({
   )
 }
 
+function ImGovernanceAndScenariosPanel({
+  scenarios,
+  governance,
+  digest,
+  busy,
+  onToggleScenario,
+  onSaveGovernance,
+  onPreviewDigest,
+  onTestSend,
+}: {
+  scenarios: ImScenarioConfig
+  governance?: ImGovernancePolicy
+  digest: DailyGovernanceDigest | null
+  busy: boolean
+  onToggleScenario: (key: keyof ImScenarioConfig) => void
+  onSaveGovernance: (policy: Partial<ImGovernancePolicy>) => void
+  onPreviewDigest: () => void
+  onTestSend: () => void
+}) {
+  const [acceptMode, setAcceptMode] = useState<ImAcceptMode>(governance?.acceptMode ?? 'observe')
+  const [groupTrigger, setGroupTrigger] = useState<ImGroupTriggerMode>(governance?.groupTrigger ?? 'mention-only')
+  const [sendersText, setSendersText] = useState((governance?.allowedSenders ?? []).join(', '))
+
+  useEffect(() => {
+    if (!governance) return
+    setAcceptMode(governance.acceptMode)
+    setGroupTrigger(governance.groupTrigger)
+    setSendersText(governance.allowedSenders.join(', '))
+  }, [governance?.acceptMode, governance?.groupTrigger, governance?.updatedAt])
+
+  const acceptLabels: ReadonlyArray<[ImAcceptMode, string]> = [
+    ['off', '关闭 (off)'],
+    ['observe', '演练记录 (observe)'],
+    ['auto', '自动接单 (auto)'],
+  ]
+
+  return (
+    <div class="card" data-testid="im-scenarios-board">
+      <div class="card-head">
+        <h3 class="card-title">阶段 3 · 准入治理策略与 6 大闭环场景</h3>
+        <div class="row-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-testid="preview-digest-btn" disabled={busy} onClick={onPreviewDigest}>
+            预览今日巡检日报
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" data-testid="im-test-send-btn" disabled={busy} onClick={onTestSend}>
+            一键发送测试消息
+          </button>
+        </div>
+      </div>
+
+      <div class="im-gov-strip" data-testid="im-governance-panel">
+        <div class="row-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+          <div class="row-actions">
+            <span class="field-label">自动化托管等级：</span>
+            <div class="seg">
+              {acceptLabels.map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  class="seg-btn"
+                  data-testid={`im-accept-${mode}`}
+                  data-active={acceptMode === mode ? 'true' : 'false'}
+                  onClick={() => setAcceptMode(mode)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div class="row-actions">
+            <Switch
+              checked={groupTrigger === 'all-messages'}
+              label={groupTrigger === 'all-messages' ? '群内全量消息触发' : '群内仅 @机器人 触发'}
+              testId="im-group-trigger-switch"
+              onChange={() => setGroupTrigger(m => (m === 'all-messages' ? 'mention-only' : 'all-messages'))}
+            />
+          </div>
+        </div>
+        <div class="row-actions" style={{ marginTop: '8px' }}>
+          <input
+            class="input"
+            style={{ flex: 1 }}
+            data-testid="im-allowed-senders-input"
+            placeholder="允许派发任务的白名单账号（逗号分隔，例如 ou_alice, @maple）"
+            value={sendersText}
+            onInput={e => setSendersText((e.target as HTMLInputElement).value)}
+          />
+          <button
+            type="button"
+            class="btn btn-soft btn-sm"
+            data-testid="im-governance-save-btn"
+            disabled={busy}
+            onClick={() => onSaveGovernance({
+              acceptMode,
+              groupTrigger,
+              allowedSenders: sendersText.split(/[,，]/).map(s => s.trim()).filter(Boolean),
+            })}
+          >
+            保存准入策略
+          </button>
+        </div>
+      </div>
+
+      <div class="scenario-grid" style={{ marginTop: '12px' }}>
+        {SCENARIO_ITEMS.map(item => (
+          <div key={item.key} class="scenario-card">
+            <div class="row-main" style={{ minWidth: 0 }}>
+              <div class="row-title">{item.label}</div>
+              <div class="row-sub">{item.desc}</div>
+            </div>
+            <Switch checked={Boolean(scenarios[item.key])} disabled={busy} testId={`im-scenario-${item.key}`} onChange={() => onToggleScenario(item.key)} />
+          </div>
+        ))}
+      </div>
+      {digest ? (
+        <pre class="prompt-code-box" style={{ marginTop: '12px' }} data-testid="digest-preview-card">{digest.markdown}</pre>
+      ) : null}
+    </div>
+  )
+}
+
+function OutboxReceiptsPanel({
+  receipts,
+  busy,
+  onRetry,
+}: {
+  receipts: ImOutboxReceipt[]
+  busy: boolean
+  onRetry: (receiptId: string) => void
+}) {
+  return (
+    <div class="card" data-testid="im-outbox-panel">
+      <div class="card-head">
+        <h3 class="card-title">{`阶段 4 · Outbox 投递回执与重试队列 (${receipts.length})`}</h3>
+        <span class="pill pill-neutral">所有出站测试/通知可追溯</span>
+      </div>
+      <div class="list">
+        {receipts.length === 0 ? (
+          <div class="row-card"><span class="row-sub">暂无投递记录，点击通道卡片「连通测试」后会在此生成回执</span></div>
+        ) : receipts.slice(0, 12).map(rec => (
+          <div key={rec.id} class="row-card" data-testid="im-outbox-row">
+            <div class="row-main">
+              <div class="row-title">
+                <span class="pill pill-accent">{rec.kind}</span>
+                <span class={`pill pill-${rec.status === 'sent' ? 'ok' : rec.status === 'dry-run' ? 'neutral' : 'error'}`}>{rec.status}</span>
+                <span>{rec.summary}</span>
+                <span class="pill pill-neutral num">{`第 ${rec.attempts} 次`}</span>
+              </div>
+              <div class="row-sub mono">{rec.error ? `${rec.text} · 失败: ${rec.error}` : rec.text}</div>
+            </div>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              data-testid={`im-outbox-retry-${rec.id}`}
+              disabled={busy}
+              onClick={() => onRetry(rec.id)}
+            >
+              重试投递
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 function ChannelConfigDrawer({
   target,
   busy,
@@ -231,33 +391,59 @@ function ChannelConfigDrawer({
   target: { desc: ChannelDescriptor; existing?: ChannelConfigEntry } | null
   busy: boolean
   onClose: () => void
-  onSave: (payload: Record<string, unknown>) => void
+  onSave: (payload: Record<string, unknown>, testAfterSave: boolean) => void
 }) {
-  const [name, setName] = useState(target?.existing?.name ?? target?.desc.name ?? '')
-  const [enabled, setEnabled] = useState(target?.existing?.enabled ?? true)
-  const [secretRef, setSecretRef] = useState(target?.existing?.secretRef ?? target?.desc.requiredSecretEnvHint ?? '')
-  const [targetId, setTargetId] = useState(target?.existing?.targetId ?? '')
-  const [prefix, setPrefix] = useState(target?.existing?.commandPrefix ?? '/scale')
-  const validSecret = !secretRef.trim() || /^\$[A-Z][A-Z0-9_]*$/.test(secretRef.trim())
+  const [name, setName] = useState('')
+  const [enabled, setEnabled] = useState(true)
+  const [credMode, setCredMode] = useState<'vault' | 'env'>('vault')
+  const [secretPlaintext, setSecretPlaintext] = useState('')
+  const [secretRef, setSecretRef] = useState('')
+  const [targetId, setTargetId] = useState('')
+  const [prefix, setPrefix] = useState('/scale')
+  const [signPlain, setSignPlain] = useState('')
+  const [appId, setAppId] = useState('')
+
+  useEffect(() => {
+    if (!target) return
+    const existing = target.existing
+    const defaultEnv = target.desc.requiredSecretEnvHint ?? target.desc.defaultSecretEnv ?? ''
+    setName(existing?.name ?? target.desc.displayName ?? target.desc.name)
+    setEnabled(existing?.enabled ?? true)
+    setCredMode(existing?.secretRef?.startsWith('$') ? 'env' : 'vault')
+    setSecretPlaintext('')
+    setSecretRef(existing?.secretRef?.startsWith('$') ? existing.secretRef : defaultEnv)
+    setTargetId(existing?.targetId ?? '')
+    setPrefix(existing?.commandPrefix ?? '/scale')
+    setSignPlain('')
+    setAppId(existing?.appId ?? '')
+  }, [target])
+
+  const validEnvRef = credMode !== 'env' || !secretRef.trim() || /^\$[A-Z][A-Z0-9_]*$/.test(secretRef.trim())
+  const buildPayload = () => ({
+    ...(target?.existing?.id ? { id: target.existing.id } : {}),
+    kind: target!.desc.kind,
+    name: name.trim() || target!.desc.displayName || target!.desc.name,
+    enabled,
+    ...(credMode === 'vault' && secretPlaintext.trim() ? { secretPlaintext: secretPlaintext.trim() } : {}),
+    ...(credMode === 'env' && secretRef.trim() ? { secretRef: secretRef.trim() } : {}),
+    ...(target!.desc.kind === 'dingtalk' && signPlain.trim() ? { signSecretPlaintext: signPlain.trim() } : {}),
+    ...(target!.desc.kind === 'discord' && appId.trim() ? { appId: appId.trim() } : {}),
+    ...(targetId.trim() ? { targetId: targetId.trim() } : {}),
+    commandPrefix: prefix.trim() || '/scale',
+  })
 
   return (
     <Drawer
       open={Boolean(target)}
-      title={`配置通道 · ${target?.desc.name ?? ''}`}
+      title={`配置通道 · ${target?.desc.displayName ?? target?.desc.name ?? ''}`}
       onClose={onClose}
       footer={target ? (
         <>
           <button type="button" class="btn btn-ghost" onClick={onClose}>取消</button>
-          <button
-            type="button" class="btn btn-primary" data-testid="im-channel-save-btn" disabled={busy || !validSecret}
-            onClick={() => onSave({
-              ...(target.existing?.id ? { id: target.existing.id } : {}),
-              kind: target.desc.kind, name: name.trim() || target.desc.name, enabled,
-              ...(secretRef.trim() ? { secretRef: secretRef.trim() } : {}),
-              ...(targetId.trim() ? { targetId: targetId.trim() } : {}),
-              commandPrefix: prefix.trim() || '/scale',
-            })}
-          >
+          <button type="button" class="btn btn-soft" disabled={busy || !validEnvRef} onClick={() => onSave(buildPayload(), true)}>
+            保存并测试连通
+          </button>
+          <button type="button" class="btn btn-primary" data-testid="im-channel-save-btn" disabled={busy || !validEnvRef} onClick={() => onSave(buildPayload(), false)}>
             保存配置
           </button>
         </>
@@ -265,13 +451,57 @@ function ChannelConfigDrawer({
     >
       {target ? (
         <>
+          {target.desc.setupSteps && target.desc.setupSteps.length > 0 ? (
+            <div class="card" style={{ padding: '10px 12px', background: 'var(--surface-0)' }}>
+              <div class="field-label" style={{ marginBottom: '4px' }}>三步接入向导</div>
+              <ol style={{ margin: 0, paddingLeft: '18px', color: 'var(--ink-2)', fontSize: '12px' }}>
+                {target.desc.setupSteps.map((s, idx) => <li key={idx}>{s}</li>)}
+              </ol>
+            </div>
+          ) : null}
           <div class="field"><span class="field-label">通道名称</span><input class="input" value={name} onInput={e => setName((e.target as HTMLInputElement).value)} /></div>
           <div class="field">
-            <span class="field-label">密钥环境变量引用（仅接受 $ENV_VAR）</span>
-            <input class="input mono" data-testid="im-secret-ref-input" placeholder="$WECOM_WEBHOOK_URL" value={secretRef} onInput={e => setSecretRef((e.target as HTMLInputElement).value)} />
+            <span class="field-label">凭据存储模式</span>
+            <div class="seg" style={{ width: 'fit-content' }}>
+              <button type="button" class="seg-btn" data-testid="im-cred-mode-vault" data-active={credMode === 'vault' ? 'true' : 'false'} onClick={() => setCredMode('vault')}>
+                本机 AES-256-GCM 加密 Vault
+              </button>
+              <button type="button" class="seg-btn" data-testid="im-cred-mode-env" data-active={credMode === 'env' ? 'true' : 'false'} onClick={() => setCredMode('env')}>
+                环境变量引用 ($ENV_VAR)
+              </button>
+            </div>
           </div>
+          {credMode === 'vault' ? (
+            <div class="field">
+              <span class="field-label">
+                {target.existing?.secretHint ? `Webhook URL / Token（已加密存储：${target.existing.secretHint}，留空保持不变）` : 'Webhook URL / Bot Token（加密存入本机 Vault）'}
+              </span>
+              <input
+                type="password"
+                class="input mono"
+                data-testid="im-secret-vault-input"
+                placeholder="输入 Webhook 地址或 Bot Token（明文绝不入项目仓库）"
+                value={secretPlaintext}
+                onInput={e => setSecretPlaintext((e.target as HTMLInputElement).value)}
+              />
+            </div>
+          ) : (
+            <div class="field">
+              <span class="field-label">环境变量引用（仅接受 $ENV_VAR）</span>
+              <input class="input mono" data-testid="im-secret-ref-input" placeholder="$WECOM_WEBHOOK_URL" value={secretRef} onInput={e => setSecretRef((e.target as HTMLInputElement).value)} />
+            </div>
+          )}
           <div class="field"><span class="field-label">目标群组 / 会话 ID</span><input class="input mono" value={targetId} onInput={e => setTargetId((e.target as HTMLInputElement).value)} /></div>
-          <div class="field"><span class="field-label">触发前缀</span><input class="input mono" value={prefix} onInput={e => setPrefix((e.target as HTMLInputElement).value)} /></div>
+          {target.desc.kind === 'dingtalk' ? (
+            <div class="field">
+              <span class="field-label">{target.existing?.signSecretHint ? `钉钉加签密钥（已存 ${target.existing.signSecretHint}，留空保持不变）` : '钉钉加签密钥（可选，SEC... 加密入 Vault）'}</span>
+              <input type="password" class="input mono" placeholder="SEC..." value={signPlain} onInput={e => setSignPlain((e.target as HTMLInputElement).value)} />
+            </div>
+          ) : null}
+          {target.desc.kind === 'discord' ? (
+            <div class="field"><span class="field-label">Discord Application Client ID</span><input class="input mono" placeholder="用于一键邀请 Bot" value={appId} onInput={e => setAppId((e.target as HTMLInputElement).value)} /></div>
+          ) : null}
+          <div class="field"><span class="field-label">指令触发前缀</span><input class="input mono" value={prefix} onInput={e => setPrefix((e.target as HTMLInputElement).value)} /></div>
           <Switch checked={enabled} label="启用该通道" onChange={() => setEnabled(v => !v)} />
         </>
       ) : null}
@@ -279,42 +509,43 @@ function ChannelConfigDrawer({
   )
 }
 
-/** 飞书扫码授权、6 大 IM 闭环场景开关与多平台 IM 矩阵交互区。 */
-export function ImChannelsSection({ state, imHub, busy, onRunAction, onToast }: ImChannelsSectionProps) {
+/** Multi-IM 协同枢纽 4 段式视图：飞书扫码、7 平台矩阵（含加密 Vault）、准入托管策略、Outbox 回执队列。 */
+export function ImChannelsSection({ imHub, busy, onRunAction, onToast }: ImChannelsSectionProps) {
   const [qr, setQr] = useState<NonNullable<AppActionResponse['qr']> | null>(null)
   const [chats, setChats] = useState<Array<{ chatId: string; name: string; memberCount?: number }>>([])
   const [selectedChatId, setSelectedChatId] = useState('')
   const [digest, setDigest] = useState<DailyGovernanceDigest | null>(imHub.dailyDigest)
   const [configTarget, setConfigTarget] = useState<{ desc: ChannelDescriptor; existing?: ChannelConfigEntry } | null>(null)
+  const [guideTarget, setGuideTarget] = useState<{ desc: ChannelDescriptor; existing?: ChannelConfigEntry } | null>(null)
 
   useEffect(() => { setDigest(imHub.dailyDigest) }, [imHub.dailyDigest])
 
   const loadChats = async () => {
     const res = await onRunAction('feishu_list_chats', {})
-    if (res.chats?.length) {
-      setChats(res.chats)
-      if (!selectedChatId) setSelectedChatId(res.chats[0].chatId)
-    }
-  }
-
-  const startQr = async () => {
-    const res = await onRunAction('feishu_qr_start', {})
-    if (res.qr) setQr(res.qr)
+    if (!res.chats?.length) return
+    setChats(res.chats)
+    if (!selectedChatId) setSelectedChatId(res.chats[0].chatId)
   }
 
   const pollQr = async () => {
     const res = await onRunAction('feishu_qr_poll', {})
     if (!res.authStatus) return
     setQr(prev => (prev ? { ...prev, state: res.authStatus!.state, message: res.authStatus!.message } : null))
-    if (res.authStatus.state === 'authorized') {
-      onToast(`飞书授权成功${res.authStatus.identity ? ` (${res.authStatus.identity})` : ''}`, 'ok')
-      void loadChats()
-    }
+    if (res.authStatus.state !== 'authorized') return
+    onToast(`飞书授权成功${res.authStatus.identity ? ` (${res.authStatus.identity})` : ''}`, 'ok')
+    void loadChats()
   }
 
   const testChannel = async (ch: ChannelConfigEntry) => {
     const res = await onRunAction('test_im_channel', { channelId: ch.id, dryRun: true })
-    if (res.dispatch?.message) onToast(res.dispatch.message, res.dispatch.ok ? 'ok' : 'error')
+    const msg = res.dispatch?.summary ?? res.dispatch?.message
+    if (msg) onToast(msg, res.dispatch?.ok ? 'ok' : 'error')
+  }
+
+  const saveAndMaybeTest = async (payload: Record<string, unknown>, testAfterSave: boolean) => {
+    setConfigTarget(null)
+    const saved = await onRunAction('save_im_channel', payload, 'IM 通道配置已安全保存')
+    if (testAfterSave && saved.channel?.id) await testChannel(saved.channel)
   }
 
   const defaultChannel = imHub.channels[0]
@@ -322,30 +553,30 @@ export function ImChannelsSection({ state, imHub, busy, onRunAction, onToast }: 
     <>
       <FeishuAuthCard
         imHub={imHub} chats={chats} selectedChatId={selectedChatId} busy={busy}
-        onStartQr={() => void startQr()} onRefreshChats={() => void loadChats()}
-        onSelectChat={setSelectedChatId}
+        onStartQr={() => void onRunAction('feishu_qr_start', {}).then(r => { if (r.qr) setQr(r.qr) })}
+        onRefreshChats={() => void loadChats()} onSelectChat={setSelectedChatId}
         onBindChat={() => selectedChatId && void onRunAction('save_im_channel', { kind: 'feishu' as ChannelKind, targetId: selectedChatId, enabled: true }, '已绑定飞书群聊至当前项目')}
       />
-      <ImScenariosPanel
-        scenarios={imHub.scenarios} digest={digest} busy={busy}
-        onToggle={k => void onRunAction('save_im_scenarios', { scenarios: { [k]: !imHub.scenarios[k] } }, 'IM 场景策略已更新')}
-        onPreviewDigest={() => void onRunAction('preview_daily_digest', {}).then(r => { if (r.digest) setDigest(r.digest) })}
-        onTestSend={() => defaultChannel
-          ? void testChannel(defaultChannel)
-          : void onRunAction('test_im_channel', { channelId: 'feishu-default', dryRun: true }, '已生成 dry-run 测试消息')}
-      />
       <MultiImMatrixPanel
-        descriptors={imHub.descriptors} channels={imHub.channels} busy={busy}
+        descriptors={imHub.descriptors}
+        channels={imHub.channels}
+        busy={busy}
         onConfigure={(desc, existing) => setConfigTarget({ desc, existing })}
+        onGuide={(desc, existing) => setGuideTarget({ desc, existing })}
+        onOpenConsole={(url, label) => void onRunAction('open_external_url', { url }, `已在浏览器打开 ${label}`)}
         onTest={ch => void testChannel(ch)}
       />
+      <ImGovernanceAndScenariosPanel
+        scenarios={imHub.scenarios} governance={imHub.governance} digest={digest} busy={busy}
+        onToggleScenario={k => void onRunAction('save_im_scenarios', { scenarios: { [k]: !imHub.scenarios[k] } }, 'IM 场景策略已更新')}
+        onSaveGovernance={policy => void onRunAction('save_im_governance', { policy }, 'IM 准入与托管策略已保存')}
+        onPreviewDigest={() => void onRunAction('preview_daily_digest', {}).then(r => { if (r.digest) setDigest(r.digest) })}
+        onTestSend={() => defaultChannel ? void testChannel(defaultChannel) : void onRunAction('test_im_channel', { channelId: 'feishu-default', dryRun: true }, '已生成 dry-run 测试消息')}
+      />
+      <OutboxReceiptsPanel receipts={imHub.outbox ?? []} busy={busy} onRetry={receiptId => void onRunAction('retry_im_outbox', { receiptId, dryRun: true }, 'Outbox 已重新触发投递')} />
       <FeishuQrModal qr={qr} busy={busy} onPoll={() => void pollQr()} onClose={() => setQr(null)} />
-      {configTarget ? (
-        <ChannelConfigDrawer
-          key={configTarget.desc.kind} target={configTarget} busy={busy} onClose={() => setConfigTarget(null)}
-          onSave={p => { setConfigTarget(null); void onRunAction('save_im_channel', p, 'IM 通道配置已保存') }}
-        />
-      ) : null}
+      <ChannelConfigDrawer key={configTarget?.desc.kind ?? 'closed'} target={configTarget} busy={busy} onClose={() => setConfigTarget(null)} onSave={(p, t) => void saveAndMaybeTest(p, t)} />
+      <ImOnboardingModal target={guideTarget} busy={busy} onClose={() => setGuideTarget(null)} onRunAction={onRunAction} onToast={onToast} />
     </>
   )
 }

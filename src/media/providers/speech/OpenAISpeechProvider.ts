@@ -9,6 +9,7 @@
 // until configured.
 
 import { MediaError } from '../../errors.js'
+import { resolveEffectiveSpeechConfig } from '../../config/ContentStudioConfig.js'
 import type {
   MediaProvider,
   ProviderCapabilities,
@@ -21,20 +22,19 @@ import { isProviderUrlAllowed } from '../image/OpenAICompatibleImageProvider.js'
 export const OPENAI_SPEECH_ID = 'openai-speech'
 
 export function resolveSpeechBaseUrl(): string | undefined {
-  const base = process.env.MEDIA_SPEECH_BASE_URL?.trim() || process.env.MEDIA_OPENAI_BASE_URL?.trim() || 'https://api.openai.com/v1'
-  return base.replace(/\/+$/, '')
+  return resolveEffectiveSpeechConfig().baseUrl
 }
 
 function speechKey(): string | undefined {
-  return process.env.MEDIA_SPEECH_API_KEY?.trim() || process.env.MEDIA_OPENAI_API_KEY?.trim() || undefined
+  return resolveEffectiveSpeechConfig().apiKey
 }
 
 function speechModel(): string {
-  return process.env.MEDIA_SPEECH_MODEL?.trim() || 'gpt-4o-mini-tts'
+  return resolveEffectiveSpeechConfig().model
 }
 
 function defaultVoice(): string {
-  return process.env.MEDIA_SPEECH_VOICE?.trim() || 'alloy'
+  return resolveEffectiveSpeechConfig().voice
 }
 
 export const OpenAISpeechProvider: MediaProvider = {

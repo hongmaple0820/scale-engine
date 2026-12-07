@@ -8,7 +8,9 @@ import type {
   ContentStudioSnapshot,
   StudioAppState,
   WechatPromptStage,
+  WechatThemeId,
 } from '../types'
+import { WechatPublishDrawer } from './WechatPublishDrawer'
 
 interface ContentWechatTrackProps {
   state: StudioAppState
@@ -88,64 +90,74 @@ function WechatWizardCard({
   )
 }
 
-function WechatDraftWorkspace({
-  cs,
+function WechatDraftToolbar({
+  draftCount,
   draftPath,
-  content,
+  theme,
+  phoneMode,
   busy,
   onDraftPath,
-  onContent,
-  onLoadDraft,
+  onTheme,
+  onTogglePhone,
+  onCopyHtml,
   onSaveDraft,
+  onOpenPush,
 }: {
-  cs: ContentStudioSnapshot
+  draftCount: number
   draftPath: string
-  content: string
+  theme: WechatThemeId
+  phoneMode: boolean
   busy: boolean
   onDraftPath: (p: string) => void
-  onContent: (c: string) => void
-  onLoadDraft: (p: string) => void
+  onTheme: (t: WechatThemeId) => void
+  onTogglePhone: () => void
+  onCopyHtml: () => void
   onSaveDraft: () => void
+  onOpenPush: () => void
 }) {
-  const previewHtml = useMemo(() => renderMarkdownSafe(content), [content])
-
   return (
-    <div class="card">
-      <div class="card-head">
-        <h3 class="card-title">{`公众号草稿箱 (.scale/content/wechat/ · ${cs.wechat.drafts.length} 篇)`}</h3>
-        <div class="row-actions">
-          <input class="input" style={{ width: '210px' }} data-testid="wechat-draft-path" value={draftPath} onInput={e => onDraftPath((e.target as HTMLInputElement).value)} />
-          <button type="button" class="btn btn-primary btn-sm" data-testid="wechat-save-draft-btn" disabled={busy || !draftPath.trim()} onClick={onSaveDraft}>
-            保存草稿
-          </button>
-        </div>
-      </div>
-      {cs.wechat.drafts.length > 0 ? (
-        <div class="row-actions" style={{ marginBottom: '10px' }}>
-          {cs.wechat.drafts.map(d => (
-            <button key={d.path} type="button" class={`btn btn-sm ${draftPath === d.path ? 'btn-soft' : 'btn-ghost'}`} data-testid="wechat-draft-item" onClick={() => onLoadDraft(d.path)}>
-              {d.name}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      <div class="content-split">
-        <textarea class="textarea" style={{ minHeight: '240px' }} data-testid="wechat-draft-textarea" value={content} onInput={e => onContent((e.target as HTMLTextAreaElement).value)} />
-        <div class="doc-preview" style={{ border: '1px solid var(--line-1)', borderRadius: '8px', minHeight: '240px', maxHeight: '320px' }} data-testid="wechat-draft-preview" dangerouslySetInnerHTML={{ __html: previewHtml }} />
+    <div class="card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
+      <h3 class="card-title">{`公众号草稿与排版发布 (.scale/content/wechat/ · ${draftCount} 篇)`}</h3>
+      <div class="row-actions" style={{ flexWrap: 'wrap' }}>
+        <select class="select" style={{ width: '132px' }} data-testid="wechat-theme-select" value={theme} onChange={e => onTheme((e.target as HTMLSelectElement).value as WechatThemeId)}>
+          <option value="editorial">深度编辑 (绿)</option>
+          <option value="tech-minimal">极客蓝调</option>
+          <option value="warm-magazine">暖刊杂志</option>
+          <option value="dark-accent">夜航专栏</option>
+        </select>
+        <button type="button" class={`btn btn-sm ${phoneMode ? 'btn-soft' : 'btn-ghost'}`} data-testid="wechat-phone-toggle" onClick={onTogglePhone}>
+          <Icon name="monitor" size={12} /><span>{phoneMode ? '手机实景' : '标准预览'}</span>
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" data-testid="wechat-copy-html-btn" disabled={busy} onClick={onCopyHtml}>
+          <Icon name="copy" size={12} /><span>复制排版 HTML</span>
+        </button>
+        <input class="input" style={{ width: '170px' }} data-testid="wechat-draft-path" value={draftPath} onInput={e => onDraftPath((e.target as HTMLInputElement).value)} />
+        <button type="button" class="btn btn-soft btn-sm" data-testid="wechat-save-draft-btn" disabled={busy || !draftPath.trim()} onClick={onSaveDraft}>
+          保存草稿
+        </button>
+        <button type="button" class="btn btn-primary btn-sm" data-testid="wechat-push-open-btn" disabled={busy} onClick={onOpenPush}>
+          <Icon name="externalLink" size={12} /><span>推送到草稿箱</span>
+        </button>
       </div>
     </div>
   )
 }
 
-/** Track 1 公众号创作向导与 `.scale/content/wechat/` 草稿双向预览工作区。 */
+/** Track 1 公众号创作向导、4 主题原生排版预览与一键推送微信草稿箱工作区。 */
 export function ContentWechatTrack({ state, cs, busy, onRunAction, onToast }: ContentWechatTrackProps) {
   const [stage, setStage] = useState<WechatPromptStage>('topic')
   const [topic, setTopic] = useState('')
   const [audience, setAudience] = useState('')
   const [promptResult, setPromptResult] = useState<ContentAgentPromptResult | null>(null)
   const [draftPath, setDraftPath] = useState(cs.wechat.drafts[0]?.path ?? 'article-draft.md')
-  const [content, setContent] = useState('# 公众号草稿\n\n在此编写 Markdown 正文…')
+  const [content, setContent] = useState('# 公众号草稿\n\n在此编写 Markdown **正文**…')
+  const [theme, setTheme] = useState<WechatThemeId>(() => cs.settings?.wechat.defaultTheme ?? 'editorial')
+  const [phoneMode, setPhoneMode] = useState(false)
+  const [styledHtml, setStyledHtml] = useState<string | null>(null)
+  const [publishOpen, setPublishOpen] = useState(false)
+
   const defaultSession = state.integrations.sessions[0]
+  const fallbackHtml = useMemo(() => renderMarkdownSafe(content), [content])
 
   const buildPrompt = async () => {
     if (!topic.trim()) return
@@ -159,7 +171,22 @@ export function ContentWechatTrack({ state, cs, busy, onRunAction, onToast }: Co
     if (loaded?.content !== undefined) {
       setDraftPath(loaded.path ?? path)
       setContent(loaded.content)
+      setStyledHtml(null)
     }
+  }
+
+  const changeTheme = async (nextTheme: WechatThemeId) => {
+    setTheme(nextTheme)
+    const res = await onRunAction('preview_wechat_html', { markdown: content, theme: nextTheme })
+    if (res.wechatPreview?.html) setStyledHtml(res.wechatPreview.html)
+  }
+
+  const copyWechatHtml = async () => {
+    const res = await onRunAction('preview_wechat_html', { markdown: content, theme })
+    const html = res.wechatPreview?.html ?? styledHtml ?? fallbackHtml
+    if (res.wechatPreview?.html) setStyledHtml(res.wechatPreview.html)
+    const ok = await copyContentText(html)
+    onToast(ok ? '已复制公众号原生排版 HTML，可直接粘贴到公众号后台' : '公众号 HTML 已生成', 'ok')
   }
 
   return (
@@ -171,12 +198,31 @@ export function ContentWechatTrack({ state, cs, busy, onRunAction, onToast }: Co
         onCopyPrompt={text => void copyContentText(text).then(ok => onToast(ok ? '已复制公众号 Agent 召唤词' : '召唤词已生成', 'ok'))}
         onDispatchPrompt={text => defaultSession && void onRunAction('send_control_message', { sessionId: defaultSession.sessionId, text, dryRun: defaultSession.mode === 'dry-run' }, `已派发给会话 ${defaultSession.name}`)}
       />
-      <WechatDraftWorkspace
-        cs={cs} draftPath={draftPath} content={content} busy={busy}
-        onDraftPath={setDraftPath} onContent={setContent}
-        onLoadDraft={p => void loadDraft(p)}
-        onSaveDraft={() => void onRunAction('save_wechat_draft', { draftPath: draftPath.trim(), content }, `草稿 ${draftPath} 已保存`)}
-      />
+
+      <div class="card">
+        <WechatDraftToolbar
+          draftCount={cs.wechat.drafts.length} draftPath={draftPath} theme={theme} phoneMode={phoneMode} busy={busy}
+          onDraftPath={setDraftPath} onTheme={t => void changeTheme(t)} onTogglePhone={() => setPhoneMode(v => !v)}
+          onCopyHtml={() => void copyWechatHtml()}
+          onSaveDraft={() => void onRunAction('save_wechat_draft', { draftPath: draftPath.trim(), content }, `草稿 ${draftPath} 已保存`)}
+          onOpenPush={() => setPublishOpen(true)}
+        />
+        {cs.wechat.drafts.length > 0 ? (
+          <div class="row-actions" style={{ marginBottom: '10px' }}>
+            {cs.wechat.drafts.map(d => (
+              <button key={d.path} type="button" class={`btn btn-sm ${draftPath === d.path ? 'btn-soft' : 'btn-ghost'}`} data-testid="wechat-draft-item" onClick={() => void loadDraft(d.path)}>
+                {d.name}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <div class="content-split">
+          <textarea class="textarea" style={{ minHeight: '260px' }} data-testid="wechat-draft-textarea" value={content} onInput={e => { setContent((e.target as HTMLTextAreaElement).value); setStyledHtml(null) }} />
+          <div class={phoneMode ? 'wechat-phone-frame' : 'doc-preview'} style={phoneMode ? undefined : { border: '1px solid var(--line-1)', borderRadius: '8px', minHeight: '260px', maxHeight: '360px' }} data-testid="wechat-draft-preview" dangerouslySetInnerHTML={{ __html: styledHtml ?? fallbackHtml }} />
+        </div>
+      </div>
+
+      <WechatPublishDrawer open={publishOpen} cs={cs} markdown={content} theme={theme} busy={busy} onClose={() => setPublishOpen(false)} onRunAction={onRunAction} />
     </>
   )
 }

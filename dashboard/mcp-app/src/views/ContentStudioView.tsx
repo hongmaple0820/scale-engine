@@ -1,8 +1,11 @@
 import { useState } from 'preact/hooks'
-import { Drawer } from '../components/Drawer'
+import { DiagnosticsDrawer } from '../components/DiagnosticsDrawer'
 import { Icon } from '../components/Icon'
+import { PromptTemplateDrawer } from '../components/PromptTemplateDrawer'
 import type { AppActionResponse, ContentSubTab, StudioAppState } from '../types'
-import { ContentImageTrack, ContentAudioTrack, ContentVideoTrack } from './ContentMediaTracks'
+import { copyContentText } from '../utils/contentStudio'
+import { ContentConfigDrawer } from './ContentConfigDrawer'
+import { ContentAudioTrack, ContentImageTrack, ContentVideoTrack } from './ContentMediaTracks'
 import { ContentWechatTrack } from './ContentWechatTrack'
 import { KnowledgeView } from './KnowledgeView'
 
@@ -17,33 +20,51 @@ interface ContentStudioViewProps {
 function ContentReadinessBar({
   state,
   onOpenConfig,
+  onOpenTemplates,
+  onOpenDiagnostics,
 }: {
   state: StudioAppState
   onOpenConfig: () => void
+  onOpenTemplates: () => void
+  onOpenDiagnostics: () => void
 }) {
   const cs = state.contentStudio!
   const readyProviders = cs.providers.filter(p => p.enabled).length
   const readyWechat = cs.wechat.installedSkills.filter(s => s.installed).length
   const readyMotion = cs.motionSkills.filter(s => s.installed).length
+  const configuredChannels = (cs.settings?.channels ?? []).filter(c => c.secretConfigured).length
 
   return (
     <div class="readiness-strip" data-testid="content-readiness-bar">
       <div class="row-actions">
         <span class={`pill ${readyWechat > 0 ? 'pill-ok' : 'pill-warn'}`}>{`wewrite ${readyWechat}/${cs.wechat.totalSkills}`}</span>
         <span class={`pill ${readyMotion > 0 ? 'pill-ok' : 'pill-neutral'}`}>{`huashu-motion ${readyMotion}/${cs.motionSkills.length}`}</span>
-        <span class={`pill ${readyProviders > 0 ? 'pill-accent' : 'pill-warn'}`}>{`供应商 ${readyProviders}/${cs.providers.length} 就绪`}</span>
+        <span class={`pill ${configuredChannels > 0 || readyProviders > 0 ? 'pill-accent' : 'pill-warn'}`}>
+          {`通道 ${(cs.settings?.channels ?? []).length} (${configuredChannels} 已配密钥)`}
+        </span>
+        <span class={`pill ${cs.settings?.wechat.secretConfigured ? 'pill-ok' : 'pill-neutral'}`}>{cs.settings?.wechat.secretConfigured ? '公众号已配凭据' : '公众号未配凭据'}</span>
         <span class="pill pill-neutral num">{`日预算余 ¥${cs.budget.remainingCny.toFixed(2)}`}</span>
       </div>
-      <button type="button" class="btn btn-ghost btn-sm" data-testid="content-config-btn" onClick={onOpenConfig}>
-        <Icon name="settings" size={13} /><span>环境变量与密钥指南</span>
-      </button>
+      <div class="row-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-testid="content-templates-btn" onClick={onOpenTemplates}>
+          <Icon name="book" size={13} /><span>模板库</span>
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" data-testid="content-diagnostics-btn" onClick={onOpenDiagnostics}>
+          <Icon name="terminal" size={13} /><span>诊断面板</span>
+        </button>
+        <button type="button" class="btn btn-soft btn-sm" data-testid="content-config-btn" onClick={onOpenConfig}>
+          <Icon name="settings" size={13} /><span>供应商与预算配置</span>
+        </button>
+      </div>
     </div>
   )
 }
 
-/** 四轨内容创作中心：公众号 (wewrite)、AI 生图、视频分镜 (huashu-motion) 与 Suno/TTS 音频。 */
+/** 四轨内容创作中心：公众号 (wewrite)、AI 生图三栏工作台、视频导演分镜、Suno/TTS 与诊断抽屉。 */
 export function ContentStudioView({ state, subTab, busy, onRunAction, onToast }: ContentStudioViewProps) {
   const [configOpen, setConfigOpen] = useState(false)
+  const [tplOpen, setTplOpen] = useState(false)
+  const [diagOpen, setDiagOpen] = useState(false)
   const cs = state.contentStudio
 
   if (!cs) {
@@ -52,27 +73,35 @@ export function ContentStudioView({ state, subTab, busy, onRunAction, onToast }:
 
   return (
     <>
-      <ContentReadinessBar state={state} onOpenConfig={() => setConfigOpen(true)} />
+      <ContentReadinessBar
+        state={state}
+        onOpenConfig={() => setConfigOpen(true)}
+        onOpenTemplates={() => setTplOpen(true)}
+        onOpenDiagnostics={() => setDiagOpen(true)}
+      />
       {subTab === 'image' ? <ContentImageTrack state={state} cs={cs} busy={busy} onRunAction={onRunAction} onToast={onToast} /> : null}
       {subTab === 'video' ? <ContentVideoTrack state={state} cs={cs} busy={busy} onRunAction={onRunAction} onToast={onToast} /> : null}
       {subTab === 'audio' ? <ContentAudioTrack state={state} cs={cs} busy={busy} onRunAction={onRunAction} onToast={onToast} /> : null}
       {subTab === 'wechat' ? <ContentWechatTrack state={state} cs={cs} busy={busy} onRunAction={onRunAction} onToast={onToast} /> : null}
 
-      <Drawer open={configOpen} title="内容创作供应商配置指南" onClose={() => setConfigOpen(false)}>
-        <div class="list">
-          {cs.providers.map(p => (
-            <div key={p.id} class="row-card">
-              <div class="row-main">
-                <div class="row-title">
-                  <span>{p.name ?? p.id}</span>
-                  <span class={`pill pill-${p.enabled ? 'ok' : 'warn'}`}>{p.enabled ? '已启用' : '待配置'}</span>
-                </div>
-                <div class="row-sub mono">{p.envHints.length > 0 ? `所需环境变量: ${p.envHints.join(', ')}` : '无需外部密钥'}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </Drawer>
+      <ContentConfigDrawer
+        open={configOpen}
+        settings={cs.settings}
+        busy={busy}
+        onClose={() => setConfigOpen(false)}
+        onRunAction={onRunAction}
+      />
+      <PromptTemplateDrawer
+        open={tplOpen}
+        onClose={() => setTplOpen(false)}
+        onApply={tpl => void copyContentText(tpl.prompt).then(ok => onToast(ok ? `已复制模板「${tpl.title}」提示词` : tpl.title, 'ok'))}
+      />
+      <DiagnosticsDrawer
+        open={diagOpen}
+        settings={cs.settings}
+        diagnostics={cs.diagnostics ?? []}
+        onClose={() => setDiagOpen(false)}
+      />
     </>
   )
 }

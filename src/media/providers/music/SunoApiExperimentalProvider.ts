@@ -6,19 +6,17 @@
 // deployment and never enter SCALE config.
 
 import { MediaError } from '../../errors.js'
+import { resolveEffectiveMusicConfig } from '../../config/ContentStudioConfig.js'
 import type { MediaProvider, ProviderCapabilities, ProviderConfigStatus } from '../types.js'
 
 export const SUNO_API_ID = 'suno-api'
 
 export function isSunoEnabled(): boolean {
-  return (process.env.MEDIA_ENABLE_EXPERIMENTAL_PROVIDERS ?? '')
-    .split(',')
-    .map(entry => entry.trim())
-    .includes(SUNO_API_ID)
+  return resolveEffectiveMusicConfig().experimentalEnabled
 }
 
 function sunoBaseUrl(): string | undefined {
-  return process.env.MEDIA_SUNO_BASE_URL?.trim().replace(/\/+$/, '') || undefined
+  return resolveEffectiveMusicConfig().sunoBaseUrl
 }
 
 interface SunoCliptestResponse {
