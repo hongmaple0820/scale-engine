@@ -7,20 +7,23 @@ import { WorkspaceSwitcher } from './components/WorkspaceSwitcher'
 import { HttpStudioTransport, McpStudioTransport, readEmbeddedSnapshot, type StudioTransport } from './transport'
 import type {
   AppActionResponse,
-  ChannelsGovernanceSubTab,
+  AssetDispatchTarget,
   ContentSubTab,
+  CrossModuleAssetPayload,
   DeliverySubTab,
-  MemoryPromptsSubTab,
+  ExplorerSubTab,
+  PrimaryDomainId,
+  SettingsSubTab,
   StudioAppState,
   WorkspaceDomainId,
 } from './types'
-import { markOnboardingDismissed, readOnboardingDismissed, type OnboardingStep } from './utils/onboarding'
+import { markOnboardingDismissed, type OnboardingStep } from './utils/onboarding'
 import { applyThemeToDocument, readStoredTheme, saveStoredTheme, type ThemeMode } from './utils/theme'
-import { ChannelsGovernanceView } from './views/ChannelsGovernanceView'
 import { ContentStudioView } from './views/ContentStudioView'
 import { DeliveryView } from './views/DeliveryView'
 import { HomeView } from './views/HomeView'
 import { MemoryPromptsView } from './views/MemoryPromptsView'
+import { SettingsCenterView } from './views/SettingsCenterView'
 
 interface ToastMessage {
   id: number
@@ -29,50 +32,56 @@ interface ToastMessage {
 }
 
 interface RouteState {
-  domain: WorkspaceDomainId
-  deliverySub: DeliverySubTab
-  memPromptSub: MemoryPromptsSubTab
+  domain: PrimaryDomainId
+  explorerSub: ExplorerSubTab
   contentSub: ContentSubTab
-  chanGovSub: ChannelsGovernanceSubTab
+  settingsSub: SettingsSubTab
+  govMode: 'standards' | 'evolution'
 }
 
-const DOMAIN_NAV: Array<{ id: WorkspaceDomainId; icon: IconName; label: string }> = [
-  { id: 'home', icon: 'home', label: '首页' },
-  { id: 'delivery', icon: 'layers', label: '研发交付' },
-  { id: 'memory-prompts', icon: 'book', label: '记忆与 Prompt' },
-  { id: 'content', icon: 'palette', label: '内容创作' },
-  { id: 'channels-governance', icon: 'sliders', label: '通道与治理' },
+const DOMAIN_NAV: Array<{ id: PrimaryDomainId; icon: IconName; label: string }> = [
+  { id: 'home', icon: 'home', label: '工作台' },
+  { id: 'explorer', icon: 'layers', label: '文档与产物' },
+  { id: 'content', icon: 'palette', label: '创作中心' },
+  { id: 'settings', icon: 'sliders', label: '配置中心' },
 ]
 
 function routeFromHash(): Partial<RouteState> {
   const hash = (window.location.hash || '').replace(/^#\/?/, '').trim().toLowerCase()
   if (hash === 'home' || hash === 'overview' || hash === 'command' || hash === 'costs') return { domain: 'home' }
-  if (hash === 'delivery' || hash === 'documents') return { domain: 'delivery', deliverySub: 'documents' }
-  if (hash === 'workflow') return { domain: 'delivery', deliverySub: 'workflow' }
-  if (hash === 'agentos') return { domain: 'delivery', deliverySub: 'agentos' }
-  if (hash === 'topology') return { domain: 'delivery', deliverySub: 'topology' }
-  if (hash === 'monitoring' || hash === 'shield') return { domain: 'delivery', deliverySub: 'shield' }
-  if (hash === 'memory-prompts' || hash === 'memory' || hash === 'knowledge') return { domain: 'memory-prompts', memPromptSub: 'memory' }
-  if (hash === 'prompts') return { domain: 'memory-prompts', memPromptSub: 'prompts' }
+  if (hash === 'explorer' || hash === 'delivery' || hash === 'documents') return { domain: 'explorer', explorerSub: 'documents' }
+  if (hash === 'memory-prompts' || hash === 'memory' || hash === 'knowledge') return { domain: 'explorer', explorerSub: 'memory' }
+  if (hash === 'prompts') return { domain: 'explorer', explorerSub: 'prompts' }
+  if (hash === 'agentos') return { domain: 'explorer', explorerSub: 'agentos' }
+  if (hash === 'workflow') return { domain: 'explorer', explorerSub: 'workflow' }
+  if (hash === 'topology') return { domain: 'explorer', explorerSub: 'topology' }
+  if (hash === 'monitoring' || hash === 'shield') return { domain: 'explorer', explorerSub: 'shield' }
+  if (hash === 'canvas') return { domain: 'content', contentSub: 'canvas' }
+  if (hash === 'pose') return { domain: 'content', contentSub: 'pose' }
+  if (hash === 'comfyui') return { domain: 'content', contentSub: 'comfyui' }
   if (hash === 'content' || hash === 'wechat') return { domain: 'content', contentSub: 'wechat' }
   if (hash === 'media' || hash === 'image') return { domain: 'content', contentSub: 'image' }
   if (hash === 'video') return { domain: 'content', contentSub: 'video' }
   if (hash === 'audio' || hash === 'music') return { domain: 'content', contentSub: 'audio' }
-  if (hash === 'channels-governance' || hash === 'integrations' || hash === 'channels') return { domain: 'channels-governance', chanGovSub: 'channels' }
-  if (hash === 'sessions') return { domain: 'channels-governance', chanGovSub: 'sessions' }
-  if (hash === 'governance' || hash === 'standards') return { domain: 'channels-governance', chanGovSub: 'standards' }
-  if (hash === 'evolution') return { domain: 'channels-governance', chanGovSub: 'evolution' }
-  if (hash === 'agents') return { domain: 'channels-governance', chanGovSub: 'agents' }
-  if (hash === 'workspace') return { domain: 'channels-governance', chanGovSub: 'workspace' }
+  if (hash === 'settings' || hash === 'providers') return { domain: 'settings', settingsSub: 'providers' }
+  if (hash === 'comfyui-settings') return { domain: 'settings', settingsSub: 'comfyui' }
+  if (hash === 'wechat-settings') return { domain: 'settings', settingsSub: 'wechat' }
+  if (hash === 'channels-governance' || hash === 'integrations' || hash === 'channels' || hash === 'im') return { domain: 'settings', settingsSub: 'im' }
+  if (hash === 'sessions') return { domain: 'settings', settingsSub: 'sessions' }
+  if (hash === 'governance' || hash === 'standards') return { domain: 'settings', settingsSub: 'governance', govMode: 'standards' }
+  if (hash === 'evolution') return { domain: 'settings', settingsSub: 'governance', govMode: 'evolution' }
+  if (hash === 'agents') return { domain: 'settings', settingsSub: 'agents' }
+  if (hash === 'workspace') return { domain: 'settings', settingsSub: 'workspace' }
   return {}
 }
 
 function hashForRoute(r: RouteState): string {
   if (r.domain === 'home') return 'home'
-  if (r.domain === 'delivery') return r.deliverySub === 'shield' ? 'monitoring' : r.deliverySub
-  if (r.domain === 'memory-prompts') return r.memPromptSub
+  if (r.domain === 'explorer') return r.explorerSub === 'shield' ? 'monitoring' : r.explorerSub
   if (r.domain === 'content') return r.contentSub === 'wechat' ? 'content' : r.contentSub
-  return r.chanGovSub
+  if (r.settingsSub === 'im') return 'integrations'
+  if (r.settingsSub === 'governance') return r.govMode
+  return r.settingsSub
 }
 
 function buildCommandItems(
@@ -83,21 +92,22 @@ function buildCommandItems(
   openBrowser: () => void,
 ): CommandItem[] {
   return [
-    { id: 'home-main', label: '首页 · 场景启动与待办收件箱', group: '首页', run: () => navigate('home') },
-    { id: 'del-docs', label: '研发交付 · 分区项目文档树', group: '研发交付', run: () => navigate('delivery', 'documents') },
-    { id: 'del-os', label: '研发交付 · AgentOS 任务队列', group: '研发交付', run: () => navigate('delivery', 'agentos') },
-    { id: 'del-wf', label: '研发交付 · Artifact 产物状态机', group: '研发交付', run: () => navigate('delivery', 'workflow') },
-    { id: 'del-topo', label: '研发交付 · 多会话分层拓扑图', group: '研发交付', run: () => navigate('delivery', 'topology') },
-    { id: 'del-shield', label: '研发交付 · Shield 拦截流', group: '研发交付', run: () => navigate('delivery', 'shield') },
-    { id: 'mp-mem', label: '记忆与 Prompt · MemoryBrain 记忆库', group: '记忆与 Prompt', run: () => navigate('memory-prompts', 'memory') },
-    { id: 'mp-pr', label: '记忆与 Prompt · Prompt 结构化优化', group: '记忆与 Prompt', run: () => navigate('memory-prompts', 'prompts') },
-    { id: 'cnt-media', label: '内容创作 · 媒体与分镜工坊', group: '内容创作', run: () => navigate('content') },
-    { id: 'cg-ch', label: '通道与治理 · 飞书路由与连通自愈', group: '通道与治理', run: () => navigate('channels-governance', 'channels') },
-    { id: 'cg-sess', label: '通道与治理 · Agent 控制队列', group: '通道与治理', run: () => navigate('channels-governance', 'sessions') },
-    { id: 'cg-std', label: '通道与治理 · 规范中心', group: '通道与治理', run: () => navigate('channels-governance', 'standards') },
-    { id: 'cg-evo', label: '通道与治理 · 进化 Diff 审核', group: '通道与治理', run: () => navigate('channels-governance', 'evolution') },
-    { id: 'cg-agents', label: '通道与治理 · 23 平台插件矩阵', group: '通道与治理', run: () => navigate('channels-governance', 'agents') },
-    { id: 'cg-ws', label: '通道与治理 · 工作区与发布', group: '通道与治理', run: () => navigate('channels-governance', 'workspace') },
+    { id: 'home-main', label: '工作台 · 场景启动与待办收件箱', group: '工作台', run: () => navigate('home') },
+    { id: 'exp-docs', label: '文档与产物 · 分区文件树与媒体画廊', group: '文档与产物', run: () => navigate('explorer', 'documents') },
+    { id: 'exp-mem', label: '文档与产物 · 多源记忆 Hub', group: '文档与产物', run: () => navigate('explorer', 'memory') },
+    { id: 'exp-pr', label: '文档与产物 · Prompt 工坊', group: '文档与产物', run: () => navigate('explorer', 'prompts') },
+    { id: 'exp-os', label: '文档与产物 · AgentOS 任务队列', group: '文档与产物', run: () => navigate('explorer', 'agentos') },
+    { id: 'exp-shield', label: '文档与产物 · Shield 拦截流', group: '文档与产物', run: () => navigate('explorer', 'shield') },
+    { id: 'cnt-canvas', label: '创作中心 · 无限节点画布', group: '创作中心', run: () => navigate('content', 'canvas') },
+    { id: 'cnt-pose', label: '创作中心 · 17 关节 3D 姿势库', group: '创作中心', run: () => navigate('content', 'pose') },
+    { id: 'cnt-img', label: '创作中心 · AI 生图三栏工作台', group: '创作中心', run: () => navigate('content', 'image') },
+    { id: 'cnt-comfy', label: '创作中心 · ComfyUI 本地工作流', group: '创作中心', run: () => navigate('content', 'comfyui') },
+    { id: 'cnt-vid', label: '创作中心 · 视频与代码动效 (huashu)', group: '创作中心', run: () => navigate('content', 'video') },
+    { id: 'cnt-wx', label: '创作中心 · 公众号 (wewrite) 闭环', group: '创作中心', run: () => navigate('content', 'wechat') },
+    { id: 'set-prov', label: '配置中心 · 多模型通道与映射表', group: '配置中心', run: () => navigate('settings', 'providers') },
+    { id: 'set-im', label: '配置中心 · 飞书与多端 IM 集成', group: '配置中心', run: () => navigate('settings', 'im') },
+    { id: 'set-gov', label: '配置中心 · 规范中心与进化审核', group: '配置中心', run: () => navigate('settings', 'governance') },
+    { id: 'set-ws', label: '配置中心 · 23 宿主插件与项目发布', group: '配置中心', run: () => navigate('settings', 'workspace') },
     { id: 'act-diag', label: '立即执行 6 项治理体检', group: '快捷动作', run: () => void runAction('diagnose_health', {}, '已完成 6 项治理体检') },
     { id: 'act-sync', label: '一键同步全部已检出宿主', group: '快捷动作', run: () => void runAction('sync_agents', {}, '已同步全部已检出宿主') },
     { id: 'act-scan', label: '扫描当前工作区增量门禁', group: '快捷动作', run: () => void runAction('scan_workspace', {}, '已完成增量门禁扫描') },
@@ -199,41 +209,31 @@ function StudioTopbar({
 }
 
 function resolveSubTabItems(
-  domain: WorkspaceDomainId,
+  domain: PrimaryDomainId,
   state: StudioAppState,
-  deliverySub: DeliverySubTab,
-  memPromptSub: MemoryPromptsSubTab,
+  explorerSub: ExplorerSubTab,
   contentSub: ContentSubTab,
-  chanGovSub: ChannelsGovernanceSubTab,
-  onDeliverySub: (tab: DeliverySubTab) => void,
-  onMemPromptSub: (tab: MemoryPromptsSubTab) => void,
+  settingsSub: SettingsSubTab,
+  onExplorerSub: (tab: ExplorerSubTab) => void,
   onContentSub: (tab: ContentSubTab) => void,
-  onChanGovSub: (tab: ChannelsGovernanceSubTab) => void,
+  onSettingsSub: (tab: SettingsSubTab) => void,
 ): { active: string; items: Array<readonly [string, string]>; onSelect: (id: string) => void } | null {
   const pendingEvo = state.evolution.candidates.filter(c => c.status === 'pending-review').length
   const installedCount = state.agents.filter(a => a.installed).length
-  if (domain === 'delivery') {
+  const promptTotal = state.knowledge.promptLibrary?.counts.total ?? state.knowledge.prompts.templates.length
+  if (domain === 'explorer') {
     return {
-      active: deliverySub,
+      active: explorerSub,
       items: [
-        ['documents', `项目文档 (${state.knowledge.documents.length})`],
-        ['agentos', `AgentOS 运行态 (${state.workflow.taskCounts.total})`],
-        ['workflow', `工作流产物 (${state.workflow.artifacts.length})`],
-        ['topology', '多会话拓扑'],
-        ['shield', `Shield 拦截流 (${state.commandCenter.totalObservations})`],
-      ],
-      onSelect: id => onDeliverySub(id as DeliverySubTab),
-    }
-  }
-  if (domain === 'memory-prompts') {
-    const promptTotal = state.knowledge.promptLibrary?.counts.total ?? state.knowledge.prompts.templates.length
-    return {
-      active: memPromptSub,
-      items: [
-        ['memory', `多源记忆 Hub (${state.knowledge.memoryHub?.availableCount ?? state.knowledge.memory.totalNodes})`],
+        ['documents', `文件与资产 (${state.knowledge.documents.length})`],
+        ['memory', `多源记忆 (${state.knowledge.memoryHub?.availableCount ?? state.knowledge.memory.totalNodes})`],
         ['prompts', `提示词库 · Prompt 工坊 (${promptTotal})`],
+        ['agentos', `AgentOS (${state.workflow.taskCounts.total})`],
+        ['workflow', `产物状态机 (${state.workflow.artifacts.length})`],
+        ['topology', '多会话拓扑'],
+        ['shield', `Shield (${state.commandCenter.totalObservations})`],
       ],
-      onSelect: id => onMemPromptSub(id as MemoryPromptsSubTab),
+      onSelect: id => onExplorerSub(id as ExplorerSubTab),
     }
   }
   if (domain === 'content') {
@@ -243,46 +243,49 @@ function resolveSubTabItems(
     return {
       active: contentSub,
       items: [
-        ['wechat', `公众号 (${state.contentStudio.wechat.drafts.length})`],
+        ['canvas', '无限画布'],
+        ['pose', '姿势图库'],
         ['image', 'AI 生图'],
+        ['comfyui', 'ComfyUI'],
         ['video', '视频与分镜'],
+        ['wechat', `公众号 (${state.contentStudio.wechat.drafts.length})`],
         ['audio', '音乐与配音'],
       ],
       onSelect: id => onContentSub(id as ContentSubTab),
     }
   }
-  if (domain === 'channels-governance') {
+  if (domain === 'settings') {
     return {
-      active: chanGovSub,
+      active: settingsSub,
       items: [
-        ['channels', `飞书与外部通道 (${state.integrations.feishuRoutes.length})`],
+        ['providers', `模型供应商 (${state.contentStudio?.settings?.channels.length ?? 0})`],
+        ['comfyui', 'ComfyUI'],
+        ['wechat', '公众号与预算'],
+        ['im', `IM 通道 (${state.integrations.feishuRoutes.length})`],
         ['sessions', `Agent 控制队列 (${state.integrations.sessions.length})`],
-        ['standards', '规范中心'],
-        ['evolution', `进化审核${pendingEvo > 0 ? ` (${pendingEvo})` : ''}`],
+        ['governance', `规范与进化${pendingEvo > 0 ? ` (${pendingEvo})` : ''}`],
         ['agents', `多平台插件 (${installedCount}/${state.agents.length})`],
         ['workspace', '项目与发布'],
       ],
-      onSelect: id => onChanGovSub(id as ChannelsGovernanceSubTab),
+      onSelect: id => onSettingsSub(id as SettingsSubTab),
     }
   }
   return null
 }
 
 function DomainSubNav(props: {
-  domain: WorkspaceDomainId
+  domain: PrimaryDomainId
   state: StudioAppState
-  deliverySub: DeliverySubTab
-  memPromptSub: MemoryPromptsSubTab
+  explorerSub: ExplorerSubTab
   contentSub: ContentSubTab
-  chanGovSub: ChannelsGovernanceSubTab
-  onDeliverySub: (tab: DeliverySubTab) => void
-  onMemPromptSub: (tab: MemoryPromptsSubTab) => void
+  settingsSub: SettingsSubTab
+  onExplorerSub: (tab: ExplorerSubTab) => void
   onContentSub: (tab: ContentSubTab) => void
-  onChanGovSub: (tab: ChannelsGovernanceSubTab) => void
+  onSettingsSub: (tab: SettingsSubTab) => void
 }) {
   const config = resolveSubTabItems(
-    props.domain, props.state, props.deliverySub, props.memPromptSub, props.contentSub, props.chanGovSub,
-    props.onDeliverySub, props.onMemPromptSub, props.onContentSub, props.onChanGovSub,
+    props.domain, props.state, props.explorerSub, props.contentSub, props.settingsSub,
+    props.onExplorerSub, props.onContentSub, props.onSettingsSub,
   )
   if (!config) return null
   return (
@@ -297,17 +300,21 @@ function DomainSubNav(props: {
 }
 
 function DomainBody({
-  domain, state, deliverySub, memPromptSub, contentSub, chanGovSub, busy, shieldFilter,
-  onShieldFilterChange, onNavigate, onOpenShield, onRunAction, onToast,
+  domain, state, explorerSub, contentSub, settingsSub, govMode, busy, shieldFilter, pendingAsset,
+  onConsumeAsset, onDispatchAsset, onGovModeChange, onShieldFilterChange, onNavigate, onOpenShield, onRunAction, onToast,
 }: {
-  domain: WorkspaceDomainId
+  domain: PrimaryDomainId
   state: StudioAppState
-  deliverySub: DeliverySubTab
-  memPromptSub: MemoryPromptsSubTab
+  explorerSub: ExplorerSubTab
   contentSub: ContentSubTab
-  chanGovSub: ChannelsGovernanceSubTab
+  settingsSub: SettingsSubTab
+  govMode: 'standards' | 'evolution'
   busy: boolean
   shieldFilter: string
+  pendingAsset: CrossModuleAssetPayload | null
+  onConsumeAsset: () => void
+  onDispatchAsset: (target: AssetDispatchTarget, payload: { path?: string; name: string; dataUri?: string; kind?: string }) => void
+  onGovModeChange: (next: 'standards' | 'evolution') => void
   onShieldFilterChange: (next: string) => void
   onNavigate: (domain: WorkspaceDomainId, subTab?: string) => void
   onOpenShield: (query?: string) => void
@@ -317,21 +324,50 @@ function DomainBody({
   if (domain === 'home') {
     return <HomeView state={state} busy={busy} onNavigate={onNavigate} onOpenShield={onOpenShield} onRunAction={onRunAction} onToast={onToast} />
   }
-  if (domain === 'delivery') {
+  if (domain === 'explorer') {
+    if (explorerSub === 'memory' || explorerSub === 'prompts') {
+      return <MemoryPromptsView state={state} subTab={explorerSub} busy={busy} onRunAction={onRunAction} onToast={onToast} />
+    }
     return (
       <DeliveryView
-        state={state} subTab={deliverySub} busy={busy} shieldFilter={shieldFilter}
-        onShieldFilterChange={onShieldFilterChange} onOpenShield={onOpenShield} onRunAction={onRunAction} onToast={onToast}
+        state={state}
+        subTab={explorerSub as DeliverySubTab}
+        busy={busy}
+        shieldFilter={shieldFilter}
+        onShieldFilterChange={onShieldFilterChange}
+        onOpenShield={onOpenShield}
+        onRunAction={onRunAction}
+        onDispatchAsset={(target, p) => onDispatchAsset(target, { path: p.path, name: p.path.split('/').pop() || p.path, dataUri: p.dataUri, kind: p.kind })}
+        onToast={onToast}
       />
     )
   }
-  if (domain === 'memory-prompts') {
-    return <MemoryPromptsView state={state} subTab={memPromptSub} busy={busy} onRunAction={onRunAction} onToast={onToast} />
-  }
   if (domain === 'content') {
-    return <ContentStudioView state={state} subTab={contentSub} busy={busy} onRunAction={onRunAction} onToast={onToast} />
+    return (
+      <ContentStudioView
+        state={state}
+        subTab={contentSub}
+        busy={busy}
+        pendingAsset={pendingAsset}
+        onConsumeAsset={onConsumeAsset}
+        onDispatchAsset={onDispatchAsset}
+        onOpenSettings={() => onNavigate('settings', 'providers')}
+        onRunAction={onRunAction}
+        onToast={onToast}
+      />
+    )
   }
-  return <ChannelsGovernanceView state={state} subTab={chanGovSub} busy={busy} onRunAction={onRunAction} onToast={onToast} />
+  return (
+    <SettingsCenterView
+      state={state}
+      subTab={settingsSub}
+      govMode={govMode}
+      busy={busy}
+      onGovModeChange={onGovModeChange}
+      onRunAction={onRunAction}
+      onToast={onToast}
+    />
+  )
 }
 
 function StudioSidebar({
@@ -341,11 +377,11 @@ function StudioSidebar({
   onToggleCollapse,
   onSelectDomain,
 }: {
-  domain: WorkspaceDomainId
+  domain: PrimaryDomainId
   collapsed: boolean
   state: StudioAppState
   onToggleCollapse: () => void
-  onSelectDomain: (d: WorkspaceDomainId) => void
+  onSelectDomain: (d: PrimaryDomainId) => void
 }) {
   const pendingEvo = state.evolution.candidates.filter(c => c.status === 'pending-review').length
   const docCount = state.knowledge.documents.length
@@ -354,15 +390,15 @@ function StudioSidebar({
   return (
     <aside class="sidebar" data-collapsed={collapsed ? 'true' : 'false'}>
       <div class="sidebar-head">
-        {!collapsed ? <span>场景工作台</span> : null}
+        {!collapsed ? <span>工作台导航</span> : null}
         <button type="button" class="btn btn-ghost btn-sm" onClick={onToggleCollapse} title="折叠侧边栏">
           <Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={13} />
         </button>
       </div>
       {DOMAIN_NAV.map((item) => {
         const badge = item.id === 'home' ? String(state.health.score)
-          : item.id === 'delivery' ? (activeTaskCount > 0 ? String(activeTaskCount) : String(docCount))
-            : item.id === 'channels-governance' && pendingEvo > 0 ? String(pendingEvo) : undefined
+          : item.id === 'explorer' ? (activeTaskCount > 0 ? String(activeTaskCount) : String(docCount))
+            : item.id === 'settings' && pendingEvo > 0 ? String(pendingEvo) : undefined
         return (
           <button key={item.id} type="button" class="nav-btn" data-active={domain === item.id ? 'true' : 'false'} onClick={() => onSelectDomain(item.id)} title={item.label}>
             <span class="nav-left">
@@ -370,7 +406,7 @@ function StudioSidebar({
               <span class={collapsed ? 'nav-rail-caption' : ''}>{item.label}</span>
             </span>
             {!collapsed && badge ? (
-              <span class={`pill num ${item.id === 'channels-governance' && pendingEvo > 0 ? 'pill-warn' : 'pill-neutral'}`}>{badge}</span>
+              <span class={`pill num ${item.id === 'settings' && pendingEvo > 0 ? 'pill-warn' : 'pill-neutral'}`}>{badge}</span>
             ) : null}
           </button>
         )
@@ -403,29 +439,50 @@ function useStudioEvents(
 function useStudioAppState() {
   const initialHash = useMemo(() => routeFromHash(), [])
   const [state, setState] = useState<StudioAppState | null>(() => readEmbeddedSnapshot())
-  const [domain, setDomain] = useState<WorkspaceDomainId>(initialHash.domain ?? 'home')
-  const [deliverySub, setDeliverySub] = useState<DeliverySubTab>(initialHash.deliverySub ?? 'documents')
-  const [memPromptSub, setMemPromptSub] = useState<MemoryPromptsSubTab>(initialHash.memPromptSub ?? 'memory')
+  const [domain, setDomain] = useState<PrimaryDomainId>(initialHash.domain ?? 'home')
+  const [explorerSub, setExplorerSub] = useState<ExplorerSubTab>(initialHash.explorerSub ?? 'documents')
   const [contentSub, setContentSub] = useState<ContentSubTab>(initialHash.contentSub ?? 'wechat')
-  const [chanGovSub, setChanGovSub] = useState<ChannelsGovernanceSubTab>(initialHash.chanGovSub ?? 'channels')
+  const [settingsSub, setSettingsSub] = useState<SettingsSubTab>(initialHash.settingsSub ?? 'providers')
+  const [govMode, setGovMode] = useState<'standards' | 'evolution'>(initialHash.govMode ?? 'standards')
+  const [pendingAsset, setPendingAsset] = useState<CrossModuleAssetPayload | null>(null)
   const [theme, setTheme] = useState<ThemeMode>(() => readStoredTheme())
   const [collapsed, setCollapsed] = useState(true)
   const [cmdOpen, setCmdOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [toasts, setToasts] = useState<ToastMessage[]>([])
   const [shieldFilter, setShieldFilter] = useState('')
-  const [guideOpen, setGuideOpen] = useState(() => !readOnboardingDismissed())
+  const [guideOpen, setGuideOpen] = useState(false)
   const isEmbedded = Boolean(window.parent && window.parent !== window)
   const transportRef = useRef<StudioTransport | null>(null)
   if (!transportRef.current) {
     transportRef.current = isEmbedded ? new McpStudioTransport(state?.version ?? '0.58.0') : new HttpStudioTransport('')
   }
   return {
-    state, setState, domain, setDomain, deliverySub, setDeliverySub, memPromptSub, setMemPromptSub,
-    contentSub, setContentSub, chanGovSub, setChanGovSub, theme, setTheme, collapsed, setCollapsed,
+    state, setState, domain, setDomain, explorerSub, setExplorerSub,
+    contentSub, setContentSub, settingsSub, setSettingsSub, govMode, setGovMode,
+    pendingAsset, setPendingAsset, theme, setTheme, collapsed, setCollapsed,
     cmdOpen, setCmdOpen, busy, setBusy, toasts, setToasts, shieldFilter, setShieldFilter,
     guideOpen, setGuideOpen, isEmbedded, transport: transportRef.current,
   }
+}
+
+function normalizeNavRoute(nextDomain: WorkspaceDomainId, subTab?: string): Partial<RouteState> {
+  if (nextDomain === 'delivery') {
+    return { domain: 'explorer', explorerSub: (subTab as ExplorerSubTab) || 'documents' }
+  }
+  if (nextDomain === 'memory-prompts') {
+    return { domain: 'explorer', explorerSub: subTab === 'prompts' ? 'prompts' : 'memory' }
+  }
+  if (nextDomain === 'channels-governance') {
+    if (subTab === 'evolution') return { domain: 'settings', settingsSub: 'governance', govMode: 'evolution' }
+    if (subTab === 'standards') return { domain: 'settings', settingsSub: 'governance', govMode: 'standards' }
+    if (subTab === 'channels') return { domain: 'settings', settingsSub: 'im' }
+    return { domain: 'settings', settingsSub: (subTab as SettingsSubTab) || 'im' }
+  }
+  if (nextDomain === 'explorer') return { domain: 'explorer', ...(subTab ? { explorerSub: subTab as ExplorerSubTab } : {}) }
+  if (nextDomain === 'content') return { domain: 'content', ...(subTab && subTab !== 'media' ? { contentSub: subTab as ContentSubTab } : {}) }
+  if (nextDomain === 'settings') return { domain: 'settings', ...(subTab ? { settingsSub: subTab as SettingsSubTab } : {}) }
+  return { domain: 'home' }
 }
 
 function App() {
@@ -435,33 +492,35 @@ function App() {
     s.setToasts(prev => [...prev.slice(-2), { id, text, tone }])
     window.setTimeout(() => s.setToasts(prev => prev.filter(t => t.id !== id)), 3000)
   }
-  const navigate = (nextDomain: WorkspaceDomainId, subTab?: string) => {
-    s.setDomain(nextDomain)
-    if (nextDomain === 'delivery' && subTab) s.setDeliverySub(subTab as DeliverySubTab)
-    else if (nextDomain === 'memory-prompts' && subTab) s.setMemPromptSub(subTab as MemoryPromptsSubTab)
-    else if (nextDomain === 'content' && subTab && subTab !== 'media') s.setContentSub(subTab as ContentSubTab)
-    else if (nextDomain === 'channels-governance' && subTab) s.setChanGovSub(subTab as ChannelsGovernanceSubTab)
+  const applyRoute = (next: Partial<RouteState>) => {
+    if (next.domain) s.setDomain(next.domain)
+    if (next.explorerSub) s.setExplorerSub(next.explorerSub)
+    if (next.contentSub) s.setContentSub(next.contentSub)
+    if (next.settingsSub) s.setSettingsSub(next.settingsSub)
+    if (next.govMode) s.setGovMode(next.govMode)
   }
+  const navigate = (nextDomain: WorkspaceDomainId, subTab?: string) => applyRoute(normalizeNavRoute(nextDomain, subTab))
+
+  const dispatchAsset = (target: AssetDispatchTarget, payload: { path?: string; name: string; dataUri?: string; kind?: string }) => {
+    s.setPendingAsset({ id: `asset_${Date.now()}`, target, ...payload })
+    const subMap: Record<AssetDispatchTarget, ContentSubTab> = {
+      canvas: 'canvas',
+      'image-ref': 'image',
+      'comfyui-ref': 'comfyui',
+      'wechat-cover': 'wechat',
+      'video-first-frame': 'video',
+    }
+    applyRoute({ domain: 'content', contentSub: subMap[target] })
+  }
+
   const handleThemeChange = (next: ThemeMode) => { s.setTheme(next); saveStoredTheme(next) }
   useEffect(() => { applyThemeToDocument(s.theme) }, [s.theme])
-  useStudioEvents(
-    s.transport,
-    s.setState,
-    (next) => {
-      if (next.domain) s.setDomain(next.domain)
-      if (next.deliverySub) s.setDeliverySub(next.deliverySub)
-      if (next.memPromptSub) s.setMemPromptSub(next.memPromptSub)
-      if (next.contentSub) s.setContentSub(next.contentSub)
-      if (next.chanGovSub) s.setChanGovSub(next.chanGovSub)
-    },
-    () => s.setCmdOpen(o => !o),
-    () => s.setCmdOpen(false),
-  )
+  useStudioEvents(s.transport, s.setState, applyRoute, () => s.setCmdOpen(o => !o), () => s.setCmdOpen(false))
   useEffect(() => {
     if (s.isEmbedded) return
-    const targetHash = `#${hashForRoute({ domain: s.domain, deliverySub: s.deliverySub, memPromptSub: s.memPromptSub, contentSub: s.contentSub, chanGovSub: s.chanGovSub })}`
+    const targetHash = `#${hashForRoute({ domain: s.domain, explorerSub: s.explorerSub, contentSub: s.contentSub, settingsSub: s.settingsSub, govMode: s.govMode })}`
     if (window.location.hash !== targetHash) window.history.replaceState(null, '', targetHash)
-  }, [s.isEmbedded, s.domain, s.deliverySub, s.memPromptSub, s.contentSub, s.chanGovSub])
+  }, [s.isEmbedded, s.domain, s.explorerSub, s.contentSub, s.settingsSub, s.govMode])
 
   const runAction = async (action: string, params: Record<string, unknown>, okMessage?: string): Promise<AppActionResponse> => {
     s.setBusy(true)
@@ -489,10 +548,17 @@ function App() {
       <div class="body">
         <StudioSidebar domain={s.domain} collapsed={s.collapsed} state={s.state} onToggleCollapse={() => s.setCollapsed(c => !c)} onSelectDomain={s.setDomain} />
         <div class="main-col">
-          <DomainSubNav domain={s.domain} state={s.state} deliverySub={s.deliverySub} memPromptSub={s.memPromptSub} contentSub={s.contentSub} chanGovSub={s.chanGovSub} onDeliverySub={s.setDeliverySub} onMemPromptSub={s.setMemPromptSub} onContentSub={s.setContentSub} onChanGovSub={s.setChanGovSub} />
+          <DomainSubNav domain={s.domain} state={s.state} explorerSub={s.explorerSub} contentSub={s.contentSub} settingsSub={s.settingsSub} onExplorerSub={s.setExplorerSub} onContentSub={s.setContentSub} onSettingsSub={s.setSettingsSub} />
           <main class="content">
             <OnboardingGuide open={s.guideOpen} onDemoStep={(step: OnboardingStep) => navigate(step.domain, step.subTab)} onClose={() => { markOnboardingDismissed(); s.setGuideOpen(false) }} />
-            <DomainBody domain={s.domain} state={s.state} deliverySub={s.deliverySub} memPromptSub={s.memPromptSub} contentSub={s.contentSub} chanGovSub={s.chanGovSub} busy={s.busy} shieldFilter={s.shieldFilter} onShieldFilterChange={s.setShieldFilter} onNavigate={navigate} onOpenShield={(q) => { s.setDomain('delivery'); s.setDeliverySub('shield'); if (q !== undefined) s.setShieldFilter(q) }} onRunAction={runAction} onToast={pushToast} />
+            <DomainBody
+              domain={s.domain} state={s.state} explorerSub={s.explorerSub} contentSub={s.contentSub} settingsSub={s.settingsSub} govMode={s.govMode}
+              busy={s.busy} shieldFilter={s.shieldFilter} pendingAsset={s.pendingAsset}
+              onConsumeAsset={() => s.setPendingAsset(null)} onDispatchAsset={dispatchAsset} onGovModeChange={s.setGovMode}
+              onShieldFilterChange={s.setShieldFilter} onNavigate={navigate}
+              onOpenShield={(q) => { s.setDomain('explorer'); s.setExplorerSub('shield'); if (q !== undefined) s.setShieldFilter(q) }}
+              onRunAction={runAction} onToast={pushToast}
+            />
           </main>
         </div>
       </div>

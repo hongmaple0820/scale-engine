@@ -12,10 +12,12 @@ import {
   setVaultSecret,
 } from '../../security/CredentialVault.js'
 import type {
+  ChannelProtocolPreference,
   ContentModelChannelView,
   ContentProviderTestResult,
   ContentStudioSettingsSnapshot,
   DiscoverModelsResult,
+  ModelMapping,
   SaveContentModelChannelInput,
   SaveContentStudioSettingsInput,
   WechatThemeId,
@@ -38,9 +40,12 @@ interface RawContentModelChannel {
   id: string
   name: string
   presetId?: string
+  protocol?: ChannelProtocolPreference
   baseUrl: string
   model: string
   videoModel?: string
+  models?: ModelMapping[]
+  videoModels?: ModelMapping[]
   allowLocal?: boolean
   enabled?: boolean
   discoveredModels?: string[]
@@ -71,6 +76,11 @@ interface RawContentStudioConfigFile {
   }
   video?: {
     mode?: 'off' | 'mock' | 'live'
+  }
+  comfyui?: {
+    baseUrl?: string
+    allowLocal?: boolean
+    defaultCheckpoint?: string
   }
   music?: {
     experimentalEnabled?: boolean
@@ -278,6 +288,11 @@ export function saveContentStudioSettings(
     ? input.budget.approvalMode
     : prev.budget?.approvalMode
 
+  const nextComfyBase = input.comfyui?.baseUrl !== undefined
+    ? input.comfyui.baseUrl.trim().replace(/\/+$/, '')
+    : prev.comfyui?.baseUrl
+  if (nextComfyBase) validateHttpEndpoint(nextComfyBase, input.comfyui?.allowLocal ?? prev.comfyui?.allowLocal ?? true)
+
   const next: RawContentStudioConfigFile = {
     schemaVersion: 1,
     updatedAt: new Date().toISOString(),
@@ -291,6 +306,13 @@ export function saveContentStudioSettings(
     image: nextImage,
     speech: nextSpeech,
     video: { mode: nextVideoMode },
+    comfyui: {
+      ...(nextComfyBase ? { baseUrl: nextComfyBase } : {}),
+      allowLocal: input.comfyui?.allowLocal ?? prev.comfyui?.allowLocal ?? true,
+      ...(input.comfyui?.defaultCheckpoint ?? prev.comfyui?.defaultCheckpoint
+        ? { defaultCheckpoint: (input.comfyui?.defaultCheckpoint ?? prev.comfyui?.defaultCheckpoint)?.trim() }
+        : {}),
+    },
     music: {
       experimentalEnabled: input.music?.experimentalEnabled ?? prev.music?.experimentalEnabled ?? false,
       ...(sunoBaseUrl ? { sunoBaseUrl } : {}),
@@ -327,9 +349,12 @@ function toChannelView(
     id: ch.id,
     name: ch.name,
     ...(ch.presetId ? { presetId: ch.presetId } : {}),
+    ...(ch.protocol ? { protocol: ch.protocol } : {}),
     baseUrl: ch.baseUrl,
     model: ch.model,
     ...(ch.videoModel ? { videoModel: ch.videoModel } : {}),
+    ...(ch.models?.length ? { models: ch.models } : {}),
+    ...(ch.videoModels?.length ? { videoModels: ch.videoModels } : {}),
     allowLocal: Boolean(ch.allowLocal),
     enabled: ch.enabled !== false,
     ...(ch.discoveredModels?.length ? { discoveredModels: ch.discoveredModels } : {}),
@@ -407,6 +432,11 @@ export function getContentStudioSettingsSnapshot(
       mode: videoMode,
       envOverridden: Boolean(env.MEDIA_FEATURE_VIDEO?.trim()),
     },
+    comfyui: {
+      baseUrl: env.COMFYUI_BASE_URL?.trim() || raw.comfyui?.baseUrl || 'http://127.0.0.1:8188',
+      allowLocal: raw.comfyui?.allowLocal ?? true,
+      ...(raw.comfyui?.defaultCheckpoint ? { defaultCheckpoint: raw.comfyui.defaultCheckpoint } : {}),
+    },
     music: {
       experimentalEnabled: (env.MEDIA_ENABLE_EXPERIMENTAL_PROVIDERS ?? '').split(',').map(s => s.trim()).includes('suno-api') || raw.music?.experimentalEnabled === true,
       sunoBaseUrl: env.MEDIA_SUNO_BASE_URL?.trim() || raw.music?.sunoBaseUrl || '',
@@ -432,19 +462,72 @@ export function getContentStudioSettingsSnapshot(
   }
 }
 
-/** 运行时解析生图配置（环境变量优先于持久化配置）。 */
+/** 运行时解析生图配置（环境变量优先，其次当前激活通道与兼容 `image` 段）。 */
 export function resolveEffectiveImageConfig(homeDir?: string, env: NodeJS.ProcessEnv = process.env): {
   baseUrl: string
   model: string
   apiKey?: string
   allowLocal: boolean
+  protocol?: ChannelProtocolPreference
+  modelMappings?: ModelMapping[]
 } {
   const raw = loadRawContentStudioConfig(homeDir)
-  const baseUrl = (env.MEDIA_OPENAI_BASE_URL?.trim() || raw.image?.baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '')
-  const model = env.MEDIA_OPENAI_IMAGE_MODEL?.trim() || raw.image?.model || 'gpt-image-1'
-  const apiKey = env.MEDIA_OPENAI_API_KEY?.trim() || resolveMaskedOrVaultSecret(raw.image?.secretRef, { homeDir, env })
-  const allowLocal = env.MEDIA_PROVIDER_ALLOW_LOCAL === '1' || raw.image?.allowLocal === true
-  return { baseUrl, model, ...(apiKey ? { apiKey } : {}), allowLocal }
+  const activeCh = (raw.channels ?? []).find(c => c.id === raw.activeImageChannelId) ?? (raw.channels ?? [])[0]
+  const baseUrl = (env.MEDIA_OPENAI_BASE_URL?.trim() || activeCh?.baseUrl || raw.image?.baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '')
+  const model = env.MEDIA_OPENAI_IMAGE_MODEL?.trim() || activeCh?.model || raw.image?.model || 'gpt-image-1'
+  const apiKey = env.MEDIA_OPENAI_API_KEY?.trim()
+    || resolveMaskedOrVaultSecret(activeCh?.secretRef ?? raw.image?.secretRef, { homeDir, env })
+    || resolveMaskedOrVaultSecret(raw.image?.secretRef, { homeDir, env })
+  const allowLocal = env.MEDIA_PROVIDER_ALLOW_LOCAL === '1' || activeCh?.allowLocal === true || raw.image?.allowLocal === true
+  return {
+    baseUrl,
+    model,
+    ...(apiKey ? { apiKey } : {}),
+    allowLocal,
+    ...(activeCh?.protocol ? { protocol: activeCh.protocol } : {}),
+    ...(activeCh?.models?.length ? { modelMappings: activeCh.models } : {}),
+  }
+}
+
+/** 运行时解析已配置的在线视频通道（仅当视频模型与密钥均就绪时 `configured=true`）。 */
+export function resolveEffectiveVideoConfig(homeDir?: string, env: NodeJS.ProcessEnv = process.env): {
+  configured: boolean
+  baseUrl?: string
+  model?: string
+  apiKey?: string
+  allowLocal: boolean
+  videoMappings?: ModelMapping[]
+} {
+  const raw = loadRawContentStudioConfig(homeDir)
+  const activeCh = (raw.channels ?? []).find(c => c.id === raw.activeVideoChannelId)
+    ?? (raw.channels ?? []).find(c => Boolean(c.videoModel || c.videoModels?.length))
+  const model = activeCh?.videoModel?.trim() || activeCh?.videoModels?.[0]?.upstream?.trim()
+  const baseUrl = activeCh?.baseUrl?.trim().replace(/\/+$/, '')
+  const apiKey = resolveMaskedOrVaultSecret(activeCh?.secretRef, { homeDir, env }) || env.MEDIA_OPENAI_API_KEY?.trim()
+  const allowLocal = Boolean(activeCh?.allowLocal)
+  const configured = Boolean(baseUrl && model && apiKey)
+  return {
+    configured,
+    ...(baseUrl ? { baseUrl } : {}),
+    ...(model ? { model } : {}),
+    ...(apiKey ? { apiKey } : {}),
+    allowLocal,
+    ...(activeCh?.videoModels?.length ? { videoMappings: activeCh.videoModels } : {}),
+  }
+}
+
+/** 运行时解析 ComfyUI 本地/远端引擎配置。 */
+export function resolveEffectiveComfyUiConfig(homeDir?: string, env: NodeJS.ProcessEnv = process.env): {
+  baseUrl: string
+  allowLocal: boolean
+  defaultCheckpoint?: string
+} {
+  const raw = loadRawContentStudioConfig(homeDir)
+  return {
+    baseUrl: (env.COMFYUI_BASE_URL?.trim() || raw.comfyui?.baseUrl || 'http://127.0.0.1:8188').replace(/\/+$/, ''),
+    allowLocal: raw.comfyui?.allowLocal ?? true,
+    ...(raw.comfyui?.defaultCheckpoint ? { defaultCheckpoint: raw.comfyui.defaultCheckpoint } : {}),
+  }
 }
 
 /** 运行时解析语音配置（环境变量优先于持久化配置）。 */
@@ -650,9 +733,12 @@ export function saveContentModelChannel(
     id,
     name: input.name.trim() || id,
     ...(input.presetId?.trim() ? { presetId: input.presetId.trim() } : existing?.presetId ? { presetId: existing.presetId } : {}),
+    ...(input.protocol ? { protocol: input.protocol } : existing?.protocol ? { protocol: existing.protocol } : {}),
     baseUrl,
     model: input.model.trim() || 'gpt-image-1',
     ...(input.videoModel?.trim() ? { videoModel: input.videoModel.trim() } : existing?.videoModel ? { videoModel: existing.videoModel } : {}),
+    ...(input.models !== undefined ? { models: input.models.filter(m => m.alias.trim() && m.upstream.trim()) } : existing?.models ? { models: existing.models } : {}),
+    ...(input.videoModels !== undefined ? { videoModels: input.videoModels.filter(m => m.alias.trim() && m.upstream.trim()) } : existing?.videoModels ? { videoModels: existing.videoModels } : {}),
     allowLocal,
     enabled: input.enabled !== false,
     ...(existing?.discoveredModels ? { discoveredModels: existing.discoveredModels } : {}),

@@ -4,6 +4,7 @@ import { UniversalFilePreview } from '../components/UniversalFilePreview'
 import { buildPartitionedDocTree } from '../utils/docTree'
 import type {
   AppActionResponse,
+  AssetDispatchTarget,
   DeliverySubTab,
   PreviewDocumentKind,
   ProjectDocGroup,
@@ -22,6 +23,7 @@ interface DeliveryViewProps {
   onShieldFilterChange: (next: string) => void
   onOpenShield: (query?: string) => void
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
+  onDispatchAsset?: (target: AssetDispatchTarget, payload: { path: string; dataUri?: string; kind?: string }) => void
   onToast?: (text: string, tone?: 'ok' | 'error') => void
 }
 
@@ -29,6 +31,14 @@ function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
   if (bytes < 1024) return `${bytes} B`
   return `${Math.max(1, Math.round(bytes / 1024))} KB`
+}
+
+function resolveDocIcon(kind?: PreviewDocumentKind): 'image' | 'video' | 'music' | 'book' | 'file' {
+  if (kind === 'image' || kind === 'svg') return 'image'
+  if (kind === 'video') return 'video'
+  if (kind === 'audio') return 'music'
+  if (kind === 'markdown' || kind === 'pdf') return 'book'
+  return 'file'
 }
 
 function DocTreeGroupSection({
@@ -73,7 +83,7 @@ function DocTreeGroupSection({
               onClick={() => onSelectDoc(doc)}
             >
               <span class="doc-node-name">
-                <Icon name="file" size={13} />
+                <Icon name={resolveDocIcon(doc.kind)} size={13} />
                 <span>{doc.name}</span>
               </span>
               <span class="mono">{formatBytes(doc.bytes)}</span>
@@ -210,6 +220,8 @@ function MarkdownSplitPane({
   docKind,
   docBytes,
   dataUri,
+  inlineImages,
+  projectDir,
   truncated,
   editable,
   hasSession,
@@ -223,6 +235,7 @@ function MarkdownSplitPane({
   onContentChange,
   onSave,
   onQuoteEdit,
+  onDispatchAsset,
   onToast,
 }: {
   activePath: string | null
@@ -231,6 +244,8 @@ function MarkdownSplitPane({
   docKind?: PreviewDocumentKind
   docBytes?: number
   dataUri?: string
+  inlineImages?: Record<string, string>
+  projectDir?: string
   truncated?: boolean
   editable: boolean
   hasSession: boolean
@@ -244,6 +259,7 @@ function MarkdownSplitPane({
   onContentChange: (val: string) => void
   onSave: () => void
   onQuoteEdit: (instruction: string, dispatch: boolean) => void
+  onDispatchAsset?: (target: AssetDispatchTarget, payload: { path: string; dataUri?: string; kind?: string }) => void
   onToast?: (text: string, tone?: 'ok' | 'error') => void
 }) {
   if (!activePath && !creating) {
@@ -251,7 +267,7 @@ function MarkdownSplitPane({
       <div class="doc-editor-pane" data-testid="doc-editor-empty">
         <div class="drawer-body" style={{ alignItems: 'center', justifyContent: 'center', color: 'var(--ink-3)' }}>
           <Icon name="file" size={24} />
-          <span>从左侧分区文档树选择 Markdown、JSON、CSV、HTML、SVG 或媒体文件进行全能预览与编辑</span>
+          <span>从左侧选择 Markdown（含内联图）、PDF、SVG、图片或音视频资产进行全能预览与画布流转</span>
         </div>
       </div>
     )
@@ -286,10 +302,13 @@ function MarkdownSplitPane({
             kind={creating ? 'markdown' : docKind}
             bytes={docBytes}
             dataUri={dataUri}
+            inlineImages={inlineImages}
+            projectDir={projectDir}
             truncated={truncated}
             hasSession={hasSession}
             testId="doc-preview-pane"
             onQuoteEdit={onQuoteEdit}
+            onDispatchAsset={onDispatchAsset}
             onToast={onToast}
           />
         ) : null}
@@ -307,6 +326,7 @@ function useDocEditorController(
   const [docKind, setDocKind] = useState<PreviewDocumentKind | undefined>(undefined)
   const [docBytes, setDocBytes] = useState<number | undefined>(undefined)
   const [dataUri, setDataUri] = useState<string | undefined>(undefined)
+  const [inlineImages, setInlineImages] = useState<Record<string, string> | undefined>(undefined)
   const [truncated, setTruncated] = useState(false)
   const [editable, setEditable] = useState(true)
   const [mode, setMode] = useState<'split' | 'edit' | 'preview'>('split')
@@ -324,6 +344,7 @@ function useDocEditorController(
       setDocKind(res.document.kind ?? doc.kind)
       setDocBytes(res.document.bytes)
       setDataUri(res.document.dataUri)
+      setInlineImages(res.document.inlineImages)
       setTruncated(Boolean(res.document.truncated))
       setEditable(nextEditable)
       if (!nextEditable) setMode('preview')
@@ -350,36 +371,90 @@ function useDocEditorController(
     setSavedContent('')
     setDocKind('markdown')
     setDataUri(undefined)
+    setInlineImages(undefined)
     setTruncated(false)
     setEditable(true)
     setMode('split')
   }
 
   return {
-    selectedPath, content, savedContent, docKind, docBytes, dataUri, truncated, editable,
+    selectedPath, content, savedContent, docKind, docBytes, dataUri, inlineImages, truncated, editable,
     mode, creating, newPath, setMode, setContent, setCreating, setNewPath, openDoc, saveDoc, startNewDoc,
   }
+}
+
+function AssetGalleryGrid({
+  items,
+  selectedPath,
+  projectDir,
+  onSelectDoc,
+  onDispatchAsset,
+}: {
+  items: ProjectDocItem[]
+  selectedPath: string | null
+  projectDir?: string
+  onSelectDoc: (doc: ProjectDocItem) => void
+  onDispatchAsset?: (target: AssetDispatchTarget, payload: { path: string; dataUri?: string; kind?: string }) => void
+}) {
+  const mediaItems = items.filter(d => ['image', 'svg', 'pdf', 'video', 'audio'].includes(d.kind ?? ''))
+  if (mediaItems.length === 0) {
+    return (
+      <div class="doc-editor-pane" style={{ alignItems: 'center', justifyContent: 'center', color: 'var(--ink-3)', padding: '24px' }}>
+        暂无图片、SVG 或 PDF 资产文件（支持工作区根目录及 assets/、docs/、.scale/media/）。
+      </div>
+    )
+  }
+  return (
+    <div class="asset-gallery-grid" data-testid="asset-gallery-grid">
+      {mediaItems.map(doc => {
+        const isImg = doc.kind === 'image' || doc.kind === 'svg'
+        const rawUrl = `/api/studio/knowledge/document/raw?path=${encodeURIComponent(doc.path)}${projectDir ? `&projectDir=${encodeURIComponent(projectDir)}` : ''}`
+        return (
+          <div key={doc.path} class={`asset-gallery-card ${selectedPath === doc.path ? 'selected' : ''}`}>
+            <button type="button" class="asset-gallery-thumb" onClick={() => onSelectDoc(doc)}>
+              {isImg ? <img src={rawUrl} alt={doc.name} loading="lazy" /> : <Icon name={resolveDocIcon(doc.kind)} size={28} />}
+            </button>
+            <div class="asset-gallery-meta">
+              <div class="mono" style={{ fontWeight: 600, fontSize: '11.5px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={doc.path}>{doc.name}</div>
+              <div class="row-actions" style={{ justifyContent: 'space-between' }}>
+                <span class="row-sub">{`${(doc.kind ?? 'file').toUpperCase()} · ${formatBytes(doc.bytes)}`}</span>
+                {isImg && onDispatchAsset ? (
+                  <button type="button" class="btn btn-soft btn-sm" onClick={() => onDispatchAsset('canvas', { path: doc.path, dataUri: rawUrl, kind: doc.kind })}>
+                    入画布
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 function ProjectDocTreeSubView({
   state,
   busy,
   onRunAction,
+  onDispatchAsset,
   onToast,
 }: {
   state: StudioAppState
   busy: boolean
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
+  onDispatchAsset?: (target: AssetDispatchTarget, payload: { path: string; dataUri?: string; kind?: string }) => void
   onToast?: (text: string, tone?: 'ok' | 'error') => void
 }) {
   const [filter, setFilter] = useState('')
-  const [collapsed, setCollapsed] = useState<Record<ProjectDocGroup, boolean>>({ root: false, docs: false, reports: false, content: false })
+  const [viewMode, setViewMode] = useState<'tree' | 'gallery'>('tree')
+  const [collapsed, setCollapsed] = useState<Record<ProjectDocGroup, boolean>>({ root: false, docs: false, assets: false, reports: false, content: false })
   const editor = useDocEditorController(onRunAction)
   const defaultSession = state.integrations.sessions[0]
   const groups = useMemo(
     () => buildPartitionedDocTree(state.knowledge.documents, state.knowledge.docTree, filter),
     [state.knowledge.documents, state.knowledge.docTree, filter],
   )
+  const allItems = useMemo(() => groups.flatMap(g => g.items), [groups])
 
   const handleQuoteEdit = (instruction: string, dispatch: boolean) => {
     if (dispatch && defaultSession) {
@@ -395,45 +470,74 @@ function ProjectDocTreeSubView({
     }).catch(() => {})
   }
 
+  const renderSplitPane = () => (
+    <MarkdownSplitPane
+      activePath={editor.selectedPath}
+      content={editor.content}
+      savedContent={editor.savedContent}
+      docKind={editor.docKind}
+      docBytes={editor.docBytes}
+      dataUri={editor.dataUri}
+      inlineImages={editor.inlineImages}
+      projectDir={state.workspace.projectDir ?? undefined}
+      truncated={editor.truncated}
+      editable={editor.editable}
+      hasSession={Boolean(defaultSession)}
+      mode={editor.mode}
+      busy={busy}
+      creating={editor.creating}
+      newPath={editor.newPath}
+      onNewPathChange={editor.setNewPath}
+      onCancelCreate={() => editor.setCreating(false)}
+      onModeChange={editor.setMode}
+      onContentChange={editor.setContent}
+      onSave={() => void editor.saveDoc()}
+      onQuoteEdit={handleQuoteEdit}
+      onDispatchAsset={onDispatchAsset}
+      onToast={onToast}
+    />
+  )
+
   return (
-    <div class="doc-tree-shell">
-      <DocTreeSidebar
-        groups={groups}
-        filter={filter}
-        selectedPath={editor.selectedPath}
-        collapsedGroups={collapsed}
-        onFilterChange={setFilter}
-        onToggleGroup={g => setCollapsed(prev => ({ ...prev, [g]: !prev[g] }))}
-        onSelectDoc={doc => void editor.openDoc(doc)}
-        onStartNewDoc={editor.startNewDoc}
-      />
-      <MarkdownSplitPane
-        activePath={editor.selectedPath}
-        content={editor.content}
-        savedContent={editor.savedContent}
-        docKind={editor.docKind}
-        docBytes={editor.docBytes}
-        dataUri={editor.dataUri}
-        truncated={editor.truncated}
-        editable={editor.editable}
-        hasSession={Boolean(defaultSession)}
-        mode={editor.mode}
-        busy={busy}
-        creating={editor.creating}
-        newPath={editor.newPath}
-        onNewPathChange={editor.setNewPath}
-        onCancelCreate={() => editor.setCreating(false)}
-        onModeChange={editor.setMode}
-        onContentChange={editor.setContent}
-        onSave={() => void editor.saveDoc()}
-        onQuoteEdit={handleQuoteEdit}
-        onToast={onToast}
-      />
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', height: '100%' }}>
+      <div class="row-actions" style={{ justifyContent: 'space-between' }}>
+        <div class="seg" data-testid="explorer-view-toggle">
+          <button type="button" class="seg-btn" data-active={viewMode === 'tree' ? 'true' : 'false'} onClick={() => setViewMode('tree')}>文件树与预览</button>
+          <button type="button" class="seg-btn" data-active={viewMode === 'gallery' ? 'true' : 'false'} onClick={() => setViewMode('gallery')}>媒体资产画廊</button>
+        </div>
+        <span class="row-sub">{`共索引 ${allItems.length} 个项目文档与媒体资产`}</span>
+      </div>
+      {viewMode === 'gallery' ? (
+        <div style={{ display: 'grid', gridTemplateColumns: editor.selectedPath ? 'minmax(0, 1fr) minmax(0, 1fr)' : '1fr', gap: '12px' }}>
+          <AssetGalleryGrid
+            items={allItems}
+            selectedPath={editor.selectedPath}
+            projectDir={state.workspace.projectDir ?? undefined}
+            onSelectDoc={doc => void editor.openDoc(doc)}
+            onDispatchAsset={onDispatchAsset}
+          />
+          {editor.selectedPath ? renderSplitPane() : null}
+        </div>
+      ) : (
+        <div class="doc-tree-shell">
+          <DocTreeSidebar
+            groups={groups}
+            filter={filter}
+            selectedPath={editor.selectedPath}
+            collapsedGroups={collapsed}
+            onFilterChange={setFilter}
+            onToggleGroup={g => setCollapsed(prev => ({ ...prev, [g]: !prev[g] }))}
+            onSelectDoc={doc => void editor.openDoc(doc)}
+            onStartNewDoc={editor.startNewDoc}
+          />
+          {renderSplitPane()}
+        </div>
+      )}
     </div>
   )
 }
 
-/** 研发交付领域视图：分区文档树编辑器、AgentOS 任务队列、Artifact 状态机、拓扑图与 Shield 流。 */
+/** 研发交付领域视图：分区文档树/资产画廊、AgentOS 任务队列、Artifact 状态机、拓扑图与 Shield 流。 */
 export function DeliveryView({
   state,
   subTab,
@@ -442,6 +546,7 @@ export function DeliveryView({
   onShieldFilterChange,
   onOpenShield,
   onRunAction,
+  onDispatchAsset,
   onToast,
 }: DeliveryViewProps) {
   if (subTab === 'agentos') {
@@ -464,5 +569,5 @@ export function DeliveryView({
       />
     )
   }
-  return <ProjectDocTreeSubView state={state} busy={busy} onRunAction={onRunAction} onToast={onToast} />
+  return <ProjectDocTreeSubView state={state} busy={busy} onRunAction={onRunAction} onDispatchAsset={onDispatchAsset} onToast={onToast} />
 }

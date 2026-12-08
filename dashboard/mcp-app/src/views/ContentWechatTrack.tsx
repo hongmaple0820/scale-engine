@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Icon } from '../components/Icon'
 import { copyContentText, WECHAT_WIZARD_STAGES } from '../utils/contentStudio'
 import { renderMarkdownSafe } from '../utils/markdownPreview'
@@ -6,6 +6,7 @@ import type {
   AppActionResponse,
   ContentAgentPromptResult,
   ContentStudioSnapshot,
+  CrossModuleAssetPayload,
   StudioAppState,
   WechatPromptStage,
   WechatThemeId,
@@ -16,6 +17,8 @@ interface ContentWechatTrackProps {
   state: StudioAppState
   cs: ContentStudioSnapshot
   busy: boolean
+  pendingAsset?: CrossModuleAssetPayload | null
+  onConsumeAsset?: () => void
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
   onToast: (text: string, tone?: 'ok' | 'error') => void
 }
@@ -144,7 +147,7 @@ function WechatDraftToolbar({
 }
 
 /** Track 1 公众号创作向导、4 主题原生排版预览与一键推送微信草稿箱工作区。 */
-export function ContentWechatTrack({ state, cs, busy, onRunAction, onToast }: ContentWechatTrackProps) {
+export function ContentWechatTrack({ state, cs, busy, pendingAsset, onConsumeAsset, onRunAction, onToast }: ContentWechatTrackProps) {
   const [stage, setStage] = useState<WechatPromptStage>('topic')
   const [topic, setTopic] = useState('')
   const [audience, setAudience] = useState('')
@@ -155,6 +158,14 @@ export function ContentWechatTrack({ state, cs, busy, onRunAction, onToast }: Co
   const [phoneMode, setPhoneMode] = useState(false)
   const [styledHtml, setStyledHtml] = useState<string | null>(null)
   const [publishOpen, setPublishOpen] = useState(false)
+  const [attachedCover, setAttachedCover] = useState('')
+
+  useEffect(() => {
+    if (!pendingAsset || pendingAsset.target !== 'wechat-cover') return
+    setAttachedCover(pendingAsset.path || pendingAsset.dataUri || '')
+    onConsumeAsset?.()
+    onToast(`已将「${pendingAsset.name}」设为公众号候选封面图`, 'ok')
+  }, [pendingAsset?.id])
 
   const defaultSession = state.integrations.sessions[0]
   const fallbackHtml = useMemo(() => renderMarkdownSafe(content), [content])
@@ -216,13 +227,19 @@ export function ContentWechatTrack({ state, cs, busy, onRunAction, onToast }: Co
             ))}
           </div>
         ) : null}
+        {attachedCover ? (
+          <div class="quiet-banner" style={{ marginBottom: '10px' }} data-testid="wechat-attached-cover">
+            <span class="mono">{`已接收封面图资产: ${attachedCover.slice(0, 68)}`}</span>
+            <button type="button" class="btn btn-soft btn-sm" onClick={() => setPublishOpen(true)}>立即打开草稿箱推送</button>
+          </div>
+        ) : null}
         <div class="content-split">
           <textarea class="textarea" style={{ minHeight: '260px' }} data-testid="wechat-draft-textarea" value={content} onInput={e => { setContent((e.target as HTMLTextAreaElement).value); setStyledHtml(null) }} />
           <div class={phoneMode ? 'wechat-phone-frame' : 'doc-preview'} style={phoneMode ? undefined : { border: '1px solid var(--line-1)', borderRadius: '8px', minHeight: '260px', maxHeight: '360px' }} data-testid="wechat-draft-preview" dangerouslySetInnerHTML={{ __html: styledHtml ?? fallbackHtml }} />
         </div>
       </div>
 
-      <WechatPublishDrawer open={publishOpen} cs={cs} markdown={content} theme={theme} busy={busy} onClose={() => setPublishOpen(false)} onRunAction={onRunAction} />
+      <WechatPublishDrawer open={publishOpen} cs={cs} markdown={content} theme={theme} initialCoverPath={attachedCover || undefined} busy={busy} onClose={() => setPublishOpen(false)} onRunAction={onRunAction} />
     </>
   )
 }

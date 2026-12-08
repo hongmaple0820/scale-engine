@@ -58,6 +58,7 @@ import type {
   SaveContentStudioSettingsInput,
   WechatThemeId,
 } from '../shared/contentStudioTypes.js'
+import type { CanvasDocument } from '../shared/canvasTypes.js'
 import type { ContextDietReport, StudioPlaybookItem } from '../shared/studioOverviewTypes.js'
 import type { ExportProfileId, MediaTemplateId, Storyboard, TemplateSlotValues } from '../media/index.js'
 import {
@@ -1411,6 +1412,57 @@ async function handleContentStudioConfigAndPublishAction(
   return null
 }
 
+async function handleCanvasPoseComfyAction(
+  action: string,
+  args: Record<string, unknown>,
+  ctx: AppStateContext,
+): Promise<Record<string, unknown> | null> {
+  const activeDir = resolveActiveWorkspaceDir(ctx.workspaceDir ?? ctx.projectDir, ctx.homeDir)
+  if (action === 'load_canvas') {
+    if (!activeDir) throw new Error('projectDir is required')
+    const canvas = ContentStudio.loadCanvasDocument({ projectDir: activeDir, scaleDir: ctx.scaleDir, canvasId: optionalTrimmedString(args.canvasId) })
+    const canvasList = ContentStudio.listCanvasDocuments({ projectDir: activeDir, scaleDir: ctx.scaleDir })
+    return { ok: true, action, canvas, canvasList }
+  }
+  if (action === 'save_canvas') {
+    if (!activeDir || !args.canvas || typeof args.canvas !== 'object') throw new Error('projectDir and canvas are required')
+    const canvas = ContentStudio.saveCanvasDocument({ projectDir: activeDir, scaleDir: ctx.scaleDir, canvas: args.canvas as CanvasDocument })
+    const canvasList = ContentStudio.listCanvasDocuments({ projectDir: activeDir, scaleDir: ctx.scaleDir })
+    return { ok: true, action, canvas, canvasList, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'save_pose_asset') {
+    const dataUri = optionalTrimmedString(args.dataUri)
+    if (!activeDir || !dataUri) throw new Error('projectDir and dataUri are required')
+    const asset = ContentStudio.savePoseAsset({ projectDir: activeDir, scaleDir: ctx.scaleDir, dataUri, label: optionalTrimmedString(args.label) })
+    return { ok: true, action, asset, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'list_comfyui_templates') {
+    return { ok: true, action, comfyTemplates: ContentStudio.listBuiltInComfyTemplates() }
+  }
+  if (action === 'probe_comfyui') {
+    const cfg = ContentStudio.resolveEffectiveComfyUiConfig(ctx.homeDir)
+    const comfyProbe = await ContentStudio.probeComfyUiService({
+      baseUrl: optionalTrimmedString(args.baseUrl) ?? cfg.baseUrl,
+      allowLocal: typeof args.allowLocal === 'boolean' ? args.allowLocal : cfg.allowLocal,
+    })
+    return { ok: comfyProbe.ok, action, comfyProbe }
+  }
+  if (action === 'run_comfyui') {
+    const workflowJson = typeof args.workflowJson === 'string' ? args.workflowJson : ''
+    if (!workflowJson.trim()) throw new Error('workflowJson is required')
+    const cfg = ContentStudio.resolveEffectiveComfyUiConfig(ctx.homeDir)
+    const comfyRun = await ContentStudio.runComfyUiWorkflow({
+      baseUrl: optionalTrimmedString(args.baseUrl) ?? cfg.baseUrl,
+      allowLocal: typeof args.allowLocal === 'boolean' ? args.allowLocal : cfg.allowLocal,
+      workflowJson,
+      bindings: (args.bindings && typeof args.bindings === 'object' ? args.bindings : {}) as Record<string, string | number | undefined>,
+      waitSeconds: typeof args.waitSeconds === 'number' ? args.waitSeconds : undefined,
+    })
+    return { ok: comfyRun.ok, action, comfyRun }
+  }
+  return null
+}
+
 function handleOverviewDietPlaybookAction(
   action: string,
   args: Record<string, unknown>,
@@ -1733,6 +1785,9 @@ export async function executeScaleAppAction(
 
   const contentCfgRes = await handleContentStudioConfigAndPublishAction(action, args, ctx)
   if (contentCfgRes) return contentCfgRes
+
+  const canvasComfyRes = await handleCanvasPoseComfyAction(action, args, ctx)
+  if (canvasComfyRes) return canvasComfyRes
 
   const overviewRes = handleOverviewDietPlaybookAction(action, args, ctx)
   if (overviewRes) return overviewRes

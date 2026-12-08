@@ -18,14 +18,70 @@ export type {
 /** 公众号排版预设主题标识。 */
 export type WechatThemeId = 'editorial' | 'tech-minimal' | 'warm-magazine' | 'dark-accent'
 
+/** 供应商请求协议偏好（兼容多种主流生图与本地网关协议）。 */
+export type ChannelProtocolPreference =
+  | 'auto'
+  | 'images'
+  | 'chat-completions'
+  | 'google-native'
+  | 'qwen-draw'
+  | 'comfyui'
+
+/** 模型别名映射条目（左侧工作台别名 -> 右侧供应商上游模型 ID）。 */
+export interface ModelMapping {
+  alias: string
+  upstream: string
+  kind?: 'image' | 'video'
+}
+
+/** ComfyUI 工作流节点字段定义。 */
+export interface ComfyUiNodeField {
+  key: string
+  label: string
+  defaultValue: string
+}
+
+/** 参数化 ComfyUI 工作流模板。 */
+export interface ComfyUiWorkflowTemplate {
+  id: string
+  name: string
+  description: string
+  workflowJson: string
+}
+
+/** ComfyUI 连通性探测与模型枚举结果。 */
+export interface ComfyUiProbeResult {
+  ok: boolean
+  baseUrl: string
+  version?: string
+  gpuName?: string
+  checkpoints: string[]
+  loras: string[]
+  latencyMs?: number
+  message: string
+}
+
+/** ComfyUI 执行结果。 */
+export interface ComfyUiRunResult {
+  ok: boolean
+  baseUrl: string
+  promptId?: string
+  status: 'queued' | 'completed' | 'error'
+  outputUrls: string[]
+  message: string
+}
+
 /** 内容创作多通道供应商脱敏配置（参考 dsh-imagegen-video 多通道架构，永不输出明文密钥）。 */
 export interface ContentModelChannelView {
   id: string
   name: string
   presetId?: string
+  protocol?: ChannelProtocolPreference
   baseUrl: string
   model: string
   videoModel?: string
+  models?: ModelMapping[]
+  videoModels?: ModelMapping[]
   allowLocal: boolean
   enabled: boolean
   discoveredModels?: string[]
@@ -39,9 +95,12 @@ export interface SaveContentModelChannelInput {
   id?: string
   name: string
   presetId?: string
+  protocol?: ChannelProtocolPreference
   baseUrl: string
   model: string
   videoModel?: string
+  models?: ModelMapping[]
+  videoModels?: ModelMapping[]
   allowLocal?: boolean
   enabled?: boolean
   secretRef?: string
@@ -99,6 +158,11 @@ export interface ContentStudioSettingsSnapshot {
     mode: 'off' | 'mock' | 'live'
     envOverridden: boolean
   }
+  comfyui?: {
+    baseUrl: string
+    allowLocal: boolean
+    defaultCheckpoint?: string
+  }
   music: {
     experimentalEnabled: boolean
     sunoBaseUrl: string
@@ -143,6 +207,11 @@ export interface SaveContentStudioSettingsInput {
   }
   video?: {
     mode?: 'off' | 'mock' | 'live'
+  }
+  comfyui?: {
+    baseUrl?: string
+    allowLocal?: boolean
+    defaultCheckpoint?: string
   }
   music?: {
     experimentalEnabled?: boolean

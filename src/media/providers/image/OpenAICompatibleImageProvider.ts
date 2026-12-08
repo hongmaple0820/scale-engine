@@ -7,6 +7,7 @@
 import { MediaError } from '../../errors.js'
 import { resolveEffectiveImageConfig } from '../../config/ContentStudioConfig.js'
 import type { ImageGenerationRequest, ImageGenerationResult, MediaProvider, ProviderCapabilities, ProviderConfigStatus } from '../types.js'
+import { dispatchMultiProtocolImage } from './MultiProtocolImageDispatcher.js'
 
 export const OPENAI_COMPATIBLE_ID = 'openai-compatible'
 
@@ -65,54 +66,24 @@ export const OpenAICompatibleImageProvider: MediaProvider = {
     return { ok: true, configured: true, message: `configured (${base})` }
   },
   async generateImage(request: ImageGenerationRequest): Promise<ImageGenerationResult> {
-    const base = resolveProviderBaseUrl()
+    const cfg = resolveEffectiveImageConfig()
+    const base = cfg.baseUrl
     const allowed = isProviderUrlAllowed(base ?? '')
     if (!base || !allowed.ok) {
       throw new MediaError('MEDIA_PROVIDER_REQUEST_FAILED', allowed.reason ?? 'provider base URL missing')
     }
-    const key = apiKey()
+    const key = cfg.apiKey
     if (!key) throw new MediaError('MEDIA_PROVIDER_UNAVAILABLE', 'MEDIA_OPENAI_API_KEY is not set', { retryable: false })
 
-    const model = request.model?.trim() || resolveEffectiveImageConfig().model
-    let response: Response
-    try {
-      response = await fetch(`${base}/images/generations`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
-        body: JSON.stringify({ model, prompt: request.prompt, size: request.size, n: 1 }),
-        signal: AbortSignal.timeout(300000),
-      })
-    } catch (error) {
-      throw new MediaError('MEDIA_PROVIDER_REQUEST_FAILED', `image generation request failed: ${error instanceof Error ? error.message : String(error)}`, { retryable: true })
-    }
-    if (!response.ok) {
-      throw new MediaError('MEDIA_PROVIDER_REQUEST_FAILED', `provider responded ${response.status}`, { retryable: response.status === 429 || response.status >= 500 })
-    }
-    const payload = (await response.json().catch(() => null)) as {
-      data?: Array<{ b64_json?: string; url?: string }>
-      usage?: Record<string, unknown>
-    } | null
-    const first = payload?.data?.[0]
-    if (!first) {
-      throw new MediaError('MEDIA_PROVIDER_RESPONSE_INVALID', 'provider response has no image data')
-    }
-    if (first.b64_json) {
-      return {
-        artifacts: [{ filename: 'generated.png', data: Buffer.from(first.b64_json, 'base64'), contentType: 'image/png' }],
-        model,
-        usage: payload?.usage,
-      }
-    }
-    if (first.url) {
-      const allowedUrl = isProviderUrlAllowed(first.url)
-      if (!allowedUrl.ok) throw new MediaError('MEDIA_PROVIDER_RESPONSE_INVALID', `provider returned a denied URL: ${allowedUrl.reason}`)
-      const imageResponse = await fetch(first.url, { signal: AbortSignal.timeout(120000) }).catch((error: unknown) => {
-        throw new MediaError('MEDIA_PROVIDER_REQUEST_FAILED', `image download failed: ${error instanceof Error ? error.message : String(error)}`, { retryable: true })
-      })
-      if (!imageResponse.ok) throw new MediaError('MEDIA_PROVIDER_REQUEST_FAILED', `image download responded ${imageResponse.status}`, { retryable: true })
-      const data = Buffer.from(await imageResponse.arrayBuffer())
-      return { artifacts: [{ filename: 'generated.png', data, contentType: imageResponse.headers.get('content-type') ?? 'image/png' }], model, usage: payload?.usage }
-    }
-    throw new MediaError('MEDIA_PROVIDER_RESPONSE_INVALID', 'provider response has neither b64_json nor url')
+    const model = request.model?.trim() || cfg.model
+    return dispatchMultiProtocolImage({
+      baseUrl: base,
+      apiKey: key,
+      model,
+      protocol: cfg.protocol,
+      modelMappings: cfg.modelMappings,
+      request,
+      validateUrl: rawUrl => isProviderUrlAllowed(rawUrl, cfg.allowLocal),
+    })
   },
 }

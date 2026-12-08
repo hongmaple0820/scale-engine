@@ -468,6 +468,11 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
         res.end(htmlTemplate.replace('<!--SCALE_INITIAL_SNAPSHOT-->', snapshotScript))
         return
       }
+      if (req.method === 'GET' && url.startsWith('/api/studio/knowledge/document/raw')) {
+        res.writeHead(200, { 'Content-Type': 'image/png' })
+        res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'))
+        return
+      }
       if (req.method === 'GET' && url === '/api/app/state') {
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
         res.end(JSON.stringify(state))
@@ -515,6 +520,22 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
         if (action === 'read_document') {
           const docPath = String(body.docPath || 'README.md')
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          if (docPath.endsWith('.png')) {
+            res.end(JSON.stringify({
+              ok: true,
+              action,
+              document: {
+                path: docPath,
+                kind: 'image',
+                mimeType: 'image/png',
+                editable: false,
+                content: '',
+                dataUri: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+                bytes: 68,
+              },
+            }))
+            return
+          }
           res.end(JSON.stringify({
             ok: true,
             action,
@@ -911,6 +932,61 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
           res.end(JSON.stringify({ ok: true, action, external: { ok: true, url: String(body.url || ''), opened: true, message: '已在浏览器打开' } }))
           return
         }
+        if (action === 'load_canvas' || action === 'save_canvas') {
+          const canvas = (body.canvas as Record<string, unknown> | undefined) ?? {
+            id: 'default',
+            schemaVersion: 1,
+            title: '主视觉到短视频协同画布',
+            updatedAt: '2026-12-08T00:00:00.000Z',
+            nodes: [
+              { id: 'n_prompt', kind: 'text', title: '核心创意脚本', x: 40, y: 80, width: 240, height: 150, prompt: 'Test prompt', status: 'done' },
+              { id: 'n_gen_img', kind: 'generate-image', title: 'AI 主视觉生图', x: 350, y: 120, width: 250, height: 160, prompt: 'Hero banner', status: 'idle' },
+            ],
+            edges: [{ id: 'e_1', from: 'n_prompt', to: 'n_gen_img' }],
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ ok: true, action, canvas, canvasList: [{ id: 'default', title: '主视觉到短视频协同画布', updatedAt: '2026-12-08T00:00:00.000Z', nodeCount: 2 }] }))
+          return
+        }
+        if (action === 'save_pose_asset') {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ ok: true, action, asset: { path: '.scale/media/poses/hero-1.png', bytes: 128 } }))
+          return
+        }
+        if (action === 'list_comfyui_templates') {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({
+            ok: true,
+            action,
+            comfyTemplates: [
+              {
+                id: 'comfy-img2img-pose',
+                name: '姿态引导重绘',
+                description: 'ControlNet / Img2Img',
+                workflowJson: JSON.stringify({ '1': { inputs: { image: '{{image}}', ckpt_name: '{{checkpoint}}', text: '{{prompt}}' } } }),
+              },
+            ],
+          }))
+          return
+        }
+        if (action === 'probe_comfyui') {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({
+            ok: true,
+            action,
+            comfyProbe: { ok: true, baseUrl: 'http://127.0.0.1:8188', gpuName: 'RTX 4090', checkpoints: ['flux1-dev.safetensors'], loras: ['detail.safetensors'], message: 'ComfyUI 已就绪' },
+          }))
+          return
+        }
+        if (action === 'run_comfyui') {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({
+            ok: true,
+            action,
+            comfyRun: { ok: true, baseUrl: 'http://127.0.0.1:8188', promptId: 'p-1', status: 'completed', outputUrls: ['/api/studio/knowledge/document/raw?path=out.png'], message: '生成完成，共 1 张输出' },
+          }))
+          return
+        }
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
         res.end(JSON.stringify({ ok: true, action, state }))
         return
@@ -1293,6 +1369,61 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
 
     await page.getByTestId('content-diagnostics-btn').click()
     await page.getByTestId('content-diagnostics-drawer').waitFor({ state: 'visible' })
+    expect(pageErrors).toEqual([])
+  }, 60000)
+
+  it('renders Studio v5 Explorer gallery, Pose Studio, Infinite Canvas, ComfyUI, Dual Code-Video & Settings Center', async () => {
+    state = buildStateForProject(workspaces, wsAlpha, 'alpha')
+    const heroDoc = { path: 'assets/hero.png', name: 'hero.png', bytes: 2048, group: 'content' as const, kind: 'image' as const }
+    state.knowledge.documents.push(heroDoc)
+    state.knowledge.docTree?.[0]?.items.push(heroDoc)
+    recordedActions.length = 0
+
+    // 1. Quiet Home & Explorer Asset Gallery + Dispatch to Canvas
+    await page.goto(`${baseUrl}/#documents`, { waitUntil: 'networkidle' })
+    await page.reload({ waitUntil: 'networkidle' })
+    await page.getByTestId('explorer-view-toggle').getByText('媒体资产画廊').click()
+    await page.getByTestId('asset-gallery-grid').waitFor({ state: 'visible' })
+    await page.locator('[data-testid="asset-gallery-grid"] button').first().click()
+    await page.getByTestId('asset-dispatch-canvas').click()
+    await page.getByTestId('canvas-workspace-view').waitFor({ state: 'visible' })
+
+    // 2. Infinite Node Canvas save & topological run
+    await page.getByTestId('canvas-save-btn').click()
+    expect(recordedActions.some(a => a.action === 'save_canvas')).toBe(true)
+    await page.getByTestId('canvas-run-workflow-btn').click()
+    expect(recordedActions.some(a => a.action === 'create_content_job')).toBe(true)
+
+    // 3. Pose Studio presets -> Save & Send to ComfyUI via Asset Bus
+    await page.goto(`${baseUrl}/#pose`, { waitUntil: 'networkidle' })
+    await page.getByTestId('pose-studio-view').waitFor({ state: 'visible' })
+    await page.getByTestId('pose-preset-hero_three_quarter').click()
+    await page.getByTestId('pose-send-comfy-btn').click()
+    await page.getByTestId('comfyui-studio-view').waitFor({ state: 'visible' })
+    expect(await page.getByTestId('comfyui-field-image').inputValue()).toContain('.scale/media/poses/hero-1.png')
+
+    // 4. ComfyUI Probe & Workflow Run
+    await page.getByTestId('comfyui-probe-btn').click()
+    expect(recordedActions.some(a => a.action === 'probe_comfyui')).toBe(true)
+    await page.getByTestId('comfyui-run-btn').click()
+    expect(recordedActions.some(a => a.action === 'run_comfyui')).toBe(true)
+
+    // 5. Dual Code-to-Video (huashu-motion + huashu-art-motion)
+    await page.goto(`${baseUrl}/#video`, { waitUntil: 'networkidle' })
+    await page.getByTestId('video-mode-code').click()
+    await page.getByTestId('code-video-track-view').waitFor({ state: 'visible' })
+    await page.getByTestId('codevideo-track-art').click()
+    await page.getByTestId('codevideo-render-btn').click()
+    expect(recordedActions.some(a => a.action === 'create_content_job' && a.track === 'storyboard')).toBe(true)
+
+    // 6. Unified Settings Center: Protocol & Dual Image/Video Model Mappings
+    await page.goto(`${baseUrl}/#settings`, { waitUntil: 'networkidle' })
+    await page.getByTestId('settings-providers-panel').waitFor({ state: 'visible' })
+    await page.getByTestId('channel-protocol-select').selectOption('google-native')
+    await page.getByTestId('mapping-tab-video').click()
+    await page.getByTestId('video-mapping-add-btn').click()
+    await page.getByTestId('settings-save-channel-btn').click()
+    expect(recordedActions.some(a => a.action === 'save_content_channel')).toBe(true)
     expect(pageErrors).toEqual([])
   }, 60000)
 })

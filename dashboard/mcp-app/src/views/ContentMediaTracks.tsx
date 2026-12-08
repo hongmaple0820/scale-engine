@@ -1,9 +1,10 @@
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import {
   describeImageModel,
   describeVideoModel,
   type CreationPromptTemplate,
 } from '../../../../src/shared/contentPresetsData.js'
+import { CodeVideoTrackView } from './CodeVideoTrackView'
 import { Icon } from '../components/Icon'
 import { InspirationWall } from '../components/InspirationWall'
 import { MediaLightbox } from '../components/MediaLightbox'
@@ -20,8 +21,10 @@ import {
 } from '../utils/contentStudio'
 import type {
   AppActionResponse,
+  AssetDispatchTarget,
   ContentStudioJobItem,
   ContentStudioSnapshot,
+  CrossModuleAssetPayload,
   DirectorShotItem,
   StudioAppState,
 } from '../types'
@@ -31,6 +34,9 @@ interface TrackProps {
   state: StudioAppState
   cs: ContentStudioSnapshot
   busy: boolean
+  pendingAsset?: CrossModuleAssetPayload | null
+  onConsumeAsset?: () => void
+  onDispatchAsset?: (target: AssetDispatchTarget, payload: { path?: string; name: string; dataUri?: string; kind?: string }) => void
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
   onToast: (text: string, tone?: 'ok' | 'error') => void
 }
@@ -104,12 +110,14 @@ function JobAssetCard({
   busy,
   onInspect,
   onCopyRef,
+  onDispatchAsset,
   onExport,
 }: {
   job: ContentStudioJobItem
   busy: boolean
   onInspect: (job: ContentStudioJobItem) => void
   onCopyRef: (ref: string) => void
+  onDispatchAsset?: TrackProps['onDispatchAsset']
   onExport?: (taskId: string) => void
 }) {
   const preview = job.previews[0]
@@ -134,6 +142,16 @@ function JobAssetCard({
         <button type="button" class="btn btn-ghost btn-sm" data-testid="copy-asset-ref-btn" onClick={() => onCopyRef(refText)}>
           <Icon name="copy" size={12} /><span>{`复制 ${refText}`}</span>
         </button>
+        {onDispatchAsset && preview?.kind === 'image' && preview.previewUrl ? (
+          <>
+            <button type="button" class="btn btn-soft btn-sm" onClick={() => onDispatchAsset('canvas', { path: preview.path, name: job.prompt?.slice(0, 20) || job.id, dataUri: preview.previewUrl, kind: 'image' })}>
+              入画布
+            </button>
+            <button type="button" class="btn btn-soft btn-sm" onClick={() => onDispatchAsset('wechat-cover', { path: preview.path, name: job.prompt?.slice(0, 20) || job.id, dataUri: preview.previewUrl, kind: 'image' })}>
+              设封面
+            </button>
+          </>
+        ) : null}
         {onExport && (job.track === 'video' || job.track === 'storyboard') ? (
           <button type="button" class="btn btn-soft btn-sm" data-testid="video-export-btn" disabled={busy} onClick={() => onExport(job.id)}>
             <Icon name="download" size={12} /><span>导出发布包</span>
@@ -188,7 +206,7 @@ function shotsToStoryboardPayload(shots: DirectorShotItem[], title: string, aspe
 }
 
 /** Track 2 AI 生图三栏工作台：左侧模型/参数/参考图栏、中间舞台与灵感画廊、右侧历史成片栏。 */
-export function ContentImageTrack({ state, cs, busy, onRunAction, onToast }: TrackProps) {
+export function ContentImageTrack({ state, cs, busy, pendingAsset, onConsumeAsset, onDispatchAsset, onRunAction, onToast }: TrackProps) {
   const [styleId, setStyleId] = useState<string>(IMAGE_STYLE_PRESETS[0].id)
   const [providerId, setProviderId] = useState(() => cs.providers.find(p => p.enabled)?.id ?? 'mock')
   const [modelOverride, setModelOverride] = useState(() => cs.settings?.image.model || 'gpt-image-1')
@@ -204,6 +222,14 @@ export function ContentImageTrack({ state, cs, busy, onRunAction, onToast }: Tra
 
   const imageJobs = cs.jobs.filter(j => j.track === 'image')
   const spec = describeImageModel(modelOverride || 'gpt-image-1')
+
+  useEffect(() => {
+    if (!pendingAsset || pendingAsset.target !== 'image-ref') return
+    const refVal = pendingAsset.dataUri || pendingAsset.path
+    if (refVal) setRefImages(prev => [...prev, refVal].slice(0, spec.maxRefImages))
+    onConsumeAsset?.()
+    onToast(`已将「${pendingAsset.name}」添加为生图参考图`, 'ok')
+  }, [pendingAsset?.id])
   const size = sizeFromAspectRatio(aspectRatio)
   const presetSuffix = IMAGE_STYLE_PRESETS.find(s => s.id === styleId)?.suffix ?? ''
 
@@ -311,7 +337,7 @@ export function ContentImageTrack({ state, cs, busy, onRunAction, onToast }: Tra
               <div class="row-sub">暂未生成成片；点击下方「精选灵感示例」可一键体验创作流程</div>
             ) : (
               <div class="media-gallery">
-                {imageJobs.map(j => <JobAssetCard key={j.id} job={j} busy={busy} onInspect={setLightboxJob} onCopyRef={r => void copyContentText(r).then(ok => onToast(ok ? `已复制 ${r}` : r, 'ok'))} />)}
+                {imageJobs.map(j => <JobAssetCard key={j.id} job={j} busy={busy} onInspect={setLightboxJob} onDispatchAsset={onDispatchAsset} onCopyRef={r => void copyContentText(r).then(ok => onToast(ok ? `已复制 ${r}` : r, 'ok'))} />)}
               </div>
             )}
           </div>
@@ -327,8 +353,9 @@ export function ContentImageTrack({ state, cs, busy, onRunAction, onToast }: Tra
   )
 }
 
-/** Track 3 视频与分镜三栏工坊：默认开启导演分镜预规划 + 首尾关键帧 + 多规格发布导出。 */
-export function ContentVideoTrack({ state, cs, busy, onRunAction, onToast }: TrackProps) {
+/** Track 3 视频与分镜 + 代码生视频双轨工坊：支持 AI 导演分镜与 huashu-motion / huashu-art-motion。 */
+export function ContentVideoTrack({ state, cs, busy, pendingAsset, onConsumeAsset, onRunAction, onToast }: TrackProps) {
+  const [videoViewMode, setVideoViewMode] = useState<'ai' | 'code'>('ai')
   const [templateId, setTemplateId] = useState(cs.templates[0]?.id ?? '')
   const [aspectRatio, setAspectRatio] = useState('16:9')
   const [resolution, setResolution] = useState('720P')
@@ -341,6 +368,14 @@ export function ContentVideoTrack({ state, cs, busy, onRunAction, onToast }: Tra
   const [shots, setShots] = useState<DirectorShotItem[]>(() => buildStarterShots(''))
   const [tplOpen, setTplOpen] = useState(false)
   const [lightboxJob, setLightboxJob] = useState<ContentStudioJobItem | null>(null)
+
+  useEffect(() => {
+    if (!pendingAsset || pendingAsset.target !== 'video-first-frame' || videoViewMode !== 'ai') return
+    const nextRef = pendingAsset.dataUri || pendingAsset.path
+    if (nextRef) setFirstFrame(nextRef)
+    onConsumeAsset?.()
+    onToast(`已将「${pendingAsset.name}」设为视频首帧`, 'ok')
+  }, [pendingAsset?.id, videoViewMode])
 
   const spec = describeVideoModel(videoModel)
   const videoJobs = cs.jobs.filter(j => j.track === 'video' || j.track === 'storyboard' || j.track === 'export')
@@ -364,7 +399,29 @@ export function ContentVideoTrack({ state, cs, busy, onRunAction, onToast }: Tra
 
   return (
     <>
-      <div class="studio-workbench-grid" data-testid="video-workbench-grid">
+      <div class="row-actions" style={{ justifyContent: 'space-between', marginBottom: '10px' }}>
+        <div class="seg" data-testid="video-track-mode-seg">
+          <button type="button" class="seg-btn" data-testid="video-mode-ai" data-active={videoViewMode === 'ai' ? 'true' : 'false'} onClick={() => setVideoViewMode('ai')}>
+            AI 视频与分镜
+          </button>
+          <button type="button" class="seg-btn" data-testid="video-mode-code" data-active={videoViewMode === 'code' ? 'true' : 'false'} onClick={() => setVideoViewMode('code')}>
+            代码生视频 (huashu)
+          </button>
+        </div>
+        <span class="row-sub">支持 AI 首尾帧生成与 huashu-motion / huashu-art-motion 双轨程序化动效</span>
+      </div>
+      {videoViewMode === 'code' ? (
+        <CodeVideoTrackView
+          state={state}
+          cs={cs}
+          busy={busy}
+          pendingAsset={pendingAsset}
+          onConsumeAsset={onConsumeAsset}
+          onRunAction={onRunAction}
+          onToast={onToast}
+        />
+      ) : (
+        <div class="studio-workbench-grid" data-testid="video-workbench-grid">
         <div class="card studio-rail-left">
           <div class="card-head">
             <h3 class="card-title">视频规格与首尾帧</h3>
@@ -477,7 +534,8 @@ export function ContentVideoTrack({ state, cs, busy, onRunAction, onToast }: Tra
         </div>
 
         <StudioHistoryRail title="视频历史" jobs={videoJobs} onInspect={setLightboxJob} onReusePrompt={p => setPrompt(p)} />
-      </div>
+        </div>
+      )}
       <PromptTemplateDrawer open={tplOpen} trackFilter="video" onClose={() => setTplOpen(false)} onApply={tpl => { setPrompt(tpl.prompt); setAspectRatio(tpl.aspectRatio) }} />
       <MediaLightbox job={lightboxJob} onClose={() => setLightboxJob(null)} onCopyRef={r => void copyContentText(r).then(ok => onToast(ok ? `已复制 ${r}` : r, 'ok'))} />
     </>

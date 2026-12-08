@@ -2,7 +2,7 @@
 // 统一聚合 MemoryBrain 记忆、外部记忆源、项目 Markdown 文档、Prompt 优化工坊与 Media 工坊，供 MCP App 与 HTTP 共用。
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { dirname, extname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
 import { createJob, listProjectJobs, listTemplates } from '../media/index.js'
 import { listProviders } from '../media/providers/ProviderRegistry.js'
 import type { MediaJob, Storyboard } from '../media/types.js'
@@ -55,6 +55,7 @@ export type PreviewDocumentKind =
   | 'html'
   | 'svg'
   | 'diff'
+  | 'pdf'
   | 'image'
   | 'video'
   | 'audio'
@@ -62,7 +63,7 @@ export type PreviewDocumentKind =
   | 'text'
 
 /** 项目文档所属分区。 */
-export type ProjectDocGroup = 'root' | 'docs' | 'reports' | 'content'
+export type ProjectDocGroup = 'root' | 'docs' | 'assets' | 'reports' | 'content'
 
 /** 项目文档清单项。 */
 export interface ProjectDocItem {
@@ -138,7 +139,9 @@ function resolveScaleRoot(projectDir: string, scaleDir?: string): string {
 
 const MAX_DOCS_PER_GROUP = 60
 const MAX_TEXT_PREVIEW_BYTES = 512 * 1024
-const MAX_BINARY_PREVIEW_BYTES = 5 * 1024 * 1024
+const MAX_BINARY_PREVIEW_BYTES = 15 * 1024 * 1024
+const MAX_INLINE_MD_IMAGE_BYTES = 2 * 1024 * 1024
+const MAX_INLINE_MD_IMAGES = 12
 
 const PREVIEW_META_BY_EXT: Record<string, { kind: PreviewDocumentKind; mimeType: string; binary?: boolean }> = {
   '.md': { kind: 'markdown', mimeType: 'text/markdown; charset=utf-8' },
@@ -165,6 +168,9 @@ const PREVIEW_META_BY_EXT: Record<string, { kind: PreviewDocumentKind; mimeType:
   '.jpeg': { kind: 'image', mimeType: 'image/jpeg', binary: true },
   '.webp': { kind: 'image', mimeType: 'image/webp', binary: true },
   '.gif': { kind: 'image', mimeType: 'image/gif', binary: true },
+  '.bmp': { kind: 'image', mimeType: 'image/bmp', binary: true },
+  '.ico': { kind: 'image', mimeType: 'image/x-icon', binary: true },
+  '.pdf': { kind: 'pdf', mimeType: 'application/pdf', binary: true },
   '.mp4': { kind: 'video', mimeType: 'video/mp4', binary: true },
   '.webm': { kind: 'video', mimeType: 'video/webm', binary: true },
   '.mp3': { kind: 'audio', mimeType: 'audio/mpeg', binary: true },
@@ -218,24 +224,45 @@ function walkProjectFiles(baseDir: string, rootDir: string, group: ProjectDocGro
   }
 }
 
-function collectGroupItems(absRoot: string, scaleRoot: string): Record<ProjectDocGroup, ProjectDocItem[]> {
+function collectRootItems(absRoot: string): ProjectDocItem[] {
   const rootItems: ProjectDocItem[] = []
+  const seen = new Set<string>()
   for (const name of ['README.md', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'CHANGELOG.md', 'package.json']) {
     const abs = join(absRoot, name)
     if (!existsSync(abs)) continue
     try {
+      seen.add(name)
       rootItems.push({ path: name, name, bytes: statSync(abs).size, group: 'root', kind: getPreviewMeta(name).kind })
     } catch {
       // skip unreadable root doc
     }
   }
+  try {
+    for (const entry of readdirSync(absRoot, { withFileTypes: true })) {
+      if (!entry.isFile() || entry.name.startsWith('.') || seen.has(entry.name)) continue
+      const meta = getPreviewMeta(entry.name)
+      if (!['image', 'svg', 'pdf'].includes(meta.kind)) continue
+      rootItems.push({ path: entry.name, name: entry.name, bytes: statSync(join(absRoot, entry.name)).size, group: 'root', kind: meta.kind })
+    }
+  } catch {
+    // ignore unreadable root entries
+  }
+  return rootItems
+}
+
+function collectGroupItems(absRoot: string, scaleRoot: string): Record<ProjectDocGroup, ProjectDocItem[]> {
+  const rootItems = collectRootItems(absRoot)
   const docsItems: ProjectDocItem[] = []
+  const assetsItems: ProjectDocItem[] = []
   const reportItems: ProjectDocItem[] = []
   const contentItems: ProjectDocItem[] = []
   walkProjectFiles(join(absRoot, 'docs'), absRoot, 'docs', docsItems)
+  for (const dir of [join(absRoot, 'assets'), join(absRoot, 'public'), join(absRoot, 'images'), join(scaleRoot, 'media')]) {
+    walkProjectFiles(dir, absRoot, 'assets', assetsItems)
+  }
   walkProjectFiles(join(scaleRoot, 'reports', 'workflow'), absRoot, 'reports', reportItems)
   walkProjectFiles(join(scaleRoot, 'content'), absRoot, 'content', contentItems)
-  return { root: rootItems, docs: docsItems, reports: reportItems, content: contentItems }
+  return { root: rootItems, docs: docsItems, assets: assetsItems, reports: reportItems, content: contentItems }
 }
 
 function sortTreeNodes(nodes: ProjectDocTreeNode[]): ProjectDocTreeNode[] {
@@ -295,6 +322,7 @@ function collectProjectDocBundle(
   const defs: Array<{ id: ProjectDocGroup; label: string; rootPath: string }> = [
     { id: 'root', label: '项目根目录', rootPath: '.' },
     { id: 'docs', label: '项目文档 (docs)', rootPath: 'docs' },
+    { id: 'assets', label: '图片与媒体资产', rootPath: 'assets' },
     { id: 'reports', label: '工作流报告', rootPath: '.scale/reports/workflow' },
     { id: 'content', label: '内容创作 (.scale/content)', rootPath: '.scale/content' },
   ]
@@ -316,7 +344,7 @@ function collectProjectDocBundle(
       nodes: buildGroupTreeNodes(def.id, def.rootPath, items),
     }
   })
-  const documents = [...grouped.root, ...grouped.docs, ...grouped.reports, ...grouped.content]
+  const documents = [...grouped.root, ...grouped.docs, ...grouped.assets, ...grouped.reports, ...grouped.content]
   return { documents, docTree }
 }
 
@@ -466,7 +494,50 @@ function resolveSafeProjectDocPath(projectDir: string, relPath: string): { absPa
   return { absPath: absTarget, relNorm: cleaned }
 }
 
-/** 安全读取当前工作区内的多格式文档与媒体预览内容（含 MIME、二进制 Data URI 与截断状态）。 */
+function resolveMarkdownInlineImages(projectDir: string, relDocPath: string, content: string): Record<string, string> {
+  const inlineImages: Record<string, string> = {}
+  const baseDir = posix.dirname(relDocPath.replace(/\\/g, '/'))
+  const imgRegex = /!\[[^\]]*\]\(([^)\s]+)\)/g
+  let match: RegExpExecArray | null
+  while ((match = imgRegex.exec(content)) !== null) {
+    if (Object.keys(inlineImages).length >= MAX_INLINE_MD_IMAGES) break
+    const rawSrc = match[1]?.trim() ?? ''
+    if (!rawSrc || /^(https?:\/\/|data:image\/|\/)/i.test(rawSrc) || inlineImages[rawSrc]) continue
+    const cleanRef = rawSrc.replace(/\\/g, '/')
+    const joined = baseDir && baseDir !== '.' ? posix.normalize(posix.join(baseDir, cleanRef)) : posix.normalize(cleanRef)
+    for (const candidate of [joined, cleanRef.replace(/^\.\//, '')]) {
+      try {
+        const safe = resolveSafeProjectDocPath(projectDir, candidate)
+        if (!existsSync(safe.absPath)) continue
+        const st = statSync(safe.absPath)
+        const meta = getPreviewMeta(safe.relNorm)
+        if (!st.isFile() || st.size > MAX_INLINE_MD_IMAGE_BYTES) continue
+        if (meta.kind !== 'image' && meta.kind !== 'svg') continue
+        inlineImages[rawSrc] = `data:${meta.mimeType};base64,${readFileSync(safe.absPath).toString('base64')}`
+        break
+      } catch {
+        // skip out-of-sandbox relative image refs
+      }
+    }
+  }
+  return inlineImages
+}
+
+/** 安全读取当前工作区内的原始二进制或文本文件字节流（供 HTTP 原生预览接口使用）。 */
+export function readRawProjectFileBuffer(options: {
+  projectDir: string
+  relPath: string
+}): { path: string; mimeType: string; bytes: number; buffer: Buffer } {
+  const { absPath, relNorm } = resolveSafeProjectDocPath(options.projectDir, options.relPath)
+  if (!existsSync(absPath)) throw new Error(`文档不存在: ${relNorm}`)
+  const st = statSync(absPath)
+  if (!st.isFile()) throw new Error(`目标不是有效文件: ${relNorm}`)
+  if (st.size > MAX_BINARY_PREVIEW_BYTES) throw new Error(`文件超过预览上限 (${Math.round(st.size / (1024 * 1024))} MB)`)
+  const meta = getPreviewMeta(relNorm)
+  return { path: relNorm, mimeType: meta.mimeType, bytes: st.size, buffer: readFileSync(absPath) }
+}
+
+/** 安全读取当前工作区内的多格式文档与媒体预览内容（含 MIME、二进制 Data URI、Markdown 内联图与截断状态）。 */
 export function readProjectDocumentAction(options: {
   projectDir: string
   relPath: string
@@ -477,6 +548,7 @@ export function readProjectDocumentAction(options: {
   kind: PreviewDocumentKind
   mimeType: string
   dataUri?: string
+  inlineImages?: Record<string, string>
   truncated?: boolean
   editable: boolean
 } {
@@ -505,12 +577,14 @@ export function readProjectDocumentAction(options: {
   const rawBuf = readFileSync(absPath)
   const truncated = rawBuf.length > MAX_TEXT_PREVIEW_BYTES
   const content = (truncated ? rawBuf.subarray(0, MAX_TEXT_PREVIEW_BYTES) : rawBuf).toString('utf-8')
+  const inlineImages = meta.kind === 'markdown' ? resolveMarkdownInlineImages(options.projectDir, relNorm, content) : undefined
   return {
     path: relNorm,
     content,
     bytes: st.size,
     kind: meta.kind,
     mimeType: meta.mimeType,
+    ...(inlineImages && Object.keys(inlineImages).length > 0 ? { inlineImages } : {}),
     ...(truncated ? { truncated: true } : {}),
     editable: editable && !truncated,
   }

@@ -11,6 +11,12 @@ export interface RichMarkdownResult {
   headings: TocHeading[]
 }
 
+export interface MarkdownPreviewOptions {
+  docPath?: string
+  inlineImages?: Record<string, string>
+  projectDir?: string
+}
+
 /** 转义 HTML 特殊字符，防止 XSS 注入。 */
 export function escapeHtml(raw: unknown): string {
   return String(raw ?? '')
@@ -20,16 +26,52 @@ export function escapeHtml(raw: unknown): string {
     .replace(/"/g, '&quot;')
 }
 
+function joinRelativeDocPath(docPath: string, relRef: string): string {
+  const cleanRef = relRef.trim().replace(/\\/g, '/')
+  if (cleanRef.startsWith('/')) return cleanRef
+  const parts = docPath.replace(/\\/g, '/').split('/').slice(0, -1)
+  for (const seg of cleanRef.split('/')) {
+    if (!seg || seg === '.') continue
+    if (seg === '..') {
+      if (parts.length > 0) parts.pop()
+    } else {
+      parts.push(seg)
+    }
+  }
+  return parts.join('/')
+}
+
+function resolveMarkdownImageSrc(rawSrc: string, opts?: MarkdownPreviewOptions): string {
+  const cleaned = rawSrc.trim().replace(/&amp;/g, '&')
+  if (/^(https?:\/\/|data:image\/|\/)/i.test(cleaned)) return cleaned
+  if (opts?.inlineImages?.[cleaned]) return opts.inlineImages[cleaned]
+  const stripped = cleaned.replace(/^\.\//, '')
+  if (opts?.inlineImages?.[stripped]) return opts.inlineImages[stripped]
+  if (opts?.docPath) {
+    const resolved = joinRelativeDocPath(opts.docPath, cleaned)
+    const qs = new URLSearchParams({ path: resolved })
+    if (opts.projectDir) qs.set('projectDir', opts.projectDir)
+    return `/api/studio/knowledge/document/raw?${qs.toString()}`
+  }
+  return ''
+}
+
 function sanitizeHref(raw: string): string {
   const trimmed = raw.trim()
   if (/^(https?:\/\/|mailto:|#|\/)/i.test(trimmed)) return trimmed
   return '#'
 }
 
-function formatInline(raw: string): string {
-  let out = escapeHtml(raw)
+function formatInline(raw: string, opts?: MarkdownPreviewOptions): string {
+  const normalized = raw
+    .replace(/<\/?p\b[^>]*>/gi, '')
+    .replace(/<img\b[^>]*?\bsrc=["']([^"']+)["'][^>]*>/gi, (full, src: string) => {
+      const altMatch = /\balt=["']([^"']*)["']/i.exec(full)
+      return `![${altMatch?.[1] ?? 'image'}](${src})`
+    })
+  let out = escapeHtml(normalized)
   out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt: string, src: string) => {
-    const safeSrc = /^(https?:\/\/|data:image\/|\/)/i.test(src) ? escapeHtml(src) : ''
+    const safeSrc = escapeHtml(resolveMarkdownImageSrc(src, opts))
     return safeSrc ? `<img class="md-inline-img" src="${safeSrc}" alt="${alt}" loading="lazy" />` : `<span>[${alt}]</span>`
   })
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, text: string, href: string) => (
@@ -186,20 +228,20 @@ function isTableSeparator(line: string): boolean {
   return cells.length > 0 && cells.every(c => /^:?-{2,}:?$/.test(c))
 }
 
-function renderTableBlock(rows: string[][]): string {
+function renderTableBlock(rows: string[][], opts?: MarkdownPreviewOptions): string {
   if (rows.length === 0) return ''
   const [head, ...body] = rows
-  const thead = `<thead><tr>${head.map(c => `<th>${formatInline(c)}</th>`).join('')}</tr></thead>`
+  const thead = `<thead><tr>${head.map(c => `<th>${formatInline(c, opts)}</th>`).join('')}</tr></thead>`
   const tbody = body.length > 0
-    ? `<tbody>${body.map(r => `<tr>${head.map((_, idx) => `<td>${formatInline(r[idx] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody>`
+    ? `<tbody>${body.map(r => `<tr>${head.map((_, idx) => `<td>${formatInline(r[idx] ?? '', opts)}</td>`).join('')}</tr>`).join('')}</tbody>`
     : ''
   return `<div class="md-table-wrap"><table class="md-table">${thead}${tbody}</table></div>`
 }
 
 /**
- * 安全纯前端富 Markdown 解析器：支持 GFM 表格、任务列表、有序/无序列表、代码行号与复制、Mermaid SVG 与 TOC 抽取。
+ * 安全纯前端富 Markdown 解析器：支持 GFM 表格、相对路径图片解析、任务列表、有序/无序列表、代码行号与复制、Mermaid SVG 与 TOC 抽取。
  */
-export function parseRichMarkdown(md: string): RichMarkdownResult {
+export function parseRichMarkdown(md: string, opts?: MarkdownPreviewOptions): RichMarkdownResult {
   const lines = String(md || '').split(/\r?\n/)
   const out: string[] = []
   const headings: TocHeading[] = []
@@ -245,7 +287,7 @@ export function parseRichMarkdown(md: string): RichMarkdownResult {
         tableRows.push(splitTableRow(lines[i]))
         i += 1
       }
-      out.push(renderTableBlock(tableRows))
+      out.push(renderTableBlock(tableRows, opts))
       continue
     }
 
@@ -256,7 +298,7 @@ export function parseRichMarkdown(md: string): RichMarkdownResult {
       const text = hm[2].trim()
       const id = `sec-${headings.length + 1}`
       headings.push({ id, level, text })
-      out.push(`<h${level} id="${id}">${formatInline(text)}</h${level}>`)
+      out.push(`<h${level} id="${id}">${formatInline(text, opts)}</h${level}>`)
       i += 1
       continue
     }
@@ -265,14 +307,14 @@ export function parseRichMarkdown(md: string): RichMarkdownResult {
     if (taskMatch) {
       if (listType !== 'ul') { closeList(); out.push('<ul class="md-task-list">'); listType = 'ul' }
       const checked = taskMatch[1].toLowerCase() === 'x'
-      out.push(`<li class="md-task-item"><input type="checkbox" disabled ${checked ? 'checked' : ''} /><span>${formatInline(taskMatch[2])}</span></li>`)
+      out.push(`<li class="md-task-item"><input type="checkbox" disabled ${checked ? 'checked' : ''} /><span>${formatInline(taskMatch[2], opts)}</span></li>`)
       i += 1
       continue
     }
 
     if (/^[-*]\s+/.test(trimmed)) {
       if (listType !== 'ul') { closeList(); out.push('<ul>'); listType = 'ul' }
-      out.push(`<li>${formatInline(trimmed.replace(/^[-*]\s+/, ''))}</li>`)
+      out.push(`<li>${formatInline(trimmed.replace(/^[-*]\s+/, ''), opts)}</li>`)
       i += 1
       continue
     }
@@ -280,14 +322,14 @@ export function parseRichMarkdown(md: string): RichMarkdownResult {
     const om = /^\d+\.\s+(.+)$/.exec(trimmed)
     if (om) {
       if (listType !== 'ol') { closeList(); out.push('<ol>'); listType = 'ol' }
-      out.push(`<li>${formatInline(om[1])}</li>`)
+      out.push(`<li>${formatInline(om[1], opts)}</li>`)
       i += 1
       continue
     }
 
     if (trimmed.startsWith('> ')) {
       closeList()
-      out.push(`<blockquote>${formatInline(trimmed.slice(2))}</blockquote>`)
+      out.push(`<blockquote>${formatInline(trimmed.slice(2), opts)}</blockquote>`)
       i += 1
       continue
     }
@@ -300,7 +342,7 @@ export function parseRichMarkdown(md: string): RichMarkdownResult {
     }
 
     closeList()
-    out.push(`<p>${formatInline(trimmed)}</p>`)
+    out.push(`<p>${formatInline(trimmed, opts)}</p>`)
     i += 1
   }
   closeList()

@@ -12,7 +12,8 @@ import type { MediaProvider, ProviderConfigStatus } from './types.js'
 import { MockImageProvider } from './image/MockImageProvider.js'
 import { OpenAICompatibleImageProvider } from './image/OpenAICompatibleImageProvider.js'
 import { isSunoEnabled, SunoApiExperimentalProvider } from './music/SunoApiExperimentalProvider.js'
-import { resolveEffectiveSpeechConfig, resolveEffectiveVideoMode } from '../config/ContentStudioConfig.js'
+import { resolveEffectiveSpeechConfig, resolveEffectiveVideoConfig, resolveEffectiveVideoMode } from '../config/ContentStudioConfig.js'
+import { LiveVideoProvider } from './video/LiveVideoProvider.js'
 import { MockVideoProvider } from './video/MockVideoProvider.js'
 import { MockSpeechProvider } from './speech/MockSpeechProvider.js'
 import { OpenAISpeechProvider } from './speech/OpenAISpeechProvider.js'
@@ -54,7 +55,7 @@ function registryEntries(): MediaProvider[] {
 
   const video = featureMode('MEDIA_FEATURE_VIDEO')
   if (video.mode === 'mock') entries.push(MockVideoProvider)
-  // video.mode === 'live': intentionally no adapter yet (S0 not verified)
+  if (video.mode === 'live' && resolveEffectiveVideoConfig().configured) entries.push(LiveVideoProvider)
 
   const speech = featureMode('MEDIA_FEATURE_SPEECH')
   if (speech.mode === 'mock') entries.push(MockSpeechProvider)
@@ -75,7 +76,9 @@ export function listProviderFeatures(): ProviderFeature[] {
         video.mode === 'mock'
           ? 'mock video provider registered (synthetic bytes, no network)'
           : video.mode === 'live'
-            ? 'live video is not implemented in this build (S0 not verified); no provider registered'
+            ? (resolveEffectiveVideoConfig().configured
+              ? 'live video provider registered (OpenAI-compatible /videos API)'
+              : 'live video is not implemented in this build (S0 not verified); no provider registered')
             : invalid(video.raw)
               ? `ignored invalid MEDIA_FEATURE_VIDEO="${video.raw}"`
               : 'video providers disabled',

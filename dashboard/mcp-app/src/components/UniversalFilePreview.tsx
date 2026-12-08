@@ -2,17 +2,21 @@ import { useEffect, useMemo, useState } from 'preact/hooks'
 import { DiffViewer } from './DiffViewer'
 import { Icon } from './Icon'
 import { highlightCodeLine, parseRichMarkdown, type TocHeading } from '../utils/markdownPreview'
+import type { AssetDispatchTarget } from '../types'
 
 export interface UniversalFilePreviewProps {
   path: string
   content: string
   kind?: string
   dataUri?: string
+  inlineImages?: Record<string, string>
+  projectDir?: string
   bytes?: number
   truncated?: boolean
   hasSession?: boolean
   testId?: string
   onQuoteEdit?: (instruction: string, dispatch: boolean) => void
+  onDispatchAsset?: (target: AssetDispatchTarget, payload: { path: string; dataUri?: string; kind?: string }) => void
   onToast?: (text: string, tone?: 'ok' | 'error') => void
 }
 
@@ -26,7 +30,8 @@ function inferKind(path: string, declared?: string): string {
   if (ext === 'html' || ext === 'htm') return 'html'
   if (ext === 'svg') return 'svg'
   if (ext === 'diff' || ext === 'patch') return 'diff'
-  if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) return 'image'
+  if (ext === 'pdf') return 'pdf'
+  if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'ico'].includes(ext)) return 'image'
   if (['mp4', 'webm'].includes(ext)) return 'video'
   if (['mp3', 'wav'].includes(ext)) return 'audio'
   if (['ts', 'tsx', 'js', 'mjs', 'css'].includes(ext)) return 'code'
@@ -70,6 +75,31 @@ function CodeLinesView({ text }: { text: string }) {
           ))}
         </code>
       </pre>
+    </div>
+  )
+}
+
+function InteractiveImageStage({ src, alt, testId }: { src: string; alt: string; testId: string }) {
+  const [zoom, setZoom] = useState(100)
+  const [rotate, setRotate] = useState(0)
+  const [checker, setChecker] = useState(true)
+  return (
+    <div class="preview-image-stage" data-testid={testId}>
+      <div class="preview-image-controls">
+        <button type="button" class="btn btn-ghost btn-sm" onClick={() => setZoom(z => Math.max(50, z - 25))}>-</button>
+        <span class="mono" style={{ minWidth: '46px', textAlign: 'center' }}>{`${zoom}%`}</span>
+        <button type="button" class="btn btn-ghost btn-sm" onClick={() => setZoom(z => Math.min(300, z + 25))}>+</button>
+        <button type="button" class="btn btn-ghost btn-sm" onClick={() => setRotate(r => (r + 90) % 360)}>旋转 90°</button>
+        <button type="button" class="btn btn-ghost btn-sm" onClick={() => setChecker(c => !c)}>{checker ? '纯底' : '透明棋盘'}</button>
+        <button type="button" class="btn btn-ghost btn-sm" onClick={() => { setZoom(100); setRotate(0) }}>重置</button>
+      </div>
+      <div class={`preview-media-box ${checker ? 'is-checker' : ''}`}>
+        <img
+          src={src}
+          alt={alt}
+          style={{ transform: `scale(${zoom / 100}) rotate(${rotate}deg)`, transformOrigin: 'center center', transition: 'transform 0.15s ease' }}
+        />
+      </div>
     </div>
   )
 }
@@ -130,11 +160,14 @@ export function UniversalFilePreview({
   content,
   kind: declaredKind,
   dataUri,
+  inlineImages,
+  projectDir,
   bytes,
   truncated,
   hasSession,
   testId = 'doc-preview-pane',
   onQuoteEdit,
+  onDispatchAsset,
   onToast,
 }: UniversalFilePreviewProps) {
   const kind = inferKind(path, declaredKind)
@@ -153,8 +186,8 @@ export function UniversalFilePreview({
   }, [content, kind])
 
   const mdParsed = useMemo(
-    () => (kind === 'markdown' ? parseRichMarkdown(content) : { html: '', headings: [] }),
-    [content, kind],
+    () => (kind === 'markdown' ? parseRichMarkdown(content, { docPath: path, inlineImages, projectDir }) : { html: '', headings: [] }),
+    [content, kind, path, inlineImages, projectDir],
   )
 
   useEffect(() => {
@@ -224,11 +257,21 @@ export function UniversalFilePreview({
     if (kind === 'html') return <iframe class="preview-html-frame" sandbox="" srcDoc={content} title={path} referrerPolicy="no-referrer" />
     if (kind === 'svg') return <div class="doc-preview" data-testid={testId}><SvgPreviewBox svg={content} /></div>
     if (kind === 'diff') return <div class="doc-preview" data-testid={testId}><DiffViewer text={content} /></div>
-    if (kind === 'image' && dataUri) return <div class="preview-media-box" data-testid={testId}><img src={dataUri} alt={path} /></div>
+    if (kind === 'pdf') {
+      const pdfSrc = dataUri || `/api/studio/knowledge/document/raw?path=${encodeURIComponent(path)}${projectDir ? `&projectDir=${encodeURIComponent(projectDir)}` : ''}`
+      return <iframe class="preview-pdf-frame" data-testid={testId} src={pdfSrc} title={path} />
+    }
+    if (kind === 'image') {
+      const imgSrc = dataUri || `/api/studio/knowledge/document/raw?path=${encodeURIComponent(path)}${projectDir ? `&projectDir=${encodeURIComponent(projectDir)}` : ''}`
+      return <InteractiveImageStage src={imgSrc} alt={path} testId={testId} />
+    }
     if (kind === 'video' && dataUri) return <div class="preview-media-box" data-testid={testId}><video controls src={dataUri} /></div>
     if (kind === 'audio' && dataUri) return <div class="preview-media-box" data-testid={testId}><audio controls src={dataUri} /></div>
     return <div class="doc-preview" data-testid={testId} onMouseUp={handleMouseUp}><CodeLinesView text={formattedText} /></div>
   })()
+
+  const canDispatchImage = (kind === 'image' || kind === 'svg') && Boolean(onDispatchAsset)
+  const assetDataUri = dataUri || (kind === 'svg' && content ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(content)}` : undefined)
 
   const shell = (
     <div class={`preview-shell ${fullscreen ? 'is-fullscreen' : ''}`}>
@@ -239,12 +282,25 @@ export function UniversalFilePreview({
           {truncated ? <span class="pill pill-warn">大文件已截断预览</span> : null}
         </div>
         <div class="row-actions">
+          {canDispatchImage ? (
+            <>
+              <button type="button" class="btn btn-soft btn-sm" data-testid="asset-dispatch-canvas" onClick={() => onDispatchAsset!('canvas', { path, dataUri: assetDataUri, kind })}>
+                送入画布
+              </button>
+              <button type="button" class="btn btn-soft btn-sm" data-testid="asset-dispatch-wechat" onClick={() => onDispatchAsset!('wechat-cover', { path, dataUri: assetDataUri, kind })}>
+                设为公众号封面
+              </button>
+              <button type="button" class="btn btn-soft btn-sm" data-testid="asset-dispatch-video" onClick={() => onDispatchAsset!('video-first-frame', { path, dataUri: assetDataUri, kind })}>
+                设为视频首帧
+              </button>
+            </>
+          ) : null}
           {kind === 'markdown' && mdParsed.headings.length >= 2 ? (
             <button type="button" class="btn btn-ghost btn-sm" onClick={() => setShowToc(v => !v)}>
               {showToc ? '隐藏目录' : '大纲目录'}
             </button>
           ) : null}
-          {kind !== 'image' && kind !== 'video' && kind !== 'audio' ? (
+          {!['image', 'video', 'audio', 'pdf'].includes(kind) ? (
             <button type="button" class="btn btn-ghost btn-sm" onClick={() => setSourceMode(v => !v)}>
               {sourceMode ? '渲染预览' : '源码'}
             </button>

@@ -579,6 +579,65 @@ function registerContentMediaRoutes(app: Hono, options: StandardsApiOptions, hom
       return c.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400)
     }
   })
+
+  app.get('/api/studio/content/canvas', (c) => {
+    const projectDir = c.req.query('projectDir') || options.projectDir
+    const canvasId = c.req.query('id') || 'default'
+    return c.json({
+      ok: true,
+      canvas: ContentStudio.loadCanvasDocument({ projectDir, scaleDir: options.scaleDir, canvasId }),
+      canvasList: ContentStudio.listCanvasDocuments({ projectDir, scaleDir: options.scaleDir }),
+    })
+  })
+
+  app.post('/api/studio/content/canvas', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { projectDir?: string; canvas?: import('../shared/canvasTypes.js').CanvasDocument }
+    const projectDir = body.projectDir?.trim() || options.projectDir
+    if (!body.canvas) return c.json({ ok: false, error: 'canvas payload is required' }, 400)
+    const canvas = ContentStudio.saveCanvasDocument({ projectDir, scaleDir: options.scaleDir, canvas: body.canvas })
+    return c.json({ ok: true, canvas, canvasList: ContentStudio.listCanvasDocuments({ projectDir, scaleDir: options.scaleDir }) })
+  })
+
+  app.post('/api/studio/content/pose/save', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { projectDir?: string; dataUri?: string; label?: string }
+    const projectDir = body.projectDir?.trim() || options.projectDir
+    if (!body.dataUri) return c.json({ ok: false, error: 'dataUri is required' }, 400)
+    try {
+      const asset = ContentStudio.savePoseAsset({ projectDir, scaleDir: options.scaleDir, dataUri: body.dataUri, label: body.label })
+      return c.json({ ok: true, asset }, 201)
+    } catch (error) {
+      return c.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400)
+    }
+  })
+
+  app.get('/api/studio/content/comfyui/templates', (c) => {
+    return c.json({ ok: true, templates: ContentStudio.listBuiltInComfyTemplates() })
+  })
+
+  app.post('/api/studio/content/comfyui/probe', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { baseUrl?: string; allowLocal?: boolean }
+    const cfg = ContentStudio.resolveEffectiveComfyUiConfig(homeDir)
+    const probe = await ContentStudio.probeComfyUiService({ baseUrl: body.baseUrl?.trim() || cfg.baseUrl, allowLocal: body.allowLocal ?? cfg.allowLocal })
+    return c.json({ ok: probe.ok, comfyProbe: probe })
+  })
+
+  app.post('/api/studio/content/comfyui/run', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { baseUrl?: string; allowLocal?: boolean; workflowJson?: string; bindings?: Record<string, string | number | undefined>; waitSeconds?: number }
+    if (!body.workflowJson?.trim()) return c.json({ ok: false, error: 'workflowJson is required' }, 400)
+    const cfg = ContentStudio.resolveEffectiveComfyUiConfig(homeDir)
+    try {
+      const comfyRun = await ContentStudio.runComfyUiWorkflow({
+        baseUrl: body.baseUrl?.trim() || cfg.baseUrl,
+        allowLocal: body.allowLocal ?? cfg.allowLocal,
+        workflowJson: body.workflowJson,
+        bindings: body.bindings,
+        waitSeconds: body.waitSeconds,
+      })
+      return c.json({ ok: comfyRun.ok, comfyRun })
+    } catch (error) {
+      return c.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400)
+    }
+  })
 }
 
 function registerImHubRoutes(app: Hono, options: StandardsApiOptions, homeDir: string): void {
@@ -1320,6 +1379,20 @@ export function registerStandardsApi(app: Hono, options: StandardsApiOptions): v
     const relPath = c.req.query('path') || ''
     try {
       return c.json(KnowledgeStudio.readProjectDocumentAction({ projectDir, relPath }))
+    } catch (error) {
+      return c.json({ error: error instanceof Error ? error.message : String(error) }, 400)
+    }
+  })
+
+  app.get('/api/studio/knowledge/document/raw', (c) => {
+    const projectDir = c.req.query('projectDir') || options.projectDir
+    const relPath = c.req.query('path') || ''
+    try {
+      const raw = KnowledgeStudio.readRawProjectFileBuffer({ projectDir, relPath })
+      return c.body(new Uint8Array(raw.buffer), 200, {
+        'Content-Type': raw.mimeType,
+        'Cache-Control': 'no-store',
+      })
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : String(error) }, 400)
     }

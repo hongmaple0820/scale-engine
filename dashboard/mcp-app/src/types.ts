@@ -1,14 +1,41 @@
-import type { ChannelConfigEntry, ChannelDescriptor, ChannelKind, ImGovernancePolicy, ImOnboardingKit, ImOutboxReceipt, TelegramQrBindResult, TelegramQrPollResult } from '../../../src/shared/imTypes.js'
-import type { ContentProviderTestResult, ContentStudioSettingsSnapshot, DirectorShotItem, DiscoverModelsResult, SaveContentStudioSettingsInput, StudioDiagnosticEntry, WechatDraftPushResult, WechatFormattedArticle, WechatThemeId } from '../../../src/shared/contentStudioTypes.js'
+import type {
+  ChannelConfigEntry,
+  ChannelDescriptor,
+  ChannelKind,
+  ImGovernancePolicy,
+  ImOnboardingKit,
+  ImOutboxReceipt,
+  TelegramQrBindResult,
+  TelegramQrPollResult,
+} from '../../../src/shared/imTypes.js'
+import type {
+  ComfyUiProbeResult,
+  ComfyUiRunResult,
+  ComfyUiWorkflowTemplate,
+  ContentProviderTestResult,
+  ContentStudioSettingsSnapshot,
+  DirectorShotItem,
+  DiscoverModelsResult,
+  SaveContentStudioSettingsInput,
+  StudioDiagnosticEntry,
+  WechatDraftPushResult,
+  WechatFormattedArticle,
+  WechatThemeId,
+} from '../../../src/shared/contentStudioTypes.js'
+import type { CanvasDocument } from '../../../src/shared/canvasTypes.js'
 import type { ContextDietReport, StudioPlaybookItem } from '../../../src/shared/studioOverviewTypes.js'
 export type * from '../../../src/shared/imTypes.js'
 export type * from '../../../src/shared/contentStudioTypes.js'
 export type * from '../../../src/shared/contentPresetsData.js'
+export type * from '../../../src/shared/canvasTypes.js'
 
-export type WorkspaceDomainId = 'home' | 'delivery' | 'memory-prompts' | 'content' | 'channels-governance'
+export type PrimaryDomainId = 'home' | 'explorer' | 'content' | 'settings'
+export type WorkspaceDomainId = PrimaryDomainId | 'delivery' | 'memory-prompts' | 'channels-governance'
+export type ExplorerSubTab = 'documents' | 'memory' | 'prompts' | 'agentos' | 'workflow' | 'topology' | 'shield'
 export type DeliverySubTab = 'documents' | 'agentos' | 'workflow' | 'topology' | 'shield'
 export type MemoryPromptsSubTab = 'memory' | 'prompts'
-export type ContentSubTab = 'wechat' | 'image' | 'video' | 'audio'
+export type ContentSubTab = 'canvas' | 'pose' | 'image' | 'comfyui' | 'video' | 'wechat' | 'audio'
+export type SettingsSubTab = 'providers' | 'comfyui' | 'wechat' | 'im' | 'sessions' | 'governance' | 'agents' | 'workspace'
 export type ChannelsGovernanceSubTab = 'channels' | 'sessions' | 'standards' | 'evolution' | 'agents' | 'workspace'
 export type CommandSubTab = 'overview' | 'shield' | 'costs'
 export type WorkSubTab = 'workflow' | 'agentos' | 'topology'
@@ -575,13 +602,25 @@ export type PreviewDocumentKind =
   | 'html'
   | 'svg'
   | 'diff'
+  | 'pdf'
   | 'image'
   | 'video'
   | 'audio'
   | 'code'
   | 'text'
 
-export type ProjectDocGroup = 'root' | 'docs' | 'reports' | 'content'
+export type ProjectDocGroup = 'root' | 'docs' | 'assets' | 'reports' | 'content'
+
+export type AssetDispatchTarget = 'canvas' | 'image-ref' | 'comfyui-ref' | 'wechat-cover' | 'video-first-frame'
+
+export interface CrossModuleAssetPayload {
+  id: string
+  path?: string
+  name: string
+  dataUri?: string
+  kind?: PreviewDocumentKind | 'pose'
+  target: AssetDispatchTarget
+}
 
 export interface ProjectDocItem {
   path: string
@@ -763,6 +802,7 @@ export interface AppActionResponse {
     kind?: PreviewDocumentKind
     mimeType?: string
     dataUri?: string
+    inlineImages?: Record<string, string>
     truncated?: boolean
     editable?: boolean
   }
@@ -783,6 +823,12 @@ export interface AppActionResponse {
   wechatPreview?: WechatFormattedArticle
   wechatPush?: WechatDraftPushResult
   directorShots?: DirectorShotItem[]
+  canvas?: CanvasDocument
+  canvasList?: Array<{ id: string; title: string; updatedAt: string; nodeCount: number }>
+  asset?: { path: string; bytes: number }
+  comfyTemplates?: ComfyUiWorkflowTemplate[]
+  comfyProbe?: ComfyUiProbeResult
+  comfyRun?: ComfyUiRunResult
   contextDiet?: ContextDietReport
   playbooks?: StudioPlaybookItem[]
   recallReport?: MemoryHubRecallReport

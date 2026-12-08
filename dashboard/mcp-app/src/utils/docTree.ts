@@ -4,6 +4,7 @@ import type { ProjectDocGroup, ProjectDocItem, ProjectDocTreeGroup } from '../ty
 export const DOC_TREE_PARTITIONS: ReadonlyArray<{ id: ProjectDocGroup; label: string; rootPath: string }> = [
   { id: 'root', label: '根目录文档', rootPath: '.' },
   { id: 'docs', label: '项目文档 (docs/)', rootPath: 'docs' },
+  { id: 'assets', label: '图片与媒体资产', rootPath: 'assets' },
   { id: 'reports', label: '工作流报告', rootPath: '.scale/reports/workflow' },
   { id: 'content', label: '内容草稿 (.scale/content/)', rootPath: '.scale/content' },
 ]

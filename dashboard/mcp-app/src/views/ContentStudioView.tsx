@@ -2,17 +2,30 @@ import { useState } from 'preact/hooks'
 import { DiagnosticsDrawer } from '../components/DiagnosticsDrawer'
 import { Icon } from '../components/Icon'
 import { PromptTemplateDrawer } from '../components/PromptTemplateDrawer'
-import type { AppActionResponse, ContentSubTab, StudioAppState } from '../types'
+import type {
+  AppActionResponse,
+  AssetDispatchTarget,
+  ContentSubTab,
+  CrossModuleAssetPayload,
+  StudioAppState,
+} from '../types'
 import { copyContentText } from '../utils/contentStudio'
+import { CanvasWorkspaceView } from './CanvasWorkspaceView'
+import { ComfyUiStudioView } from './ComfyUiStudioView'
 import { ContentConfigDrawer } from './ContentConfigDrawer'
 import { ContentAudioTrack, ContentImageTrack, ContentVideoTrack } from './ContentMediaTracks'
 import { ContentWechatTrack } from './ContentWechatTrack'
 import { KnowledgeView } from './KnowledgeView'
+import { PoseStudioView } from './PoseStudioView'
 
 interface ContentStudioViewProps {
   state: StudioAppState
   subTab: ContentSubTab
   busy: boolean
+  pendingAsset?: CrossModuleAssetPayload | null
+  onConsumeAsset?: () => void
+  onDispatchAsset: (target: AssetDispatchTarget, payload: { path?: string; name: string; dataUri?: string; kind?: string }) => void
+  onOpenSettings: () => void
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
   onToast: (text: string, tone?: 'ok' | 'error') => void
 }
@@ -20,11 +33,13 @@ interface ContentStudioViewProps {
 function ContentReadinessBar({
   state,
   onOpenConfig,
+  onOpenSettings,
   onOpenTemplates,
   onOpenDiagnostics,
 }: {
   state: StudioAppState
   onOpenConfig: () => void
+  onOpenSettings: () => void
   onOpenTemplates: () => void
   onOpenDiagnostics: () => void
 }) {
@@ -52,6 +67,9 @@ function ContentReadinessBar({
         <button type="button" class="btn btn-ghost btn-sm" data-testid="content-diagnostics-btn" onClick={onOpenDiagnostics}>
           <Icon name="terminal" size={13} /><span>诊断面板</span>
         </button>
+        <button type="button" class="btn btn-ghost btn-sm" data-testid="content-goto-settings-btn" onClick={onOpenSettings}>
+          <Icon name="sliders" size={13} /><span>完整配置中心</span>
+        </button>
         <button type="button" class="btn btn-soft btn-sm" data-testid="content-config-btn" onClick={onOpenConfig}>
           <Icon name="settings" size={13} /><span>供应商与预算配置</span>
         </button>
@@ -60,8 +78,18 @@ function ContentReadinessBar({
   )
 }
 
-/** 四轨内容创作中心：公众号 (wewrite)、AI 生图三栏工作台、视频导演分镜、Suno/TTS 与诊断抽屉。 */
-export function ContentStudioView({ state, subTab, busy, onRunAction, onToast }: ContentStudioViewProps) {
+/** 全链路创作中心：无限节点画布、17 关节姿势库、AI 生图、ComfyUI 本地引擎、视频与代码动效、公众号与配音。 */
+export function ContentStudioView({
+  state,
+  subTab,
+  busy,
+  pendingAsset,
+  onConsumeAsset,
+  onDispatchAsset,
+  onOpenSettings,
+  onRunAction,
+  onToast,
+}: ContentStudioViewProps) {
   const [configOpen, setConfigOpen] = useState(false)
   const [tplOpen, setTplOpen] = useState(false)
   const [diagOpen, setDiagOpen] = useState(false)
@@ -76,13 +104,17 @@ export function ContentStudioView({ state, subTab, busy, onRunAction, onToast }:
       <ContentReadinessBar
         state={state}
         onOpenConfig={() => setConfigOpen(true)}
+        onOpenSettings={onOpenSettings}
         onOpenTemplates={() => setTplOpen(true)}
         onOpenDiagnostics={() => setDiagOpen(true)}
       />
-      {subTab === 'image' ? <ContentImageTrack state={state} cs={cs} busy={busy} onRunAction={onRunAction} onToast={onToast} /> : null}
-      {subTab === 'video' ? <ContentVideoTrack state={state} cs={cs} busy={busy} onRunAction={onRunAction} onToast={onToast} /> : null}
+      {subTab === 'canvas' ? <CanvasWorkspaceView busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onRunAction={onRunAction} onToast={onToast} /> : null}
+      {subTab === 'pose' ? <PoseStudioView busy={busy} onRunAction={onRunAction} onDispatchAsset={onDispatchAsset} onToast={onToast} /> : null}
+      {subTab === 'image' ? <ContentImageTrack state={state} cs={cs} busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onDispatchAsset={onDispatchAsset} onRunAction={onRunAction} onToast={onToast} /> : null}
+      {subTab === 'comfyui' ? <ComfyUiStudioView cs={cs} busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onRunAction={onRunAction} onDispatchAsset={onDispatchAsset} onToast={onToast} /> : null}
+      {subTab === 'video' ? <ContentVideoTrack state={state} cs={cs} busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onRunAction={onRunAction} onToast={onToast} /> : null}
       {subTab === 'audio' ? <ContentAudioTrack state={state} cs={cs} busy={busy} onRunAction={onRunAction} onToast={onToast} /> : null}
-      {subTab === 'wechat' ? <ContentWechatTrack state={state} cs={cs} busy={busy} onRunAction={onRunAction} onToast={onToast} /> : null}
+      {subTab === 'wechat' ? <ContentWechatTrack state={state} cs={cs} busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onRunAction={onRunAction} onToast={onToast} /> : null}
 
       <ContentConfigDrawer
         open={configOpen}

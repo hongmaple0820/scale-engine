@@ -42,10 +42,22 @@ import {
   discoverChannelModels,
   enhanceCreationPrompt,
   getContentStudioSettingsSnapshot,
+  resolveEffectiveComfyUiConfig,
   saveContentModelChannel,
   saveContentStudioSettings,
   testContentProviderConnection,
 } from '../media/config/ContentStudioConfig.js'
+import {
+  listBuiltInComfyTemplates,
+  probeComfyUiService,
+  runComfyUiWorkflow,
+} from '../media/providers/comfyui/ComfyUiAdapter.js'
+import {
+  listCanvasDocuments,
+  loadCanvasDocument,
+  saveCanvasDocument,
+  savePoseAsset,
+} from './CanvasStore.js'
 import {
   pushWechatDraftToMpBox,
   renderWechatArticleHtml,
@@ -63,10 +75,18 @@ export {
   discoverChannelModels,
   enhanceCreationPrompt,
   getContentStudioSettingsSnapshot,
+  listBuiltInComfyTemplates,
+  listCanvasDocuments,
+  loadCanvasDocument,
+  probeComfyUiService,
   pushWechatDraftToMpBox,
   renderWechatArticleHtml,
+  resolveEffectiveComfyUiConfig,
+  runComfyUiWorkflow,
+  saveCanvasDocument,
   saveContentModelChannel,
   saveContentStudioSettings,
+  savePoseAsset,
   testContentProviderConnection,
   WECHAT_THEMES,
 }
