@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type {
   AgentHostId,
   AppActionResponse,
@@ -26,16 +26,30 @@ function deriveWorkspaceLabel(dir: string | null | undefined, active?: Registere
   return parts[parts.length - 1] || clean
 }
 
+function normalizeDirKey(dir: string | null | undefined): string {
+  return (dir ?? '').trim().replace(/[\\/]+$/, '').toLowerCase()
+}
+
 function normalizeWorkspaceList(state: StudioAppState): RegisteredWorkspace[] {
   if (state.workspace.workspaces && state.workspace.workspaces.length > 0) {
-    return state.workspace.workspaces
+    const seen = new Set<string>()
+    return state.workspace.workspaces.filter(ws => {
+      const k = normalizeDirKey(ws.projectDir)
+      if (!k || seen.has(k)) return false
+      seen.add(k)
+      return true
+    })
   }
-  const dirs = new Set<string>()
-  if (state.workspace.activeDir) dirs.add(state.workspace.activeDir)
-  for (const d of state.workspace.recentDirs ?? []) {
-    if (d) dirs.add(d)
+  const seen = new Set<string>()
+  const dirs: string[] = []
+  for (const d of [state.workspace.activeDir, ...(state.workspace.recentDirs ?? [])]) {
+    if (!d) continue
+    const k = normalizeDirKey(d)
+    if (!k || seen.has(k)) continue
+    seen.add(k)
+    dirs.push(d)
   }
-  return [...dirs].map(dir => ({
+  return dirs.map(dir => ({
     id: dir,
     name: deriveWorkspaceLabel(dir),
     projectDir: dir,
@@ -126,12 +140,12 @@ function WorkspaceDropdownMenu({
   onRegister: () => void
   onManage: () => void
 }) {
-  const registeredKeys = new Set(workspaces.map(w => w.projectDir.toLowerCase()))
+  const registeredKeys = new Set(workspaces.map(w => normalizeDirKey(w.projectDir)))
   const scopedList = selectedHost === 'all'
     ? discovered
     : (hostGroups.find(h => h.hostId === selectedHost)?.workspaces ?? discovered.filter(d => d.sources.includes(selectedHost)))
   const visibleDiscovered = selectedHost === 'all'
-    ? scopedList.filter(d => !d.registered && !registeredKeys.has(d.projectDir.toLowerCase()))
+    ? scopedList.filter(d => !d.registered && !registeredKeys.has(normalizeDirKey(d.projectDir)))
     : scopedList
   const activeGroup = selectedHost !== 'all' ? hostGroups.find(h => h.hostId === selectedHost) : undefined
 
@@ -152,7 +166,7 @@ function WorkspaceDropdownMenu({
           <WorkspaceOptionRow
             key={ws.id}
             ws={ws}
-            isActive={activeDir === ws.projectDir || Boolean(activeWs && activeWs.id === ws.id)}
+            isActive={normalizeDirKey(activeDir) === normalizeDirKey(ws.projectDir) || Boolean(activeWs && activeWs.id === ws.id)}
             busy={busy}
             onSwitch={onSwitch}
             onTogglePin={onTogglePin}
@@ -184,7 +198,7 @@ function WorkspaceDropdownMenu({
         {visibleDiscovered.length === 0 ? (
           <div class="row-sub" style={{ padding: '4px 6px' }}>当前筛选宿主下暂无待接入工作区</div>
         ) : visibleDiscovered.slice(0, 14).map(item => {
-          const isRegistered = item.registered || registeredKeys.has(item.projectDir.toLowerCase())
+          const isRegistered = item.registered || registeredKeys.has(normalizeDirKey(item.projectDir))
           return (
             <button
               key={`${item.projectDir}-${selectedHost}`}
@@ -233,7 +247,30 @@ export function WorkspaceSwitcher({ state, busy, onRunAction, onOpenWorkspaceTab
   const [sessionModalOpen, setSessionModalOpen] = useState(false)
   const [selectedHost, setSelectedHost] = useState<'all' | AgentHostId>('all')
   const [newPath, setNewPath] = useState('')
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const openRef = useRef(open)
+  openRef.current = open
   const workspaces = useMemo(() => normalizeWorkspaceList(state), [state.workspace])
+
+  useEffect(() => {
+    const onPointerDown = (e: Event) => {
+      if (!openRef.current) return
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) setOpen(false)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (openRef.current && e.key === 'Escape') setOpen(false)
+    }
+    const onHash = () => { if (openRef.current) setOpen(false) }
+    document.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('hashchange', onHash)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('hashchange', onHash)
+    }
+  }, [])
+
   const hostDiscovery = state.workspace.hostDiscovery
   const hostGroups = useMemo(
     () => (hostDiscovery?.hosts ?? []).filter(h => h.detected || h.workspaceCount > 0 || h.sessionCount > 0),
@@ -274,7 +311,7 @@ export function WorkspaceSwitcher({ state, busy, onRunAction, onOpenWorkspaceTab
   }
 
   return (
-    <div class="ws-switcher">
+    <div class="ws-switcher" ref={containerRef}>
       <button
         type="button"
         class="ws-trigger"

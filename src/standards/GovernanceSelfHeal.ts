@@ -155,11 +155,16 @@ export function readRecentWorkspaces(homeDir: string = homedir()): string[] {
     const parsed = JSON.parse(readFileSync(filePath, 'utf-8')) as { workspaces?: unknown[] }
     if (!Array.isArray(parsed.workspaces)) return []
     const valid: string[] = []
+    const seen = new Set<string>()
     for (const item of parsed.workspaces) {
       if (typeof item !== 'string' || !item.trim()) continue
       const resolved = resolve(item)
       if (!isExistingDir(resolved) || isNonProjectSystemPath(resolved, homeDir)) continue
-      if (!valid.includes(resolved)) valid.push(resolved)
+      const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved
+      if (!seen.has(key)) {
+        seen.add(key)
+        valid.push(resolved)
+      }
     }
     return valid
   } catch {

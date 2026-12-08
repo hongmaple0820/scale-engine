@@ -105,11 +105,17 @@ export function listCanvasDocuments(options: { projectDir: string; scaleDir?: st
   return items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 }
 
-/** 读取指定画布文档；不存在且为 default 时返回开箱示范模板。 */
+/** 读取指定画布文档；首次初始化且尚无持久化画布时自动落地默认 starter 画布。 */
 export function loadCanvasDocument(options: { projectDir: string; scaleDir?: string; canvasId?: string }): CanvasDocument {
   const id = sanitizeCanvasId(options.canvasId)
   const filePath = join(resolveScaleDir(options.projectDir, options.scaleDir), 'content', 'canvas', `${id}.json`)
-  if (!existsSync(filePath)) return { ...buildStarterCanvasDocument(), id }
+  if (!existsSync(filePath)) {
+    const starter = { ...buildStarterCanvasDocument(), id }
+    if (id === 'default' && listCanvasDocuments(options).length === 0) {
+      return saveCanvasDocument({ projectDir: options.projectDir, scaleDir: options.scaleDir, canvas: starter })
+    }
+    return starter
+  }
   try {
     const parsed = JSON.parse(readFileSync(filePath, 'utf-8')) as CanvasDocument
     if (!Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges)) return { ...buildStarterCanvasDocument(), id }

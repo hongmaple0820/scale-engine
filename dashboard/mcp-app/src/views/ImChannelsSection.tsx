@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Drawer } from '../components/Drawer'
 import { Icon } from '../components/Icon'
 import { EmptyState } from '../components/StateNotice'
@@ -545,6 +546,7 @@ export function ImChannelsSection({ imHub, busy, onRunAction, onToast }: ImChann
   const [digest, setDigest] = useState<DailyGovernanceDigest | null>(imHub.dailyDigest)
   const [configTarget, setConfigTarget] = useState<{ desc: ChannelDescriptor; existing?: ChannelConfigEntry } | null>(null)
   const [guideTarget, setGuideTarget] = useState<{ desc: ChannelDescriptor; existing?: ChannelConfigEntry } | null>(null)
+  const [pendingConfirm, setPendingConfirm] = useState<{ title: string; message: string; onConfirm: () => Promise<void> | void } | null>(null)
 
   useEffect(() => { setDigest(imHub.dailyDigest) }, [imHub.dailyDigest])
 
@@ -564,22 +566,35 @@ export function ImChannelsSection({ imHub, busy, onRunAction, onToast }: ImChann
     void loadChats()
   }
 
-  const testChannel = async (ch: ChannelConfigEntry, dryRun = true) => {
-    if (!dryRun && typeof window !== 'undefined' && !window.confirm(`确认向 ${ch.name} (${ch.kind}) 发送真实测试消息吗？`)) return
+  const runChannelTest = async (ch: ChannelConfigEntry, dryRun: boolean) => {
     const res = await onRunAction('test_im_channel', { channelId: ch.id, dryRun })
     const msg = res.dispatch?.summary ?? res.dispatch?.message
     if (msg) onToast(msg, res.dispatch?.ok ? 'ok' : 'error')
   }
 
+  const testChannel = (ch: ChannelConfigEntry, dryRun = true) => {
+    if (dryRun) { void runChannelTest(ch, true); return }
+    setPendingConfirm({
+      title: '确认发送真实 IM 测试消息',
+      message: `将向「${ch.name} (${ch.kind})」外部群聊真实推送测试消息，并写入 Outbox 回执。`,
+      onConfirm: () => void runChannelTest(ch, false),
+    })
+  }
+
   const retryOutbox = (receiptId: string, dryRun: boolean) => {
-    if (!dryRun && typeof window !== 'undefined' && !window.confirm('确认重新真实发送该 Outbox 消息吗？')) return
-    void onRunAction('retry_im_outbox', { receiptId, dryRun }, dryRun ? 'Outbox 已完成预演重试' : 'Outbox 已重新实发投递')
+    const exec = () => void onRunAction('retry_im_outbox', { receiptId, dryRun }, dryRun ? 'Outbox 已完成预演重试' : 'Outbox 已重新实发投递')
+    if (dryRun) { exec(); return }
+    setPendingConfirm({
+      title: '确认重新真实投递',
+      message: '将通过外部 Webhook / Bot 接口重新实发该条 Outbox 消息，是否继续？',
+      onConfirm: exec,
+    })
   }
 
   const saveAndMaybeTest = async (payload: Record<string, unknown>, testAfterSave: boolean) => {
     setConfigTarget(null)
     const saved = await onRunAction('save_im_channel', payload, 'IM 通道配置已安全保存')
-    if (testAfterSave && saved.channel?.id) await testChannel(saved.channel, true)
+    if (testAfterSave && saved.channel?.id) await runChannelTest(saved.channel, true)
   }
 
   const defaultChannel = imHub.channels[0]
@@ -592,25 +607,33 @@ export function ImChannelsSection({ imHub, busy, onRunAction, onToast }: ImChann
         onBindChat={() => selectedChatId && void onRunAction('save_im_channel', { kind: 'feishu' as ChannelKind, targetId: selectedChatId, enabled: true }, '已绑定飞书群聊至当前项目')}
       />
       <MultiImMatrixPanel
-        descriptors={imHub.descriptors}
-        channels={imHub.channels}
-        busy={busy}
+        descriptors={imHub.descriptors} channels={imHub.channels} busy={busy}
         onConfigure={(desc, existing) => setConfigTarget({ desc, existing })}
         onGuide={(desc, existing) => setGuideTarget({ desc, existing })}
         onOpenConsole={(url, label) => void onRunAction('open_external_url', { url }, `已在浏览器打开 ${label}`)}
-        onTest={(ch, dryRun) => void testChannel(ch, dryRun)}
+        onTest={testChannel}
       />
       <ImGovernanceAndScenariosPanel
         scenarios={imHub.scenarios} governance={imHub.governance} digest={digest} busy={busy}
         onToggleScenario={k => void onRunAction('save_im_scenarios', { scenarios: { [k]: !imHub.scenarios[k] } }, 'IM 场景策略已更新')}
         onSaveGovernance={policy => void onRunAction('save_im_governance', { policy }, 'IM 准入与托管策略已保存')}
         onPreviewDigest={() => void onRunAction('preview_daily_digest', {}).then(r => { if (r.digest) setDigest(r.digest) })}
-        onTestSend={() => defaultChannel ? void testChannel(defaultChannel, true) : void onRunAction('test_im_channel', { channelId: 'feishu-default', dryRun: true }, '已生成 dry-run 测试消息')}
+        onTestSend={() => defaultChannel ? testChannel(defaultChannel, true) : void onRunAction('test_im_channel', { channelId: 'feishu-default', dryRun: true }, '已生成 dry-run 测试消息')}
       />
       <OutboxReceiptsPanel receipts={imHub.outbox ?? []} busy={busy} onRetry={retryOutbox} />
       <FeishuQrModal qr={qr} busy={busy} onPoll={() => void pollQr()} onClose={() => setQr(null)} />
       <ChannelConfigDrawer key={configTarget?.desc.kind ?? 'closed'} target={configTarget} busy={busy} onClose={() => setConfigTarget(null)} onSave={(p, t) => void saveAndMaybeTest(p, t)} />
       <ImOnboardingModal target={guideTarget} busy={busy} onClose={() => setGuideTarget(null)} onRunAction={onRunAction} onToast={onToast} />
+      <ConfirmDialog
+        open={Boolean(pendingConfirm)}
+        title={pendingConfirm?.title ?? ''}
+        message={pendingConfirm?.message ?? ''}
+        confirmLabel="确认发送"
+        danger
+        busy={busy}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => { const fn = pendingConfirm?.onConfirm; setPendingConfirm(null); if (fn) void fn() }}
+      />
     </>
   )
 }

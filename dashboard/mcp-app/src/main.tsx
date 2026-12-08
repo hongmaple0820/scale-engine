@@ -255,13 +255,17 @@ function resolveSubTabItems(
     }
   }
   if (domain === 'settings') {
+    const enabledImCount = Math.max(
+      state.imHub?.channels.filter(c => c.enabled).length ?? 0,
+      state.integrations.feishuRoutes.length,
+    )
     return {
       active: settingsSub,
       items: [
         ['providers', `模型供应商 (${state.contentStudio?.settings?.channels.length ?? 0})`],
         ['comfyui', 'ComfyUI'],
         ['wechat', '公众号与预算'],
-        ['im', `IM 通道 (${state.integrations.feishuRoutes.length})`],
+        ['im', `IM 通道 (${enabledImCount})`],
         ['sessions', `Agent 控制队列 (${state.integrations.sessions.length})`],
         ['governance', `规范与进化${pendingEvo > 0 ? ` (${pendingEvo})` : ''}`],
         ['agents', `多平台插件 (${installedCount}/${state.agents.length})`],

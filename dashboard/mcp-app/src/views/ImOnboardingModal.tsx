@@ -266,9 +266,10 @@ function WebhookQuickSaveBox({
   const [webhookOrKey, setWebhookOrKey] = useState('')
   const [signSec, setSignSec] = useState('')
   const [receipt, setReceipt] = useState<ImOutboxReceipt | null>(null)
+  const [confirmingLive, setConfirmingLive] = useState(false)
 
   const handleSaveAndTest = async (mode: 'save' | 'dry' | 'live') => {
-    if (mode === 'live' && typeof window !== 'undefined' && !window.confirm(`确认向 ${kind} 发送真实测试消息吗？`)) return
+    setConfirmingLive(false)
     let channelId = existing?.id
     if (webhookOrKey.trim()) {
       const saved = await onRunAction('save_im_channel', {
@@ -298,17 +299,25 @@ function WebhookQuickSaveBox({
           <input type="password" class="input mono" data-testid="quick-dingtalk-sign" placeholder="SEC..." value={signSec} onInput={e => setSignSec((e.target as HTMLInputElement).value)} />
         </div>
       ) : null}
-      <div class="row-actions" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-        <button type="button" class="btn btn-ghost btn-sm" data-testid={`quick-save-dryrun-${kind}`} disabled={busy || (!webhookOrKey.trim() && !existing?.id)} onClick={() => void handleSaveAndTest('dry')}>
-          保存并预演
-        </button>
-        <button type="button" class="btn btn-soft btn-sm" data-testid={`quick-save-live-${kind}`} disabled={busy || (!webhookOrKey.trim() && !existing?.id)} onClick={() => void handleSaveAndTest('live')}>
-          保存并实发
-        </button>
-        <button type="button" class="btn btn-primary btn-sm" data-testid={`quick-save-webhook-${kind}`} disabled={busy || !webhookOrKey.trim()} onClick={() => void handleSaveAndTest('save')}>
-          加密保存至本机 Vault
-        </button>
-      </div>
+      {confirmingLive ? (
+        <div class="row-actions" data-testid="quick-live-confirm-bar" style={{ justifyContent: 'flex-end', padding: '6px 8px', border: '1px solid var(--line-1)', borderRadius: '8px', background: 'var(--surface-0)' }}>
+          <span class="row-sub">确认向真实群聊外发测试消息？</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-testid={`quick-cancel-live-${kind}`} disabled={busy} onClick={() => setConfirmingLive(false)}>取消</button>
+          <button type="button" class="btn btn-danger btn-sm" data-testid={`quick-confirm-live-${kind}`} disabled={busy} onClick={() => void handleSaveAndTest('live')}>确认实发</button>
+        </div>
+      ) : (
+        <div class="row-actions" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          <button type="button" class="btn btn-ghost btn-sm" data-testid={`quick-save-dryrun-${kind}`} disabled={busy || (!webhookOrKey.trim() && !existing?.id)} onClick={() => void handleSaveAndTest('dry')}>
+            保存并预演
+          </button>
+          <button type="button" class="btn btn-soft btn-sm" data-testid={`quick-save-live-${kind}`} disabled={busy || (!webhookOrKey.trim() && !existing?.id)} onClick={() => setConfirmingLive(true)}>
+            保存并实发
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" data-testid={`quick-save-webhook-${kind}`} disabled={busy || !webhookOrKey.trim()} onClick={() => void handleSaveAndTest('save')}>
+            加密保存至本机 Vault
+          </button>
+        </div>
+      )}
       {receipt ? (
         <div class="row-actions" data-testid="im-modal-receipt">
           <span class={`pill pill-${receipt.status === 'sent' ? 'ok' : receipt.status === 'failed' ? 'error' : 'neutral'}`}>{receipt.status}</span>

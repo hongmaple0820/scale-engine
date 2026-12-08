@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Icon } from '../components/Icon'
 import { EmptyState } from '../components/StateNotice'
 import { UniversalFilePreview } from '../components/UniversalFilePreview'
@@ -384,16 +384,77 @@ function useDocEditorController(
   }
 }
 
+const embeddedThumbCache = new Map<string, string>()
+
+function isEmbeddedMcpHost(): boolean {
+  return typeof window !== 'undefined' && window.parent !== window
+}
+
+function GalleryThumbCard({
+  doc,
+  selected,
+  projectDir,
+  onRunAction,
+  onSelectDoc,
+  onDispatchAsset,
+}: {
+  doc: ProjectDocItem
+  selected: boolean
+  projectDir?: string
+  onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
+  onSelectDoc: (doc: ProjectDocItem) => void
+  onDispatchAsset?: (target: AssetDispatchTarget, payload: { path: string; dataUri?: string; kind?: string }) => void
+}) {
+  const isImg = doc.kind === 'image' || doc.kind === 'svg'
+  const rawUrl = `/api/studio/knowledge/document/raw?path=${encodeURIComponent(doc.path)}${projectDir ? `&projectDir=${encodeURIComponent(projectDir)}` : ''}`
+  const embedded = isEmbeddedMcpHost()
+  const [dataSrc, setDataSrc] = useState<string | undefined>(() => (embedded ? embeddedThumbCache.get(doc.path) : undefined))
+
+  useEffect(() => {
+    if (!isImg || !embedded || dataSrc) return
+    let active = true
+    void onRunAction('read_document', { docPath: doc.path }).then(res => {
+      const uri = res.document?.dataUri
+      if (!uri) return
+      embeddedThumbCache.set(doc.path, uri)
+      if (active) setDataSrc(uri)
+    })
+    return () => { active = false }
+  }, [doc.path, isImg, embedded])
+
+  const imgSrc = embedded ? dataSrc : rawUrl
+  return (
+    <div class={`asset-gallery-card ${selected ? 'selected' : ''}`}>
+      <button type="button" class="asset-gallery-thumb" onClick={() => onSelectDoc(doc)}>
+        {isImg && imgSrc ? <img src={imgSrc} alt={doc.name} loading="lazy" /> : <Icon name={resolveDocIcon(doc.kind)} size={28} />}
+      </button>
+      <div class="asset-gallery-meta">
+        <div class="mono" style={{ fontWeight: 600, fontSize: '11.5px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={doc.path}>{doc.name}</div>
+        <div class="row-actions" style={{ justifyContent: 'space-between' }}>
+          <span class="row-sub">{`${(doc.kind ?? 'file').toUpperCase()} · ${formatBytes(doc.bytes)}`}</span>
+          {isImg && onDispatchAsset ? (
+            <button type="button" class="btn btn-soft btn-sm" onClick={() => onDispatchAsset('canvas', { path: doc.path, dataUri: imgSrc ?? rawUrl, kind: doc.kind })}>
+              入画布
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function AssetGalleryGrid({
   items,
   selectedPath,
   projectDir,
+  onRunAction,
   onSelectDoc,
   onDispatchAsset,
 }: {
   items: ProjectDocItem[]
   selectedPath: string | null
   projectDir?: string
+  onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
   onSelectDoc: (doc: ProjectDocItem) => void
   onDispatchAsset?: (target: AssetDispatchTarget, payload: { path: string; dataUri?: string; kind?: string }) => void
 }) {
@@ -407,28 +468,17 @@ function AssetGalleryGrid({
   }
   return (
     <div class="asset-gallery-grid" data-testid="asset-gallery-grid">
-      {mediaItems.map(doc => {
-        const isImg = doc.kind === 'image' || doc.kind === 'svg'
-        const rawUrl = `/api/studio/knowledge/document/raw?path=${encodeURIComponent(doc.path)}${projectDir ? `&projectDir=${encodeURIComponent(projectDir)}` : ''}`
-        return (
-          <div key={doc.path} class={`asset-gallery-card ${selectedPath === doc.path ? 'selected' : ''}`}>
-            <button type="button" class="asset-gallery-thumb" onClick={() => onSelectDoc(doc)}>
-              {isImg ? <img src={rawUrl} alt={doc.name} loading="lazy" /> : <Icon name={resolveDocIcon(doc.kind)} size={28} />}
-            </button>
-            <div class="asset-gallery-meta">
-              <div class="mono" style={{ fontWeight: 600, fontSize: '11.5px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={doc.path}>{doc.name}</div>
-              <div class="row-actions" style={{ justifyContent: 'space-between' }}>
-                <span class="row-sub">{`${(doc.kind ?? 'file').toUpperCase()} · ${formatBytes(doc.bytes)}`}</span>
-                {isImg && onDispatchAsset ? (
-                  <button type="button" class="btn btn-soft btn-sm" onClick={() => onDispatchAsset('canvas', { path: doc.path, dataUri: rawUrl, kind: doc.kind })}>
-                    入画布
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          </div>
-        )
-      })}
+      {mediaItems.map(doc => (
+        <GalleryThumbCard
+          key={doc.path}
+          doc={doc}
+          selected={selectedPath === doc.path}
+          projectDir={projectDir}
+          onRunAction={onRunAction}
+          onSelectDoc={onSelectDoc}
+          onDispatchAsset={onDispatchAsset}
+        />
+      ))}
     </div>
   )
 }
@@ -514,6 +564,7 @@ function ProjectDocTreeSubView({
             items={allItems}
             selectedPath={editor.selectedPath}
             projectDir={state.workspace.projectDir ?? undefined}
+            onRunAction={onRunAction}
             onSelectDoc={doc => void editor.openDoc(doc)}
             onDispatchAsset={onDispatchAsset}
           />

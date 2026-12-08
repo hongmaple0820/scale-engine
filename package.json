@@ -83,7 +83,8 @@
     "mcp:stdio": "node dist/api/mcpStdio.js",
     "serve": "node dist/api/http.js",
     "dashboard:daemon": "node dist/api/cli.js dashboard daemon",
-    "test:quick": "vitest run --pool=forks --reporter=dot tests/shield tests/surface tests/spec tests/skills tests/dsh tests/media"
+    "test:quick": "vitest run --pool=forks --reporter=dot tests/shield tests/surface tests/spec tests/skills tests/dsh tests/media",
+    "test:e2e": "node scripts/workflow/run-vitest.mjs tests/dashboard/studioRealE2e.test.ts --testTimeout=180000"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.5",
