@@ -64,6 +64,7 @@ export interface ChannelDispatchResult {
   previewPayload?: Record<string, unknown>
   blockedReason?: string
   summary: string
+  receipt?: ImOutboxReceipt
 }
 
 /** 测试或运行时可注入的外部依赖。 */
@@ -91,6 +92,7 @@ export const CHANNEL_DESCRIPTORS: Record<ChannelKind, ChannelDescriptor> = {
     supportsInboundCommands: true,
     consoleUrl: 'https://open.feishu.cn/app',
     consoleLabel: '打开飞书开放平台',
+    docsUrl: 'https://open.feishu.cn/document/home/index',
     supportsQrBind: true,
     capabilities: { inbound: true, outbound: true, qrAuth: true, webhook: false },
   },
@@ -111,7 +113,9 @@ export const CHANNEL_DESCRIPTORS: Record<ChannelKind, ChannelDescriptor> = {
     requiredSecretEnvHint: '$WECOM_WEBHOOK_URL',
     consoleUrl: 'https://work.weixin.qq.com/wework_admin/frame',
     consoleLabel: '打开企业微信管理后台',
-    capabilities: { inbound: false, outbound: true, qrAuth: false, webhook: true },
+    docsUrl: 'https://developer.work.weixin.qq.com/document/path/91770',
+    supportsQrBind: true,
+    capabilities: { inbound: false, outbound: true, qrAuth: true, webhook: true },
   },
   dingtalk: {
     kind: 'dingtalk',
@@ -130,8 +134,10 @@ export const CHANNEL_DESCRIPTORS: Record<ChannelKind, ChannelDescriptor> = {
     requiredSecretEnvHint: '$DINGTALK_WEBHOOK_URL',
     consoleUrl: 'https://open-dev.dingtalk.com/fe/app',
     consoleLabel: '打开钉钉开发者后台',
+    docsUrl: 'https://open.dingtalk.com/document/robots/custom-robot-access',
+    supportsQrBind: true,
     supportsSignSecret: true,
-    capabilities: { inbound: false, outbound: true, qrAuth: false, webhook: true },
+    capabilities: { inbound: false, outbound: true, qrAuth: true, webhook: true },
   },
   telegram: {
     kind: 'telegram',
@@ -150,6 +156,7 @@ export const CHANNEL_DESCRIPTORS: Record<ChannelKind, ChannelDescriptor> = {
     requiredSecretEnvHint: '$TELEGRAM_BOT_TOKEN',
     consoleUrl: 'https://t.me/BotFather',
     consoleLabel: '打开 @BotFather',
+    docsUrl: 'https://core.telegram.org/bots/api',
     supportsQrBind: true,
     capabilities: { inbound: true, outbound: true, qrAuth: true, webhook: true },
   },
@@ -170,6 +177,7 @@ export const CHANNEL_DESCRIPTORS: Record<ChannelKind, ChannelDescriptor> = {
     requiredSecretEnvHint: '$SLACK_WEBHOOK_URL',
     consoleUrl: 'https://api.slack.com/apps',
     consoleLabel: '打开 Slack App 控制台',
+    docsUrl: 'https://api.slack.com/messaging/webhooks',
     supportsQrBind: true,
     capabilities: { inbound: true, outbound: true, qrAuth: false, webhook: true },
   },
@@ -190,6 +198,7 @@ export const CHANNEL_DESCRIPTORS: Record<ChannelKind, ChannelDescriptor> = {
     requiredSecretEnvHint: '$DISCORD_WEBHOOK_URL',
     consoleUrl: 'https://discord.com/developers/applications',
     consoleLabel: '打开 Discord 开发者后台',
+    docsUrl: 'https://discord.com/developers/docs/resources/webhook',
     supportsQrBind: true,
     capabilities: { inbound: true, outbound: true, qrAuth: false, webhook: true },
   },
@@ -207,6 +216,7 @@ export const CHANNEL_DESCRIPTORS: Record<ChannelKind, ChannelDescriptor> = {
     supportsInboundCommands: true,
     consoleUrl: 'https://github.com/anthropics',
     consoleLabel: '查看本地工具要求',
+    docsUrl: 'https://github.com/anthropics',
     capabilities: { inbound: true, outbound: false, qrAuth: false, webhook: false, readOnly: true },
   },
 }
@@ -664,10 +674,39 @@ function createWebhookAdapter(kind: Exclude<ChannelKind, 'feishu' | 'wechat-read
       if (!targetUrl) {
         return { ok: false, channelId: config.id, kind, dryRun: false, dispatched: false, blockedReason: `凭据 ${secretRef ?? ''} 未解析出有效地址`, summary: '实发中止：缺少有效凭据或 Webhook 地址' }
       }
-      const res = await fetchImpl(targetUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(5000) })
-      return { ok: res.ok, channelId: config.id, kind, dryRun: false, dispatched: res.ok, summary: res.ok ? `${desc.displayName} 测试消息已送达` : `Webhook 返回 HTTP ${res.status}` }
+      try {
+        const res = await fetchImpl(targetUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(5000) })
+        const body = await res.json().catch(() => null) as Record<string, unknown> | null
+        const check = evaluateWebhookResponse(res, body)
+        return {
+          ok: check.ok,
+          channelId: config.id,
+          kind,
+          dryRun: false,
+          dispatched: check.ok,
+          ...(check.error ? { blockedReason: check.error } : {}),
+          summary: check.ok ? `${desc.displayName} 测试消息已送达` : `${desc.displayName} 发送失败: ${check.error}`,
+        }
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err)
+        return { ok: false, channelId: config.id, kind, dryRun: false, dispatched: false, blockedReason: reason, summary: `${desc.displayName} 请求异常: ${reason}` }
+      }
     },
   }
+}
+
+function evaluateWebhookResponse(res: Response, body: Record<string, unknown> | null): { ok: boolean; error?: string } {
+  if (!res.ok) {
+    const desc = typeof body?.errmsg === 'string' ? body.errmsg : typeof body?.description === 'string' ? body.description : `HTTP ${res.status}`
+    return { ok: false, error: desc }
+  }
+  if (body && typeof body.errcode === 'number' && body.errcode !== 0) {
+    return { ok: false, error: `errcode ${body.errcode}: ${String(body.errmsg ?? '平台拒绝请求')}` }
+  }
+  if (body && body.ok === false) {
+    return { ok: false, error: String(body.description ?? body.error ?? '平台返回 ok=false') }
+  }
+  return { ok: true }
 }
 
 function createWechatReadonlyAdapter(deps: ChannelAdapterDeps): IChannelAdapter {
@@ -751,7 +790,7 @@ export async function sendChannelTestMessage(options: {
     text: options.text,
     dryRun: options.dryRun,
   })
-  appendImOutboxReceipt({ projectDir: options.projectDir, scaleDir: options.scaleDir }, {
+  const receipt = appendImOutboxReceipt({ projectDir: options.projectDir, scaleDir: options.scaleDir }, {
     channelId: target.id,
     kind: target.kind,
     targetId: target.targetId,
@@ -761,5 +800,5 @@ export async function sendChannelTestMessage(options: {
     summary: dispatch.summary,
     ...(dispatch.blockedReason ? { error: dispatch.blockedReason } : {}),
   })
-  return dispatch
+  return { ...dispatch, receipt }
 }

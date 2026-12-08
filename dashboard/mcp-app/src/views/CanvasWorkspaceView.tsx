@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { CanvasNodeCard } from '../components/CanvasNodeCard'
 import { Icon } from '../components/Icon'
+import { EmptyState } from '../components/StateNotice'
 import type { AppActionResponse, CanvasDocument, CanvasNode, CanvasNodeKind, CrossModuleAssetPayload } from '../types'
 import { planCanvasLayers, runCanvasWorkflow } from '../utils/canvasWorkflowRunner'
 
@@ -10,6 +11,21 @@ interface CanvasWorkspaceViewProps {
   onConsumeAsset?: () => void
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
   onToast: (text: string, tone?: 'ok' | 'error') => void
+}
+
+interface CanvasListMeta {
+  id: string
+  title: string
+  updatedAt: string
+  nodeCount: number
+}
+
+interface DragEdgeState {
+  fromId: string
+  x1: number
+  y1: number
+  curX: number
+  curY: number
 }
 
 const NODE_PALETTE: ReadonlyArray<{ kind: CanvasNodeKind; label: string; title: string }> = [
@@ -27,18 +43,7 @@ function CanvasMinimap({ doc }: { doc: CanvasDocument }) {
         const a = doc.nodes.find(n => n.id === e.from)
         const b = doc.nodes.find(n => n.id === e.to)
         if (!a || !b) return null
-        return (
-          <line
-            key={e.id}
-            x1={a.x + a.width}
-            y1={a.y + 70}
-            x2={b.x}
-            y2={b.y + 70}
-            stroke="var(--brand)"
-            strokeWidth={3}
-            strokeOpacity={0.5}
-          />
-        )
+        return <line key={e.id} x1={a.x + a.width} y1={a.y + 70} x2={b.x} y2={b.y + 70} stroke="var(--brand)" strokeWidth={3} strokeOpacity={0.5} />
       })}
       {doc.nodes.map(n => (
         <rect key={n.id} x={n.x} y={n.y} width={n.width} height={110} rx={10} fill="var(--brand-soft)" stroke="var(--brand)" strokeWidth={3} />
@@ -47,18 +52,12 @@ function CanvasMinimap({ doc }: { doc: CanvasDocument }) {
   )
 }
 
-function NodeInspectorPanel({
-  node,
-  onPatch,
-}: {
-  node: CanvasNode | undefined
-  onPatch: (patch: Partial<CanvasNode>) => void
-}) {
+function NodeInspectorPanel({ node, onPatch }: { node: CanvasNode | undefined; onPatch: (patch: Partial<CanvasNode>) => void }) {
   if (!node) {
     return (
       <div class="card">
         <div class="field-label">节点检查器</div>
-        <div class="row-sub" style={{ marginTop: '6px' }}>点击画布中任意节点可编辑标题、提示词、模型、画幅比例或 ComfyUI Checkpoint。</div>
+        <div class="row-sub" style={{ marginTop: '6px' }}>点击画布中任意节点可编辑标题、提示词、模型、画幅比例或 ComfyUI 参数；从端口向右拖拽或点击即可连线。</div>
       </div>
     )
   }
@@ -85,29 +84,256 @@ function NodeInspectorPanel({
   )
 }
 
-/** 无限节点画布工作区：多节点 DAG 连线、拓扑分层执行、Asset Bus 跨模块入布与持久化存储。 */
-export function CanvasWorkspaceView({
+function CanvasProjectBar({
+  doc,
+  canvasList,
   busy,
-  pendingAsset,
-  onConsumeAsset,
-  onRunAction,
-  onToast,
-}: CanvasWorkspaceViewProps) {
+  onSelectCanvas,
+  onCreateCanvas,
+  onRenameCanvas,
+  onDeleteCanvas,
+}: {
+  doc: CanvasDocument
+  canvasList: CanvasListMeta[]
+  busy: boolean
+  onSelectCanvas: (id: string) => void
+  onCreateCanvas: () => void
+  onRenameCanvas: (title: string) => void
+  onDeleteCanvas: () => void
+}) {
+  const [titleInput, setTitleInput] = useState(doc.title)
+  useEffect(() => { setTitleInput(doc.title) }, [doc.id, doc.title])
+  const options = canvasList.some(c => c.id === doc.id)
+    ? canvasList
+    : [{ id: doc.id, title: doc.title, updatedAt: doc.updatedAt, nodeCount: doc.nodes.length }, ...canvasList]
+
+  return (
+    <div class="canvas-toolbar" style={{ padding: '7px 12px' }}>
+      <div class="row-actions" style={{ flexWrap: 'wrap' }}>
+        <span class="field-label">当前工程</span>
+        <select class="select" style={{ width: '190px' }} data-testid="canvas-selector" value={doc.id} onChange={e => onSelectCanvas((e.target as HTMLSelectElement).value)}>
+          {options.map(c => <option key={c.id} value={c.id}>{`${c.title} (${c.nodeCount})`}</option>)}
+        </select>
+        <input class="input" style={{ width: '170px' }} data-testid="canvas-title-input" value={titleInput} onInput={e => setTitleInput((e.target as HTMLInputElement).value)} />
+        <button type="button" class="btn btn-ghost btn-sm" data-testid="canvas-rename-btn" disabled={busy || !titleInput.trim()} onClick={() => onRenameCanvas(titleInput.trim())}>
+          重命名
+        </button>
+      </div>
+      <div class="row-actions">
+        <button type="button" class="btn btn-soft btn-sm" data-testid="canvas-new-btn" disabled={busy} onClick={onCreateCanvas}>
+          <Icon name="plus" size={12} /><span>新建画布</span>
+        </button>
+        {options.length > 1 ? (
+          <button type="button" class="btn btn-ghost btn-sm" data-testid="canvas-delete-btn" disabled={busy} onClick={onDeleteCanvas}>
+            删除当前画布
+          </button>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+function CanvasActionToolbar({
+  doc,
+  layerCount,
+  historyCount,
+  zoom,
+  busy,
+  runningFlow,
+  onAddNode,
+  onUndo,
+  onZoom,
+  onSave,
+  onRun,
+}: {
+  doc: CanvasDocument
+  layerCount: number
+  historyCount: number
+  zoom: number
+  busy: boolean
+  runningFlow: boolean
+  onAddNode: (kind: CanvasNodeKind, title: string) => void
+  onUndo: () => void
+  onZoom: (delta: number) => void
+  onSave: () => void
+  onRun: () => void
+}) {
+  return (
+    <div class="canvas-toolbar">
+      <div class="row-actions" style={{ flexWrap: 'wrap' }}>
+        {NODE_PALETTE.map(item => (
+          <button key={item.kind} type="button" class="btn btn-soft btn-sm" onClick={() => onAddNode(item.kind, item.title)}>
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <div class="row-actions">
+        <span class="pill pill-neutral num">{`${doc.nodes.length} 节点 · ${doc.edges.length} 连线 · ${layerCount} 拓扑层`}</span>
+        <button type="button" class="btn btn-ghost btn-sm" disabled={historyCount === 0} onClick={onUndo}>撤销</button>
+        <button type="button" class="btn btn-ghost btn-sm" onClick={() => onZoom(-0.1)}>-</button>
+        <span class="mono">{`${Math.round(zoom * 100)}%`}</span>
+        <button type="button" class="btn btn-ghost btn-sm" onClick={() => onZoom(0.1)}>+</button>
+        <button type="button" class="btn btn-soft btn-sm" data-testid="canvas-save-btn" disabled={busy} onClick={onSave}>保存画布</button>
+        <button type="button" class="btn btn-primary btn-sm" data-testid="canvas-run-workflow-btn" disabled={busy || runningFlow} onClick={onRun}>
+          <Icon name="play" size={12} /><span>{runningFlow ? '执行中…' : '拓扑运行工作流'}</span>
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function CanvasStageSurface({
+  doc,
+  pan,
+  zoom,
+  selectedId,
+  connectingFrom,
+  onSelectNode,
+  onMoveNode,
+  onPan,
+  onConnectEdge,
+  onSetConnecting,
+  onDeleteNode,
+  onPatchNode,
+}: {
+  doc: CanvasDocument
+  pan: { x: number; y: number }
+  zoom: number
+  selectedId: string | null
+  connectingFrom: string | null
+  onSelectNode: (id: string) => void
+  onMoveNode: (id: string, x: number, y: number) => void
+  onPan: (x: number, y: number) => void
+  onConnectEdge: (fromId: string, toId: string) => void
+  onSetConnecting: (next: string | null) => void
+  onDeleteNode: (id: string) => void
+  onPatchNode: (id: string, patch: Partial<CanvasNode>) => void
+}) {
+  const stageRef = useRef<HTMLDivElement | null>(null)
+  const dragNodeRef = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number } | null>(null)
+  const panDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null)
+  const [dragEdge, setDragEdge] = useState<DragEdgeState | null>(null)
+
+  const toCanvasCoord = (clientX: number, clientY: number) => {
+    const rect = stageRef.current?.getBoundingClientRect()
+    return {
+      x: Math.round((clientX - (rect?.left ?? 0) - pan.x) / zoom),
+      y: Math.round((clientY - (rect?.top ?? 0) - pan.y) / zoom),
+    }
+  }
+
+  const finishStagePointer = (e: MouseEvent) => {
+    if (dragEdge) {
+      const hitEl = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null
+      const portTarget = hitEl?.closest('[data-port-in-node]')?.getAttribute('data-port-in-node')
+      const cardTarget = hitEl?.closest('[data-canvas-node]')?.getAttribute('data-canvas-node')
+      const targetId = portTarget || cardTarget
+      if (targetId && targetId !== dragEdge.fromId) onConnectEdge(dragEdge.fromId, targetId)
+      setDragEdge(null)
+    }
+    dragNodeRef.current = null
+    panDragRef.current = null
+  }
+
+  return (
+    <div
+      ref={stageRef}
+      class="canvas-stage"
+      onMouseDown={e => { panDragRef.current = { startX: e.clientX, startY: e.clientY, origX: pan.x, origY: pan.y } }}
+      onMouseMove={e => {
+        if (dragEdge) {
+          const pt = toCanvasCoord(e.clientX, e.clientY)
+          setDragEdge(prev => (prev ? { ...prev, curX: pt.x, curY: pt.y } : null))
+          return
+        }
+        if (dragNodeRef.current) {
+          const d = dragNodeRef.current
+          onMoveNode(d.id, Math.round(d.origX + (e.clientX - d.startX) / zoom), Math.round(d.origY + (e.clientY - d.startY) / zoom))
+          return
+        }
+        if (panDragRef.current) {
+          const p = panDragRef.current
+          onPan(Math.round(p.origX + (e.clientX - p.startX)), Math.round(p.origY + (e.clientY - p.startY)))
+        }
+      }}
+      onMouseUp={finishStagePointer}
+      onMouseLeave={() => { dragNodeRef.current = null; panDragRef.current = null; setDragEdge(null) }}
+    >
+      <div class="canvas-viewport" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: '0 0' }}>
+        <svg class="canvas-edges-svg" width="2400" height="1400">
+          {doc.edges.map(edge => {
+            const from = doc.nodes.find(n => n.id === edge.from)
+            const to = doc.nodes.find(n => n.id === edge.to)
+            if (!from || !to) return null
+            const x1 = from.x + from.width
+            const y1 = from.y + 82
+            const x2 = to.x
+            const y2 = to.y + 82
+            const cx = (x1 + x2) * 0.5
+            return <path key={edge.id} d={`M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`} fill="none" stroke="var(--brand)" strokeWidth={2.2} strokeDasharray={from.status === 'done' ? undefined : '5 4'} />
+          })}
+          {dragEdge ? (
+            <path
+              class="canvas-edge-draft"
+              d={`M ${dragEdge.x1} ${dragEdge.y1} C ${(dragEdge.x1 + dragEdge.curX) * 0.5} ${dragEdge.y1}, ${(dragEdge.x1 + dragEdge.curX) * 0.5} ${dragEdge.curY}, ${dragEdge.curX} ${dragEdge.curY}`}
+            />
+          ) : null}
+        </svg>
+        {doc.nodes.map(node => (
+          <CanvasNodeCard
+            key={node.id}
+            node={node}
+            selected={selectedId === node.id}
+            connectingFrom={connectingFrom}
+            onSelect={() => onSelectNode(node.id)}
+            onDragStart={e => { dragNodeRef.current = { id: node.id, startX: e.clientX, startY: e.clientY, origX: node.x, origY: node.y } }}
+            onStartConnect={() => onSetConnecting(connectingFrom === node.id ? null : node.id)}
+            onStartDragConnect={e => {
+              const x1 = node.x + node.width
+              const y1 = node.y + 82
+              const pt = toCanvasCoord(e.clientX, e.clientY)
+              setDragEdge({ fromId: node.id, x1, y1, curX: pt.x, curY: pt.y })
+            }}
+            onCompleteConnect={() => {
+              if (!connectingFrom || connectingFrom === node.id) return
+              onConnectEdge(connectingFrom, node.id)
+              onSetConnecting(null)
+            }}
+            onDelete={() => onDeleteNode(node.id)}
+            onPatch={patch => onPatchNode(node.id, patch)}
+          />
+        ))}
+      </div>
+      <CanvasMinimap doc={doc} />
+    </div>
+  )
+}
+
+/** 画布控制状态 Hook：封装多画布加载、新建/重命名/删除、节点连线与工作流执行。 */
+function useCanvasController(
+  pendingAsset: CrossModuleAssetPayload | null | undefined,
+  onConsumeAsset: (() => void) | undefined,
+  onRunAction: CanvasWorkspaceViewProps['onRunAction'],
+  onToast: CanvasWorkspaceViewProps['onToast'],
+) {
   const [doc, setDoc] = useState<CanvasDocument | null>(null)
+  const [canvasList, setCanvasList] = useState<CanvasListMeta[]>([])
   const [history, setHistory] = useState<CanvasDocument[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [connectingFrom, setConnectingFrom] = useState<string | null>(null)
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 24, y: 24 })
   const [runningFlow, setRunningFlow] = useState(false)
-  const dragNodeRef = useRef<{ id: string; startX: number; startY: number; origX: number; origY: number } | null>(null)
-  const panDragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null)
 
-  useEffect(() => {
-    void onRunAction('load_canvas', { canvasId: 'default' }).then(res => {
-      if (res.canvas) setDoc(res.canvas)
-    })
-  }, [])
+  const openCanvas = async (canvasId: string) => {
+    const res = await onRunAction('load_canvas', { canvasId })
+    if (res.canvas) setDoc(res.canvas)
+    if (res.canvasList) setCanvasList(res.canvasList)
+    setHistory([])
+    setSelectedId(null)
+  }
+
+  useEffect(() => { void openCanvas('default') }, [])
 
   useEffect(() => {
     if (!doc || !pendingAsset || pendingAsset.target !== 'canvas') return
@@ -141,22 +367,34 @@ export function CanvasWorkspaceView({
     setDoc(prev => (prev ? { ...prev, nodes: prev.nodes.map(n => (n.id === nodeId ? { ...n, ...patch } : n)) } : prev))
   }
 
-  const addNode = (kind: CanvasNodeKind, title: string) => {
-    if (!doc) return
-    const newNode: CanvasNode = {
-      id: `n_${Date.now().toString(36)}`,
-      kind,
-      title,
-      x: 100 + doc.nodes.length * 36,
-      y: 120 + (doc.nodes.length % 3) * 60,
-      width: 245,
-      height: 155,
-      prompt: '',
-      aspectRatio: '16:9',
-      status: 'idle',
+  const createNewCanvas = async () => {
+    const fresh: CanvasDocument = {
+      id: `canvas_${Date.now().toString(36)}`,
+      schemaVersion: 1,
+      title: `新创作画布 ${canvasList.length + 1}`,
+      updatedAt: new Date().toISOString(),
+      nodes: [{ id: 'n_1', kind: 'text', title: '初始创意', x: 60, y: 100, width: 245, height: 155, prompt: '', status: 'idle' }],
+      edges: [],
     }
-    commitDoc(prev => ({ ...prev, nodes: [...prev.nodes, newNode] }))
-    setSelectedId(newNode.id)
+    const res = await onRunAction('save_canvas', { canvas: fresh }, `已新建画布「${fresh.title}」`)
+    if (res.canvas) setDoc(res.canvas)
+    if (res.canvasList) setCanvasList(res.canvasList)
+  }
+
+  const renameCurrentCanvas = async (title: string) => {
+    if (!doc) return
+    const res = await onRunAction('rename_canvas', { canvasId: doc.id, title }, '画布已重命名')
+    if (res.canvas) setDoc(res.canvas)
+    if (res.canvasList) setCanvasList(res.canvasList)
+  }
+
+  const deleteCurrentCanvas = async () => {
+    if (!doc) return
+    const res = await onRunAction('delete_canvas', { canvasId: doc.id }, '已删除当前画布')
+    if (res.canvasList?.length) {
+      setCanvasList(res.canvasList)
+      await openCanvas(res.canvasList[0].id)
+    }
   }
 
   const handleRunWorkflow = async () => {
@@ -171,134 +409,81 @@ export function CanvasWorkspaceView({
     }
   }
 
-  const handleSave = async () => {
-    if (!doc) return
-    await onRunAction('save_canvas', { canvas: { ...doc, viewport: { x: pan.x, y: pan.y, zoom } } }, '已保存无限画布工程')
+  const undoLast = () => {
+    const last = history[history.length - 1]
+    if (!last) return
+    setDoc(last)
+    setHistory(h => h.slice(0, -1))
   }
 
-  const layerCount = useMemo(() => (doc ? planCanvasLayers(doc.nodes, doc.edges).length : 0), [doc])
-  const selectedNode = doc?.nodes.find(n => n.id === selectedId)
+  return {
+    doc,
+    canvasList,
+    historyCount: history.length,
+    selectedId,
+    setSelectedId,
+    connectingFrom,
+    setConnectingFrom,
+    zoom,
+    setZoom,
+    pan,
+    setPan,
+    runningFlow,
+    openCanvas,
+    commitDoc,
+    patchNode,
+    createNewCanvas,
+    renameCurrentCanvas,
+    deleteCurrentCanvas,
+    handleRunWorkflow,
+    undoLast,
+    addNode: (kind: CanvasNode['kind'], title: string) => {
+      if (!doc) return
+      const newNode: CanvasNode = { id: `n_${Date.now().toString(36)}`, kind, title, x: 100 + doc.nodes.length * 36, y: 120 + (doc.nodes.length % 3) * 60, width: 245, height: 155, prompt: '', aspectRatio: '16:9', status: 'idle' }
+      commitDoc(prev => ({ ...prev, nodes: [...prev.nodes, newNode] }))
+      setSelectedId(newNode.id)
+    },
+    zoomBy: (delta: number) => setZoom(z => Math.max(0.5, Math.min(1.8, Number((z + delta).toFixed(2))))),
+    saveCurrent: () => {
+      if (!doc) return
+      void onRunAction('save_canvas', { canvas: { ...doc, viewport: { x: pan.x, y: pan.y, zoom } } }, '已保存无限画布工程')
+    },
+    connectEdge: (fromId: string, toId: string) => {
+      if (!doc || doc.edges.some(ed => ed.from === fromId && ed.to === toId)) return
+      commitDoc(prev => ({ ...prev, edges: [...prev.edges, { id: `e_${Date.now().toString(36)}`, from: fromId, to: toId }] }))
+    },
+    deleteNode: (id: string) => commitDoc(prev => ({ ...prev, nodes: prev.nodes.filter(n => n.id !== id), edges: prev.edges.filter(e => e.from !== id && e.to !== id) })),
+    patchSelected: (p: Partial<CanvasNode>) => { if (selectedId) patchNode(selectedId, p) },
+  }
+}
 
-  if (!doc) return <div class="card">正在加载无限节点画布…</div>
+/** 无限节点画布工作区：多画布切换/新建/重命名、端口拖拽与点击连线、拓扑运行与结果缩略图展示。 */
+export function CanvasWorkspaceView({ busy, pendingAsset, onConsumeAsset, onRunAction, onToast }: CanvasWorkspaceViewProps) {
+  const c = useCanvasController(pendingAsset, onConsumeAsset, onRunAction, onToast)
+  const layerCount = useMemo(() => (c.doc ? planCanvasLayers(c.doc.nodes, c.doc.edges).length : 0), [c.doc])
+  const selectedNode = c.doc?.nodes.find(n => n.id === c.selectedId)
+  if (!c.doc) return <div class="card">正在加载无限节点画布…</div>
+  const doc = c.doc
 
   return (
     <div class="canvas-workspace-shell" data-testid="canvas-workspace-view">
-      <div class="canvas-toolbar">
-        <div class="row-actions" style={{ flexWrap: 'wrap' }}>
-          {NODE_PALETTE.map(item => (
-            <button key={item.kind} type="button" class="btn btn-soft btn-sm" onClick={() => addNode(item.kind, item.title)}>
-              {item.label}
-            </button>
-          ))}
-        </div>
-        <div class="row-actions">
-          <span class="pill pill-neutral num">{`${doc.nodes.length} 节点 · ${doc.edges.length} 连线 · ${layerCount} 拓扑层`}</span>
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm"
-            disabled={history.length === 0}
-            onClick={() => {
-              const last = history[history.length - 1]
-              if (last) { setDoc(last); setHistory(h => h.slice(0, -1)) }
-            }}
-          >
-            撤销
-          </button>
-          <button type="button" class="btn btn-ghost btn-sm" onClick={() => setZoom(z => Math.max(0.5, Number((z - 0.1).toFixed(2))))}>-</button>
-          <span class="mono">{`${Math.round(zoom * 100)}%`}</span>
-          <button type="button" class="btn btn-ghost btn-sm" onClick={() => setZoom(z => Math.min(1.8, Number((z + 0.1).toFixed(2))))}>+</button>
-          <button type="button" class="btn btn-soft btn-sm" data-testid="canvas-save-btn" disabled={busy} onClick={() => void handleSave()}>
-            保存画布
-          </button>
-          <button type="button" class="btn btn-primary btn-sm" data-testid="canvas-run-workflow-btn" disabled={busy || runningFlow} onClick={() => void handleRunWorkflow()}>
-            <Icon name="play" size={12} /><span>{runningFlow ? '执行中…' : '拓扑运行工作流'}</span>
-          </button>
-        </div>
-      </div>
-
+      <CanvasProjectBar doc={doc} canvasList={c.canvasList} busy={busy || c.runningFlow} onSelectCanvas={c.openCanvas} onCreateCanvas={c.createNewCanvas} onRenameCanvas={c.renameCurrentCanvas} onDeleteCanvas={c.deleteCurrentCanvas} />
+      <CanvasActionToolbar doc={doc} layerCount={layerCount} historyCount={c.historyCount} zoom={c.zoom} busy={busy} runningFlow={c.runningFlow} onAddNode={c.addNode} onUndo={c.undoLast} onZoom={c.zoomBy} onSave={c.saveCurrent} onRun={c.handleRunWorkflow} />
+      {doc.nodes.length === 0 ? (
+        <EmptyState icon="palette" title="当前画布暂无节点" description="点击上方节点工具栏添加文本创意、AI 生图或分镜视频节点" actionLabel="添加创意节点" onAction={() => c.addNode('text', '初始创意')} />
+      ) : null}
       <div class="canvas-body-grid">
-        <div
-          class="canvas-stage"
-          onMouseDown={e => {
-            panDragRef.current = { startX: e.clientX, startY: e.clientY, origX: pan.x, origY: pan.y }
-          }}
-          onMouseMove={e => {
-            if (dragNodeRef.current) {
-              const d = dragNodeRef.current
-              const dx = (e.clientX - d.startX) / zoom
-              const dy = (e.clientY - d.startY) / zoom
-              patchNode(d.id, { x: Math.round(d.origX + dx), y: Math.round(d.origY + dy) })
-              return
-            }
-            if (panDragRef.current) {
-              const p = panDragRef.current
-              setPan({ x: Math.round(p.origX + (e.clientX - p.startX)), y: Math.round(p.origY + (e.clientY - p.startY)) })
-            }
-          }}
-          onMouseUp={() => { dragNodeRef.current = null; panDragRef.current = null }}
-          onMouseLeave={() => { dragNodeRef.current = null; panDragRef.current = null }}
-        >
-          <div class="canvas-viewport" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: '0 0' }}>
-            <svg class="canvas-edges-svg" width="2400" height="1400">
-              {doc.edges.map(edge => {
-                const from = doc.nodes.find(n => n.id === edge.from)
-                const to = doc.nodes.find(n => n.id === edge.to)
-                if (!from || !to) return null
-                const x1 = from.x + from.width
-                const y1 = from.y + 82
-                const x2 = to.x
-                const y2 = to.y + 82
-                const cx = (x1 + x2) * 0.5
-                return (
-                  <path
-                    key={edge.id}
-                    d={`M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}`}
-                    fill="none"
-                    stroke="var(--brand)"
-                    strokeWidth={2.2}
-                    strokeDasharray={from.status === 'done' ? undefined : '5 4'}
-                  />
-                )
-              })}
-            </svg>
-            {doc.nodes.map(node => (
-              <CanvasNodeCard
-                key={node.id}
-                node={node}
-                selected={selectedId === node.id}
-                connectingFrom={connectingFrom}
-                onSelect={() => setSelectedId(node.id)}
-                onDragStart={e => { dragNodeRef.current = { id: node.id, startX: e.clientX, startY: e.clientY, origX: node.x, origY: node.y } }}
-                onStartConnect={() => setConnectingFrom(prev => (prev === node.id ? null : node.id))}
-                onCompleteConnect={() => {
-                  if (!connectingFrom || connectingFrom === node.id) return
-                  const exists = doc.edges.some(ed => ed.from === connectingFrom && ed.to === node.id)
-                  if (!exists) {
-                    commitDoc(prev => ({
-                      ...prev,
-                      edges: [...prev.edges, { id: `e_${Date.now().toString(36)}`, from: connectingFrom, to: node.id }],
-                    }))
-                  }
-                  setConnectingFrom(null)
-                }}
-                onDelete={() => commitDoc(prev => ({
-                  ...prev,
-                  nodes: prev.nodes.filter(n => n.id !== node.id),
-                  edges: prev.edges.filter(e => e.from !== node.id && e.to !== node.id),
-                }))}
-                onPatch={patch => patchNode(node.id, patch)}
-              />
-            ))}
-          </div>
-          <CanvasMinimap doc={doc} />
-        </div>
-
+        <CanvasStageSurface
+          doc={doc} pan={c.pan} zoom={c.zoom} selectedId={c.selectedId} connectingFrom={c.connectingFrom}
+          onSelectNode={c.setSelectedId} onMoveNode={(id, x, y) => c.patchNode(id, { x, y })} onPan={(x, y) => c.setPan({ x, y })}
+          onConnectEdge={c.connectEdge} onSetConnecting={c.setConnectingFrom} onDeleteNode={c.deleteNode} onPatchNode={c.patchNode}
+        />
         <aside class="canvas-inspector-col">
-          <NodeInspectorPanel node={selectedNode} onPatch={p => { if (selectedNode) patchNode(selectedNode.id, p) }} />
-          {connectingFrom ? (
+          <NodeInspectorPanel node={selectedNode} onPatch={c.patchSelected} />
+          {c.connectingFrom ? (
             <div class="card">
-              <div class="row-sub">已选定输出端口，请点击目标节点的「← 输入端口」完成连线。</div>
-              <button type="button" class="btn btn-ghost btn-sm" style={{ marginTop: '6px' }} onClick={() => setConnectingFrom(null)}>取消连线</button>
+              <div class="row-sub">已选定输出端口，可拖拽到目标节点或点击「← 输入端口」完成连线。</div>
+              <button type="button" class="btn btn-ghost btn-sm" style={{ marginTop: '6px' }} onClick={() => c.setConnectingFrom(null)}>取消连线</button>
             </div>
           ) : null}
         </aside>

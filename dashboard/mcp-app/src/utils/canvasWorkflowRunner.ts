@@ -64,6 +64,14 @@ function gatherUpstreamContext(
   return { prompts, mediaPaths }
 }
 
+function resolveJobPreviewUrl(res: AppActionResponse): string | undefined {
+  if (res.job?.previewUrl) return res.job.previewUrl
+  const first = res.job?.previews?.[0]
+  if (first?.previewUrl) return first.previewUrl
+  if (first?.path) return `/api/studio/knowledge/document/raw?path=${encodeURIComponent(first.path)}`
+  return undefined
+}
+
 async function executeSingleCanvasNode(
   node: CanvasNode,
   upstream: { prompts: string[]; mediaPaths: string[] },
@@ -86,7 +94,7 @@ async function executeSingleCanvasNode(
     })
     return res.ok === false
       ? { status: 'error', error: res.error || '生图任务失败' }
-      : { status: 'done', jobId: res.job?.id, outputUrl: res.job?.previewUrl || undefined }
+      : { status: 'done', jobId: res.job?.id, outputUrl: resolveJobPreviewUrl(res) }
   }
   if (node.kind === 'generate-video' || node.kind === 'storyboard') {
     const res = await onRunAction('create_content_job', {
@@ -98,7 +106,7 @@ async function executeSingleCanvasNode(
     })
     return res.ok === false
       ? { status: 'error', error: res.error || '视频任务失败' }
-      : { status: 'done', jobId: res.job?.id, outputUrl: res.job?.previewUrl || undefined }
+      : { status: 'done', jobId: res.job?.id, outputUrl: resolveJobPreviewUrl(res) }
   }
   if (node.kind === 'comfyui') {
     const templateRes = await onRunAction('list_comfyui_templates', {})

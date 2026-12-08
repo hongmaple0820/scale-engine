@@ -53,9 +53,14 @@ import {
   runComfyUiWorkflow,
 } from '../media/providers/comfyui/ComfyUiAdapter.js'
 import {
+  deleteCanvasDocument,
+  deleteCustomPosePreset,
   listCanvasDocuments,
+  listCustomPosePresets,
   loadCanvasDocument,
+  renameCanvasDocument,
   saveCanvasDocument,
+  saveCustomPosePreset,
   savePoseAsset,
 } from './CanvasStore.js'
 import {
@@ -71,21 +76,26 @@ import type {
 import { DEFAULT_SKILL_ROUTING_POLICY } from '../skills/routing/SkillPolicy.js'
 
 export {
+  deleteCanvasDocument,
   deleteContentModelChannel,
+  deleteCustomPosePreset,
   discoverChannelModels,
   enhanceCreationPrompt,
   getContentStudioSettingsSnapshot,
   listBuiltInComfyTemplates,
   listCanvasDocuments,
+  listCustomPosePresets,
   loadCanvasDocument,
   probeComfyUiService,
   pushWechatDraftToMpBox,
   renderWechatArticleHtml,
+  renameCanvasDocument,
   resolveEffectiveComfyUiConfig,
   runComfyUiWorkflow,
   saveCanvasDocument,
   saveContentModelChannel,
   saveContentStudioSettings,
+  saveCustomPosePreset,
   savePoseAsset,
   testContentProviderConnection,
   WECHAT_THEMES,

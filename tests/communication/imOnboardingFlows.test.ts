@@ -145,4 +145,71 @@ describe('IM Onboarding Flows, QR Auto-Bind, Signing & Vault Auto-Encrypt', () =
     expect(info.status).toBe('readonly')
     expect(info.summary).toContain('rion-wechat-cli.cmd')
   })
+
+  it('builds WeCom SSO and DingTalk OAuth2 QR kits, inspects errcode/ok=false failures, and attaches receipt', async () => {
+    const wecomKit = buildChannelOnboardingKit('wecom', { appId: 'wwCorpDemo', agentId: '1000002' })
+    expect(wecomKit.qrSvg).toContain('<svg')
+    expect(wecomKit.actionUrl).toContain('https://login.work.weixin.qq.com/wwlogin/sso/login?appid=wwCorpDemo')
+    expect(wecomKit.actionUrl).toContain('agentid=1000002')
+    expect(wecomKit.docsUrl).toContain('developer.work.weixin.qq.com')
+
+    const dingKit = buildChannelOnboardingKit('dingtalk', { appId: 'dingAppDemo' })
+    expect(dingKit.qrSvg).toContain('<svg')
+    expect(dingKit.actionUrl).toContain('https://login.dingtalk.com/oauth2/auth?')
+    expect(dingKit.docsUrl).toContain('open.dingtalk.com')
+
+    saveChannelConfig({
+      projectDir,
+      channel: { id: 'wecom-err', kind: 'wecom', secretRef: '$WECOM_ERR_URL', homeDir },
+    })
+    saveChannelConfig({
+      projectDir,
+      channel: { id: 'tg-err', kind: 'telegram', secretRef: '$TG_ERR_BOT', targetId: '1001', homeDir },
+    })
+    const fakeEnv = {
+      WECOM_ERR_URL: 'https://example.invalid/wecom-hook',
+      TG_ERR_BOT: '12345:mock_tg_route',
+    }
+
+    const dry = await sendChannelTestMessage({
+      projectDir,
+      channelId: 'wecom-err',
+      text: 'Dry receipt test',
+      dryRun: true,
+      deps: { homeDir, env: fakeEnv },
+    })
+    expect(dry.ok).toBe(true)
+    expect(dry.receipt?.status).toBe('dry-run')
+
+    const errcodeRes = await sendChannelTestMessage({
+      projectDir,
+      channelId: 'wecom-err',
+      text: 'Trigger errcode failure',
+      dryRun: false,
+      deps: {
+        homeDir,
+        env: fakeEnv,
+        fetchImpl: vi.fn(async () => new Response(JSON.stringify({ errcode: 93000, errmsg: 'invalid webhook' }), { status: 200 })) as unknown as typeof fetch,
+      },
+    })
+    expect(errcodeRes.ok).toBe(false)
+    expect(errcodeRes.dispatched).toBe(false)
+    expect(errcodeRes.blockedReason).toContain('errcode 93000')
+    expect(errcodeRes.receipt?.status).toBe('failed')
+
+    const tgFalseRes = await sendChannelTestMessage({
+      projectDir,
+      channelId: 'tg-err',
+      text: 'Trigger ok false failure',
+      dryRun: false,
+      deps: {
+        homeDir,
+        env: fakeEnv,
+        fetchImpl: vi.fn(async () => new Response(JSON.stringify({ ok: false, description: 'Bad Request' }), { status: 200 })) as unknown as typeof fetch,
+      },
+    })
+    expect(tgFalseRes.ok).toBe(false)
+    expect(tgFalseRes.blockedReason).toContain('Bad Request')
+    expect(tgFalseRes.receipt?.status).toBe('failed')
+  })
 })

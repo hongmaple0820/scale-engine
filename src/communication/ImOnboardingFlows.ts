@@ -66,12 +66,25 @@ function buildQrSvgSafe(url: string): string {
   return renderQrMatrixSvg(matrix, 176)
 }
 
+function buildWecomActionUrl(corpId: string | undefined, agentId: string | undefined, fallbackUrl: string): string {
+  const cleanCorp = corpId?.trim()
+  if (!cleanCorp) return fallbackUrl
+  const agentPart = agentId?.trim() ? `&agentid=${encodeURIComponent(agentId.trim())}` : ''
+  return `https://login.work.weixin.qq.com/wwlogin/sso/login?appid=${encodeURIComponent(cleanCorp)}${agentPart}&redirect_uri=${encodeURIComponent('http://127.0.0.1:4199/callback')}&state=scale`
+}
+
+function buildDingtalkActionUrl(appId: string | undefined, fallbackUrl: string): string {
+  const cleanKey = appId?.trim()
+  if (!cleanKey) return fallbackUrl
+  return `https://login.dingtalk.com/oauth2/auth?response_type=code&client_id=${encodeURIComponent(cleanKey)}&scope=openid&state=scale&prompt=consent&redirect_uri=${encodeURIComponent('http://127.0.0.1:4199/callback')}`
+}
+
 /**
  * 构建指定 IM 平台的一键官方控制台跳转链接、App Manifest 或 OAuth2 授权二维码。
  */
 export function buildChannelOnboardingKit(
   kind: ChannelKind,
-  options: { appId?: string; botUsername?: string; bindCode?: string; appName?: string } = {},
+  options: { appId?: string; agentId?: string; botUsername?: string; bindCode?: string; appName?: string } = {},
 ): ImOnboardingKit {
   const desc = CHANNEL_DESCRIPTORS[kind]
   const consoleUrl = desc.consoleUrl ?? 'https://open.feishu.cn/app'
@@ -144,6 +157,9 @@ export function buildChannelOnboardingKit(
   }
 
   if (kind === 'dingtalk' || kind === 'wecom') {
+    const actionUrl = kind === 'wecom'
+      ? buildWecomActionUrl(options.appId, options.agentId, consoleUrl)
+      : buildDingtalkActionUrl(options.appId, consoleUrl)
     return {
       kind,
       displayName: desc.displayName,
@@ -151,6 +167,8 @@ export function buildChannelOnboardingKit(
       consoleUrl,
       consoleLabel,
       docsUrl: desc.docsUrl,
+      actionUrl,
+      qrSvg: buildQrSvgSafe(actionUrl),
       guideSteps: desc.setupSteps,
     }
   }

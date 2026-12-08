@@ -39,11 +39,11 @@ interface RouteState {
   govMode: 'standards' | 'evolution'
 }
 
-const DOMAIN_NAV: Array<{ id: PrimaryDomainId; icon: IconName; label: string }> = [
-  { id: 'home', icon: 'home', label: '工作台' },
-  { id: 'explorer', icon: 'layers', label: '文档与产物' },
-  { id: 'content', icon: 'palette', label: '创作中心' },
-  { id: 'settings', icon: 'sliders', label: '配置中心' },
+const DOMAIN_NAV: Array<{ id: PrimaryDomainId; icon: IconName; label: string; shortcut: string }> = [
+  { id: 'home', icon: 'home', label: '工作台', shortcut: 'Alt+1' },
+  { id: 'explorer', icon: 'layers', label: '文档与产物', shortcut: 'Alt+2' },
+  { id: 'content', icon: 'palette', label: '创作中心', shortcut: 'Alt+3' },
+  { id: 'settings', icon: 'sliders', label: '配置中心', shortcut: 'Alt+4' },
 ]
 
 function routeFromHash(): Partial<RouteState> {
@@ -92,19 +92,19 @@ function buildCommandItems(
   openBrowser: () => void,
 ): CommandItem[] {
   return [
-    { id: 'home-main', label: '工作台 · 场景启动与待办收件箱', group: '工作台', run: () => navigate('home') },
-    { id: 'exp-docs', label: '文档与产物 · 分区文件树与媒体画廊', group: '文档与产物', run: () => navigate('explorer', 'documents') },
+    { id: 'home-main', label: '工作台 · 场景启动与待办收件箱 (Alt+1)', group: '工作台', run: () => navigate('home') },
+    { id: 'exp-docs', label: '文档与产物 · 分区文件树与媒体画廊 (Alt+2)', group: '文档与产物', run: () => navigate('explorer', 'documents') },
     { id: 'exp-mem', label: '文档与产物 · 多源记忆 Hub', group: '文档与产物', run: () => navigate('explorer', 'memory') },
     { id: 'exp-pr', label: '文档与产物 · Prompt 工坊', group: '文档与产物', run: () => navigate('explorer', 'prompts') },
     { id: 'exp-os', label: '文档与产物 · AgentOS 任务队列', group: '文档与产物', run: () => navigate('explorer', 'agentos') },
     { id: 'exp-shield', label: '文档与产物 · Shield 拦截流', group: '文档与产物', run: () => navigate('explorer', 'shield') },
-    { id: 'cnt-canvas', label: '创作中心 · 无限节点画布', group: '创作中心', run: () => navigate('content', 'canvas') },
+    { id: 'cnt-canvas', label: '创作中心 · 无限节点画布 (Alt+3)', group: '创作中心', run: () => navigate('content', 'canvas') },
     { id: 'cnt-pose', label: '创作中心 · 17 关节 3D 姿势库', group: '创作中心', run: () => navigate('content', 'pose') },
     { id: 'cnt-img', label: '创作中心 · AI 生图三栏工作台', group: '创作中心', run: () => navigate('content', 'image') },
     { id: 'cnt-comfy', label: '创作中心 · ComfyUI 本地工作流', group: '创作中心', run: () => navigate('content', 'comfyui') },
     { id: 'cnt-vid', label: '创作中心 · 视频与代码动效 (huashu)', group: '创作中心', run: () => navigate('content', 'video') },
     { id: 'cnt-wx', label: '创作中心 · 公众号 (wewrite) 闭环', group: '创作中心', run: () => navigate('content', 'wechat') },
-    { id: 'set-prov', label: '配置中心 · 多模型通道与映射表', group: '配置中心', run: () => navigate('settings', 'providers') },
+    { id: 'set-prov', label: '配置中心 · 多模型通道与映射表 (Alt+4)', group: '配置中心', run: () => navigate('settings', 'providers') },
     { id: 'set-im', label: '配置中心 · 飞书与多端 IM 集成', group: '配置中心', run: () => navigate('settings', 'im') },
     { id: 'set-gov', label: '配置中心 · 规范中心与进化审核', group: '配置中心', run: () => navigate('settings', 'governance') },
     { id: 'set-ws', label: '配置中心 · 23 宿主插件与项目发布', group: '配置中心', run: () => navigate('settings', 'workspace') },
@@ -400,7 +400,7 @@ function StudioSidebar({
           : item.id === 'explorer' ? (activeTaskCount > 0 ? String(activeTaskCount) : String(docCount))
             : item.id === 'settings' && pendingEvo > 0 ? String(pendingEvo) : undefined
         return (
-          <button key={item.id} type="button" class="nav-btn" data-active={domain === item.id ? 'true' : 'false'} onClick={() => onSelectDomain(item.id)} title={item.label}>
+          <button key={item.id} type="button" class="nav-btn" data-testid={`nav-domain-${item.id}`} data-active={domain === item.id ? 'true' : 'false'} onClick={() => onSelectDomain(item.id)} title={`${item.label} (${item.shortcut})`}>
             <span class="nav-left">
               <span class="nav-icon"><Icon name={item.icon} size={16} /></span>
               <span class={collapsed ? 'nav-rail-caption' : ''}>{item.label}</span>
@@ -427,8 +427,15 @@ function useStudioEvents(
     void transport.connect().catch(() => { /* fallback to embedded snapshot */ })
     const onHash = () => onRoute(routeFromHash())
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); onToggleCmd() }
-      else if (e.key === 'Escape') onCloseCmd()
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); onToggleCmd(); return }
+      if (e.key === 'Escape') { onCloseCmd(); return }
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      const target = e.target as HTMLElement | null
+      const tag = target?.tagName?.toUpperCase()
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return
+      const map: Record<string, PrimaryDomainId> = { '1': 'home', '2': 'explorer', '3': 'content', '4': 'settings' }
+      const nextDomain = map[e.key]
+      if (nextDomain) { e.preventDefault(); onRoute({ domain: nextDomain }) }
     }
     window.addEventListener('hashchange', onHash)
     window.addEventListener('keydown', onKey)

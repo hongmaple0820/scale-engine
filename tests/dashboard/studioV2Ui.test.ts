@@ -857,8 +857,19 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
           return
         }
         if (action === 'test_im_channel') {
+          const rec = {
+            id: `out_${Date.now()}`,
+            channelId: String(body.channelId || 'wecom-default'),
+            kind: 'wecom' as const,
+            text: String(body.text || '测试消息'),
+            status: body.dryRun === false ? ('sent' as const) : ('dry-run' as const),
+            attempts: 1,
+            createdAt: '2026-12-08T10:00:00.000Z',
+            summary: body.dryRun === false ? '测试消息已送达' : 'dry-run 测试消息已生成',
+          }
+          state.imHub?.outbox.unshift(rec)
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
-          res.end(JSON.stringify({ ok: true, action, dispatch: { ok: true, dryRun: true, message: 'dry-run 测试消息已生成' } }))
+          res.end(JSON.stringify({ ok: true, action, dispatch: { ok: true, dryRun: body.dryRun !== false, message: rec.summary, summary: rec.summary }, receipt: rec, state }))
           return
         }
         if (action === 'save_im_scenarios' && state.imHub) {
@@ -881,19 +892,27 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
           return
         }
         if (action === 'get_im_onboarding_kit') {
+          const kitKind = String(body.kind || 'slack')
+          const docsUrl = kitKind === 'wecom'
+            ? 'https://developer.work.weixin.qq.com/document/path/91770'
+            : 'https://api.slack.com/messaging/webhooks'
+          const actionUrl = kitKind === 'wecom'
+            ? 'https://login.work.weixin.qq.com/wwlogin/sso/login?appid=wwCorpDemo'
+            : 'https://api.slack.com/apps?new_app=1&manifest_yaml=demo'
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
           res.end(JSON.stringify({
             ok: true,
             action,
             onboardingKit: {
-              kind: String(body.kind || 'slack'),
-              displayName: String(body.kind || 'Slack'),
-              autoBindMode: 'slack-manifest',
-              consoleUrl: 'https://api.slack.com/apps',
-              consoleLabel: '打开 Slack App 控制台',
-              actionUrl: 'https://api.slack.com/apps?new_app=1&manifest_yaml=demo',
+              kind: kitKind,
+              displayName: kitKind,
+              autoBindMode: kitKind === 'wecom' ? 'webhook-url' : 'slack-manifest',
+              consoleUrl: kitKind === 'wecom' ? 'https://work.weixin.qq.com/wework_admin/frame' : 'https://api.slack.com/apps',
+              consoleLabel: `打开 ${kitKind} 控制台`,
+              docsUrl,
+              actionUrl,
               qrSvg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21"><rect width="21" height="21" fill="#fff"/><rect x="2" y="2" width="7" height="7" fill="#000"/></svg>',
-              guideSteps: ['点击一键创建', '粘贴 Webhook'],
+              guideSteps: ['打开官方后台', '保存凭据并测试'],
             },
           }))
           return
@@ -932,11 +951,11 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
           res.end(JSON.stringify({ ok: true, action, external: { ok: true, url: String(body.url || ''), opened: true, message: '已在浏览器打开' } }))
           return
         }
-        if (action === 'load_canvas' || action === 'save_canvas') {
+        if (action === 'load_canvas' || action === 'save_canvas' || action === 'rename_canvas' || action === 'delete_canvas') {
           const canvas = (body.canvas as Record<string, unknown> | undefined) ?? {
-            id: 'default',
+            id: String(body.canvasId || 'default'),
             schemaVersion: 1,
-            title: '主视觉到短视频协同画布',
+            title: String(body.title || '主视觉到短视频协同画布'),
             updatedAt: '2026-12-08T00:00:00.000Z',
             nodes: [
               { id: 'n_prompt', kind: 'text', title: '核心创意脚本', x: 40, y: 80, width: 240, height: 150, prompt: 'Test prompt', status: 'done' },
@@ -945,7 +964,20 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
             edges: [{ id: 'e_1', from: 'n_prompt', to: 'n_gen_img' }],
           }
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
-          res.end(JSON.stringify({ ok: true, action, canvas, canvasList: [{ id: 'default', title: '主视觉到短视频协同画布', updatedAt: '2026-12-08T00:00:00.000Z', nodeCount: 2 }] }))
+          res.end(JSON.stringify({
+            ok: true,
+            action,
+            canvas,
+            canvasList: [{ id: String(canvas.id || 'default'), title: String(canvas.title || '画布'), updatedAt: '2026-12-08T00:00:00.000Z', nodeCount: 2 }],
+          }))
+          return
+        }
+        if (action === 'list_pose_presets' || action === 'save_pose_preset' || action === 'delete_pose_preset') {
+          const customPoses = action === 'save_pose_preset'
+            ? [{ id: 'custom_1', name: String(body.name || '测试姿势'), category: '自定义姿势', createdAt: '2026-12-08T00:00:00.000Z', params: (body.params as Record<string, number>) ?? {} }]
+            : []
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({ ok: true, action, customPoses }))
           return
         }
         if (action === 'save_pose_asset') {
@@ -1424,6 +1456,62 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('video-mapping-add-btn').click()
     await page.getByTestId('settings-save-channel-btn').click()
     expect(recordedActions.some(a => a.action === 'save_content_channel')).toBe(true)
+    expect(pageErrors).toEqual([])
+  }, 60000)
+
+  it('verifies Studio v6 multi-canvas rename/create, custom pose save, WeCom QR/receipt, host filter, and Alt+1..4 shortcuts', async () => {
+    state = buildStateForProject(workspaces, wsAlpha, 'alpha')
+    recordedActions.length = 0
+
+    // 1. Home domain shortcut strip & Alt+2..4..1 global keyboard shortcuts (skipping inputs)
+    await page.goto(`${baseUrl}/#home`, { waitUntil: 'networkidle' })
+    await page.getByTestId('home-domain-shortcuts').waitFor({ state: 'visible' })
+    await page.keyboard.press('Alt+2')
+    await page.getByTestId('partitioned-doc-tree').waitFor({ state: 'visible' })
+    await page.keyboard.press('Alt+3')
+    await page.getByTestId('content-readiness-bar').waitFor({ state: 'visible' })
+    await page.keyboard.press('Alt+4')
+    await page.getByTestId('settings-providers-panel').waitFor({ state: 'visible' })
+    await page.keyboard.press('Alt+1')
+    await page.getByTestId('home-score-hero').waitFor({ state: 'visible' })
+
+    // 2. Host filter shows workspaces including registered ones with badge
+    await page.getByTestId('workspace-switcher-btn').click()
+    await page.getByTestId('host-filter-antigravity').click()
+    await page.getByTestId('workspace-discovered-list').getByText('Alpha', { exact: true }).waitFor({ state: 'visible' })
+    await page.getByTestId('workspace-discovered-list').getByText('已注册', { exact: true }).waitFor({ state: 'visible' })
+    await page.getByTestId('workspace-switcher-btn').click()
+
+    // 3. Multi-canvas create & rename
+    await page.goto(`${baseUrl}/#canvas`, { waitUntil: 'networkidle' })
+    await page.getByTestId('canvas-workspace-view').waitFor({ state: 'visible' })
+    await page.getByTestId('canvas-title-input').fill('Studio v6 重命名画布')
+    await page.getByTestId('canvas-rename-btn').click()
+    expect(recordedActions.some(a => a.action === 'rename_canvas')).toBe(true)
+    await page.getByTestId('canvas-new-btn').click()
+    expect(recordedActions.some(a => a.action === 'save_canvas')).toBe(true)
+
+    // Typing Alt+2 inside canvas input should NOT navigate away from Canvas
+    await page.getByTestId('canvas-title-input').focus()
+    await page.keyboard.press('Alt+2')
+    await page.getByTestId('canvas-workspace-view').waitFor({ state: 'visible' })
+
+    // 4. Custom pose save
+    await page.goto(`${baseUrl}/#pose`, { waitUntil: 'networkidle' })
+    await page.getByTestId('pose-custom-name-input').fill('侧身回眸')
+    await page.getByTestId('pose-save-custom-btn').click()
+    expect(recordedActions.some(a => a.action === 'save_pose_preset')).toBe(true)
+    await page.getByTestId('pose-preset-custom_1').waitFor({ state: 'visible' })
+
+    // 5. WeCom onboarding modal: docs jump, QR, and inline dry-run receipt
+    await page.goto(`${baseUrl}/#integrations`, { waitUntil: 'networkidle' })
+    await page.getByTestId('im-channel-guide-wecom').click()
+    await page.getByTestId('im-onboarding-modal-wecom').waitFor({ state: 'visible' })
+    await page.getByTestId('im-modal-docs-btn-wecom').waitFor({ state: 'visible' })
+    await page.getByTestId('im-onboarding-qr-box').waitFor({ state: 'visible' })
+    await page.getByTestId('quick-webhook-wecom').fill('https://example.invalid/wecom-hook-demo')
+    await page.getByTestId('quick-save-dryrun-wecom').click()
+    await page.getByTestId('im-modal-receipt').waitFor({ state: 'visible' })
     expect(pageErrors).toEqual([])
   }, 60000)
 })

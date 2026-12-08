@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Icon } from '../components/Icon'
+import { EmptyState } from '../components/StateNotice'
 import type {
   AppActionResponse,
   AssetDispatchTarget,
@@ -177,7 +178,7 @@ export function ComfyUiStudioView({
           </div>
           {lastStatus ? <div class="row-sub" style={{ marginBottom: '8px' }}>{lastStatus}</div> : null}
           {outputs.length === 0 ? (
-            <div class="row-sub">运行完成后将自动抓取 ComfyUI 输出图像并支持一键送入画布 / 封面。</div>
+            <EmptyState icon="image" title="等待 ComfyUI 出图" description="运行工作流后将自动抓取输出图像，并支持一键送入画布或设为封面。" />
           ) : (
             <div class="list">
               {outputs.map((url, idx) => (

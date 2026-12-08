@@ -130,7 +130,9 @@ function WorkspaceDropdownMenu({
   const scopedList = selectedHost === 'all'
     ? discovered
     : (hostGroups.find(h => h.hostId === selectedHost)?.workspaces ?? discovered.filter(d => d.sources.includes(selectedHost)))
-  const unregistered = scopedList.filter(d => !d.registered && !registeredKeys.has(d.projectDir.toLowerCase()))
+  const visibleDiscovered = selectedHost === 'all'
+    ? scopedList.filter(d => !d.registered && !registeredKeys.has(d.projectDir.toLowerCase()))
+    : scopedList
   const activeGroup = selectedHost !== 'all' ? hostGroups.find(h => h.hostId === selectedHost) : undefined
 
   return (
@@ -138,12 +140,8 @@ function WorkspaceDropdownMenu({
       <div class="ws-menu-head">
         <span>已注册项目工作区</span>
         <div class="row-actions">
-          <button type="button" class="btn btn-ghost btn-sm" data-testid="open-session-picker-btn" onClick={onOpenSessions}>
-            宿主会话
-          </button>
-          <button type="button" class="btn btn-ghost btn-sm" data-testid="workspace-scan-btn" disabled={busy} onClick={onScanHosts}>
-            扫描宿主
-          </button>
+          <button type="button" class="btn btn-ghost btn-sm" data-testid="open-session-picker-btn" onClick={onOpenSessions}>宿主会话</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-testid="workspace-scan-btn" disabled={busy} onClick={onScanHosts}>扫描宿主</button>
           <button type="button" class="btn btn-ghost btn-sm" onClick={onManage}>管理</button>
         </div>
       </div>
@@ -163,22 +161,11 @@ function WorkspaceDropdownMenu({
       </div>
       {hostGroups.length > 0 ? (
         <div class="host-filter-bar" style={{ borderTop: '1px solid var(--line-2)', paddingTop: '8px' }}>
-          <button
-            type="button"
-            class={`host-pill ${selectedHost === 'all' ? 'active' : ''}`}
-            data-testid="host-filter-all"
-            onClick={() => onSelectHost('all')}
-          >
+          <button type="button" class={`host-pill ${selectedHost === 'all' ? 'active' : ''}`} data-testid="host-filter-all" onClick={() => onSelectHost('all')}>
             {`全部 (${discovered.length})`}
           </button>
           {hostGroups.map(g => (
-            <button
-              key={g.hostId}
-              type="button"
-              class={`host-pill ${selectedHost === g.hostId ? 'active' : ''}`}
-              data-testid={`host-filter-${g.hostId}`}
-              onClick={() => onSelectHost(g.hostId)}
-            >
+            <button key={g.hostId} type="button" class={`host-pill ${selectedHost === g.hostId ? 'active' : ''}`} data-testid={`host-filter-${g.hostId}`} onClick={() => onSelectHost(g.hostId)}>
               <span>{g.displayName}</span>
               <span class="num">{g.workspaceCount}</span>
               {currentHostId === g.hostId ? <span class="pill pill-ok" style={{ fontSize: '9px', padding: '0 4px' }}>当前宿主</span> : null}
@@ -189,37 +176,39 @@ function WorkspaceDropdownMenu({
       <div class="ws-menu-head">
         <span>
           {activeGroup
-            ? `${activeGroup.displayName} · ${unregistered.length} 未注册工作区 / ${activeGroup.sessionCount} 会话`
-            : `自动发现的宿主项目 (${unregistered.length})`}
+            ? `${activeGroup.displayName} · ${visibleDiscovered.length} 个工作区 / ${activeGroup.sessionCount} 会话`
+            : `未注册的宿主项目 (${visibleDiscovered.length})`}
         </span>
       </div>
       <div class="ws-list" data-testid="workspace-discovered-list">
-        {unregistered.length === 0 ? (
-          <div class="row-sub" style={{ padding: '4px 6px' }}>当前筛选宿主下暂无未注册工作区</div>
-        ) : unregistered.slice(0, 12).map(item => (
-          <button
-            key={`${item.projectDir}-${selectedHost}`}
-            type="button"
-            class="ws-option"
-            data-testid="workspace-discovered-btn"
-            data-project-dir={item.projectDir}
-            disabled={busy}
-            onClick={() => onAdoptDiscovered(item.projectDir, item.name)}
-          >
-            <span class="ws-option-main" style={{ flex: 1 }}>
-              <span class="ws-option-title">
-                <span>{item.name}</span>
-                {item.sources.slice(0, 3).map(src => (
-                  <span key={src} class="pill pill-accent" style={{ fontSize: '10px', padding: '0 5px' }}>{src}</span>
-                ))}
-                {item.sessionCount ? (
-                  <span class="pill pill-neutral num" style={{ fontSize: '10px', padding: '0 5px' }}>{`${item.sessionCount} 会话`}</span>
-                ) : null}
+        {visibleDiscovered.length === 0 ? (
+          <div class="row-sub" style={{ padding: '4px 6px' }}>当前筛选宿主下暂无待接入工作区</div>
+        ) : visibleDiscovered.slice(0, 14).map(item => {
+          const isRegistered = item.registered || registeredKeys.has(item.projectDir.toLowerCase())
+          return (
+            <button
+              key={`${item.projectDir}-${selectedHost}`}
+              type="button"
+              class="ws-option"
+              data-testid="workspace-discovered-btn"
+              data-project-dir={item.projectDir}
+              disabled={busy}
+              onClick={() => onAdoptDiscovered(item.projectDir, item.name)}
+            >
+              <span class="ws-option-main" style={{ flex: 1 }}>
+                <span class="ws-option-title">
+                  <span>{item.name}</span>
+                  {isRegistered ? <span class="pill pill-ok" style={{ fontSize: '10px', padding: '0 5px' }}>已注册</span> : null}
+                  {item.sources.slice(0, 3).map(src => (
+                    <span key={src} class="pill pill-accent" style={{ fontSize: '10px', padding: '0 5px' }}>{src}</span>
+                  ))}
+                  {item.sessionCount ? <span class="pill pill-neutral num" style={{ fontSize: '10px', padding: '0 5px' }}>{`${item.sessionCount} 会话`}</span> : null}
+                </span>
+                <span class="ws-option-path">{item.projectDir}</span>
               </span>
-              <span class="ws-option-path">{item.projectDir}</span>
-            </span>
-          </button>
-        ))}
+            </button>
+          )
+        })}
       </div>
       <div class="ws-add-row">
         <input

@@ -1,9 +1,9 @@
 // SCALE Engine — Project Infinite Canvas & Pose Asset Store
 // 将工作区画布工作流（`.scale/content/canvas/*.json`）与姿势图资产（`.scale/media/poses/*.png`）安全落盘。
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { isAbsolute, join, resolve, sep } from 'node:path'
-import type { CanvasDocument } from '../shared/canvasTypes.js'
+import type { CanvasDocument, CustomPosePreset } from '../shared/canvasTypes.js'
 
 const CANVAS_SCHEMA_VERSION = 1 as const
 
@@ -132,6 +132,93 @@ export function saveCanvasDocument(options: { projectDir: string; scaleDir?: str
   }
   writeFileSync(join(dir, `${id}.json`), JSON.stringify(saved, null, 2), 'utf-8')
   return saved
+}
+
+/** 重命名指定画布文档并立即持久化。 */
+export function renameCanvasDocument(options: {
+  projectDir: string
+  scaleDir?: string
+  canvasId: string
+  title: string
+}): CanvasDocument {
+  const cleanedTitle = options.title.trim()
+  if (!cleanedTitle) throw new Error('画布名称不能为空')
+  const current = loadCanvasDocument({ projectDir: options.projectDir, scaleDir: options.scaleDir, canvasId: options.canvasId })
+  return saveCanvasDocument({ projectDir: options.projectDir, scaleDir: options.scaleDir, canvas: { ...current, title: cleanedTitle } })
+}
+
+/** 删除指定持久化画布（保护最后一个画布不被误删）。 */
+export function deleteCanvasDocument(options: {
+  projectDir: string
+  scaleDir?: string
+  canvasId: string
+}): { deleted: boolean; remaining: Array<{ id: string; title: string; updatedAt: string; nodeCount: number }> } {
+  const id = sanitizeCanvasId(options.canvasId)
+  const dir = join(resolveScaleDir(options.projectDir, options.scaleDir), 'content', 'canvas')
+  const target = join(dir, `${id}.json`)
+  const listBefore = listCanvasDocuments(options)
+  if (listBefore.length <= 1 && existsSync(target)) {
+    throw new Error('至少保留一个画布工程，无法删除最后一个画布')
+  }
+  let deleted = false
+  if (existsSync(target)) {
+    rmSync(target, { force: true })
+    deleted = true
+  }
+  return { deleted, remaining: listCanvasDocuments(options) }
+}
+
+/** 列出当前工作区用户自定义 3D 姿势预设。 */
+export function listCustomPosePresets(options: { projectDir: string; scaleDir?: string }): CustomPosePreset[] {
+  const filePath = join(resolveScaleDir(options.projectDir, options.scaleDir), 'content', 'poses', 'presets.json')
+  if (!existsSync(filePath)) return []
+  try {
+    const parsed = JSON.parse(readFileSync(filePath, 'utf-8')) as unknown
+    return Array.isArray(parsed) ? (parsed as CustomPosePreset[]) : []
+  } catch {
+    return []
+  }
+}
+
+/** 保存或更新自定义 3D 姿势预设至工作区 `.scale/content/poses/presets.json`。 */
+export function saveCustomPosePreset(options: {
+  projectDir: string
+  scaleDir?: string
+  name: string
+  category?: string
+  params: Record<string, number>
+  id?: string
+}): CustomPosePreset[] {
+  const name = options.name.trim()
+  if (!name) throw new Error('姿势名称不能为空')
+  const dir = join(resolveScaleDir(options.projectDir, options.scaleDir), 'content', 'poses')
+  mkdirSync(dir, { recursive: true })
+  const list = listCustomPosePresets(options)
+  const id = options.id?.trim() || `custom_${Date.now().toString(36)}`
+  const entry: CustomPosePreset = {
+    id,
+    name,
+    category: options.category?.trim() || '自定义姿势',
+    createdAt: new Date().toISOString(),
+    params: { ...options.params },
+  }
+  const next = [...list.filter(p => p.id !== id), entry]
+  writeFileSync(join(dir, 'presets.json'), JSON.stringify(next, null, 2), 'utf-8')
+  return next
+}
+
+/** 删除指定自定义 3D 姿势预设。 */
+export function deleteCustomPosePreset(options: {
+  projectDir: string
+  scaleDir?: string
+  presetId: string
+}): CustomPosePreset[] {
+  const dir = join(resolveScaleDir(options.projectDir, options.scaleDir), 'content', 'poses')
+  const next = listCustomPosePresets(options).filter(p => p.id !== options.presetId.trim())
+  if (existsSync(dir)) {
+    writeFileSync(join(dir, 'presets.json'), JSON.stringify(next, null, 2), 'utf-8')
+  }
+  return next
 }
 
 /** 将姿势编辑器导出的 PNG Base64 写入工作区 `.scale/media/poses/` 并返回相对路径。 */

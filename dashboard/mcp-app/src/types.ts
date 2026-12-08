@@ -825,6 +825,7 @@ export interface AppActionResponse {
   directorShots?: DirectorShotItem[]
   canvas?: CanvasDocument
   canvasList?: Array<{ id: string; title: string; updatedAt: string; nodeCount: number }>
+  customPoses?: import('../../../src/shared/canvasTypes.js').CustomPosePreset[]
   asset?: { path: string; bytes: number }
   comfyTemplates?: ComfyUiWorkflowTemplate[]
   comfyProbe?: ComfyUiProbeResult

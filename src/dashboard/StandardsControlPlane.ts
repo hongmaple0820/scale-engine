@@ -598,6 +598,35 @@ function registerContentMediaRoutes(app: Hono, options: StandardsApiOptions, hom
     return c.json({ ok: true, canvas, canvasList: ContentStudio.listCanvasDocuments({ projectDir, scaleDir: options.scaleDir }) })
   })
 
+  app.delete('/api/studio/content/canvas/:id', (c) => {
+    const projectDir = c.req.query('projectDir') || options.projectDir
+    try {
+      const res = ContentStudio.deleteCanvasDocument({ projectDir, scaleDir: options.scaleDir, canvasId: c.req.param('id') })
+      return c.json({ ok: true, deleted: res.deleted, canvasList: res.remaining })
+    } catch (error) {
+      return c.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400)
+    }
+  })
+
+  app.get('/api/studio/content/pose/presets', (c) => {
+    const projectDir = c.req.query('projectDir') || options.projectDir
+    return c.json({ ok: true, customPoses: ContentStudio.listCustomPosePresets({ projectDir, scaleDir: options.scaleDir }) })
+  })
+
+  app.post('/api/studio/content/pose/presets', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { projectDir?: string; id?: string; name?: string; category?: string; params?: Record<string, number> }
+    const projectDir = body.projectDir?.trim() || options.projectDir
+    if (!body.name?.trim() || !body.params) return c.json({ ok: false, error: 'name and params are required' }, 400)
+    const customPoses = ContentStudio.saveCustomPosePreset({ projectDir, scaleDir: options.scaleDir, id: body.id, name: body.name, category: body.category, params: body.params })
+    return c.json({ ok: true, customPoses }, 201)
+  })
+
+  app.delete('/api/studio/content/pose/presets/:id', (c) => {
+    const projectDir = c.req.query('projectDir') || options.projectDir
+    const customPoses = ContentStudio.deleteCustomPosePreset({ projectDir, scaleDir: options.scaleDir, presetId: c.req.param('id') })
+    return c.json({ ok: true, customPoses })
+  })
+
   app.post('/api/studio/content/pose/save', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { projectDir?: string; dataUri?: string; label?: string }
     const projectDir = body.projectDir?.trim() || options.projectDir

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'preact/hooks'
 import { Icon } from '../components/Icon'
+import { EmptyState } from '../components/StateNotice'
 import { UniversalFilePreview } from '../components/UniversalFilePreview'
 import { buildPartitionedDocTree } from '../utils/docTree'
 import type {
@@ -399,8 +400,8 @@ function AssetGalleryGrid({
   const mediaItems = items.filter(d => ['image', 'svg', 'pdf', 'video', 'audio'].includes(d.kind ?? ''))
   if (mediaItems.length === 0) {
     return (
-      <div class="doc-editor-pane" style={{ alignItems: 'center', justifyContent: 'center', color: 'var(--ink-3)', padding: '24px' }}>
-        暂无图片、SVG 或 PDF 资产文件（支持工作区根目录及 assets/、docs/、.scale/media/）。
+      <div style={{ padding: '16px' }}>
+        <EmptyState icon="image" title="暂无媒体与 PDF 资产" description="支持扫描工作区根目录、assets/、docs/ 与 .scale/media/ 下的图片、SVG、PDF、音视频。" />
       </div>
     )
   }

@@ -5,6 +5,7 @@ import type {
   ChannelConfigEntry,
   ChannelDescriptor,
   ImOnboardingKit,
+  ImOutboxReceipt,
   TelegramQrBindResult,
   TelegramQrPollResult,
 } from '../types'
@@ -194,19 +195,99 @@ function DiscordOrSlackGuideBody({
   )
 }
 
-function WebhookQuickSaveBox({
+function WebhookQrPanel({
   kind,
+  kit,
   busy,
   onRunAction,
+  onRefreshKit,
 }: {
   kind: 'dingtalk' | 'wecom'
+  kit: ImOnboardingKit | null
   busy: boolean
   onRunAction: ImOnboardingModalProps['onRunAction']
+  onRefreshKit: (appId?: string, agentId?: string) => void
+}) {
+  const [appId, setAppId] = useState('')
+  const [agentId, setAgentId] = useState('')
+  const jumpUrl = kit?.actionUrl ?? kit?.consoleUrl
+  return (
+    <div class="im-onboard-qr-row">
+      <QrBox svg={kit?.qrSvg} caption={kind === 'wecom' ? '微信/企微扫码授权或管理后台' : '钉钉扫码授权或开发者后台'} />
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div class="row-actions">
+          <input
+            class="input mono"
+            style={{ flex: 1 }}
+            data-testid={`im-qr-appid-${kind}`}
+            placeholder={kind === 'wecom' ? '可选 CorpID（生成企微 SSO 二维码）' : '可选钉钉 AppKey（生成 OAuth2 二维码）'}
+            value={appId}
+            onInput={e => setAppId((e.target as HTMLInputElement).value)}
+          />
+          {kind === 'wecom' ? (
+            <input
+              class="input mono"
+              style={{ width: '115px' }}
+              data-testid="im-qr-agentid-wecom"
+              placeholder="AgentID"
+              value={agentId}
+              onInput={e => setAgentId((e.target as HTMLInputElement).value)}
+            />
+          ) : null}
+          <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => onRefreshKit(appId.trim(), agentId.trim())}>
+            刷新二维码
+          </button>
+        </div>
+        {jumpUrl ? (
+          <button type="button" class="btn btn-soft btn-sm" data-testid={`im-onboard-jump-${kind}`} onClick={() => void onRunAction('open_external_url', { url: jumpUrl }, '已打开官方授权/控制台页面')}>
+            {kind === 'wecom' ? '一键打开企业微信 SSO / 控制台' : '一键打开钉钉 OAuth2 / 开发者后台'}
+          </button>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+function WebhookQuickSaveBox({
+  kind,
+  kit,
+  existing,
+  busy,
+  onRunAction,
+  onRefreshKit,
+}: {
+  kind: 'dingtalk' | 'wecom'
+  kit: ImOnboardingKit | null
+  existing?: ChannelConfigEntry
+  busy: boolean
+  onRunAction: ImOnboardingModalProps['onRunAction']
+  onRefreshKit: (appId?: string, agentId?: string) => void
 }) {
   const [webhookOrKey, setWebhookOrKey] = useState('')
   const [signSec, setSignSec] = useState('')
+  const [receipt, setReceipt] = useState<ImOutboxReceipt | null>(null)
+
+  const handleSaveAndTest = async (mode: 'save' | 'dry' | 'live') => {
+    if (mode === 'live' && typeof window !== 'undefined' && !window.confirm(`确认向 ${kind} 发送真实测试消息吗？`)) return
+    let channelId = existing?.id
+    if (webhookOrKey.trim()) {
+      const saved = await onRunAction('save_im_channel', {
+        kind,
+        ...(existing?.id ? { id: existing.id } : {}),
+        secretPlaintext: webhookOrKey.trim(),
+        ...(signSec.trim() ? { signSecretPlaintext: signSec.trim() } : {}),
+        enabled: true,
+      }, 'Webhook 凭据已加密保存至 Vault')
+      channelId = saved.channel?.id ?? channelId
+    }
+    if (mode === 'save' || !channelId) return
+    const tested = await onRunAction('test_im_channel', { channelId, dryRun: mode === 'dry', text: `SCALE Studio ${kind} 连通性验收` })
+    if (tested.receipt) setReceipt(tested.receipt)
+  }
+
   return (
     <div class="im-onboard-section">
+      <WebhookQrPanel kind={kind} kit={kit} busy={busy} onRunAction={onRunAction} onRefreshKit={onRefreshKit} />
       <div class="field">
         <span class="field-label">{kind === 'wecom' ? '企业微信 Webhook URL 或仅 Key' : '钉钉机器人 Webhook URL'}</span>
         <input class="input mono" data-testid={`quick-webhook-${kind}`} placeholder={kind === 'wecom' ? 'https://qyapi.weixin.qq.com/... 或 仅填 key' : 'https://oapi.dingtalk.com/robot/send?access_token=...'} value={webhookOrKey} onInput={e => setWebhookOrKey((e.target as HTMLInputElement).value)} />
@@ -217,27 +298,28 @@ function WebhookQuickSaveBox({
           <input type="password" class="input mono" data-testid="quick-dingtalk-sign" placeholder="SEC..." value={signSec} onInput={e => setSignSec((e.target as HTMLInputElement).value)} />
         </div>
       ) : null}
-      <div class="row-actions" style={{ justifyContent: 'flex-end' }}>
-        <button
-          type="button"
-          class="btn btn-primary btn-sm"
-          data-testid={`quick-save-webhook-${kind}`}
-          disabled={busy || !webhookOrKey.trim()}
-          onClick={() => void onRunAction('save_im_channel', {
-            kind,
-            secretPlaintext: webhookOrKey.trim(),
-            ...(signSec.trim() ? { signSecretPlaintext: signSec.trim() } : {}),
-            enabled: true,
-          }, 'Webhook 凭据已加密保存至 Vault')}
-        >
+      <div class="row-actions" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+        <button type="button" class="btn btn-ghost btn-sm" data-testid={`quick-save-dryrun-${kind}`} disabled={busy || (!webhookOrKey.trim() && !existing?.id)} onClick={() => void handleSaveAndTest('dry')}>
+          保存并预演
+        </button>
+        <button type="button" class="btn btn-soft btn-sm" data-testid={`quick-save-live-${kind}`} disabled={busy || (!webhookOrKey.trim() && !existing?.id)} onClick={() => void handleSaveAndTest('live')}>
+          保存并实发
+        </button>
+        <button type="button" class="btn btn-primary btn-sm" data-testid={`quick-save-webhook-${kind}`} disabled={busy || !webhookOrKey.trim()} onClick={() => void handleSaveAndTest('save')}>
           加密保存至本机 Vault
         </button>
       </div>
+      {receipt ? (
+        <div class="row-actions" data-testid="im-modal-receipt">
+          <span class={`pill pill-${receipt.status === 'sent' ? 'ok' : receipt.status === 'failed' ? 'error' : 'neutral'}`}>{receipt.status}</span>
+          <span class="row-sub">{receipt.error ? `${receipt.summary} · ${receipt.error}` : receipt.summary}</span>
+        </div>
+      ) : null}
     </div>
   )
 }
 
-/** Multi-IM 一键跳转控制台与扫码绑定引导弹窗。 */
+/** Multi-IM 一键跳转控制台、官方文档、扫码绑定与内联测试回执弹窗。 */
 export function ImOnboardingModal({
   target,
   busy,
@@ -247,11 +329,12 @@ export function ImOnboardingModal({
 }: ImOnboardingModalProps) {
   const [kit, setKit] = useState<ImOnboardingKit | null>(null)
 
-  const loadKit = async (appId?: string) => {
+  const loadKit = async (appId?: string, agentId?: string) => {
     if (!target) return
     const res = await onRunAction('get_im_onboarding_kit', {
       kind: target.desc.kind,
       ...(appId ?? target.existing?.appId ? { appId: appId ?? target.existing?.appId } : {}),
+      ...(agentId ? { agentId } : {}),
       ...(target.existing?.botUsername ? { botUsername: target.existing.botUsername } : {}),
     })
     if (res.onboardingKit) setKit(res.onboardingKit)
@@ -265,6 +348,7 @@ export function ImOnboardingModal({
   if (!target) return null
   const kind = target.desc.kind
   const consoleUrl = kit?.consoleUrl ?? target.desc.consoleUrl
+  const docsUrl = kit?.docsUrl ?? target.desc.docsUrl
   const consoleLabel = kit?.consoleLabel ?? target.desc.consoleLabel ?? `打开 ${target.desc.displayName} 控制台`
 
   return (
@@ -280,32 +364,28 @@ export function ImOnboardingModal({
 
         <div class="row-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
           <span class="pill pill-accent">{target.desc.authMode ?? 'webhook'}</span>
-          {consoleUrl ? (
-            <button
-              type="button"
-              class="btn btn-soft btn-sm"
-              data-testid={`im-modal-console-btn-${kind}`}
-              onClick={() => void onRunAction('open_external_url', { url: consoleUrl }, `已在系统浏览器中打开 ${consoleLabel}`)}
-            >
-              <Icon name="externalLink" size={13} />
-              <span>{consoleLabel}</span>
-            </button>
-          ) : null}
+          <div class="row-actions">
+            {docsUrl ? (
+              <button type="button" class="btn btn-ghost btn-sm" data-testid={`im-modal-docs-btn-${kind}`} onClick={() => void onRunAction('open_external_url', { url: docsUrl }, '已在浏览器打开官方接入文档')}>
+                官方文档
+              </button>
+            ) : null}
+            {consoleUrl ? (
+              <button type="button" class="btn btn-soft btn-sm" data-testid={`im-modal-console-btn-${kind}`} onClick={() => void onRunAction('open_external_url', { url: consoleUrl }, `已在系统浏览器中打开 ${consoleLabel}`)}>
+                <Icon name="externalLink" size={13} />
+                <span>{consoleLabel}</span>
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <ol style={{ margin: '2px 0', paddingLeft: '18px', fontSize: '12px', color: 'var(--ink-2)' }}>
           {(kit?.guideSteps ?? target.desc.setupSteps ?? []).map((s, i) => <li key={i}>{s}</li>)}
         </ol>
 
-        {kind === 'telegram' ? (
-          <TelegramGuideBody existing={target.existing} busy={busy} onRunAction={onRunAction} onToast={onToast} onBound={onClose} />
-        ) : null}
-        {kind === 'discord' || kind === 'slack' ? (
-          <DiscordOrSlackGuideBody kind={kind} kit={kit} existing={target.existing} busy={busy} onRunAction={onRunAction} onRefreshKit={id => void loadKit(id)} />
-        ) : null}
-        {kind === 'dingtalk' || kind === 'wecom' ? (
-          <WebhookQuickSaveBox kind={kind} busy={busy} onRunAction={onRunAction} />
-        ) : null}
+        {kind === 'telegram' ? <TelegramGuideBody existing={target.existing} busy={busy} onRunAction={onRunAction} onToast={onToast} onBound={onClose} /> : null}
+        {kind === 'discord' || kind === 'slack' ? <DiscordOrSlackGuideBody kind={kind} kit={kit} existing={target.existing} busy={busy} onRunAction={onRunAction} onRefreshKit={id => void loadKit(id)} /> : null}
+        {kind === 'dingtalk' || kind === 'wecom' ? <WebhookQuickSaveBox kind={kind} kit={kit} existing={target.existing} busy={busy} onRunAction={onRunAction} onRefreshKit={(id, ag) => void loadKit(id, ag)} /> : null}
       </div>
     </div>
   )

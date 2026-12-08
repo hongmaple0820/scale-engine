@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Drawer } from '../components/Drawer'
 import { Icon } from '../components/Icon'
+import { EmptyState } from '../components/StateNotice'
 import { Switch } from '../components/Switch'
 import type {
   AppActionResponse,
@@ -129,6 +130,72 @@ function FeishuQrModal({
   )
 }
 
+function ImChannelCard({
+  desc,
+  cfg,
+  busy,
+  onConfigure,
+  onGuide,
+  onOpenConsole,
+  onTest,
+}: {
+  desc: ChannelDescriptor
+  cfg?: ChannelConfigEntry
+  busy: boolean
+  onConfigure: (desc: ChannelDescriptor, existing?: ChannelConfigEntry) => void
+  onGuide: (desc: ChannelDescriptor, existing?: ChannelConfigEntry) => void
+  onOpenConsole: (url: string, label: string) => void
+  onTest: (ch: ChannelConfigEntry, dryRun: boolean) => void
+}) {
+  const isReadonly = desc.kind === 'wechat-readonly' || desc.capabilities?.readOnly
+  const label = desc.displayName ?? desc.name
+  const inbound = desc.supportsInboundCommands || desc.capabilities?.inbound
+  const outbound = desc.supportsOutbound || desc.capabilities?.outbound
+
+  return (
+    <div class="channel-card" data-testid={`im-channel-card-${desc.kind}`}>
+      <div>
+        <div class="row-actions" style={{ justifyContent: 'space-between' }}>
+          <span class="row-title">{label}</span>
+          <span class={`pill pill-${cfg?.enabled ? 'ok' : isReadonly ? 'accent' : 'neutral'}`}>
+            {isReadonly ? '只读情报' : cfg?.enabled ? '已启用' : '待配置'}
+          </span>
+        </div>
+        <div class="row-sub" style={{ marginTop: '6px' }}>{desc.description}</div>
+        <div class="row-actions" style={{ marginTop: '6px' }}>
+          {inbound ? <span class="pill pill-neutral">入站指令</span> : null}
+          {outbound ? <span class="pill pill-neutral">主动推送</span> : null}
+          {desc.supportsQrBind ? <span class="pill pill-accent">扫码 / OAuth 引导</span> : null}
+          {desc.supportsSignSecret ? <span class="pill pill-neutral">HMAC 加签</span> : null}
+        </div>
+        {cfg?.secretRef ? (
+          <div class="mono" style={{ marginTop: '6px' }}>{cfg.secretHint ? `加密凭据: ${cfg.secretHint}` : `引用: ${cfg.secretRef}`}</div>
+        ) : null}
+      </div>
+      <div class="row-actions" style={{ flexWrap: 'wrap' }}>
+        {!isReadonly ? (
+          <button type="button" class="btn btn-soft btn-sm" data-testid={`im-channel-guide-${desc.kind}`} disabled={busy} onClick={() => onGuide(desc, cfg)}>扫码 / 引导</button>
+        ) : null}
+        {!isReadonly ? (
+          <button type="button" class="btn btn-ghost btn-sm" data-testid={`im-channel-config-${desc.kind}`} onClick={() => onConfigure(desc, cfg)}>配置接入</button>
+        ) : null}
+        {desc.consoleUrl && !isReadonly ? (
+          <button type="button" class="btn btn-ghost btn-sm" data-testid={`im-channel-console-${desc.kind}`} onClick={() => onOpenConsole(desc.consoleUrl!, desc.consoleLabel ?? label)}>控制台</button>
+        ) : null}
+        {desc.docsUrl ? (
+          <button type="button" class="btn btn-ghost btn-sm" data-testid={`im-channel-docs-${desc.kind}`} onClick={() => onOpenConsole(desc.docsUrl!, `${label} 官方文档`)}>文档</button>
+        ) : null}
+        {cfg ? (
+          <button type="button" class="btn btn-soft btn-sm" data-testid={`im-channel-test-${cfg.id}`} disabled={busy} onClick={() => onTest(cfg, true)}>连通测试</button>
+        ) : null}
+        {cfg && !isReadonly ? (
+          <button type="button" class="btn btn-ghost btn-sm" data-testid={`im-channel-live-${cfg.id}`} disabled={busy} onClick={() => onTest(cfg, false)}>实发</button>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
 function MultiImMatrixPanel({
   descriptors,
   channels,
@@ -144,7 +211,7 @@ function MultiImMatrixPanel({
   onConfigure: (desc: ChannelDescriptor, existing?: ChannelConfigEntry) => void
   onGuide: (desc: ChannelDescriptor, existing?: ChannelConfigEntry) => void
   onOpenConsole: (url: string, label: string) => void
-  onTest: (ch: ChannelConfigEntry) => void
+  onTest: (ch: ChannelConfigEntry, dryRun: boolean) => void
 }) {
   return (
     <div class="card" data-testid="im-channels-matrix">
@@ -153,64 +220,18 @@ function MultiImMatrixPanel({
         <span class="pill pill-accent">AES-256-GCM 加密凭据 / 一键控制台与扫码引导</span>
       </div>
       <div class="channel-grid">
-        {descriptors.map(desc => {
-          const cfg = channels.find(c => c.kind === desc.kind)
-          const isReadonly = desc.kind === 'wechat-readonly' || desc.capabilities?.readOnly
-          const label = desc.displayName ?? desc.name
-          const inbound = desc.supportsInboundCommands || desc.capabilities?.inbound
-          const outbound = desc.supportsOutbound || desc.capabilities?.outbound
-          return (
-            <div key={desc.kind} class="channel-card" data-testid={`im-channel-card-${desc.kind}`}>
-              <div>
-                <div class="row-actions" style={{ justifyContent: 'space-between' }}>
-                  <span class="row-title">{label}</span>
-                  <span class={`pill pill-${cfg?.enabled ? 'ok' : isReadonly ? 'accent' : 'neutral'}`}>
-                    {isReadonly ? '只读情报' : cfg?.enabled ? '已启用' : '待配置'}
-                  </span>
-                </div>
-                <div class="row-sub" style={{ marginTop: '6px' }}>{desc.description}</div>
-                <div class="row-actions" style={{ marginTop: '6px' }}>
-                  {inbound ? <span class="pill pill-neutral">入站指令</span> : null}
-                  {outbound ? <span class="pill pill-neutral">主动推送</span> : null}
-                  {desc.supportsQrBind ? <span class="pill pill-accent">扫码 / OAuth 引导</span> : null}
-                  {desc.supportsSignSecret ? <span class="pill pill-neutral">HMAC 加签</span> : null}
-                </div>
-                {cfg?.secretRef ? (
-                  <div class="mono" style={{ marginTop: '6px' }}>
-                    {cfg.secretHint ? `加密凭据: ${cfg.secretHint}` : `引用: ${cfg.secretRef}`}
-                  </div>
-                ) : null}
-              </div>
-              <div class="row-actions">
-                {!isReadonly ? (
-                  <>
-                    <button type="button" class="btn btn-soft btn-sm" data-testid={`im-channel-guide-${desc.kind}`} disabled={busy} onClick={() => onGuide(desc, cfg)}>
-                      扫码 / 引导
-                    </button>
-                    <button type="button" class="btn btn-ghost btn-sm" data-testid={`im-channel-config-${desc.kind}`} onClick={() => onConfigure(desc, cfg)}>
-                      配置接入
-                    </button>
-                  </>
-                ) : null}
-                {desc.consoleUrl && !isReadonly ? (
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-sm"
-                    data-testid={`im-channel-console-${desc.kind}`}
-                    onClick={() => onOpenConsole(desc.consoleUrl!, desc.consoleLabel ?? label)}
-                  >
-                    控制台
-                  </button>
-                ) : null}
-                {cfg ? (
-                  <button type="button" class="btn btn-soft btn-sm" data-testid={`im-channel-test-${cfg.id}`} disabled={busy} onClick={() => onTest(cfg)}>
-                    连通测试
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          )
-        })}
+        {descriptors.map(desc => (
+          <ImChannelCard
+            key={desc.kind}
+            desc={desc}
+            cfg={channels.find(c => c.kind === desc.kind)}
+            busy={busy}
+            onConfigure={onConfigure}
+            onGuide={onGuide}
+            onOpenConsole={onOpenConsole}
+            onTest={onTest}
+          />
+        ))}
       </div>
     </div>
   )
@@ -337,6 +358,32 @@ function ImGovernanceAndScenariosPanel({
   )
 }
 
+function OutboxReceiptRow({ rec, busy, onRetry }: { rec: ImOutboxReceipt; busy: boolean; onRetry: (receiptId: string, dryRun: boolean) => void }) {
+  const ts = rec.createdAt ? new Date(rec.createdAt).toLocaleString() : ''
+  return (
+    <div class="row-card" data-testid="im-outbox-row">
+      <div class="row-main">
+        <div class="row-title">
+          <span class="pill pill-accent">{rec.kind}</span>
+          <span class={`pill pill-${rec.status === 'sent' ? 'ok' : rec.status === 'dry-run' ? 'neutral' : 'error'}`}>{rec.status}</span>
+          <span>{rec.summary}</span>
+          <span class="pill pill-neutral num">{`第 ${rec.attempts} 次`}</span>
+          {ts ? <span class="row-sub num">{ts}</span> : null}
+        </div>
+        <div class="row-sub mono">{rec.error ? `${rec.text} · 失败: ${rec.error}` : rec.text}</div>
+      </div>
+      <div class="row-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-testid={`im-outbox-retry-${rec.id}`} disabled={busy} onClick={() => onRetry(rec.id, true)}>
+          预演重试
+        </button>
+        <button type="button" class="btn btn-soft btn-sm" data-testid={`im-outbox-live-retry-${rec.id}`} disabled={busy} onClick={() => onRetry(rec.id, false)}>
+          实发重试
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function OutboxReceiptsPanel({
   receipts,
   busy,
@@ -344,7 +391,7 @@ function OutboxReceiptsPanel({
 }: {
   receipts: ImOutboxReceipt[]
   busy: boolean
-  onRetry: (receiptId: string) => void
+  onRetry: (receiptId: string, dryRun: boolean) => void
 }) {
   return (
     <div class="card" data-testid="im-outbox-panel">
@@ -354,28 +401,9 @@ function OutboxReceiptsPanel({
       </div>
       <div class="list">
         {receipts.length === 0 ? (
-          <div class="row-card"><span class="row-sub">暂无投递记录，点击通道卡片「连通测试」后会在此生成回执</span></div>
+          <EmptyState icon="send" title="暂无投递回执记录" description="在上方 IM 矩阵执行「连通测试」或「实发」后将在此记录每次回执与重试状态。" />
         ) : receipts.slice(0, 12).map(rec => (
-          <div key={rec.id} class="row-card" data-testid="im-outbox-row">
-            <div class="row-main">
-              <div class="row-title">
-                <span class="pill pill-accent">{rec.kind}</span>
-                <span class={`pill pill-${rec.status === 'sent' ? 'ok' : rec.status === 'dry-run' ? 'neutral' : 'error'}`}>{rec.status}</span>
-                <span>{rec.summary}</span>
-                <span class="pill pill-neutral num">{`第 ${rec.attempts} 次`}</span>
-              </div>
-              <div class="row-sub mono">{rec.error ? `${rec.text} · 失败: ${rec.error}` : rec.text}</div>
-            </div>
-            <button
-              type="button"
-              class="btn btn-ghost btn-sm"
-              data-testid={`im-outbox-retry-${rec.id}`}
-              disabled={busy}
-              onClick={() => onRetry(rec.id)}
-            >
-              重试投递
-            </button>
-          </div>
+          <OutboxReceiptRow key={rec.id} rec={rec} busy={busy} onRetry={onRetry} />
         ))}
       </div>
     </div>
@@ -536,16 +564,22 @@ export function ImChannelsSection({ imHub, busy, onRunAction, onToast }: ImChann
     void loadChats()
   }
 
-  const testChannel = async (ch: ChannelConfigEntry) => {
-    const res = await onRunAction('test_im_channel', { channelId: ch.id, dryRun: true })
+  const testChannel = async (ch: ChannelConfigEntry, dryRun = true) => {
+    if (!dryRun && typeof window !== 'undefined' && !window.confirm(`确认向 ${ch.name} (${ch.kind}) 发送真实测试消息吗？`)) return
+    const res = await onRunAction('test_im_channel', { channelId: ch.id, dryRun })
     const msg = res.dispatch?.summary ?? res.dispatch?.message
     if (msg) onToast(msg, res.dispatch?.ok ? 'ok' : 'error')
+  }
+
+  const retryOutbox = (receiptId: string, dryRun: boolean) => {
+    if (!dryRun && typeof window !== 'undefined' && !window.confirm('确认重新真实发送该 Outbox 消息吗？')) return
+    void onRunAction('retry_im_outbox', { receiptId, dryRun }, dryRun ? 'Outbox 已完成预演重试' : 'Outbox 已重新实发投递')
   }
 
   const saveAndMaybeTest = async (payload: Record<string, unknown>, testAfterSave: boolean) => {
     setConfigTarget(null)
     const saved = await onRunAction('save_im_channel', payload, 'IM 通道配置已安全保存')
-    if (testAfterSave && saved.channel?.id) await testChannel(saved.channel)
+    if (testAfterSave && saved.channel?.id) await testChannel(saved.channel, true)
   }
 
   const defaultChannel = imHub.channels[0]
@@ -564,16 +598,16 @@ export function ImChannelsSection({ imHub, busy, onRunAction, onToast }: ImChann
         onConfigure={(desc, existing) => setConfigTarget({ desc, existing })}
         onGuide={(desc, existing) => setGuideTarget({ desc, existing })}
         onOpenConsole={(url, label) => void onRunAction('open_external_url', { url }, `已在浏览器打开 ${label}`)}
-        onTest={ch => void testChannel(ch)}
+        onTest={(ch, dryRun) => void testChannel(ch, dryRun)}
       />
       <ImGovernanceAndScenariosPanel
         scenarios={imHub.scenarios} governance={imHub.governance} digest={digest} busy={busy}
         onToggleScenario={k => void onRunAction('save_im_scenarios', { scenarios: { [k]: !imHub.scenarios[k] } }, 'IM 场景策略已更新')}
         onSaveGovernance={policy => void onRunAction('save_im_governance', { policy }, 'IM 准入与托管策略已保存')}
         onPreviewDigest={() => void onRunAction('preview_daily_digest', {}).then(r => { if (r.digest) setDigest(r.digest) })}
-        onTestSend={() => defaultChannel ? void testChannel(defaultChannel) : void onRunAction('test_im_channel', { channelId: 'feishu-default', dryRun: true }, '已生成 dry-run 测试消息')}
+        onTestSend={() => defaultChannel ? void testChannel(defaultChannel, true) : void onRunAction('test_im_channel', { channelId: 'feishu-default', dryRun: true }, '已生成 dry-run 测试消息')}
       />
-      <OutboxReceiptsPanel receipts={imHub.outbox ?? []} busy={busy} onRetry={receiptId => void onRunAction('retry_im_outbox', { receiptId, dryRun: true }, 'Outbox 已重新触发投递')} />
+      <OutboxReceiptsPanel receipts={imHub.outbox ?? []} busy={busy} onRetry={retryOutbox} />
       <FeishuQrModal qr={qr} busy={busy} onPoll={() => void pollQr()} onClose={() => setQr(null)} />
       <ChannelConfigDrawer key={configTarget?.desc.kind ?? 'closed'} target={configTarget} busy={busy} onClose={() => setConfigTarget(null)} onSave={(p, t) => void saveAndMaybeTest(p, t)} />
       <ImOnboardingModal target={guideTarget} busy={busy} onClose={() => setGuideTarget(null)} onRunAction={onRunAction} onToast={onToast} />

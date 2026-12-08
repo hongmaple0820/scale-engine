@@ -11,6 +11,7 @@ import {
   readSync,
   statSync,
 } from 'node:fs'
+import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import type {
@@ -232,6 +233,98 @@ interface HostScanCollector {
   sessions: HostSessionSummary[]
 }
 
+const hostRequire = createRequire(import.meta.url)
+
+function queryReadOnlySqlite(dbPath: string, sql: string): Array<Record<string, unknown>> {
+  if (!isExistingFile(dbPath)) return []
+  try {
+    const sqlite = hostRequire('node:sqlite') as {
+      DatabaseSync: new (p: string, opts?: { readOnly?: boolean }) => { prepare: (s: string) => { all: () => Array<Record<string, unknown>> }; close: () => void }
+    }
+    const db = new sqlite.DatabaseSync(dbPath, { readOnly: true })
+    try { return db.prepare(sql).all() } finally { db.close() }
+  } catch {
+    try {
+      const Better = hostRequire('better-sqlite3') as new (p: string, opts?: { readonly?: boolean; fileMustExist?: boolean }) => {
+        prepare: (s: string) => { all: () => Array<Record<string, unknown>> }
+        close: () => void
+      }
+      const db = new Better(dbPath, { readonly: true, fileMustExist: true })
+      try { return db.prepare(sql).all() } finally { db.close() }
+    } catch {
+      return []
+    }
+  }
+}
+
+function listFilesNewestFirst(dirPath: string, ext: string, limit: number): Array<{ name: string; fullPath: string; mtimeMs: number }> {
+  if (!existsSync(dirPath)) return []
+  const items: Array<{ name: string; fullPath: string; mtimeMs: number }> = []
+  for (const name of readdirSync(dirPath)) {
+    if (!name.endsWith(ext)) continue
+    const fullPath = join(dirPath, name)
+    try {
+      const st = statSync(fullPath)
+      if (st.isFile()) items.push({ name, fullPath, mtimeMs: st.mtimeMs })
+    } catch {
+      // ignore stat failure
+    }
+  }
+  items.sort((a, b) => b.mtimeMs - a.mtimeMs)
+  return items.slice(0, limit)
+}
+
+function parseAntigravityWorkspaceUris(raw: unknown, homeDir: string): string[] {
+  if (typeof raw !== 'string' || !raw.trim()) return []
+  try {
+    const arr = JSON.parse(raw) as unknown
+    if (!Array.isArray(arr)) return []
+    const dirs: string[] = []
+    for (const item of arr) {
+      if (typeof item !== 'string') continue
+      for (const p of expandWorkspaceEntryPaths(item)) {
+        if (!isFilteredInternalDir(p, homeDir)) dirs.push(p)
+      }
+    }
+    return dirs
+  } catch {
+    return []
+  }
+}
+
+function readAntigravitySqliteSessions(
+  agyRoot: string,
+  homeDir: string,
+  presenceDir: string,
+  wsMap: Map<string, string>,
+): { sessions: HostSessionSummary[]; seenIds: Set<string> } {
+  const rows = queryReadOnlySqlite(
+    join(agyRoot, 'conversation_summaries.db'),
+    "SELECT conversation_id, title, workspace_uris, status, last_modified_time FROM conversation_summaries WHERE COALESCE(killed, 0) = 0 AND COALESCE(nesting_depth, 0) = 0 AND (parent_conversation_id IS NULL OR parent_conversation_id = '') ORDER BY last_modified_time DESC LIMIT 80",
+  )
+  const sessions: HostSessionSummary[] = []
+  const seenIds = new Set<string>()
+  for (const row of rows) {
+    const id = typeof row.conversation_id === 'string' ? row.conversation_id : ''
+    if (!id || seenIds.has(id)) continue
+    seenIds.add(id)
+    const dirs = parseAntigravityWorkspaceUris(row.workspace_uris, homeDir)
+    for (const d of dirs) wsMap.set(normalizeKey(d), d)
+    const wsPath = dirs[0]
+    const active = existsSync(join(presenceDir, `${id}.lock`)) || row.status === 'CASCADE_RUN_STATUS_RUNNING'
+    const rawTitle = typeof row.title === 'string' ? row.title.trim() : ''
+    sessions.push({
+      id,
+      hostId: 'antigravity',
+      title: rawTitle || (wsPath ? basename(wsPath) : `会话 ${id.slice(0, 8)}`),
+      ...(wsPath ? { workspacePath: wsPath, workspaceName: basename(wsPath) } : {}),
+      active,
+      updatedAt: safeIsoFromMs(row.last_modified_time),
+    })
+  }
+  return { sessions, seenIds }
+}
+
 function scanAntigravityHost(homeDir: string): HostScanCollector {
   const agyRoot = join(homeDir, '.gemini', 'antigravity')
   if (!existsSync(agyRoot)) return { detected: false, workspacePaths: [], sessions: [] }
@@ -239,53 +332,63 @@ function scanAntigravityHost(homeDir: string): HostScanCollector {
   const annDir = join(agyRoot, 'annotations')
   const brainDir = join(agyRoot, 'brain')
   const presenceDir = join(agyRoot, 'presence')
-  const files = existsSync(annDir)
-    ? readdirSync(annDir).filter(f => f.endsWith('.pbtxt')).slice(0, 60)
-    : []
-
-  const sessions: HostSessionSummary[] = []
   const workspaceSet = new Map<string, string>()
+  const sqlResult = readAntigravitySqliteSessions(agyRoot, homeDir, presenceDir, workspaceSet)
+  const sessions = [...sqlResult.sessions]
+  const pbFiles = listFilesNewestFirst(annDir, '.pbtxt', 60)
 
-  for (const file of files) {
-    const id = file.replace(/\.pbtxt$/, '')
+  for (const item of pbFiles) {
+    const id = item.name.replace(/\.pbtxt$/, '')
     let rawPb = ''
-    try {
-      rawPb = readFileSync(join(annDir, file), 'utf-8')
-    } catch {
-      continue
-    }
+    try { rawPb = readFileSync(item.fullPath, 'utf-8') } catch { continue }
     const titleMatch = /title:\s*"([^"]*)"/.exec(rawPb)
     const timeMatch = /last_user_view_time:\s*\{\s*seconds:\s*(\d+)/.exec(rawPb)
     const transcriptPath = join(brainDir, id, '.system_generated', 'logs', 'transcript.jsonl')
     const dirs = extractAntigravityWorkspacesFromHead(readHeadBytes(transcriptPath, 8192))
       .filter(d => !isFilteredInternalDir(d, homeDir))
     for (const dir of dirs) workspaceSet.set(normalizeKey(dir), dir)
-    // Windows 下绝不读取 presence/*.lock 内容，仅以 existsSync 判断会话是否活跃
-    const active = existsSync(join(presenceDir, `${id}.lock`))
+    if (sqlResult.seenIds.has(id)) continue
     const wsPath = dirs[0]
     sessions.push({
       id,
       hostId: 'antigravity',
       title: titleMatch?.[1]?.trim() || (wsPath ? basename(wsPath) : `会话 ${id.slice(0, 8)}`),
       ...(wsPath ? { workspacePath: wsPath, workspaceName: basename(wsPath) } : {}),
-      active,
-      updatedAt: safeIsoFromEpochSec(timeMatch?.[1]),
+      active: existsSync(join(presenceDir, `${id}.lock`)),
+      updatedAt: safeIsoFromEpochSec(timeMatch?.[1]) ?? new Date(item.mtimeMs).toISOString(),
     })
   }
 
   sessions.sort((a, b) => Number(b.active) - Number(a.active) || (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
-  return {
-    detected: true,
-    workspacePaths: [...workspaceSet.values()],
-    sessions: sessions.slice(0, 25),
-  }
+  return { detected: true, workspacePaths: [...workspaceSet.values()], sessions: sessions.slice(0, 30) }
 }
 
-function collectDshOverviewSessions(dshRoot: string, homeDir: string): {
-  sessions: HostSessionSummary[]
-  seenIds: Set<string>
-  workspacePaths: string[]
+function resolveDshStorageWorkspaces(dshRoot: string, homeDir: string, wsMap: Map<string, string>): {
+  archivedIds: Set<string>
+  sessionToWsPath: Map<string, string>
 } {
+  const archivedIds = new Set<string>()
+  const sessionToWsPath = new Map<string, string>()
+  const storageJson = safeReadJson<{
+    global?: { archivedSessionIds?: string[] }
+    tables?: { workspaces?: Record<string, { path?: string; sessionIds?: string[] }> }
+  }>(join(dshRoot, 'storages', 'workspace.json'))
+  for (const id of storageJson?.global?.archivedSessionIds ?? []) archivedIds.add(id)
+  for (const ws of Object.values(storageJson?.tables?.workspaces ?? {})) {
+    if (!ws.path || !isExistingDirectory(ws.path) || isFilteredInternalDir(ws.path, homeDir)) continue
+    const abs = resolve(ws.path)
+    wsMap.set(normalizeKey(abs), abs)
+    for (const sid of ws.sessionIds ?? []) sessionToWsPath.set(sid, abs)
+  }
+  return { archivedIds, sessionToWsPath }
+}
+
+function collectDshOverviewSessions(
+  dshRoot: string,
+  homeDir: string,
+  archivedIds: Set<string>,
+  sessionToWsPath: Map<string, string>,
+): { sessions: HostSessionSummary[]; seenIds: Set<string>; workspacePaths: string[] } {
   const cacheDir = join(dshRoot, 'storages', 'dsh-context', 'overview-cache.v3')
   const sessions: HostSessionSummary[] = []
   const seenIds = new Set<string>()
@@ -300,16 +403,15 @@ function collectDshOverviewSessions(dshRoot: string, homeDir: string): {
       const facts = mat?.facts ?? {}
       if (facts.origin === 'subagent' || facts.parentSession) continue
       const id = typeof facts.id === 'string' ? facts.id : ''
-      if (!id || seenIds.has(id)) continue
+      if (!id || seenIds.has(id) || archivedIds.has(id)) continue
       seenIds.add(id)
       const values = mat?.values ?? {}
       const timeline = values.contextTimeline as { model?: string; provider?: string; lastUser?: string } | undefined
       const listMeta = values.sessionListMetadata as { lastPromptAt?: number } | undefined
       const identity = item.identity as { mtimeMs?: number } | undefined
       const rawCwd = typeof facts.cwd === 'string' ? facts.cwd.trim() : ''
-      const wsPath = rawCwd && isExistingDirectory(rawCwd) && !isFilteredInternalDir(rawCwd, homeDir)
-        ? resolve(rawCwd)
-        : undefined
+      const resolvedCwd = rawCwd && isExistingDirectory(rawCwd) && !isFilteredInternalDir(rawCwd, homeDir) ? resolve(rawCwd) : undefined
+      const wsPath = resolvedCwd ?? sessionToWsPath.get(id)
       if (wsPath) workspaces.set(normalizeKey(wsPath), wsPath)
       const title = typeof values.title === 'string' && values.title.trim()
         ? values.title.trim()
@@ -334,60 +436,75 @@ function scanDshHost(homeDir: string): HostScanCollector {
   if (!existsSync(dshRoot)) return { detected: false, workspacePaths: [], sessions: [] }
 
   const wsMap = new Map<string, string>()
-  const projJson = safeReadJson<{ projects?: Array<{ workspacePath?: string }> }>(
-    join(dshRoot, 'ai-team', 'desktop', 'projects.json'),
-  )
+  const projJson = safeReadJson<{ projects?: Array<{ workspacePath?: string }> }>(join(dshRoot, 'ai-team', 'desktop', 'projects.json'))
   for (const p of projJson?.projects ?? []) {
     if (p.workspacePath && isExistingDirectory(p.workspacePath) && !isFilteredInternalDir(p.workspacePath, homeDir)) {
       const abs = resolve(p.workspacePath)
       wsMap.set(normalizeKey(abs), abs)
     }
   }
-
-  const overview = collectDshOverviewSessions(dshRoot, homeDir)
+  const storage = resolveDshStorageWorkspaces(dshRoot, homeDir, wsMap)
+  const overview = collectDshOverviewSessions(dshRoot, homeDir, storage.archivedIds, storage.sessionToWsPath)
   for (const ws of overview.workspacePaths) wsMap.set(normalizeKey(ws), ws)
   const sessions = [...overview.sessions]
 
-  const projCacheDir = join(dshRoot, 'storages', 'session_projcache', 'sessions')
-  if (existsSync(projCacheDir)) {
-    const files = readdirSync(projCacheDir).filter(f => f.endsWith('.json')).slice(0, 40)
-    for (const file of files) {
-      const id = file.replace(/\.json$/, '')
-      if (overview.seenIds.has(id)) continue
-      const parsed = safeReadJson<{
-        record?: {
-          identity?: { cwd?: string; createdAt?: number }
-          rows?: { turnOutline?: { val?: { turns?: Array<{ prompt?: string }> } } }
-        }
-      }>(join(projCacheDir, file))
-      const cwd = parsed?.record?.identity?.cwd?.trim()
-      const wsPath = cwd && isExistingDirectory(cwd) && !isFilteredInternalDir(cwd, homeDir) ? resolve(cwd) : undefined
-      if (wsPath) wsMap.set(normalizeKey(wsPath), wsPath)
-      const firstPrompt = parsed?.record?.rows?.turnOutline?.val?.turns?.[0]?.prompt?.trim()
-      sessions.push({
-        id,
-        hostId: 'dsh',
-        title: firstPrompt ? firstPrompt.slice(0, 80) : (wsPath ? basename(wsPath) : `DSH 会话 ${id.slice(0, 8)}`),
-        ...(wsPath ? { workspacePath: wsPath, workspaceName: basename(wsPath) } : {}),
-        active: false,
-        updatedAt: safeIsoFromMs(parsed?.record?.identity?.createdAt),
-      })
-    }
+  const projCacheFiles = listFilesNewestFirst(join(dshRoot, 'storages', 'session_projcache', 'sessions'), '.json', 40)
+  for (const item of projCacheFiles) {
+    const id = item.name.replace(/\.json$/, '')
+    if (overview.seenIds.has(id) || storage.archivedIds.has(id)) continue
+    const parsed = safeReadJson<{
+      record?: { identity?: { cwd?: string; createdAt?: number }; rows?: { turnOutline?: { val?: { turns?: Array<{ prompt?: string }> } } } }
+    }>(item.fullPath)
+    const cwd = parsed?.record?.identity?.cwd?.trim()
+    const resolvedCwd = cwd && isExistingDirectory(cwd) && !isFilteredInternalDir(cwd, homeDir) ? resolve(cwd) : undefined
+    const wsPath = resolvedCwd ?? storage.sessionToWsPath.get(id)
+    if (wsPath) wsMap.set(normalizeKey(wsPath), wsPath)
+    const firstPrompt = parsed?.record?.rows?.turnOutline?.val?.turns?.[0]?.prompt?.trim()
+    sessions.push({
+      id,
+      hostId: 'dsh',
+      title: firstPrompt ? firstPrompt.slice(0, 80) : (wsPath ? basename(wsPath) : `DSH 会话 ${id.slice(0, 8)}`),
+      ...(wsPath ? { workspacePath: wsPath, workspaceName: basename(wsPath) } : {}),
+      active: false,
+      updatedAt: safeIsoFromMs(parsed?.record?.identity?.createdAt ?? item.mtimeMs),
+    })
   }
 
   sessions.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
-  return {
-    detected: true,
-    workspacePaths: [...wsMap.values()],
-    sessions: sessions.slice(0, 25),
+  return { detected: true, workspacePaths: [...wsMap.values()], sessions: sessions.slice(0, 30) }
+}
+
+function parseClaudeJsonlMeta(filePath: string, homeDir: string): { cwd?: string; title?: string } {
+  const head = readHeadBytes(filePath, 6144)
+  if (!head) return {}
+  let cwd: string | undefined
+  let title: string | undefined
+  for (const line of head.split(/\r?\n/)) {
+    if (!line.trim()) continue
+    try {
+      const obj = JSON.parse(line) as { cwd?: string; type?: string; message?: { content?: unknown } }
+      if (!cwd && typeof obj.cwd === 'string' && isExistingDirectory(obj.cwd) && !isFilteredInternalDir(obj.cwd, homeDir)) {
+        cwd = resolve(obj.cwd)
+      }
+      if (!title && obj.type === 'user' && obj.message?.content) {
+        const raw = typeof obj.message.content === 'string' ? obj.message.content : ''
+        if (raw.trim()) title = raw.trim().slice(0, 72)
+      }
+      if (cwd && title) break
+    } catch {
+      // ignore truncated jsonl line
+    }
   }
+  return { cwd, title }
 }
 
 function scanClaudeCodeHost(homeDir: string): HostScanCollector {
   const cfgPath = join(homeDir, '.claude.json')
   const projectsDir = join(homeDir, '.claude', 'projects')
-  const detected = existsSync(cfgPath) || existsSync(projectsDir)
-  if (!detected) return { detected: false, workspacePaths: [], sessions: [] }
+  const sessionsDir = join(homeDir, '.claude', 'sessions')
+  if (!existsSync(cfgPath) && !existsSync(projectsDir) && !existsSync(sessionsDir)) {
+    return { detected: false, workspacePaths: [], sessions: [] }
+  }
 
   const wsMap = new Map<string, string>()
   const cfg = safeReadJson<{ projects?: Record<string, unknown> }>(cfgPath)
@@ -398,29 +515,68 @@ function scanClaudeCodeHost(homeDir: string): HostScanCollector {
     }
   }
   const sessions: HostSessionSummary[] = []
+  for (const sFile of listFilesNewestFirst(sessionsDir, '.json', 15)) {
+    const info = safeReadJson<{ sessionId?: string; cwd?: string; startedAt?: number; name?: string }>(sFile.fullPath)
+    if (!info?.sessionId) continue
+    const wsPath = info.cwd && isExistingDirectory(info.cwd) && !isFilteredInternalDir(info.cwd, homeDir) ? resolve(info.cwd) : undefined
+    if (wsPath) wsMap.set(normalizeKey(wsPath), wsPath)
+    sessions.push({
+      id: info.sessionId,
+      hostId: 'claude-code',
+      title: info.name?.trim() || (wsPath ? basename(wsPath) : `Claude 会话 ${info.sessionId.slice(0, 8)}`),
+      ...(wsPath ? { workspacePath: wsPath, workspaceName: basename(wsPath) } : {}),
+      active: true,
+      updatedAt: safeIsoFromMs(info.startedAt ?? sFile.mtimeMs),
+    })
+  }
   if (existsSync(projectsDir)) {
-    for (const entry of readdirSync(projectsDir, { withFileTypes: true }).slice(0, 20)) {
+    for (const entry of readdirSync(projectsDir, { withFileTypes: true }).slice(0, 25)) {
       if (!entry.isDirectory()) continue
-      const dir = join(projectsDir, entry.name)
-      const jsonls = readdirSync(dir).filter(f => f.endsWith('.jsonl')).slice(0, 5)
-      for (const file of jsonls) {
-        let mtimeIso: string | undefined
-        try {
-          mtimeIso = statSync(join(dir, file)).mtime.toISOString()
-        } catch {
-          mtimeIso = undefined
-        }
+      for (const jf of listFilesNewestFirst(join(projectsDir, entry.name), '.jsonl', 6)) {
+        const meta = parseClaudeJsonlMeta(jf.fullPath, homeDir)
+        if (meta.cwd) wsMap.set(normalizeKey(meta.cwd), meta.cwd)
         sessions.push({
-          id: file.replace(/\.jsonl$/, ''),
+          id: jf.name.replace(/\.jsonl$/, ''),
           hostId: 'claude-code',
-          title: `Claude 会话 (${entry.name})`,
+          title: meta.title || (meta.cwd ? basename(meta.cwd) : `Claude 会话 (${entry.name})`),
+          ...(meta.cwd ? { workspacePath: meta.cwd, workspaceName: basename(meta.cwd) } : {}),
           active: false,
-          updatedAt: mtimeIso,
+          updatedAt: new Date(jf.mtimeMs).toISOString(),
         })
       }
     }
   }
-  return { detected: true, workspacePaths: [...wsMap.values()], sessions: sessions.slice(0, 20) }
+  sessions.sort((a, b) => Number(b.active) - Number(a.active) || (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
+  return { detected: true, workspacePaths: [...wsMap.values()], sessions: sessions.slice(0, 25) }
+}
+
+function collectCodexSessionFiles(dir: string, depth: number, out: Array<{ name: string; fullPath: string; mtimeMs: number }>): void {
+  if (depth > 3 || !existsSync(dir)) return
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) collectCodexSessionFiles(full, depth + 1, out)
+    else if (entry.isFile() && entry.name.endsWith('.jsonl')) {
+      try { out.push({ name: entry.name, fullPath: full, mtimeMs: statSync(full).mtimeMs }) } catch { /* ignore */ }
+    }
+  }
+}
+
+function parseCodexSessionMeta(filePath: string, homeDir: string): { id?: string; cwd?: string; timestamp?: string } {
+  const head = readHeadBytes(filePath, 4096)
+  for (const line of head.split(/\r?\n/)) {
+    if (!line.trim()) continue
+    try {
+      const obj = JSON.parse(line) as { type?: string; payload?: { id?: string; cwd?: string; timestamp?: string } }
+      if (obj.type === 'session_meta' && obj.payload) {
+        const raw = obj.payload.cwd
+        const cwd = raw && isExistingDirectory(raw) && !isFilteredInternalDir(raw, homeDir) ? resolve(raw) : undefined
+        return { id: obj.payload.id, cwd, timestamp: obj.payload.timestamp }
+      }
+    } catch {
+      // ignore invalid jsonl line
+    }
+  }
+  return {}
 }
 
 function scanCodexHost(homeDir: string): HostScanCollector {
@@ -432,19 +588,33 @@ function scanCodexHost(homeDir: string): HostScanCollector {
   if (existsSync(cfgPath)) {
     try {
       const toml = readFileSync(cfgPath, 'utf-8')
-      const matches = toml.matchAll(/^\[projects\."([^"]+)"\]/gm)
-      for (const m of matches) {
+      for (const m of toml.matchAll(/^\[projects\.["']([^"']+)["']\]/gm)) {
         const raw = m[1].replace(/\\\\/g, '\\')
         if (isExistingDirectory(raw) && !isFilteredInternalDir(raw, homeDir)) {
           const abs = resolve(raw)
           wsMap.set(normalizeKey(abs), abs)
         }
       }
-    } catch {
-      // ignore unreadable codex config
-    }
+    } catch { /* ignore unreadable codex config */ }
   }
-  return { detected: true, workspacePaths: [...wsMap.values()], sessions: [] }
+  const files: Array<{ name: string; fullPath: string; mtimeMs: number }> = []
+  collectCodexSessionFiles(join(codexRoot, 'sessions'), 0, files)
+  files.sort((a, b) => b.mtimeMs - a.mtimeMs)
+  const sessions: HostSessionSummary[] = []
+  for (const sf of files.slice(0, 20)) {
+    const meta = parseCodexSessionMeta(sf.fullPath, homeDir)
+    if (meta.cwd) wsMap.set(normalizeKey(meta.cwd), meta.cwd)
+    const sid = meta.id ?? sf.name.replace(/\.jsonl$/, '')
+    sessions.push({
+      id: sid,
+      hostId: 'codex',
+      title: meta.cwd ? `Codex · ${basename(meta.cwd)}` : `Codex 会话 ${sid.slice(0, 8)}`,
+      ...(meta.cwd ? { workspacePath: meta.cwd, workspaceName: basename(meta.cwd) } : {}),
+      active: false,
+      updatedAt: safeIsoFromMs(meta.timestamp) ?? new Date(sf.mtimeMs).toISOString(),
+    })
+  }
+  return { detected: true, workspacePaths: [...wsMap.values()], sessions }
 }
 
 function collectIdeStorageCandidates(userDir: string): string[] {

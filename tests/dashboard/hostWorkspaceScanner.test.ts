@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import Database from 'better-sqlite3'
 import { decodeFileUriToPath, detectCurrentAgentHost, scanHostDiscovery, scanHostWorkspaces } from '../../src/dashboard/HostWorkspaceScanner.js'
 
 let tmpRoot: string
@@ -178,5 +179,79 @@ describe('HostWorkspaceScanner', () => {
     const codeGroup = snap.hosts.find(h => h.hostId === 'vscode')
     expect(codeGroup?.workspaces.map(w => resolve(w.projectDir))).toContain(resolve(multiA))
     expect(codeGroup?.workspaces.map(w => resolve(w.projectDir))).toContain(resolve(multiB))
+  })
+
+  it('reads Antigravity SQLite conversation_summaries, DSH workspace.json, Claude jsonl cwd, and Codex sessions', () => {
+    const sqlRepo = join(tmpRoot, 'sql-agy-repo')
+    const dshJsonRepo = join(tmpRoot, 'dsh-ws-json-repo')
+    const claudeRepo = join(tmpRoot, 'claude-jsonl-repo')
+    const codexRepo = join(tmpRoot, 'codex-sess-repo')
+    const codexTomlRepo = join(tmpRoot, 'codex-toml-repo')
+    for (const d of [sqlRepo, dshJsonRepo, claudeRepo, codexRepo, codexTomlRepo]) mkdirSync(d, { recursive: true })
+
+    // 1. Antigravity conversation_summaries.db
+    const agyRoot = join(tmpHome, '.gemini', 'antigravity')
+    mkdirSync(agyRoot, { recursive: true })
+    const db = new Database(join(agyRoot, 'conversation_summaries.db'))
+    db.exec(`CREATE TABLE conversation_summaries (conversation_id TEXT, title TEXT, workspace_uris TEXT, status TEXT, last_modified_time INTEGER, parent_conversation_id TEXT, nesting_depth INTEGER, killed INTEGER)`)
+    const sqlUri = `file:///${resolve(sqlRepo).replace(/\\/g, '/').replace(/^([a-zA-Z]):/, (_, d: string) => `${d}%3A`)}`
+    db.prepare('INSERT INTO conversation_summaries VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run('conv-main-1', '主对话 SQLite', JSON.stringify([sqlUri]), 'CASCADE_RUN_STATUS_RUNNING', Date.now(), '', 0, 0)
+    db.prepare('INSERT INTO conversation_summaries VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run('conv-sub-1', '子对话不应展示', JSON.stringify([sqlUri]), 'CASCADE_RUN_STATUS_IDLE', Date.now(), 'conv-main-1', 1, 0)
+    db.close()
+
+    // 2. DSH workspace.json + archivedSessionIds filtering
+    const dshStorages = join(tmpHome, '.dsh', 'storages')
+    mkdirSync(join(dshStorages, 'session_projcache', 'sessions'), { recursive: true })
+    writeFileSync(join(dshStorages, 'workspace.json'), JSON.stringify({
+      global: { archivedSessionIds: ['dsh-archived-1'] },
+      tables: {
+        workspaces: {
+          ws1: { path: dshJsonRepo, title: 'DSH WS', sessionIds: ['dsh-mapped-1', 'dsh-archived-1'] },
+        },
+      },
+    }), 'utf-8')
+    writeFileSync(join(dshStorages, 'session_projcache', 'sessions', 'dsh-mapped-1.json'), JSON.stringify({
+      record: { identity: { createdAt: Date.now() }, rows: { turnOutline: { val: { turns: [{ prompt: '通过 sessionIds 映射目录' }] } } } },
+    }), 'utf-8')
+    writeFileSync(join(dshStorages, 'session_projcache', 'sessions', 'dsh-archived-1.json'), JSON.stringify({
+      record: { identity: { createdAt: Date.now() }, rows: { turnOutline: { val: { turns: [{ prompt: '已归档会话' }] } } } },
+    }), 'utf-8')
+
+    // 3. Claude Code projects/*.jsonl + sessions/*.json
+    const claudeProjDir = join(tmpHome, '.claude', 'projects', 'demo-slug')
+    mkdirSync(claudeProjDir, { recursive: true })
+    writeFileSync(join(claudeProjDir, 'claude-s1.jsonl'), [
+      JSON.stringify({ cwd: claudeRepo, type: 'user', message: { content: 'Fix workspace discovery in Studio' } }),
+    ].join('\n'), 'utf-8')
+
+    // 4. Codex config.toml single-quoted project + sessions/**/*.jsonl
+    const codexSessDir = join(tmpHome, '.codex', 'sessions', '2026', '12', '08')
+    mkdirSync(codexSessDir, { recursive: true })
+    writeFileSync(join(tmpHome, '.codex', 'config.toml'), `[projects.'${codexTomlRepo}']\ntrust_level = "trusted"\n`, 'utf-8')
+    writeFileSync(join(codexSessDir, 'rollout-1.jsonl'), JSON.stringify({
+      type: 'session_meta',
+      payload: { id: 'codex-s1', cwd: codexRepo, timestamp: '2026-12-08T10:00:00.000Z' },
+    }) + '\n', 'utf-8')
+
+    const snap = scanHostDiscovery({ homeDir: tmpHome, appDataDir: tmpAppData })
+
+    const agy = snap.hosts.find(h => h.hostId === 'antigravity')
+    expect(agy?.workspaces.map(w => resolve(w.projectDir))).toContain(resolve(sqlRepo))
+    expect(agy?.sessions.map(s => s.id)).toEqual(['conv-main-1'])
+    expect(agy?.sessions[0]?.active).toBe(true)
+
+    const dsh = snap.hosts.find(h => h.hostId === 'dsh')
+    expect(dsh?.workspaces.map(w => resolve(w.projectDir))).toContain(resolve(dshJsonRepo))
+    expect(dsh?.sessions.map(s => s.id)).toEqual(['dsh-mapped-1'])
+    expect(resolve(dsh?.sessions[0]?.workspacePath ?? '')).toBe(resolve(dshJsonRepo))
+
+    const claude = snap.hosts.find(h => h.hostId === 'claude-code')
+    expect(claude?.workspaces.map(w => resolve(w.projectDir))).toContain(resolve(claudeRepo))
+    expect(claude?.sessions[0]?.title).toContain('Fix workspace discovery')
+
+    const codex = snap.hosts.find(h => h.hostId === 'codex')
+    expect(codex?.workspaces.map(w => resolve(w.projectDir))).toContain(resolve(codexRepo))
+    expect(codex?.workspaces.map(w => resolve(w.projectDir))).toContain(resolve(codexTomlRepo))
+    expect(codex?.sessions.map(s => s.id)).toContain('codex-s1')
   })
 })

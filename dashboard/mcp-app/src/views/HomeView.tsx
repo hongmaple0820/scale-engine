@@ -34,6 +34,79 @@ async function copyText(text: string): Promise<boolean> {
   return false
 }
 
+interface InboxAlertEntry {
+  id: string
+  badge: string
+  badgeTone: 'error' | 'warn'
+  title: string
+  sub: string
+  actionLabel: string
+  onAction: () => void
+  secondaryLabel?: string
+  onSecondary?: () => void
+}
+
+function InboxRowItem({ item, busy }: { item: InboxAlertEntry; busy: boolean }) {
+  return (
+    <div class="row-card">
+      <div class="row-main">
+        <div class="row-title"><span class={`pill pill-${item.badgeTone}`}>{item.badge}</span><span>{item.title}</span></div>
+        <div class="row-sub mono">{item.sub}</div>
+      </div>
+      <div class="row-actions">
+        <button type="button" class="btn btn-soft btn-sm" disabled={busy} onClick={item.onAction}>{item.actionLabel}</button>
+        {item.secondaryLabel && item.onSecondary ? (
+          <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={item.onSecondary}>{item.secondaryLabel}</button>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+function buildInboxAlerts(
+  state: StudioAppState,
+  onOpenShield: (query?: string) => void,
+  onNavigate: (domain: WorkspaceDomainId, subTab?: string) => void,
+  onPreviewHeal: (checkIds?: string[]) => void,
+  onDecideApproval: (approvalId: string, approve: boolean) => void,
+): InboxAlertEntry[] {
+  const items: InboxAlertEntry[] = []
+  for (const t of state.workflow.tasks.filter(x => x.status === 'blocked' || x.status === 'failed')) {
+    items.push({ id: `task-${t.taskId}`, badge: t.status, badgeTone: 'error', title: t.name, sub: t.taskId, actionLabel: '查看 Shield', onAction: () => onOpenShield(t.taskId) })
+  }
+  for (const ap of (state.contentStudio?.approvals ?? []).filter(a => a.status === 'pending')) {
+    items.push({
+      id: `ap-${ap.id}`,
+      badge: '内容费用审批',
+      badgeTone: 'warn',
+      title: ap.taskId,
+      sub: ap.estimatedCny !== undefined && ap.estimatedCny !== null ? `预估费用 ¥${ap.estimatedCny}` : '未知定价，需人工放行',
+      actionLabel: '批准',
+      onAction: () => onDecideApproval(ap.id, true),
+      secondaryLabel: '驳回',
+      onSecondary: () => onDecideApproval(ap.id, false),
+    })
+  }
+  for (const cand of state.evolution.candidates.filter(c => c.status === 'pending-review')) {
+    items.push({ id: `evo-${cand.id}`, badge: '进化待审', badgeTone: 'warn', title: cand.title, sub: `${cand.category} · 命中 ${cand.hitCount} 次`, actionLabel: '去审核', onAction: () => onNavigate('channels-governance', 'evolution') })
+  }
+  for (const r of (state.imHub?.outbox ?? []).filter(x => x.status === 'failed')) {
+    items.push({ id: `out-${r.id}`, badge: 'IM 投递失败', badgeTone: 'error', title: `[${r.kind}] ${r.text}`, sub: r.error ?? r.summary, actionLabel: '去重试', onAction: () => onNavigate('channels-governance', 'channels') })
+  }
+  for (const chk of state.health.checks.filter(c => c.status !== 'ok')) {
+    items.push({
+      id: `chk-${chk.id}`,
+      badge: chk.tier,
+      badgeTone: 'warn',
+      title: chk.title,
+      sub: chk.summary,
+      actionLabel: chk.autoHealable ? '预览修复' : '去处理',
+      onAction: () => chk.autoHealable ? onPreviewHeal([chk.id]) : onNavigate('channels-governance', chk.actionTab === 'overview' ? 'standards' : chk.actionTab),
+    })
+  }
+  return items
+}
+
 function ActionableInboxPanel({
   state,
   busy,
@@ -49,12 +122,10 @@ function ActionableInboxPanel({
   onPreviewHeal: (checkIds?: string[]) => void
   onDecideApproval: (approvalId: string, approve: boolean) => void
 }) {
-  const blockedTasks = state.workflow.tasks.filter(t => t.status === 'blocked' || t.status === 'failed')
-  const pendingEvo = state.evolution.candidates.filter(c => c.status === 'pending-review')
-  const pendingMedia = (state.contentStudio?.approvals ?? []).filter(a => a.status === 'pending')
-  const failedOutbox = (state.imHub?.outbox ?? []).filter(r => r.status === 'failed')
-  const warnChecks = state.health.checks.filter(c => c.status !== 'ok')
-  const totalCount = blockedTasks.length + pendingEvo.length + pendingMedia.length + failedOutbox.length + warnChecks.length
+  const [expanded, setExpanded] = useState(false)
+  const alerts = buildInboxAlerts(state, onOpenShield, onNavigate, onPreviewHeal, onDecideApproval)
+  const totalCount = alerts.length
+  const visible = expanded ? alerts : alerts.slice(0, 4)
 
   if (totalCount === 0) {
     return (
@@ -73,63 +144,17 @@ function ActionableInboxPanel({
     <div class="card" data-testid="actionable-inbox" data-quiet="false">
       <div class="card-head">
         <div class="row-actions">
-          <h3 class="card-title">1. 现在需要你处理</h3>
+          <h3 class="card-title">现在需要你处理</h3>
           <span class="pill pill-warn num">{`${totalCount} 项待拍板`}</span>
         </div>
+        {totalCount > 4 ? (
+          <button type="button" class="btn btn-ghost btn-sm" data-testid="inbox-expand-btn" onClick={() => setExpanded(e => !e)}>
+            {expanded ? '收起' : `展开其余 ${totalCount - 4} 项`}
+          </button>
+        ) : null}
       </div>
       <div class="list">
-        {blockedTasks.map(task => (
-          <div key={task.taskId} class="row-card">
-            <div class="row-main">
-              <div class="row-title"><span class="pill pill-error">{task.status}</span><span>{task.name}</span></div>
-              <div class="row-sub mono">{task.taskId}</div>
-            </div>
-            <button type="button" class="btn btn-danger btn-sm" onClick={() => onOpenShield(task.taskId)}>查看 Shield</button>
-          </div>
-        ))}
-        {pendingMedia.map(ap => (
-          <div key={ap.id} class="row-card">
-            <div class="row-main">
-              <div class="row-title"><span class="pill pill-warn">内容费用审批</span><span class="mono">{ap.taskId}</span></div>
-              <div class="row-sub">{ap.estimatedCny !== undefined && ap.estimatedCny !== null ? `预估费用 ¥${ap.estimatedCny}` : '未知定价，需人工放行'}</div>
-            </div>
-            <div class="row-actions">
-              <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => onDecideApproval(ap.id, true)}>批准</button>
-              <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => onDecideApproval(ap.id, false)}>驳回</button>
-            </div>
-          </div>
-        ))}
-        {pendingEvo.map(cand => (
-          <div key={cand.id} class="row-card">
-            <div class="row-main">
-              <div class="row-title"><span class="pill pill-warn">进化待审</span><span>{cand.title}</span></div>
-              <div class="row-sub mono">{`${cand.category} · 命中 ${cand.hitCount} 次`}</div>
-            </div>
-            <button type="button" class="btn btn-ghost btn-sm" onClick={() => onNavigate('channels-governance', 'evolution')}>去审核</button>
-          </div>
-        ))}
-        {failedOutbox.map(r => (
-          <div key={r.id} class="row-card">
-            <div class="row-main">
-              <div class="row-title"><span class="pill pill-error">IM 投递失败</span><span>{`[${r.kind}] ${r.text}`}</span></div>
-              <div class="row-sub">{r.error ?? r.summary}</div>
-            </div>
-            <button type="button" class="btn btn-ghost btn-sm" onClick={() => onNavigate('channels-governance', 'channels')}>去重试</button>
-          </div>
-        ))}
-        {warnChecks.map(chk => (
-          <div key={chk.id} class="row-card">
-            <div class="row-main">
-              <div class="row-title"><span class={`dot dot-${chk.status}`} /><span>{chk.title}</span><span class="pill pill-accent">{chk.tier}</span></div>
-              <div class="row-sub">{chk.summary}</div>
-            </div>
-            {chk.autoHealable ? (
-              <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => onPreviewHeal([chk.id])}>预览修复</button>
-            ) : (
-              <button type="button" class="btn btn-ghost btn-sm" onClick={() => onNavigate('channels-governance', chk.actionTab === 'overview' ? 'standards' : chk.actionTab)}>去处理</button>
-            )}
-          </div>
-        ))}
+        {visible.map(item => <InboxRowItem key={item.id} item={item} busy={busy} />)}
       </div>
     </div>
   )
@@ -157,7 +182,7 @@ function HomeHeroAndKpis({
           <ScoreRing score={state.health.score} status={state.health.status} />
           <div>
             <div class="row-title">
-              <span>2. 系统健康与 Token 效能</span>
+              <span>系统健康与 Token 效能</span>
               <span class={`pill pill-${state.health.status === 'ok' ? 'ok' : state.health.status === 'error' ? 'error' : 'warn'}`}>{statusLabel}</span>
               {state.health.autoHealedL1?.length ? <span class="pill pill-ok">{`L1 已自动修复 ${state.health.autoHealedL1.length} 项`}</span> : null}
             </div>
@@ -261,6 +286,21 @@ export function HomeView({ state, busy, onNavigate, onOpenShield, onRunAction, o
         onDiagnose={() => void onRunAction('diagnose_health', {}, '已完成 6 项治理体检')}
         onOpenHeal={() => void openHealPreview()}
       />
+
+      <div class="domain-shortcut-strip" data-testid="home-domain-shortcuts">
+        <button type="button" class="domain-shortcut-btn" onClick={() => onNavigate('home')}>
+          <span>工作台总览</span><kbd class="pill pill-neutral mono">Alt+1</kbd>
+        </button>
+        <button type="button" class="domain-shortcut-btn" onClick={() => onNavigate('explorer', 'documents')}>
+          <span>文档与产物</span><kbd class="pill pill-neutral mono">Alt+2</kbd>
+        </button>
+        <button type="button" class="domain-shortcut-btn" onClick={() => onNavigate('content', 'canvas')}>
+          <span>创作中心</span><kbd class="pill pill-neutral mono">Alt+3</kbd>
+        </button>
+        <button type="button" class="domain-shortcut-btn" onClick={() => onNavigate('settings', 'providers')}>
+          <span>配置中心</span><kbd class="pill pill-neutral mono">Alt+4</kbd>
+        </button>
+      </div>
 
       <div class="content-split">
         <ContextDietCard

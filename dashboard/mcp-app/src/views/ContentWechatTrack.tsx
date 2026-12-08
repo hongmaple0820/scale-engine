@@ -8,6 +8,7 @@ import type {
   ContentStudioSnapshot,
   CrossModuleAssetPayload,
   StudioAppState,
+  WechatDraftSummary,
   WechatPromptStage,
   WechatThemeId,
 } from '../types'
@@ -135,12 +136,75 @@ function WechatDraftToolbar({
           <Icon name="copy" size={12} /><span>复制排版 HTML</span>
         </button>
         <input class="input" style={{ width: '170px' }} data-testid="wechat-draft-path" value={draftPath} onInput={e => onDraftPath((e.target as HTMLInputElement).value)} />
-        <button type="button" class="btn btn-soft btn-sm" data-testid="wechat-save-draft-btn" disabled={busy || !draftPath.trim()} onClick={onSaveDraft}>
-          保存草稿
-        </button>
+        <button type="button" class="btn btn-soft btn-sm" data-testid="wechat-save-draft-btn" disabled={busy || !draftPath.trim()} onClick={onSaveDraft}>保存草稿</button>
         <button type="button" class="btn btn-primary btn-sm" data-testid="wechat-push-open-btn" disabled={busy} onClick={onOpenPush}>
           <Icon name="externalLink" size={12} /><span>推送到草稿箱</span>
         </button>
+      </div>
+    </div>
+  )
+}
+
+function WechatDraftEditorCard({
+  drafts,
+  draftPath,
+  content,
+  theme,
+  phoneMode,
+  attachedCover,
+  previewHtml,
+  busy,
+  onDraftPath,
+  onTheme,
+  onTogglePhone,
+  onCopyHtml,
+  onSaveDraft,
+  onOpenPush,
+  onLoadDraft,
+  onChangeContent,
+}: {
+  drafts: WechatDraftSummary[]
+  draftPath: string
+  content: string
+  theme: WechatThemeId
+  phoneMode: boolean
+  attachedCover: string
+  previewHtml: string
+  busy: boolean
+  onDraftPath: (p: string) => void
+  onTheme: (t: WechatThemeId) => void
+  onTogglePhone: () => void
+  onCopyHtml: () => void
+  onSaveDraft: () => void
+  onOpenPush: () => void
+  onLoadDraft: (p: string) => void
+  onChangeContent: (v: string) => void
+}) {
+  return (
+    <div class="card">
+      <WechatDraftToolbar
+        draftCount={drafts.length} draftPath={draftPath} theme={theme} phoneMode={phoneMode} busy={busy}
+        onDraftPath={onDraftPath} onTheme={onTheme} onTogglePhone={onTogglePhone}
+        onCopyHtml={onCopyHtml} onSaveDraft={onSaveDraft} onOpenPush={onOpenPush}
+      />
+      {drafts.length > 0 ? (
+        <div class="row-actions" style={{ marginBottom: '10px' }}>
+          {drafts.map(d => (
+            <button key={d.path} type="button" class={`btn btn-sm ${draftPath === d.path ? 'btn-soft' : 'btn-ghost'}`} data-testid="wechat-draft-item" onClick={() => onLoadDraft(d.path)}>
+              {d.name}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {attachedCover ? (
+        <div class="quiet-banner" style={{ marginBottom: '10px' }} data-testid="wechat-attached-cover">
+          <span class="mono">{`已接收封面图资产: ${attachedCover.slice(0, 68)}`}</span>
+          <button type="button" class="btn btn-soft btn-sm" onClick={onOpenPush}>立即打开草稿箱推送</button>
+        </div>
+      ) : null}
+      <div class="content-split">
+        <textarea class="textarea" style={{ minHeight: '260px' }} data-testid="wechat-draft-textarea" value={content} onInput={e => onChangeContent((e.target as HTMLTextAreaElement).value)} />
+        <div class={phoneMode ? 'wechat-phone-frame' : 'doc-preview'} style={phoneMode ? undefined : { border: '1px solid var(--line-1)', borderRadius: '8px', minHeight: '260px', maxHeight: '360px' }} data-testid="wechat-draft-preview" dangerouslySetInnerHTML={{ __html: previewHtml }} />
       </div>
     </div>
   )
@@ -179,17 +243,10 @@ export function ContentWechatTrack({ state, cs, busy, pendingAsset, onConsumeAss
   const loadDraft = async (path: string) => {
     const res = await onRunAction('read_wechat_draft', { draftPath: path })
     const loaded = res.draft as { path?: string; content?: string } | undefined
-    if (loaded?.content !== undefined) {
-      setDraftPath(loaded.path ?? path)
-      setContent(loaded.content)
-      setStyledHtml(null)
-    }
-  }
-
-  const changeTheme = async (nextTheme: WechatThemeId) => {
-    setTheme(nextTheme)
-    const res = await onRunAction('preview_wechat_html', { markdown: content, theme: nextTheme })
-    if (res.wechatPreview?.html) setStyledHtml(res.wechatPreview.html)
+    if (loaded?.content === undefined) return
+    setDraftPath(loaded.path ?? path)
+    setContent(loaded.content)
+    setStyledHtml(null)
   }
 
   const copyWechatHtml = async () => {
@@ -204,41 +261,22 @@ export function ContentWechatTrack({ state, cs, busy, pendingAsset, onConsumeAss
     <>
       <WechatWizardCard
         cs={cs} stage={stage} topic={topic} audience={audience} busy={busy} hasSession={Boolean(defaultSession)} promptResult={promptResult}
-        onStage={setStage} onTopic={setTopic} onAudience={setAudience}
-        onBuildPrompt={() => void buildPrompt()}
+        onStage={setStage} onTopic={setTopic} onAudience={setAudience} onBuildPrompt={() => void buildPrompt()}
         onCopyPrompt={text => void copyContentText(text).then(ok => onToast(ok ? '已复制公众号 Agent 召唤词' : '召唤词已生成', 'ok'))}
         onDispatchPrompt={text => defaultSession && void onRunAction('send_control_message', { sessionId: defaultSession.sessionId, text, dryRun: defaultSession.mode === 'dry-run' }, `已派发给会话 ${defaultSession.name}`)}
       />
-
-      <div class="card">
-        <WechatDraftToolbar
-          draftCount={cs.wechat.drafts.length} draftPath={draftPath} theme={theme} phoneMode={phoneMode} busy={busy}
-          onDraftPath={setDraftPath} onTheme={t => void changeTheme(t)} onTogglePhone={() => setPhoneMode(v => !v)}
-          onCopyHtml={() => void copyWechatHtml()}
-          onSaveDraft={() => void onRunAction('save_wechat_draft', { draftPath: draftPath.trim(), content }, `草稿 ${draftPath} 已保存`)}
-          onOpenPush={() => setPublishOpen(true)}
-        />
-        {cs.wechat.drafts.length > 0 ? (
-          <div class="row-actions" style={{ marginBottom: '10px' }}>
-            {cs.wechat.drafts.map(d => (
-              <button key={d.path} type="button" class={`btn btn-sm ${draftPath === d.path ? 'btn-soft' : 'btn-ghost'}`} data-testid="wechat-draft-item" onClick={() => void loadDraft(d.path)}>
-                {d.name}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        {attachedCover ? (
-          <div class="quiet-banner" style={{ marginBottom: '10px' }} data-testid="wechat-attached-cover">
-            <span class="mono">{`已接收封面图资产: ${attachedCover.slice(0, 68)}`}</span>
-            <button type="button" class="btn btn-soft btn-sm" onClick={() => setPublishOpen(true)}>立即打开草稿箱推送</button>
-          </div>
-        ) : null}
-        <div class="content-split">
-          <textarea class="textarea" style={{ minHeight: '260px' }} data-testid="wechat-draft-textarea" value={content} onInput={e => { setContent((e.target as HTMLTextAreaElement).value); setStyledHtml(null) }} />
-          <div class={phoneMode ? 'wechat-phone-frame' : 'doc-preview'} style={phoneMode ? undefined : { border: '1px solid var(--line-1)', borderRadius: '8px', minHeight: '260px', maxHeight: '360px' }} data-testid="wechat-draft-preview" dangerouslySetInnerHTML={{ __html: styledHtml ?? fallbackHtml }} />
-        </div>
-      </div>
-
+      <WechatDraftEditorCard
+        drafts={cs.wechat.drafts} draftPath={draftPath} content={content} theme={theme} phoneMode={phoneMode}
+        attachedCover={attachedCover} previewHtml={styledHtml ?? fallbackHtml} busy={busy}
+        onDraftPath={setDraftPath}
+        onTheme={nextTheme => { setTheme(nextTheme); void onRunAction('preview_wechat_html', { markdown: content, theme: nextTheme }).then(r => { if (r.wechatPreview?.html) setStyledHtml(r.wechatPreview.html) }) }}
+        onTogglePhone={() => setPhoneMode(v => !v)}
+        onCopyHtml={() => void copyWechatHtml()}
+        onSaveDraft={() => void onRunAction('save_wechat_draft', { draftPath: draftPath.trim(), content }, `草稿 ${draftPath} 已保存`)}
+        onOpenPush={() => setPublishOpen(true)}
+        onLoadDraft={p => void loadDraft(p)}
+        onChangeContent={v => { setContent(v); setStyledHtml(null) }}
+      />
       <WechatPublishDrawer open={publishOpen} cs={cs} markdown={content} theme={theme} initialCoverPath={attachedCover || undefined} busy={busy} onClose={() => setPublishOpen(false)} onRunAction={onRunAction} />
     </>
   )

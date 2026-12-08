@@ -8,6 +8,7 @@ interface CanvasNodeCardProps {
   onSelect: () => void
   onDragStart: (e: MouseEvent) => void
   onStartConnect: () => void
+  onStartDragConnect?: (e: MouseEvent) => void
   onCompleteConnect: () => void
   onDelete: () => void
   onPatch: (patch: Partial<CanvasNode>) => void
@@ -33,6 +34,7 @@ export function CanvasNodeCard({
   onSelect,
   onDragStart,
   onStartConnect,
+  onStartDragConnect,
   onCompleteConnect,
   onDelete,
   onPatch,
@@ -51,6 +53,7 @@ export function CanvasNodeCard({
     <div
       class={`canvas-node ${selected ? 'selected' : ''}`}
       data-testid={`canvas-node-${node.id}`}
+      data-canvas-node={node.id}
       style={{
         left: `${node.x}px`,
         top: `${node.y}px`,
@@ -97,6 +100,7 @@ export function CanvasNodeCard({
           type="button"
           class={`canvas-port-btn ${connectingFrom && connectingFrom !== node.id ? 'can-target' : ''}`}
           data-testid={`canvas-port-in-${node.id}`}
+          data-port-in-node={node.id}
           onClick={e => { e.stopPropagation(); onCompleteConnect() }}
         >
           ← 输入端口
@@ -105,9 +109,10 @@ export function CanvasNodeCard({
           type="button"
           class={`canvas-port-btn ${connectingFrom === node.id ? 'active' : ''}`}
           data-testid={`canvas-port-out-${node.id}`}
+          onMouseDown={e => { e.stopPropagation(); onStartDragConnect?.(e) }}
           onClick={e => { e.stopPropagation(); onStartConnect() }}
         >
-          连线输出 →
+          拖拽/点击连线 →
         </button>
       </div>
     </div>

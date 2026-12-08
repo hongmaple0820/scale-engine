@@ -2,7 +2,17 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { loadCanvasDocument, saveCanvasDocument, savePoseAsset } from '../../src/dashboard/CanvasStore.js'
+import {
+  deleteCanvasDocument,
+  deleteCustomPosePreset,
+  listCanvasDocuments,
+  listCustomPosePresets,
+  loadCanvasDocument,
+  renameCanvasDocument,
+  saveCanvasDocument,
+  saveCustomPosePreset,
+  savePoseAsset,
+} from '../../src/dashboard/CanvasStore.js'
 import { readProjectDocumentAction, readRawProjectFileBuffer } from '../../src/dashboard/KnowledgeStudioFacade.js'
 import {
   applyComfyTemplateBindings,
@@ -193,5 +203,37 @@ describe('CanvasStore & KnowledgeStudioFacade explorer enhancements', () => {
     writeFileSync(join(dir, 'docs', 'guide.md'), '# Guide\n\n![arch](./img/arch.png)\n', 'utf-8')
     const doc = readProjectDocumentAction({ projectDir: dir, relPath: 'docs/guide.md' })
     expect(doc.inlineImages?.['./img/arch.png']).toMatch(/^data:image\/png;base64,/)
+  })
+
+  it('supports multi-canvas rename/delete and custom pose preset CRUD in CanvasStore', () => {
+    const dir = makeTempDir()
+    const first = saveCanvasDocument({
+      projectDir: dir,
+      canvas: { id: 'default', schemaVersion: 1, title: '主画布', updatedAt: '', nodes: [], edges: [] },
+    })
+    saveCanvasDocument({
+      projectDir: dir,
+      canvas: { id: 'canvas-extra', schemaVersion: 1, title: '第二画布', updatedAt: '', nodes: [], edges: [] },
+    })
+    const renamed = renameCanvasDocument({ projectDir: dir, canvasId: 'canvas-extra', title: '分镜实验画布' })
+    expect(renamed.title).toBe('分镜实验画布')
+    expect(listCanvasDocuments({ projectDir: dir }).some(c => c.id === 'canvas-extra' && c.title === '分镜实验画布')).toBe(true)
+
+    const del = deleteCanvasDocument({ projectDir: dir, canvasId: 'canvas-extra' })
+    expect(del.deleted).toBe(true)
+    expect(del.remaining.map(c => c.id)).toEqual([first.id])
+    expect(() => deleteCanvasDocument({ projectDir: dir, canvasId: first.id })).toThrow(/至少保留一个画布工程/)
+
+    const presetsAfterAdd = saveCustomPosePreset({
+      projectDir: dir,
+      id: 'custom_walk',
+      name: '回眸步姿',
+      params: { yaw: 24, pitch: -8, torsoTilt: 5, headTurn: -18, leftArmLift: 20, rightArmLift: -15, leftLegLift: 30, rightLegLift: -12 },
+    })
+    expect(presetsAfterAdd.map(p => p.name)).toContain('回眸步姿')
+    expect(listCustomPosePresets({ projectDir: dir })).toHaveLength(1)
+
+    const presetsAfterDel = deleteCustomPosePreset({ projectDir: dir, presetId: 'custom_walk' })
+    expect(presetsAfterDel).toHaveLength(0)
   })
 })

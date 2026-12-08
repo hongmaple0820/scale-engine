@@ -1430,6 +1430,42 @@ async function handleCanvasPoseComfyAction(
     const canvasList = ContentStudio.listCanvasDocuments({ projectDir: activeDir, scaleDir: ctx.scaleDir })
     return { ok: true, action, canvas, canvasList, state: collectScaleAppState(ctx) }
   }
+  if (action === 'rename_canvas') {
+    const canvasId = optionalTrimmedString(args.canvasId)
+    const title = optionalTrimmedString(args.title)
+    if (!activeDir || !canvasId || !title) throw new Error('projectDir, canvasId, and title are required')
+    const canvas = ContentStudio.renameCanvasDocument({ projectDir: activeDir, scaleDir: ctx.scaleDir, canvasId, title })
+    const canvasList = ContentStudio.listCanvasDocuments({ projectDir: activeDir, scaleDir: ctx.scaleDir })
+    return { ok: true, action, canvas, canvasList, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'delete_canvas') {
+    const canvasId = optionalTrimmedString(args.canvasId)
+    if (!activeDir || !canvasId) throw new Error('projectDir and canvasId are required')
+    const res = ContentStudio.deleteCanvasDocument({ projectDir: activeDir, scaleDir: ctx.scaleDir, canvasId })
+    return { ok: true, action, deleted: res.deleted, canvasList: res.remaining, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'list_pose_presets') {
+    if (!activeDir) throw new Error('projectDir is required')
+    return { ok: true, action, customPoses: ContentStudio.listCustomPosePresets({ projectDir: activeDir, scaleDir: ctx.scaleDir }) }
+  }
+  if (action === 'save_pose_preset') {
+    const name = optionalTrimmedString(args.name)
+    if (!activeDir || !name || !args.params || typeof args.params !== 'object') throw new Error('projectDir, name, and params are required')
+    const customPoses = ContentStudio.saveCustomPosePreset({
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+      id: optionalTrimmedString(args.presetId),
+      name,
+      category: optionalTrimmedString(args.category),
+      params: args.params as Record<string, number>,
+    })
+    return { ok: true, action, customPoses }
+  }
+  if (action === 'delete_pose_preset') {
+    const presetId = optionalTrimmedString(args.presetId)
+    if (!activeDir || !presetId) throw new Error('projectDir and presetId are required')
+    return { ok: true, action, customPoses: ContentStudio.deleteCustomPosePreset({ projectDir: activeDir, scaleDir: ctx.scaleDir, presetId }) }
+  }
   if (action === 'save_pose_asset') {
     const dataUri = optionalTrimmedString(args.dataUri)
     if (!activeDir || !dataUri) throw new Error('projectDir and dataUri are required')
@@ -1520,7 +1556,8 @@ async function handleImHubAppAction(
     const kind = optionalTrimmedString(args.kind) as ChannelKind | undefined
     if (!kind || !CHANNEL_KINDS.includes(kind)) throw new Error('valid channel kind is required')
     const onboardingKit = buildChannelOnboardingKit(kind, {
-      appId: optionalTrimmedString(args.appId),
+      appId: optionalTrimmedString(args.appId) ?? optionalTrimmedString(args.corpId),
+      agentId: optionalTrimmedString(args.agentId),
       botUsername: optionalTrimmedString(args.botUsername),
       bindCode: optionalTrimmedString(args.bindCode),
       appName: optionalTrimmedString(args.appName),
@@ -1585,7 +1622,7 @@ async function handleImHubAppAction(
       dryRun: args.dryRun !== false,
       deps: { homeDir: ctx.homeDir },
     })
-    return { ok: dispatch.ok, action, dispatch, state: collectScaleAppState(ctx) }
+    return { ok: dispatch.ok, action, dispatch, ...(dispatch.receipt ? { receipt: dispatch.receipt } : {}), state: collectScaleAppState(ctx) }
   }
   if (action === 'save_im_governance') {
     if (!activeDir) throw new Error('projectDir is required')

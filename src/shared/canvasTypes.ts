@@ -62,3 +62,12 @@ export interface CanvasDocument {
   nodes: CanvasNode[]
   edges: CanvasEdge[]
 }
+
+/** 用户自定义 3D 骨架姿势预设（持久化至 `.scale/content/poses/presets.json`）。 */
+export interface CustomPosePreset {
+  id: string
+  name: string
+  category: string
+  createdAt: string
+  params: Record<string, number>
+}
