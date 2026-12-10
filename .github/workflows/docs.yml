@@ -33,7 +33,7 @@ jobs:
           if [ ! -f _site/index.md ]; then
             printf '# SCALE Engine Docs\n\nSee [README](README.md) and [docs index](docs/README.md).\n' > _site/index.md
           fi
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
