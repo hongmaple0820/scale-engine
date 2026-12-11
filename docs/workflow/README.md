@@ -122,6 +122,8 @@ The Dashboard UI (`dashboard/web/src/App.vue` + `views/*`) uses a modular 6-work
 
 Wave 3 upgrades core storage and algorithmic pipelines: `SQLiteKnowledgeBase` uses FTS5 + BM25 + CJK bigrams and cached prepared statements (with `TfidfIndex` inverted-index fallback), `MemoryBrain` uses O(N) polarity/entity-indexed `detectContradictions()` and single-pass bucketed `refine()`, `ContextCompiler` ranks optional context by token value density, `InstinctStore` persists to SQLite `instincts.db` with half-life decay and Shield promotions, `PolicyCompiler` parses `.scale/policy.yaml` via `js-yaml`, `TaskDependencyGraph` and `CodeIntelligence` use O(1) indexed structures, and `scale ai-os plan --json --compact` emits sub-3 KB summaries.
 
+Wave 4 completes Tier 2/3A/3C convergence: shared `GenericProjectAgentAdapter` + `mergeSettingsEntries()` fixes per-entry hook merging across 15+ platform adapters without dropping secondary hooks, `DangerousCommandDetector` shares canonical SQL/RCE/permission patterns with `ProtectedPaths.ts`, legacy `src/dashboard/views/*.html` + `/legacy/:view`, dead workflow islands (`SelfImproveEngine.ts`, `SessionStateTracker.ts`), and duplicate root lockfiles (`pnpm-lock.yaml`, `bun.lock`) are retired while keeping `src/media/` and all `src/index.ts` exports intact, and `EvolutionEngine` bridges verified lessons into `proposeShieldPromotion()`.
+
 ## 模板与示例
 
 - 不知道一个任务该用哪些模板、模板和哪个门禁挂钩，先读 [TEMPLATE_GUIDE.md](TEMPLATE_GUIDE.md)（按等级 + 按改动类型的选择矩阵，含模板↔门禁映射）。

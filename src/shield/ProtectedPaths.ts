@@ -162,6 +162,26 @@ export function getCommandRules(): readonly CommandBlockRule[] {
   return COMMAND_BLOCKLIST
 }
 
+const GUARDRAIL_SHARED_REASONS = new Set([
+  'World-writable permissions (chmod 777)',
+  'Recursive world-writable (chmod -R 777)',
+  'SQL DROP TABLE — data loss',
+  'SQL DROP DATABASE — catastrophic data loss',
+  'SQL TRUNCATE TABLE — data loss',
+  'SQL DELETE without WHERE — full table deletion',
+  'curl-pipe-bash — remote code execution risk',
+])
+
+/**
+ * Shared command block rules reused by DangerousCommandDetector so Shield and
+ * Guardrails enforce identical core SQL/permission/RCE patterns without drift.
+ */
+export function getSharedGuardrailCommandPatterns(): Array<{ pattern: RegExp; description: string }> {
+  return COMMAND_BLOCKLIST
+    .filter(rule => GUARDRAIL_SHARED_REASONS.has(rule.reason))
+    .map(rule => ({ pattern: rule.pattern, description: rule.reason }))
+}
+
 /** Plain-object form of a rule for embedding into generated hook scripts. */
 export interface SerializableCommandRule {
   re: string

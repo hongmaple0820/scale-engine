@@ -53,6 +53,7 @@ export class TaskDependencyGraph {
   private outgoing = new Map<string, DependencyEdge[]>()
   private incoming = new Map<string, DependencyEdge[]>()
   private edgeSet = new Set<string>()
+  private indexedEdgeCount = 0
   private maxTasks: number
 
   constructor(options: TaskDependencyGraphOptions = {}) {
@@ -83,6 +84,7 @@ export class TaskDependencyGraph {
     for (const [id, list] of this.incoming) {
       this.incoming.set(id, list.filter(e => e.from !== taskId))
     }
+    this.indexedEdgeCount = this.edges.length
   }
 
   addDependency(edge: DependencyEdge): { ok: boolean; error?: string } {
@@ -110,6 +112,7 @@ export class TaskDependencyGraph {
     this.edgeSet.add(edgeKey)
     this.outgoing.get(edge.from)!.push(edge)
     this.incoming.get(edge.to)!.push(edge)
+    this.indexedEdgeCount = this.edges.length
     return { ok: true }
   }
 
@@ -127,10 +130,12 @@ export class TaskDependencyGraph {
   }
 
   getDependencies(taskId: string): DependencyEdge[] {
+    this.syncAdjacencyIfDesynced()
     return [...(this.incoming.get(taskId) ?? [])]
   }
 
   getDependents(taskId: string): DependencyEdge[] {
+    this.syncAdjacencyIfDesynced()
     return [...(this.outgoing.get(taskId) ?? [])]
   }
 
@@ -173,6 +178,7 @@ export class TaskDependencyGraph {
   }
 
   topologicalSort(): TopologyResult {
+    this.syncAdjacencyIfDesynced()
     const ids = [...this.nodes.keys()]
     const inDegree = new Map<string, number>()
 
@@ -258,7 +264,27 @@ export class TaskDependencyGraph {
 
   // --- Private ---
 
+  private syncAdjacencyIfDesynced(): void {
+    if (this.indexedEdgeCount === this.edges.length) return
+    this.outgoing.clear()
+    this.incoming.clear()
+    this.edgeSet.clear()
+    for (const id of this.nodes.keys()) {
+      this.outgoing.set(id, [])
+      this.incoming.set(id, [])
+    }
+    for (const edge of this.edges) {
+      this.edgeSet.add(`${edge.from}\0${edge.to}`)
+      if (!this.outgoing.has(edge.from)) this.outgoing.set(edge.from, [])
+      if (!this.incoming.has(edge.to)) this.incoming.set(edge.to, [])
+      this.outgoing.get(edge.from)!.push(edge)
+      this.incoming.get(edge.to)!.push(edge)
+    }
+    this.indexedEdgeCount = this.edges.length
+  }
+
   private detectCycleWithEdge(newEdge: DependencyEdge): string[] | null {
+    this.syncAdjacencyIfDesynced()
     // Check if adding newEdge (from -> to) creates a path to -> ... -> from using 3-color DFS
     const outList = this.outgoing.get(newEdge.from)!
     outList.push(newEdge)

@@ -1307,30 +1307,6 @@ export class DashboardServer {
       headers: { 'Cache-Control': 'public, max-age=86400' },
     }))
 
-    // Legacy views (backward compat)
-    const distViews = join(__dirname, 'views')
-    const srcViews = join(__dirname, '..', '..', 'src', 'dashboard', 'views')
-    const viewsDir = existsSync(distViews) ? distViews : srcViews
-
-    this.app.get('/legacy/:view', (c) => {
-      const view = c.req.param('view')
-      const viewMap: Record<string, string> = {
-        'artifacts': 'artifact-flow.html',
-        'sessions': 'session-timeline.html',
-        'knowledge': 'knowledge-graph.html',
-        'evolution': 'evolution-metrics.html',
-        'topology': 'topology.html',
-      }
-      const viewFile = viewMap[view]
-      if (!viewFile) return c.notFound()
-      try {
-        const content = readFileSync(join(viewsDir, viewFile), 'utf-8')
-        return c.html(content)
-      } catch {
-        return c.notFound()
-      }
-    })
-
     // Health check
     this.app.get('/health', (c) => c.json({ status: 'ok', timestamp: Date.now(), version: '2.0.0' }))
   }
