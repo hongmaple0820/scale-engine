@@ -243,9 +243,11 @@ const DEFAULT_GITNEXUS_PROVIDER: CodeIntelligenceProviderConfig = {
 }
 
 let execFileSyncImpl: typeof childProcess.execFileSync = childProcess.execFileSync
+const commandExistsCache = new Map<string, boolean>()
 
 export function setCodeIntelligenceExecFileSyncForTesting(impl?: typeof childProcess.execFileSync): void {
   execFileSyncImpl = impl ?? childProcess.execFileSync
+  commandExistsCache.clear()
 }
 
 export function defaultCodeIntelligenceConfig(): CodeIntelligenceConfig {
@@ -608,6 +610,7 @@ function dumpTraditionalManifest(projectDir: string, provider: string, symbols: 
   const nodes: TopologyNode[] = []
   const edges: TopologyEdge[] = []
   const nodeIds = new Set<string>()
+  const symbolIndex = buildSymbolIndex(symbols)
 
   // Symbol nodes
   for (const sym of symbols) {
@@ -625,19 +628,19 @@ function dumpTraditionalManifest(projectDir: string, provider: string, symbols: 
 
     // Edges from callers/callees/dependencies
     for (const callee of stringifyArray(sym.callees)) {
-      const target = resolveEdgeTarget(callee, symbols)
+      const target = resolveEdgeTarget(callee, symbolIndex)
       if (target) edges.push({ source: id, target, kind: 'calls' })
     }
     for (const dep of stringifyArray(sym.dependencies)) {
-      const target = resolveEdgeTarget(dep, symbols)
+      const target = resolveEdgeTarget(dep, symbolIndex)
       if (target) edges.push({ source: id, target, kind: 'depends-on' })
     }
     for (const caller of stringifyArray(sym.callers)) {
-      const target = resolveEdgeTarget(caller, symbols)
+      const target = resolveEdgeTarget(caller, symbolIndex)
       if (target) edges.push({ source: target, target: id, kind: 'calls' })
     }
     for (const dependent of stringifyArray(sym.dependents)) {
-      const target = resolveEdgeTarget(dependent, symbols)
+      const target = resolveEdgeTarget(dependent, symbolIndex)
       if (target) edges.push({ source: target, target: id, kind: 'depends-on' })
     }
   }
@@ -740,20 +743,34 @@ function dumpFallbackTopology(projectDir: string): TopologyGraph {
   }
 }
 
-function resolveEdgeTarget(ref: string, symbols: ArtifactSymbol[]): string | undefined {
+interface SymbolResolutionIndex {
+  byFile: Map<string, string>
+  byName: Map<string, string>
+}
+
+function buildSymbolIndex(symbols: ArtifactSymbol[]): SymbolResolutionIndex {
+  const byFile = new Map<string, string>()
+  const byName = new Map<string, string>()
+  for (const sym of symbols) {
+    const file = normalizeManifestPath(sym.file ?? sym.path)
+    const name = String(sym.name ?? '')
+    if (file && !byFile.has(file)) {
+      byFile.set(file, `${file}::${sym.name}`)
+    }
+    if (name && !byName.has(name)) {
+      byName.set(name, file ? `${file}::${name}` : name)
+    }
+  }
+  return { byFile, byName }
+}
+
+function resolveEdgeTarget(ref: string, symbolsOrIndex: ArtifactSymbol[] | SymbolResolutionIndex): string | undefined {
+  const index = Array.isArray(symbolsOrIndex) ? buildSymbolIndex(symbolsOrIndex) : symbolsOrIndex
   const asPath = normalizeManifestPath(ref)
   if (asPath && hasFileExtension(asPath)) {
-    // Reference is a file path — find a symbol in that file
-    const sym = symbols.find(s => normalizeManifestPath(s.file ?? s.path) === asPath)
-    return sym ? `${asPath}::${sym.name}` : `file:${asPath}`
+    return index.byFile.get(asPath) ?? `file:${asPath}`
   }
-  // Reference is a symbol name
-  const sym = symbols.find(s => String(s.name) === ref)
-  if (sym) {
-    const file = normalizeManifestPath(sym.file ?? sym.path)
-    return file ? `${file}::${ref}` : ref
-  }
-  return undefined
+  return index.byName.get(ref)
 }
 
 function guessSymbolKind(name: string): TopologyNode['kind'] {
@@ -1150,10 +1167,14 @@ function recommendations(
 }
 
 function commandExists(command: string): boolean {
-  return externalCommandExists(command, {
+  const cached = commandExistsCache.get(command)
+  if (cached !== undefined) return cached
+  const exists = externalCommandExists(command, {
     execFileSync: execFileSyncImpl,
     spawnSync: childProcess.spawnSync,
   })
+  commandExistsCache.set(command, exists)
+  return exists
 }
 
 function resolveScaleRoot(projectDir: string, scaleDir = '.scale'): string {

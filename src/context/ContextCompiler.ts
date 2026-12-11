@@ -47,9 +47,21 @@ const CATEGORY_PRIORITY: Record<ContextBudgetCategory, number> = {
 export function compileContext(input: ContextCompilerInput): CompiledContext {
   const budget = Math.max(0, Math.floor(input.budget))
   const taskSignals = taskSignalSet(input.task, input.files, input.level)
-  const ranked = input.candidates
-    .map(candidate => scoreCandidate(candidate, taskSignals, input))
-    .sort((a, b) => Number(Boolean(b.required)) - Number(Boolean(a.required)) || b.score - a.score || a.estimatedTokens - b.estimatedTokens || a.id.localeCompare(b.id))
+  const scored = input.candidates.map(candidate => scoreCandidate(candidate, taskSignals, input))
+
+  // Value-density 0-1 knapsack heuristic:
+  // 1) Required items come first by score;
+  // 2) Optional items with direct file/task match or high value density (score / tokens) fill remaining budget efficiently.
+  const ranked = scored.sort((a, b) => {
+    const reqDiff = Number(Boolean(b.required)) - Number(Boolean(a.required))
+    if (reqDiff !== 0) return reqDiff
+    const aDensity = a.score / Math.max(1, a.estimatedTokens)
+    const bDensity = b.score / Math.max(1, b.estimatedTokens)
+    const aComposite = a.score * 0.4 + aDensity * 40
+    const bComposite = b.score * 0.4 + bDensity * 40
+    if (Math.abs(bComposite - aComposite) > 1e-6) return bComposite - aComposite
+    return b.score - a.score || a.estimatedTokens - b.estimatedTokens || a.id.localeCompare(b.id)
+  })
 
   let totalEstimatedTokens = 0
   const items: CompiledContextItem[] = []

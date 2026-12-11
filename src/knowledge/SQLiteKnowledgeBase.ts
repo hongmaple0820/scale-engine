@@ -1,12 +1,10 @@
-// SCALE Engine — SQLite Knowledge Base
-// Persistent version of KnowledgeBase using better-sqlite3
-// Design ref: docs/03-CORE-MODULES.md §3.4
+// SCALE Engine — SQLite Knowledge Base (FTS5 + BM25 + CJK Bigrams + Prepared Statements)
 
 import Database from 'better-sqlite3'
 import type { KnowledgeEntry, KnowledgeQuery } from '../artifact/types.js'
 import type { IEventBus } from '../core/eventBus.js'
 import type { IKnowledgeBase } from './KnowledgeBase.js'
-import { TfidfIndex } from './TfidfIndex.js'
+import { TfidfIndex, tokenizeForSearch } from './TfidfIndex.js'
 import { logger } from '../core/logger.js'
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -35,6 +33,16 @@ CREATE INDEX IF NOT EXISTS idx_kb_verified ON knowledge_entries(verified);
 CREATE INDEX IF NOT EXISTS idx_kb_created ON knowledge_entries(created_at);
 `
 
+const KB_FTS_SCHEMA = `
+CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_fts USING fts5(
+  id UNINDEXED,
+  title,
+  tags,
+  content_ref,
+  cjk_tokens
+);
+`
+
 interface KBRow {
   id: string
   type: string
@@ -52,10 +60,31 @@ interface KBRow {
   source_artifact: string | null
 }
 
+function buildSearchableCjkTokens(text: string): string {
+  return tokenizeForSearch(text).join(' ')
+}
+
+function buildFtsMatchQuery(query: string): string {
+  const tokens = tokenizeForSearch(query)
+    .map(t => t.replace(/[^a-z0-9\u3400-\u9fff_]/giu, ''))
+    .filter(Boolean)
+    .slice(0, 12)
+  if (tokens.length === 0) return ''
+  return tokens.map(t => `"${t}"`).join(' OR ')
+}
+
 export class SQLiteKnowledgeBase implements IKnowledgeBase {
   private db: Database.Database
   private seq = 0
-  private tfidfIndex: TfidfIndex | null = null
+  private ftsEnabled = false
+  private tfidfFallback: TfidfIndex | null = null
+  private stmtInsert: Database.Statement
+  private stmtFtsInsert: Database.Statement | null = null
+  private stmtGetById: Database.Statement
+  private stmtUpdateHelpful: Database.Statement
+  private stmtUpdateUseless: Database.Statement
+  private stmtVerify: Database.Statement
+  private stmtFtsSearch: Database.Statement | null = null
 
   constructor(
     private eventBus: IEventBus,
@@ -69,7 +98,40 @@ export class SQLiteKnowledgeBase implements IKnowledgeBase {
     this.db.pragma('busy_timeout = 5000')
     this.db.exec(KB_SCHEMA)
 
-    // Restore seq from max id
+    try {
+      this.db.exec(KB_FTS_SCHEMA)
+      this.ftsEnabled = true
+    } catch (err) {
+      logger.debug({ err }, 'SQLite FTS5 unavailable; falling back to inverted-index TfidfIndex')
+      this.ftsEnabled = false
+    }
+
+    this.stmtInsert = this.db.prepare(`
+      INSERT INTO knowledge_entries
+        (id, type, title, tags, content_ref, embedding_id, relevance,
+         access_count, last_accessed, verified, verified_by, verified_at,
+         created_at, source_artifact)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `)
+    this.stmtGetById = this.db.prepare('SELECT * FROM knowledge_entries WHERE id = ?')
+    this.stmtUpdateHelpful = this.db.prepare(
+      'UPDATE knowledge_entries SET relevance = ?, access_count = ?, last_accessed = ? WHERE id = ?',
+    )
+    this.stmtUpdateUseless = this.db.prepare('UPDATE knowledge_entries SET relevance = ? WHERE id = ?')
+    this.stmtVerify = this.db.prepare(
+      'UPDATE knowledge_entries SET verified = 1, verified_by = ?, verified_at = ? WHERE id = ?',
+    )
+
+    if (this.ftsEnabled) {
+      this.stmtFtsInsert = this.db.prepare(
+        'INSERT INTO knowledge_fts (id, title, tags, content_ref, cjk_tokens) VALUES (?, ?, ?, ?, ?)',
+      )
+      this.stmtFtsSearch = this.db.prepare(
+        'SELECT id, bm25(knowledge_fts) AS rank FROM knowledge_fts WHERE knowledge_fts MATCH ? ORDER BY rank ASC LIMIT ?',
+      )
+      this.backfillFtsIfNeeded()
+    }
+
     const maxRow = this.db.prepare(
       'SELECT id FROM knowledge_entries ORDER BY created_at DESC LIMIT 1',
     ).get() as { id: string } | undefined
@@ -77,6 +139,27 @@ export class SQLiteKnowledgeBase implements IKnowledgeBase {
       const parts = maxRow.id.split('-')
       this.seq = parseInt(parts[parts.length - 1], 10) || 0
     }
+  }
+
+  private backfillFtsIfNeeded(): void {
+    if (!this.ftsEnabled || !this.stmtFtsInsert) return
+    const entryCount = (this.db.prepare('SELECT COUNT(*) as c FROM knowledge_entries').get() as { c: number }).c
+    if (entryCount === 0) return
+    const ftsCount = (this.db.prepare('SELECT COUNT(*) as c FROM knowledge_fts').get() as { c: number }).c
+    if (ftsCount >= entryCount) return
+
+    const rows = this.db.prepare(
+      'SELECT id, title, tags, content_ref FROM knowledge_entries WHERE id NOT IN (SELECT id FROM knowledge_fts)',
+    ).all() as Array<{ id: string; title: string; tags: string; content_ref: string }>
+    if (rows.length === 0) return
+
+    const insertMany = this.db.transaction(() => {
+      for (const row of rows) {
+        const cjkTokens = buildSearchableCjkTokens(`${row.title} ${row.tags} ${row.content_ref}`)
+        this.stmtFtsInsert!.run(row.id, row.title, row.tags, row.content_ref, cjkTokens)
+      }
+    })
+    insertMany()
   }
 
   async add(
@@ -89,36 +172,37 @@ export class SQLiteKnowledgeBase implements IKnowledgeBase {
       accessCount: 0,
       relevance: 0.5,
     }
+    const tagsJson = JSON.stringify(entry.tags)
 
-    this.db.prepare(`
-      INSERT INTO knowledge_entries
-        (id, type, title, tags, content_ref, embedding_id, relevance,
-         access_count, last_accessed, verified, verified_by, verified_at,
-         created_at, source_artifact)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      entry.id,
-      entry.type,
-      entry.title,
-      JSON.stringify(entry.tags),
-      entry.contentRef,
-      entry.embeddingId ?? null,
-      entry.relevance,
-      entry.accessCount,
-      entry.lastAccessed ?? null,
-      entry.verified ? 1 : 0,
-      entry.verifiedBy ?? null,
-      entry.verifiedAt ?? null,
-      entry.createdAt,
-      entry.sourceArtifact ?? null,
-    )
+    const runInsert = this.db.transaction(() => {
+      this.stmtInsert.run(
+        entry.id,
+        entry.type,
+        entry.title,
+        tagsJson,
+        entry.contentRef,
+        entry.embeddingId ?? null,
+        entry.relevance,
+        entry.accessCount,
+        entry.lastAccessed ?? null,
+        entry.verified ? 1 : 0,
+        entry.verifiedBy ?? null,
+        entry.verifiedAt ?? null,
+        entry.createdAt,
+        entry.sourceArtifact ?? null,
+      )
+      if (this.ftsEnabled && this.stmtFtsInsert) {
+        const cjkTokens = buildSearchableCjkTokens(`${entry.title} ${tagsJson} ${entry.contentRef}`)
+        this.stmtFtsInsert.run(entry.id, entry.title, tagsJson, entry.contentRef, cjkTokens)
+      }
+    })
+    runInsert()
 
     this.eventBus.emit('lesson.proposed', { lessonId: entry.id }, { artifactId: input.sourceArtifact })
 
-    // Update TF-IDF index
-    if (this.tfidfIndex) {
-      const text = [entry.title, JSON.stringify(entry.tags), entry.contentRef].filter(Boolean).join(' ')
-      this.tfidfIndex.upsert(entry.id, text)
+    if (this.tfidfFallback) {
+      const text = [entry.title, tagsJson, entry.contentRef].filter(Boolean).join(' ')
+      this.tfidfFallback.upsert(entry.id, text)
     }
 
     return entry
@@ -159,64 +243,87 @@ export class SQLiteKnowledgeBase implements IKnowledgeBase {
   }
 
   async recallByVector(text: string, topK: number): Promise<KnowledgeEntry[]> {
-    // Build TF-IDF index if not already built
-    if (!this.tfidfIndex) {
-      this.tfidfIndex = new TfidfIndex()
-      const rows = this.db.prepare('SELECT id, title, tags, content_ref FROM knowledge_entries').all() as KBRow[]
-      this.tfidfIndex.buildFromRows(rows)
-      logger.debug({ docCount: rows.length }, 'TF-IDF index built')
+    if (this.ftsEnabled && this.stmtFtsSearch) {
+      const matchQuery = buildFtsMatchQuery(text)
+      if (matchQuery) {
+        try {
+          const hits = this.stmtFtsSearch.all(matchQuery, Math.max(1, topK)) as Array<{ id: string; rank: number }>
+          if (hits.length > 0) {
+            const placeholders = hits.map(() => '?').join(',')
+            const rows = this.db
+              .prepare(`SELECT * FROM knowledge_entries WHERE id IN (${placeholders})`)
+              .all(...hits.map(h => h.id)) as KBRow[]
+            const byId = new Map(rows.map(r => [r.id, r]))
+            const entries: KnowledgeEntry[] = []
+            for (const hit of hits) {
+              const row = byId.get(hit.id)
+              if (!row) continue
+              const entry = this.fromRow(row)
+              // bm25() returns negative scores (more negative = better match)
+              const boost = Math.min(1, Math.max(0.05, 1 / (1 + Math.exp(hit.rank))))
+              entry.relevance = Math.min(1, entry.relevance * (1 + boost))
+              entries.push(entry)
+            }
+            if (entries.length > 0) return entries
+          }
+        } catch (err) {
+          logger.debug({ err, text }, 'FTS5 search fallback triggered')
+        }
+      }
     }
 
-    const results = this.tfidfIndex.search(text, topK)
+    if (!this.tfidfFallback) {
+      this.tfidfFallback = new TfidfIndex()
+      const rows = this.db.prepare('SELECT id, title, tags, content_ref FROM knowledge_entries').all() as KBRow[]
+      this.tfidfFallback.buildFromRows(rows)
+    }
+
+    const results = this.tfidfFallback.search(text, topK)
     if (results.length === 0) {
-      logger.debug({ text, topK }, 'recallByVector: no matches found')
       return this.recall({ verifiedOnly: true, limit: topK })
     }
 
+    const placeholders = results.map(() => '?').join(',')
+    const rows = this.db
+      .prepare(`SELECT * FROM knowledge_entries WHERE id IN (${placeholders})`)
+      .all(...results.map(r => r.id)) as KBRow[]
+    const byId = new Map(rows.map(r => [r.id, r]))
     const entries: KnowledgeEntry[] = []
     for (const { id, score } of results) {
-      const row = this.db.prepare('SELECT * FROM knowledge_entries WHERE id = ?').get(id) as KBRow | undefined
+      const row = byId.get(id)
       if (row) {
         const entry = this.fromRow(row)
-        // Boost relevance by similarity score
         entry.relevance = Math.min(1, entry.relevance * (1 + score))
         entries.push(entry)
       }
     }
-
-    logger.debug({ text, topK, matches: entries.length }, 'recallByVector (TF-IDF)')
     return entries
   }
 
   async markHelpful(id: string, sessionId: string): Promise<void> {
-    const row = this.db.prepare('SELECT * FROM knowledge_entries WHERE id = ?').get(id) as KBRow | undefined
+    const row = this.stmtGetById.get(id) as KBRow | undefined
     if (!row) return
 
     const newRelevance = Math.min(1, row.relevance + 0.05)
     const newCount = row.access_count + 1
     const now = Date.now()
 
-    this.db.prepare(
-      'UPDATE knowledge_entries SET relevance = ?, access_count = ?, last_accessed = ? WHERE id = ?',
-    ).run(newRelevance, newCount, now, id)
-
+    this.stmtUpdateHelpful.run(newRelevance, newCount, now, id)
     this.eventBus.emit('lesson.helpful', { lessonId: id }, { sessionId })
   }
 
   async markUseless(id: string, sessionId: string): Promise<void> {
-    const row = this.db.prepare('SELECT * FROM knowledge_entries WHERE id = ?').get(id) as KBRow | undefined
+    const row = this.stmtGetById.get(id) as KBRow | undefined
     if (!row) return
 
     const newRelevance = Math.max(0.05, row.relevance - 0.1)
-    this.db.prepare('UPDATE knowledge_entries SET relevance = ? WHERE id = ?').run(newRelevance, id)
+    this.stmtUpdateUseless.run(newRelevance, id)
     this.eventBus.emit('lesson.useless', { lessonId: id }, { sessionId })
   }
 
   async verify(id: string, verifiedBy: string): Promise<void> {
     const now = Date.now()
-    const result = this.db.prepare(
-      'UPDATE knowledge_entries SET verified = 1, verified_by = ?, verified_at = ? WHERE id = ?',
-    ).run(verifiedBy, now, id)
+    const result = this.stmtVerify.run(verifiedBy, now, id)
 
     if (result.changes > 0) {
       this.eventBus.emit('lesson.approved', { lessonId: id, verifiedBy })
@@ -244,12 +351,10 @@ export class SQLiteKnowledgeBase implements IKnowledgeBase {
     updateAll()
   }
 
-  /** Close database connection */
   close(): void {
     this.db.close()
   }
 
-  /** Get stats */
   stats(): { entryCount: number; verifiedCount: number; byType: Record<string, number> } {
     const entryCount = (this.db.prepare('SELECT COUNT(*) as c FROM knowledge_entries').get() as { c: number }).c
     const verifiedCount = (this.db.prepare('SELECT COUNT(*) as c FROM knowledge_entries WHERE verified = 1').get() as { c: number }).c

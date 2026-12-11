@@ -1,196 +1,188 @@
-// SCALE Engine — TF-IDF Index
-// 本地向量搜索，零外部依赖，基于 TF-IDF + 余弦相似度
+// SCALE Engine — Inverted-Index TF-IDF Search (CJK + ASCII)
 
 export interface TfidfSearchResult {
   id: string
   score: number
 }
 
+const STOP_WORDS = new Set([
+  'the', 'a', 'an', 'is', 'are', 'was', 'were', 'be', 'been', 'being',
+  'have', 'has', 'had', 'do', 'does', 'did', 'will', 'would', 'could',
+  'should', 'may', 'might', 'shall', 'can', 'need', 'dare', 'ought',
+  'and', 'or', 'but', 'if', 'then', 'else', 'when', 'at', 'from',
+  'by', 'for', 'with', 'about', 'against', 'between', 'through',
+  'during', 'before', 'after', 'above', 'below', 'to',
+  'up', 'down', 'in', 'out', 'on', 'off', 'over', 'under',
+  'again', 'further', 'once', 'here', 'there',
+  'where', 'why', 'how', 'all', 'both', 'each', 'few', 'more',
+  'most', 'other', 'some', 'such', 'no', 'nor', 'not', 'only',
+  'own', 'same', 'so', 'than', 'too', 'very', 'just',
+  'don', 'now',
+  '的', '了', '在', '是', '我', '有', '和', '就', '不', '人', '都',
+  '一', '一个', '上', '也', '很', '到', '说', '要', '去', '你',
+  '会', '着', '没有', '看', '好', '自己', '这',
+])
+
+export function tokenizeForSearch(text: string): string[] {
+  const rawTokens = text
+    .toLowerCase()
+    .split(/[^a-z0-9\u3400-\u9fff]+/u)
+    .filter(token => token && !STOP_WORDS.has(token))
+
+  const tokens: string[] = []
+  for (const token of rawTokens) {
+    if (/[\u3400-\u9fff]/u.test(token)) {
+      const chars: string[] = []
+      for (const ch of token) {
+        if (/[\u3400-\u9fff]/u.test(ch)) {
+          chars.push(ch)
+          tokens.push(ch)
+        }
+      }
+      for (let i = 0; i < chars.length - 1; i += 1) {
+        tokens.push(chars[i]! + chars[i + 1]!)
+      }
+    } else if (token.length >= 2) {
+      tokens.push(token)
+    }
+  }
+  return tokens
+}
+
 export class TfidfIndex {
-  private docTerms: Map<string, string[]> = new Map()
-  private docFreq: Map<string, number> = new Map()  // term → 出现在多少文档中
+  private docTermFreqs: Map<string, Map<string, number>> = new Map()
+  private docLengths: Map<string, number> = new Map()
+  private docNorms: Map<string, number> = new Map()
+  // Inverted index: term -> (docId -> tf)
+  private postings: Map<string, Map<string, number>> = new Map()
   private docCount = 0
 
-  /**
-   * 添加/更新文档到索引
-   */
   upsert(id: string, text: string): void {
-    // 如果已存在，先移除旧的
-    if (this.docTerms.has(id)) {
+    if (this.docTermFreqs.has(id)) {
       this.remove(id)
     }
 
-    const terms = this.tokenize(text)
-    this.docTerms.set(id, terms)
-    this.docCount++
-
-    // 更新文档频率
-    const uniqueTerms = new Set(terms)
-    for (const term of uniqueTerms) {
-      this.docFreq.set(term, (this.docFreq.get(term) ?? 0) + 1)
+    const terms = tokenizeForSearch(text)
+    const len = Math.max(1, terms.length)
+    const tfMap = new Map<string, number>()
+    for (const term of terms) {
+      tfMap.set(term, (tfMap.get(term) ?? 0) + 1)
     }
-  }
 
-  /**
-   * 从索引中移除文档
-   */
-  remove(id: string): void {
-    const terms = this.docTerms.get(id)
-    if (!terms) return
+    this.docTermFreqs.set(id, tfMap)
+    this.docLengths.set(id, len)
+    this.docCount += 1
 
-    const uniqueTerms = new Set(terms)
-    for (const term of uniqueTerms) {
-      const count = this.docFreq.get(term) ?? 0
-      if (count <= 1) {
-        this.docFreq.delete(term)
-      } else {
-        this.docFreq.set(term, count - 1)
+    for (const [term, count] of tfMap) {
+      let bucket = this.postings.get(term)
+      if (!bucket) {
+        bucket = new Map()
+        this.postings.set(term, bucket)
       }
+      bucket.set(id, count / len)
     }
-
-    this.docTerms.delete(id)
-    this.docCount--
+    // Invalidate cached norm lazily (computed on demand per candidate)
+    this.docNorms.delete(id)
   }
 
-  /**
-   * 搜索最相似的 topK 个文档
-   */
-  search(query: string, topK: number): TfidfSearchResult[] {
-    if (this.docCount === 0) return []
+  remove(id: string): void {
+    const tfMap = this.docTermFreqs.get(id)
+    if (!tfMap) return
 
-    const queryTerms = this.tokenize(query)
+    for (const term of tfMap.keys()) {
+      const bucket = this.postings.get(term)
+      if (!bucket) continue
+      bucket.delete(id)
+      if (bucket.size === 0) this.postings.delete(term)
+    }
+
+    this.docTermFreqs.delete(id)
+    this.docLengths.delete(id)
+    this.docNorms.delete(id)
+    this.docCount -= 1
+  }
+
+  search(query: string, topK: number): TfidfSearchResult[] {
+    if (this.docCount === 0 || topK <= 0) return []
+
+    const queryTerms = tokenizeForSearch(query)
     if (queryTerms.length === 0) return []
 
-    const queryVec = this.tfidfVector(queryTerms)
-    if (queryVec.size === 0) return []
+    const queryTf = new Map<string, number>()
+    for (const term of queryTerms) {
+      queryTf.set(term, (queryTf.get(term) ?? 0) + 1)
+    }
 
-    const results: TfidfSearchResult[] = []
+    const queryWeights = new Map<string, number>()
+    let queryMagSq = 0
+    for (const [term, count] of queryTf) {
+      const df = this.postings.get(term)?.size ?? 0
+      if (df === 0) continue
+      const idf = Math.log((this.docCount + 1) / (df + 0.5)) + 0.1
+      const w = (count / queryTerms.length) * idf
+      if (w > 0) {
+        queryWeights.set(term, w)
+        queryMagSq += w * w
+      }
+    }
+    if (queryWeights.size === 0 || queryMagSq === 0) return []
+    const queryMag = Math.sqrt(queryMagSq)
 
-    for (const [id, docTerms] of this.docTerms) {
-      const docVec = this.tfidfVector(docTerms)
-      const score = this.cosineSimilarity(queryVec, docVec)
-      if (score > 0) {
-        results.push({ id, score })
+    // Accumulate dot products ONLY across documents present in matching posting lists
+    const dotProducts = new Map<string, number>()
+    for (const [term, qWeight] of queryWeights) {
+      const bucket = this.postings.get(term)
+      if (!bucket) continue
+      const df = bucket.size
+      const idf = Math.log((this.docCount + 1) / (df + 0.5)) + 0.1
+      for (const [docId, docTf] of bucket) {
+        dotProducts.set(docId, (dotProducts.get(docId) ?? 0) + qWeight * (docTf * idf))
       }
     }
 
-    // 按分数降序排序
-    results.sort((a, b) => b.score - a.score)
+    const results: TfidfSearchResult[] = []
+    for (const [docId, dot] of dotProducts) {
+      const docMag = this.getDocNorm(docId)
+      if (docMag <= 0) continue
+      const score = Math.min(1, Math.max(0, dot / (queryMag * docMag)))
+      if (score > 0) results.push({ id: docId, score })
+    }
 
+    results.sort((a, b) => b.score - a.score)
     return results.slice(0, topK)
   }
 
-  /**
-   * 从行数据批量构建索引
-   */
   buildFromRows(rows: Array<{ id: string; title: string; tags: string; content_ref: string }>): void {
     this.clear()
     for (const row of rows) {
-      // 组合 title + tags + content_ref 作为搜索文本
       const text = [row.title, row.tags, row.content_ref].filter(Boolean).join(' ')
       this.upsert(row.id, text)
     }
   }
 
-  /**
-   * 清空索引
-   */
   clear(): void {
-    this.docTerms.clear()
-    this.docFreq.clear()
+    this.docTermFreqs.clear()
+    this.docLengths.clear()
+    this.docNorms.clear()
+    this.postings.clear()
     this.docCount = 0
   }
 
-  /**
-   * 获取索引大小
-   */
   get size(): number {
     return this.docCount
   }
 
-  /**
-   * 分词：小写 + 按非字母数字分割 + 过滤停用词和短词
-   */
-  private tokenize(text: string): string[] {
-    const stopWords = new Set([
-      'the', 'a', 'an', 'is', 'are', 'was', 'were', 'be', 'been', 'being',
-      'have', 'has', 'had', 'do', 'does', 'did', 'will', 'would', 'could',
-      'should', 'may', 'might', 'shall', 'can', 'need', 'dare', 'ought',
-      'and', 'or', 'but', 'if', 'then', 'else', 'when', 'at', 'from',
-      'by', 'for', 'with', 'about', 'against', 'between', 'through',
-      'during', 'before', 'after', 'above', 'below', 'to', 'from',
-      'up', 'down', 'in', 'out', 'on', 'off', 'over', 'under',
-      'again', 'further', 'then', 'once', 'here', 'there', 'when',
-      'where', 'why', 'how', 'all', 'both', 'each', 'few', 'more',
-      'most', 'other', 'some', 'such', 'no', 'nor', 'not', 'only',
-      'own', 'same', 'so', 'than', 'too', 'very', 's', 't', 'just',
-      'don', 'now',
-      // 中文停用词
-      '的', '了', '在', '是', '我', '有', '和', '就', '不', '人', '都',
-      '一', '一个', '上', '也', '很', '到', '说', '要', '去', '你',
-      '会', '着', '没有', '看', '好', '自己', '这',
-    ])
-
-    const rawTokens = text
-      .toLowerCase()
-      .split(/[^a-z0-9一-鿿]+/)
-      .filter(token => token && !stopWords.has(token))
-
-    const tokens: string[] = []
-    for (const token of rawTokens) {
-      if (/[一-鿿]/.test(token)) {
-        // CJK: emit each character as a token (words aren't space-separated)
-        for (const ch of token) {
-          if (/[一-鿿]/.test(ch)) tokens.push(ch)
-        }
-      } else if (token.length >= 2) {
-        tokens.push(token)
-      }
+  private getDocNorm(docId: string): number {
+    const tfMap = this.docTermFreqs.get(docId)
+    const len = this.docLengths.get(docId) ?? 1
+    if (!tfMap) return 0
+    let sumSq = 0
+    for (const [term, count] of tfMap) {
+      const df = this.postings.get(term)?.size ?? 1
+      const idf = Math.log((this.docCount + 1) / (df + 0.5)) + 0.1
+      const w = (count / len) * idf
+      sumSq += w * w
     }
-    return tokens
-  }
-
-  /**
-   * 计算 TF-IDF 向量
-   */
-  private tfidfVector(terms: string[]): Map<string, number> {
-    const tfidf = new Map<string, number>()
-    const uniqueTerms = new Set(terms)
-
-    // 计算词频 (TF)
-    const tf = new Map<string, number>()
-    for (const term of terms) {
-      tf.set(term, (tf.get(term) ?? 0) + 1)
-    }
-
-    for (const term of uniqueTerms) {
-      const termFreq = (tf.get(term) ?? 0) / terms.length
-      const docFreq = this.docFreq.get(term) ?? 0
-      const idf = docFreq > 0 ? Math.log(this.docCount / docFreq) : 0
-      const weight = termFreq * idf
-      if (weight > 0) tfidf.set(term, weight)
-    }
-
-    return tfidf
-  }
-
-  /**
-   * 计算余弦相似度
-   */
-  private cosineSimilarity(a: Map<string, number>, b: Map<string, number>): number {
-    if (a.size === 0 || b.size === 0) return 0
-
-    // 点积
-    let dot = 0
-    for (const [term, weight] of a) {
-      if (b.has(term)) dot += weight * b.get(term)!
-    }
-
-    // 模
-    const magA = Math.sqrt(Array.from(a.values()).reduce((s, w) => s + w * w, 0))
-    const magB = Math.sqrt(Array.from(b.values()).reduce((s, w) => s + w * w, 0))
-
-    if (magA === 0 || magB === 0) return 0
-    return dot / (magA * magB)
+    return Math.sqrt(sumSq)
   }
 }

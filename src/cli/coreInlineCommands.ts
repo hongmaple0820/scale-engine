@@ -998,6 +998,7 @@ const aiOsPlanCommand = defineCommand({
     services: { type: 'string', description: 'Comma-separated affected services' },
     budget: { type: 'string', description: 'Maximum estimated tokens for the context compiler' },
     'requested-mode': { type: 'string', description: 'Requested governance mode: minimal, standard, expanded, or critical' },
+    compact: { type: 'boolean', default: false, description: 'Emit a compact (< 3 KB) summary payload instead of full plan details' },
     json: { type: 'boolean', default: false },
   },
   async run({ args }) {
@@ -1014,6 +1015,37 @@ const aiOsPlanCommand = defineCommand({
       budget: parsePositiveIntArg(args.budget, '--budget'),
       requestedMode: normalizeGovernanceMode(args['requested-mode']),
     })
+    if (args.json && args.compact) {
+      const compactPlan = {
+        version: plan.version,
+        task: {
+          taskId: plan.task.taskId ?? null,
+          task: plan.task.task,
+          level: plan.task.level,
+        },
+        governance: { effectiveMode: plan.governance.effectiveMode },
+        context: {
+          totalEstimatedTokens: plan.context.totalEstimatedTokens,
+          budget: plan.context.task.budget,
+          estimatedTokenSavings: plan.context.compiler?.estimatedTokenSavings ?? 0,
+        },
+        memory: {
+          count: plan.memory.items.length,
+          providerOrder: plan.memory.providerOrder,
+        },
+        skillSteps: plan.skillPlan.executionPlan.steps.length,
+        agentCollaboration: {
+          mode: plan.agentCollaboration.mode,
+          totalRoles: plan.agentCollaboration.summary.totalRoles,
+          reviewGateCount: plan.agentCollaboration.summary.reviewGateCount,
+          reserveTokens: plan.agentCollaboration.budget.reserveTokens,
+        },
+        roi: plan.roi.summary.recommendation,
+        recommendations: plan.recommendations.slice(0, 5),
+      }
+      console.log(JSON.stringify(compactPlan))
+      return
+    }
     if (args.json) {
       console.log(JSON.stringify(plan, null, 2))
       return

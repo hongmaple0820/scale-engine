@@ -50,6 +50,9 @@ export interface DependencyGraphSummary {
 export class TaskDependencyGraph {
   private nodes = new Map<string, TaskNode>()
   private edges: DependencyEdge[] = []
+  private outgoing = new Map<string, DependencyEdge[]>()
+  private incoming = new Map<string, DependencyEdge[]>()
+  private edgeSet = new Set<string>()
   private maxTasks: number
 
   constructor(options: TaskDependencyGraphOptions = {}) {
@@ -61,11 +64,25 @@ export class TaskDependencyGraph {
       throw new Error(`Task graph capacity (${this.maxTasks}) reached`)
     }
     this.nodes.set(task.taskId, task)
+    if (!this.outgoing.has(task.taskId)) this.outgoing.set(task.taskId, [])
+    if (!this.incoming.has(task.taskId)) this.incoming.set(task.taskId, [])
   }
 
   removeTask(taskId: string): void {
     this.nodes.delete(taskId)
-    this.edges = this.edges.filter(e => e.from !== taskId && e.to !== taskId)
+    this.outgoing.delete(taskId)
+    this.incoming.delete(taskId)
+    this.edges = this.edges.filter(e => {
+      if (e.from !== taskId && e.to !== taskId) return true
+      this.edgeSet.delete(`${e.from}\0${e.to}`)
+      return false
+    })
+    for (const [id, list] of this.outgoing) {
+      this.outgoing.set(id, list.filter(e => e.to !== taskId))
+    }
+    for (const [id, list] of this.incoming) {
+      this.incoming.set(id, list.filter(e => e.from !== taskId))
+    }
   }
 
   addDependency(edge: DependencyEdge): { ok: boolean; error?: string } {
@@ -79,9 +96,9 @@ export class TaskDependencyGraph {
       return { ok: false, error: 'Self-dependency is not allowed' }
     }
 
-    // Check for duplicate
-    const exists = this.edges.some(e => e.from === edge.from && e.to === edge.to)
-    if (exists) return { ok: true }
+    // Check for duplicate in O(1)
+    const edgeKey = `${edge.from}\0${edge.to}`
+    if (this.edgeSet.has(edgeKey)) return { ok: true }
 
     // Check if adding this edge creates a cycle
     const cycle = this.detectCycleWithEdge(edge)
@@ -90,6 +107,9 @@ export class TaskDependencyGraph {
     }
 
     this.edges.push(edge)
+    this.edgeSet.add(edgeKey)
+    this.outgoing.get(edge.from)!.push(edge)
+    this.incoming.get(edge.to)!.push(edge)
     return { ok: true }
   }
 
@@ -107,11 +127,11 @@ export class TaskDependencyGraph {
   }
 
   getDependencies(taskId: string): DependencyEdge[] {
-    return this.edges.filter(e => e.to === taskId)
+    return [...(this.incoming.get(taskId) ?? [])]
   }
 
   getDependents(taskId: string): DependencyEdge[] {
-    return this.edges.filter(e => e.from === taskId)
+    return [...(this.outgoing.get(taskId) ?? [])]
   }
 
   getBlockedTasks(): BlockedTask[] {
@@ -155,19 +175,12 @@ export class TaskDependencyGraph {
   topologicalSort(): TopologyResult {
     const ids = [...this.nodes.keys()]
     const inDegree = new Map<string, number>()
-    const adjList = new Map<string, string[]>()
 
     for (const id of ids) {
-      inDegree.set(id, 0)
-      adjList.set(id, [])
+      inDegree.set(id, this.incoming.get(id)?.length ?? 0)
     }
 
-    for (const edge of this.edges) {
-      adjList.get(edge.from)!.push(edge.to)
-      inDegree.set(edge.to, (inDegree.get(edge.to) ?? 0) + 1)
-    }
-
-    // Kahn's algorithm with level tracking
+    // Kahn's algorithm with O(1) index cursor and level tracking
     const queue: string[] = []
     for (const [id, deg] of inDegree) {
       if (deg === 0) queue.push(id)
@@ -175,20 +188,21 @@ export class TaskDependencyGraph {
 
     const order: string[] = []
     const levels: string[][] = []
+    let cursor = 0
 
-    while (queue.length > 0) {
-      const levelSize = queue.length
+    while (cursor < queue.length) {
+      const levelEnd = queue.length
       const currentLevel: string[] = []
 
-      for (let i = 0; i < levelSize; i++) {
-        const current = queue.shift()!
+      while (cursor < levelEnd) {
+        const current = queue[cursor++]
         currentLevel.push(current)
         order.push(current)
 
-        for (const neighbor of adjList.get(current) ?? []) {
-          const newDeg = inDegree.get(neighbor)! - 1
-          inDegree.set(neighbor, newDeg)
-          if (newDeg === 0) queue.push(neighbor)
+        for (const edge of this.outgoing.get(current) ?? []) {
+          const newDeg = inDegree.get(edge.to)! - 1
+          inDegree.set(edge.to, newDeg)
+          if (newDeg === 0) queue.push(edge.to)
         }
       }
 
@@ -196,7 +210,6 @@ export class TaskDependencyGraph {
     }
 
     if (order.length !== ids.length) {
-      // Find the cycle
       const cycle = this.findCycle()
       return { order, levels, hasCycle: true, cyclePath: cycle ?? undefined }
     }
@@ -246,46 +259,44 @@ export class TaskDependencyGraph {
   // --- Private ---
 
   private detectCycleWithEdge(newEdge: DependencyEdge): string[] | null {
-    this.edges.push(newEdge)
-    const cycle = this.findCycle()
-    this.edges.pop()
-    return cycle
+    // Check if adding newEdge (from -> to) creates a path to -> ... -> from using 3-color DFS
+    const outList = this.outgoing.get(newEdge.from)!
+    outList.push(newEdge)
+    const color = new Map<string, 0 | 1 | 2>() // 0/undefined=unvisited, 1=visiting, 2=visited
+    const parent = new Map<string, string>()
+
+    const result = this.dfsCycleColor(newEdge.from, color, parent)
+    outList.pop()
+    return result
   }
 
   private findCycle(): string[] | null {
-    const visited = new Set<string>()
-    const inStack = new Set<string>()
+    const color = new Map<string, 0 | 1 | 2>()
     const parent = new Map<string, string>()
 
-    const adjList = new Map<string, string[]>()
-    for (const id of this.nodes.keys()) adjList.set(id, [])
-    for (const edge of this.edges) adjList.get(edge.from)?.push(edge.to)
-
     for (const start of this.nodes.keys()) {
-      if (visited.has(start)) continue
-      const result = this.dfsCycle(start, visited, inStack, parent, adjList)
+      if ((color.get(start) ?? 0) !== 0) continue
+      const result = this.dfsCycleColor(start, color, parent)
       if (result) return result
     }
     return null
   }
 
-  private dfsCycle(
+  private dfsCycleColor(
     current: string,
-    visited: Set<string>,
-    inStack: Set<string>,
+    color: Map<string, 0 | 1 | 2>,
     parent: Map<string, string>,
-    adjList: Map<string, string[]>,
   ): string[] | null {
-    visited.add(current)
-    inStack.add(current)
+    color.set(current, 1)
 
-    for (const neighbor of adjList.get(current) ?? []) {
-      if (!visited.has(neighbor)) {
+    for (const edge of this.outgoing.get(current) ?? []) {
+      const neighbor = edge.to
+      const state = color.get(neighbor) ?? 0
+      if (state === 0) {
         parent.set(neighbor, current)
-        const result = this.dfsCycle(neighbor, visited, inStack, parent, adjList)
+        const result = this.dfsCycleColor(neighbor, color, parent)
         if (result) return result
-      } else if (inStack.has(neighbor)) {
-        // Reconstruct cycle
+      } else if (state === 1) {
         const cycle = [neighbor, current]
         let node = current
         while (node !== neighbor) {
@@ -296,7 +307,7 @@ export class TaskDependencyGraph {
       }
     }
 
-    inStack.delete(current)
+    color.set(current, 2)
     return null
   }
 
@@ -307,13 +318,11 @@ export class TaskDependencyGraph {
     const dist = new Map<string, number>()
     for (const id of this.nodes.keys()) dist.set(id, 0)
 
-    const adjList = new Map<string, string[]>()
-    for (const id of this.nodes.keys()) adjList.set(id, [])
-    for (const edge of this.edges) adjList.get(edge.from)?.push(edge.to)
-
     for (const node of topo.order) {
-      for (const neighbor of adjList.get(node) ?? []) {
-        dist.set(neighbor, Math.max(dist.get(neighbor)!, dist.get(node)! + 1))
+      const base = dist.get(node)!
+      for (const edge of this.outgoing.get(node) ?? []) {
+        const next = dist.get(edge.to)!
+        if (base + 1 > next) dist.set(edge.to, base + 1)
       }
     }
 

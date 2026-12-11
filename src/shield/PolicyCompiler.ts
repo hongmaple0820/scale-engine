@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
+import yaml from 'js-yaml'
 import { logger } from '../core/logger.js'
 import { serializeCommandRules } from './ProtectedPaths.js'
 import { AntigravityAdapter } from '../adapters/AntigravityAdapter.js'
@@ -200,6 +201,14 @@ export const DEFAULT_POLICY: ShieldPolicy = {
 // PolicyCompiler
 // ---------------------------------------------------------------------------
 
+function quoteBarePatternLines(raw: string): string {
+  return raw.replace(/^(\s*pattern:\s*)([^"'\r\n].*?)(\r?)$/gm, (_full, prefix: string, value: string, suffix: string) => {
+    const trimmed = value.trim()
+    if (!trimmed) return _full
+    return `${prefix}${JSON.stringify(trimmed)}${suffix}`
+  })
+}
+
 export class PolicyCompiler {
   /**
    * Load policy from .scale/policy.yaml. Returns default if file missing or invalid.
@@ -221,100 +230,122 @@ export class PolicyCompiler {
   }
 
   /**
-   * Minimal YAML parser for policy frontmatter.
-   * Handles the subset of YAML needed for policy rules.
+   * Parse policy YAML using js-yaml, normalizing snake/camel keys and falling back to defaults.
    */
   parseYamlPolicy(raw: string): ShieldPolicy {
-    const policy: ShieldPolicy = { version: 1, rules: [] }
-    const lines = raw.split('\n')
-    let currentRule: Partial<ShieldPolicyRule> | null = null
-    let inRules = false
-    let inConditions = false
-
-    for (const line of lines) {
-      const trimmed = line.trim()
-      if (!trimmed || trimmed.startsWith('#')) continue
-
-      // Top-level keys
-      if (trimmed.startsWith('version:')) {
-        policy.version = parseInt(trimmed.split(':')[1]?.trim() ?? '1', 10) || 1
-        continue
-      }
-      if (trimmed.startsWith('blockMode:') || trimmed.startsWith('block_mode:')) {
-        policy.settings ??= {}
-        policy.settings.blockMode = trimmed.split(':')[1]?.trim() as 'strict' | 'warn' ?? 'strict'
-        continue
-      }
-      if (trimmed === 'rules:') { inRules = true; continue }
-      if (!inRules) continue
-
-      // Rule entry
-      if (trimmed.startsWith('- id:')) {
-        if (currentRule && currentRule.id) {
-          policy.rules.push(currentRule as ShieldPolicyRule)
-        }
-        currentRule = { id: trimmed.split(':')[1]?.trim() ?? '', conditions: [], description: '', hookType: 'PreToolUse', matcher: '', action: 'block' }
-        inConditions = false
-        continue
-      }
-      if (!currentRule) continue
-
-      if (trimmed.startsWith('description:')) {
-        currentRule.description = trimmed.split(':').slice(1).join(':').trim()
-        continue
-      }
-      if (trimmed.startsWith('hookType:') || trimmed.startsWith('hook_type:')) {
-        currentRule.hookType = trimmed.split(':')[1]?.trim() as ShieldPolicyRule['hookType'] ?? 'PreToolUse'
-        continue
-      }
-      if (trimmed.startsWith('matcher:')) {
-        currentRule.matcher = trimmed.split(':')[1]?.trim() ?? ''
-        continue
-      }
-      if (trimmed.startsWith('action:')) {
-        currentRule.action = trimmed.split(':')[1]?.trim() as ShieldPolicyRule['action'] ?? 'block'
-        continue
-      }
-      if (trimmed === 'conditions:') { inConditions = true; continue }
-      if (inConditions && trimmed.startsWith('- type:')) {
-        const cond: ShieldCondition = {
-          type: trimmed.split(':')[1]?.trim() as ShieldCondition['type'] ?? 'custom',
-          message: '',
-        }
-        currentRule.conditions!.push(cond)
-        continue
-      }
-      if (inConditions && currentRule.conditions?.length) {
-        const condition = currentRule.conditions[currentRule.conditions.length - 1]
-        if (trimmed.startsWith('pattern:')) {
-          condition.pattern = trimmed.split(':').slice(1).join(':').trim()
-          continue
-        }
-        if (trimmed.startsWith('message:')) {
-          condition.message = trimmed.split(':').slice(1).join(':').trim()
-          continue
-        }
-        if (trimmed.startsWith('value:')) {
-          const rawValue = trimmed.split(':').slice(1).join(':').trim()
-          const numberValue = Number(rawValue)
-          condition.value = Number.isFinite(numberValue) && rawValue !== '' ? numberValue : rawValue
-          continue
-        }
+    let parsed: unknown
+    try {
+      parsed = yaml.load(raw)
+    } catch {
+      try {
+        parsed = yaml.load(quoteBarePatternLines(raw))
+      } catch (err) {
+        logger.warn({ err }, 'Failed to parse policy YAML, using defaults')
+        return { ...DEFAULT_POLICY }
       }
     }
 
-    // Flush last rule
-    if (currentRule && currentRule.id) {
-      policy.rules.push(currentRule as ShieldPolicyRule)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      logger.warn('Policy YAML parsed but no object found, using defaults')
+      return { ...DEFAULT_POLICY }
     }
 
-    // Fallback to default rules if parsing yielded nothing
-    if (policy.rules.length === 0) {
+    const record = parsed as Record<string, unknown>
+    const versionNum = Number(record.version)
+    const version = Number.isFinite(versionNum) && versionNum > 0 ? Math.floor(versionNum) : 1
+
+    const rawSettings = (record.settings && typeof record.settings === 'object' && !Array.isArray(record.settings))
+      ? (record.settings as Record<string, unknown>)
+      : undefined
+    const rawBlockMode = rawSettings?.blockMode ?? rawSettings?.block_mode ?? record.blockMode ?? record.block_mode
+    const blockMode = rawBlockMode === 'warn' || rawBlockMode === 'strict' ? rawBlockMode : undefined
+    const hookStateDir = typeof (rawSettings?.hookStateDir ?? rawSettings?.hook_state_dir) === 'string'
+      ? String(rawSettings?.hookStateDir ?? rawSettings?.hook_state_dir)
+      : undefined
+    const notifyOnBlock = typeof (rawSettings?.notifyOnBlock ?? rawSettings?.notify_on_block) === 'boolean'
+      ? Boolean(rawSettings?.notifyOnBlock ?? rawSettings?.notify_on_block)
+      : undefined
+
+    const settings: ShieldPolicy['settings'] | undefined =
+      blockMode !== undefined || hookStateDir !== undefined || notifyOnBlock !== undefined
+        ? {
+            ...(blockMode !== undefined ? { blockMode } : {}),
+            ...(hookStateDir !== undefined ? { hookStateDir } : {}),
+            ...(notifyOnBlock !== undefined ? { notifyOnBlock } : {}),
+          }
+        : undefined
+
+    const rules: ShieldPolicyRule[] = []
+    if (Array.isArray(record.rules)) {
+      for (const item of record.rules) {
+        if (!item || typeof item !== 'object' || Array.isArray(item)) continue
+        const r = item as Record<string, unknown>
+        const id = typeof r.id === 'string' ? r.id.trim() : String(r.id ?? '').trim()
+        if (!id) continue
+
+        const hookTypeRaw = String(r.hookType ?? r.hook_type ?? 'PreToolUse').trim()
+        const hookType: ShieldPolicyRule['hookType'] =
+          hookTypeRaw === 'PostToolUse' || hookTypeRaw === 'Stop' || hookTypeRaw === 'SessionStart'
+            ? hookTypeRaw
+            : 'PreToolUse'
+
+        const actionRaw = String(r.action ?? 'block').trim()
+        const action: ShieldPolicyRule['action'] =
+          actionRaw === 'warn' || actionRaw === 'allow' ? actionRaw : 'block'
+
+        const conditions: ShieldCondition[] = []
+        if (Array.isArray(r.conditions)) {
+          for (const condItem of r.conditions) {
+            if (!condItem || typeof condItem !== 'object' || Array.isArray(condItem)) continue
+            const c = condItem as Record<string, unknown>
+            const condTypeRaw = String(c.type ?? 'custom').trim()
+            const condType: ShieldCondition['type'] =
+              condTypeRaw === 'protected_path' ||
+              condTypeRaw === 'dangerous_command' ||
+              condTypeRaw === 'gate_required' ||
+              condTypeRaw === 'secret_pattern' ||
+              condTypeRaw === 'file_size' ||
+              condTypeRaw === 'dirty_tree'
+                ? condTypeRaw
+                : 'custom'
+
+            const cond: ShieldCondition = {
+              type: condType,
+              message: c.message !== undefined ? String(c.message) : '',
+            }
+            if (c.pattern !== undefined && c.pattern !== null) {
+              cond.pattern = String(c.pattern)
+            }
+            if (c.value !== undefined && c.value !== null) {
+              if (typeof c.value === 'number' && Number.isFinite(c.value)) {
+                cond.value = c.value
+              } else {
+                const strVal = String(c.value)
+                const numVal = Number(strVal)
+                cond.value = Number.isFinite(numVal) && strVal !== '' ? numVal : strVal
+              }
+            }
+            conditions.push(cond)
+          }
+        }
+
+        rules.push({
+          id,
+          description: r.description !== undefined ? String(r.description) : '',
+          hookType,
+          matcher: r.matcher !== undefined && r.matcher !== null ? String(r.matcher) : '',
+          action,
+          conditions,
+        })
+      }
+    }
+
+    if (rules.length === 0) {
       logger.warn('Policy YAML parsed but no rules found, using defaults')
-      return { ...DEFAULT_POLICY, version: policy.version, settings: policy.settings }
+      return { ...DEFAULT_POLICY, version, settings }
     }
 
-    return policy
+    return { version, rules, ...(settings ? { settings } : {}) }
   }
 
   /**

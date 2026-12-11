@@ -1,9 +1,7 @@
-// SCALE Cortex — Instinct Store
-// 对齐 ECC: hierarchical filesystem-based storage under .scale/instincts/
-// Future: SQLite-backed in Cortex v2
+// SCALE Cortex — SQLite-Backed Instinct Store (with automatic YAML migration & decay scoring)
 
+import Database from 'better-sqlite3'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs'
-import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { logger } from '../core/logger.js'
@@ -48,9 +46,94 @@ export interface InstinctRepairReport {
   skipped: Array<{ id: string; reasons: string[] }>
 }
 
-// ---------------------------------------------------------------------------
-// InstinctStore
-// ---------------------------------------------------------------------------
+export interface ShieldPromotionProposal {
+  id: string
+  instinctId: string
+  domain: string
+  trigger: string
+  action: string
+  confidence: number
+  yamlRule: Record<string, unknown>
+}
+
+const INSTINCT_SCHEMA = `
+CREATE TABLE IF NOT EXISTS cortex_instincts (
+  id            TEXT PRIMARY KEY,
+  trigger       TEXT NOT NULL,
+  confidence    REAL NOT NULL,
+  domain        TEXT NOT NULL,
+  source        TEXT NOT NULL,
+  scope         TEXT NOT NULL,
+  project_id    TEXT,
+  action        TEXT NOT NULL,
+  evidence      TEXT NOT NULL DEFAULT '[]',
+  observations  INTEGER NOT NULL DEFAULT 0,
+  applied_count INTEGER NOT NULL DEFAULT 0,
+  hit_rate      REAL NOT NULL DEFAULT 0,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_cortex_conf ON cortex_instincts(confidence DESC);
+CREATE INDEX IF NOT EXISTS idx_cortex_domain ON cortex_instincts(domain);
+CREATE INDEX IF NOT EXISTS idx_cortex_scope ON cortex_instincts(scope, project_id);
+`
+
+interface InstinctRow {
+  id: string
+  trigger: string
+  confidence: number
+  domain: string
+  source: string
+  scope: string
+  project_id: string | null
+  action: string
+  evidence: string
+  observations: number
+  applied_count: number
+  hit_rate: number
+  created_at: string
+  updated_at: string
+}
+
+export function effectiveConfidence(
+  instinct: Instinct,
+  halfLifeDays = 30,
+  nowMs = Date.now(),
+): number {
+  const updatedMs = Date.parse(instinct.updatedAt || instinct.createdAt)
+  if (!Number.isFinite(updatedMs) || halfLifeDays <= 0) return instinct.confidence
+  const deltaDays = Math.max(0, (nowMs - updatedMs) / 86_400_000)
+  const decayed = instinct.confidence * Math.exp((-Math.LN2 * deltaDays) / halfLifeDays)
+  return Number(Math.max(0.05, decayed).toFixed(4))
+}
+
+export function proposeShieldPromotion(instinct: Instinct): ShieldPromotionProposal | null {
+  if (instinct.confidence < 0.85) return null
+  const pattern = instinct.trigger.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').slice(0, 120)
+  return {
+    id: `cortex-${instinct.id}`,
+    instinctId: instinct.id,
+    domain: instinct.domain,
+    trigger: instinct.trigger,
+    action: instinct.action,
+    confidence: instinct.confidence,
+    yamlRule: {
+      id: `cortex-${instinct.id}`,
+      description: `Auto-promoted from Cortex instinct (${instinct.domain}, conf=${instinct.confidence})`,
+      hookType: 'PreToolUse',
+      matcher: 'Bash|Edit|Write',
+      action: 'warn',
+      conditions: [
+        {
+          type: 'regex',
+          pattern,
+          message: instinct.action.split('\n')[0] || instinct.trigger,
+        },
+      ],
+    },
+  }
+}
 
 export class InstinctStore {
   private baseDir: string
@@ -60,10 +143,6 @@ export class InstinctStore {
     if (options.createDirs !== false && !existsSync(baseDir)) mkdirSync(baseDir, { recursive: true })
   }
 
-  /**
-   * Save an instinct to disk.
-   * Deduplication: within the same scope/project/trigger, only keep the higher-confidence one.
-   */
   save(instinct: Instinct): string {
     const candidate = this.normalizeForSave(instinct)
     const validation = validateInstinct(candidate)
@@ -83,9 +162,6 @@ export class InstinctStore {
 
     candidate.id = deriveScopedInstinctId(candidate.trigger, candidate.scope, candidate.projectId)
 
-    // read-modify-write critical section — cross-process lock keyed by the
-    // contested record (spike 2026-10-25: without this, concurrent savers of
-    // the same trigger lose each other's observation merges)
     return withFileLockSync(
       `instinct:${candidate.trigger}:${candidate.scope}:${candidate.projectId ?? ''}`,
       this.lockRoot(),
@@ -93,21 +169,106 @@ export class InstinctStore {
     )
   }
 
+  saveMany(instincts: Instinct[]): string[] {
+    const savedIds: string[] = []
+    for (const item of instincts) {
+      const id = this.save(item)
+      if (id) savedIds.push(id)
+    }
+    return savedIds
+  }
+
   private lockRoot(): string {
     return join(this.baseDir, '.locks')
+  }
+
+  private dbPath(): string {
+    return join(this.baseDir, 'instincts.db')
+  }
+
+  private withDb<T>(fn: (db: Database.Database) => T): T {
+    if (!existsSync(this.baseDir)) mkdirSync(this.baseDir, { recursive: true })
+    const db = new Database(this.dbPath())
+    try {
+      db.pragma('journal_mode = WAL')
+      db.pragma('busy_timeout = 5000')
+      db.exec(INSTINCT_SCHEMA)
+      return fn(db)
+    } finally {
+      db.close()
+    }
+  }
+
+  private importYamlIfPresent(db: Database.Database): void {
+    if (!existsSync(this.baseDir)) return
+    const files = this.listYamlFiles()
+    if (files.length === 0) return
+
+    const existsStmt = db.prepare('SELECT 1 FROM cortex_instincts WHERE id = ?')
+    const upsertStmt = this.prepareUpsert(db)
+
+    const run = db.transaction(() => {
+      for (const file of files) {
+        const parsed = this.parseInstinctFile(file)
+        if (!parsed || !parsed.id) continue
+        if (existsStmt.get(parsed.id)) continue
+        const normalized = this.normalizeForSave(parsed)
+        this.runUpsert(upsertStmt, normalized)
+      }
+    })
+    run()
+  }
+
+  private prepareUpsert(db: Database.Database): Database.Statement {
+    return db.prepare(`
+      INSERT INTO cortex_instincts
+        (id, trigger, confidence, domain, source, scope, project_id, action, evidence, observations, applied_count, hit_rate, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        trigger = excluded.trigger,
+        confidence = excluded.confidence,
+        domain = excluded.domain,
+        source = excluded.source,
+        scope = excluded.scope,
+        project_id = excluded.project_id,
+        action = excluded.action,
+        evidence = excluded.evidence,
+        observations = excluded.observations,
+        applied_count = excluded.applied_count,
+        hit_rate = excluded.hit_rate,
+        updated_at = excluded.updated_at
+    `)
+  }
+
+  private runUpsert(stmt: Database.Statement, instinct: Instinct): void {
+    stmt.run(
+      instinct.id,
+      instinct.trigger,
+      instinct.confidence,
+      instinct.domain,
+      instinct.source,
+      instinct.scope,
+      instinct.projectId ?? null,
+      instinct.action,
+      JSON.stringify(instinct.evidence ?? []),
+      instinct.observations,
+      instinct.appliedCount,
+      instinct.hitRate,
+      instinct.createdAt,
+      instinct.updatedAt,
+    )
   }
 
   private saveCritical(candidate: Instinct): string {
     const existing = this.findByKey(candidate.trigger, candidate.scope, candidate.projectId)
     if (existing && existing.confidence >= candidate.confidence) {
-      // Keep existing. Increment observation count.
       const before = cloneInstinct(existing)
       const after = this.normalizeForSave({
         ...existing,
         observations: existing.observations + candidate.observations,
         updatedAt: new Date().toISOString(),
       })
-      this.writeInstinctFile(after)
+      this.persistInstinct(after)
       this.appendAudit({
         op: 'save',
         id: after.id,
@@ -120,12 +281,11 @@ export class InstinctStore {
       return after.id
     }
 
-    // New or higher-confidence instinct replaces existing
     if (existing) {
       const before = cloneInstinct(existing)
-      this.removeInstinctFile(existing.id)
+      this.removeInstinctRecord(existing.id)
       candidate.updatedAt = new Date().toISOString()
-      this.writeInstinctFile(candidate)
+      this.persistInstinct(candidate)
       this.appendAudit({
         op: 'replace',
         id: candidate.id,
@@ -139,7 +299,7 @@ export class InstinctStore {
     }
 
     candidate.updatedAt = new Date().toISOString()
-    this.writeInstinctFile(candidate)
+    this.persistInstinct(candidate)
     this.appendAudit({
       op: 'save',
       id: candidate.id,
@@ -151,82 +311,86 @@ export class InstinctStore {
     return candidate.id
   }
 
-  /**
-   * Load all instincts from disk.
-   */
-  loadAll(): Instinct[] {
-    const instincts: Instinct[] = []
-    if (!existsSync(this.baseDir)) return instincts
-
-    try {
-      for (const domain of readdirSync(this.baseDir)) {
-        const domainDir = join(this.baseDir, domain)
-        if (!domain.endsWith('.yaml') && existsSync(domainDir) && !domain.startsWith('.')) {
-          // Directory-based domain
-          try {
-            for (const file of readdirSync(domainDir)) {
-              if (!file.endsWith('.yaml')) continue
-              const instinct = this.parseInstinctFile(join(domainDir, file))
-              if (instinct) instincts.push(instinct)
-            }
-          } catch (err) {
-            logger.warn({ err, domain }, 'Skipped unreadable instinct domain')
-          }
-        } else if (domain.endsWith('.yaml')) {
-          // Flat file in root
-          const instinct = this.parseInstinctFile(join(this.baseDir, domain))
-          if (instinct) instincts.push(instinct)
-        }
-      }
-    } catch (err) {
-      logger.warn({ err }, 'Failed to load instincts')
-    }
-
-    return instincts.sort((a, b) => b.confidence - a.confidence)
+  private persistInstinct(instinct: Instinct): void {
+    this.withDb(db => {
+      const stmt = this.prepareUpsert(db)
+      this.runUpsert(stmt, instinct)
+    })
   }
 
-  /**
-   * Get instincts filtered by confidence threshold and scope.
-   */
+  exportYamlBackup(): number {
+    const all = this.loadAll()
+    for (const item of all) {
+      this.writeInstinctFile(item)
+    }
+    return all.length
+  }
+
+  loadAll(): Instinct[] {
+    if (!existsSync(this.baseDir)) return []
+    return this.withDb(db => {
+      this.importYamlIfPresent(db)
+      const rows = db.prepare('SELECT * FROM cortex_instincts ORDER BY confidence DESC').all() as InstinctRow[]
+      return rows.map(rowToInstinct)
+    })
+  }
+
   query(options: {
     minConfidence?: number
     domain?: string
     scope?: 'project' | 'global'
     projectId?: string
   }): Instinct[] {
-    let instincts = this.loadAll()
-
-    if (options.minConfidence) {
-      instincts = instincts.filter(i => i.confidence >= options.minConfidence!)
-    }
-    if (options.domain) {
-      instincts = instincts.filter(i => i.domain === options.domain)
-    }
-    if (options.scope) {
-      instincts = instincts.filter(i => i.scope === options.scope)
-    }
-    if (options.projectId) {
-      instincts = instincts.filter(i => !i.projectId || i.projectId === options.projectId)
-    }
-
-    return instincts
+    if (!existsSync(this.baseDir)) return []
+    return this.withDb(db => {
+      this.importYamlIfPresent(db)
+      const conditions: string[] = ['1=1']
+      const params: unknown[] = []
+      if (options.minConfidence !== undefined) {
+        conditions.push('confidence >= ?')
+        params.push(options.minConfidence)
+      }
+      if (options.domain) {
+        conditions.push('domain = ?')
+        params.push(options.domain)
+      }
+      if (options.scope) {
+        conditions.push('scope = ?')
+        params.push(options.scope)
+      }
+      const rows = db
+        .prepare(`SELECT * FROM cortex_instincts WHERE ${conditions.join(' AND ')} ORDER BY confidence DESC`)
+        .all(...params) as InstinctRow[]
+      let instincts = rows.map(rowToInstinct)
+      if (options.projectId) {
+        instincts = instincts.filter(i => !i.projectId || i.projectId === options.projectId)
+      }
+      return instincts
+    })
   }
 
-  /**
-   * Get instincts for SessionStart injection.
-   *
-   * Default callers only receive strong instincts (0.7+). SessionStart may opt
-   * into a conservative reviewed-moderate fallback when no strong instinct is
-   * available, so runtime learning can still be measured without injecting
-   * tentative or under-observed patterns.
-   */
+  queryWithDecay(options: {
+    minEffectiveConfidence?: number
+    halfLifeDays?: number
+    nowMs?: number
+    domain?: string
+  } = {}): Array<Instinct & { effectiveConfidence: number }> {
+    const halfLife = options.halfLifeDays ?? 30
+    const nowMs = options.nowMs ?? Date.now()
+    const threshold = options.minEffectiveConfidence ?? 0
+    return this.query({ domain: options.domain })
+      .map(item => ({ ...item, effectiveConfidence: effectiveConfidence(item, halfLife, nowMs) }))
+      .filter(item => item.effectiveConfidence >= threshold)
+      .sort((a, b) => b.effectiveConfidence - a.effectiveConfidence)
+  }
+
   getInjectionInstincts(projectId?: string, options: InjectionInstinctOptions = {}): Instinct[] {
     const minConfidence = options.minConfidence ?? 0.7
     const scopedProject = projectId?.trim()
     const inScope = (instinct: Instinct) =>
-      instinct.scope === 'global' ||
-      !instinct.projectId ||
-      Boolean(scopedProject && instinct.projectId === scopedProject)
+      instinct.scope === 'global'
+      || !instinct.projectId
+      || Boolean(scopedProject && instinct.projectId === scopedProject)
 
     const strong = this.query({ minConfidence }).filter(inScope)
     if (strong.length > 0 || !options.allowModerateFallback) return strong
@@ -237,22 +401,16 @@ export class InstinctStore {
     return this.query({ minConfidence: fallbackMinConfidence })
       .filter(inScope)
       .filter(instinct =>
-        instinct.confidence < minConfidence &&
-        instinct.observations >= fallbackMinObservations,
+        instinct.confidence < minConfidence
+        && instinct.observations >= fallbackMinObservations,
       )
       .slice(0, fallbackLimit)
   }
 
-  /**
-   * Find an instinct by trigger pattern.
-   */
   findByTrigger(trigger: string): Instinct | null {
     return this.findByKey(trigger)
   }
 
-  /**
-   * Find an instinct by trigger pattern within an optional scope/project key.
-   */
   findByKey(trigger: string, scope?: Instinct['scope'], projectId?: string): Instinct | null {
     const normalizedTrigger = normalizeInstinctTrigger(trigger)
     const normalizedProjectId = projectId?.trim() || undefined
@@ -272,24 +430,22 @@ export class InstinctStore {
     }) ?? null
   }
 
-  /**
-   * Find an instinct by ID.
-   */
   findById(id: string): Instinct | null {
-    const filePath = this.locateInstinctFile(id)
-    return filePath ? this.parseInstinctFile(filePath) : null
+    if (!existsSync(this.baseDir)) return null
+    return this.withDb(db => {
+      this.importYamlIfPresent(db)
+      const row = db.prepare('SELECT * FROM cortex_instincts WHERE id = ?').get(id) as InstinctRow | undefined
+      return row ? rowToInstinct(row) : null
+    })
   }
 
-  /**
-   * Delete an instinct by ID.
-   */
   delete(id: string): boolean {
     const instinct = this.findById(id)
     if (!instinct) return false
 
     const before = cloneInstinct(instinct)
     try {
-      const removed = this.removeInstinctFile(id)
+      const removed = this.removeInstinctRecord(id)
       if (!removed) return false
       this.appendAudit({
         op: 'delete',
@@ -306,9 +462,6 @@ export class InstinctStore {
     }
   }
 
-  /**
-   * Record an instinct was applied (for hit rate tracking).
-   */
   recordApplication(id: string, success: boolean): void {
     const instinct = this.findById(id)
     if (!instinct) return
@@ -321,7 +474,7 @@ export class InstinctStore {
     instinct.updatedAt = new Date().toISOString()
 
     const after = this.normalizeForSave(instinct)
-    this.writeInstinctFile(after)
+    this.persistInstinct(after)
     this.appendAudit({
       op: 'apply',
       id,
@@ -333,9 +486,6 @@ export class InstinctStore {
     })
   }
 
-  /**
-   * Read append-only instinct audit history, optionally filtered by instinct id.
-   */
   history(id?: string): InstinctAuditEntry[] {
     const auditPath = this.auditPath()
     if (!existsSync(auditPath)) return []
@@ -355,17 +505,13 @@ export class InstinctStore {
     }
   }
 
-  /**
-   * Restore the store to the `before` snapshot of an audit entry. If an initial
-   * save had no `before`, restore undoes that save by deleting the created item.
-   */
   restore(auditId: string): boolean {
     const entry = this.history().find(item => item.auditId === auditId)
     if (!entry) return false
 
     const current = entry.id ? this.findById(entry.id) : null
     if (entry.before) {
-      this.writeInstinctFile(entry.before)
+      this.persistInstinct(entry.before)
       this.appendAudit({
         op: 'restore',
         id: entry.before.id,
@@ -380,7 +526,7 @@ export class InstinctStore {
 
     if (entry.after) {
       const before = this.findById(entry.after.id)
-      const removed = this.removeInstinctFile(entry.after.id)
+      const removed = this.removeInstinctRecord(entry.after.id)
       this.appendAudit({
         op: 'restore',
         id: entry.after.id,
@@ -395,9 +541,6 @@ export class InstinctStore {
     return false
   }
 
-  /**
-   * Get store statistics.
-   */
   stats(): { total: number; byDomain: Record<string, number>; byConfidence: Record<string, number> } {
     const all = this.loadAll()
     const byDomain: Record<string, number> = {}
@@ -419,12 +562,23 @@ export class InstinctStore {
     return { total: all.length, byDomain, byConfidence }
   }
 
-  /**
-   * Normalize existing instinct files without recording a new application.
-   */
   repairIntegrity(): InstinctRepairReport {
     const report: InstinctRepairReport = { scanned: 0, repaired: [], skipped: [] }
-    for (const instinct of this.loadAll()) {
+    // Check raw YAML files if any exist (preserves un-normalized hitRate detection), then DB rows
+    const seenIds = new Set<string>()
+    const candidates: Instinct[] = []
+    for (const yamlPath of this.listYamlFiles()) {
+      const parsed = this.parseInstinctFile(yamlPath)
+      if (parsed) {
+        seenIds.add(parsed.id)
+        candidates.push(parsed)
+      }
+    }
+    for (const item of this.loadAll()) {
+      if (!seenIds.has(item.id)) candidates.push(item)
+    }
+
+    for (const instinct of candidates) {
       report.scanned++
       const before = cloneInstinct(instinct)
       const after = this.normalizeForSave(instinct)
@@ -435,7 +589,10 @@ export class InstinctStore {
       }
       if (!instinctChanged(before, after)) continue
 
-      this.writeInstinctFile(after)
+      this.persistInstinct(after)
+      if (this.locateInstinctFile(after.id)) {
+        this.writeInstinctFile(after)
+      }
       this.appendAudit({
         op: 'repair',
         id: after.id,
@@ -450,10 +607,6 @@ export class InstinctStore {
     return report
   }
 
-  // -----------------------------------------------------------------------
-  // Internal
-  // -----------------------------------------------------------------------
-
   private normalizeForSave(instinct: Instinct): Instinct {
     const observations = normalizeCount(instinct.observations)
     const appliedCount = normalizeCount(instinct.appliedCount)
@@ -467,6 +620,30 @@ export class InstinctStore {
       appliedCount,
       hitRate: computeHitRate(appliedCount, observations),
     }
+  }
+
+  private listYamlFiles(): string[] {
+    if (!existsSync(this.baseDir)) return []
+    const files: string[] = []
+    try {
+      for (const entry of readdirSync(this.baseDir)) {
+        const full = join(this.baseDir, entry)
+        if (!entry.endsWith('.yaml') && existsSync(full) && !entry.startsWith('.')) {
+          try {
+            for (const f of readdirSync(full)) {
+              if (f.endsWith('.yaml')) files.push(join(full, f))
+            }
+          } catch {
+            // skip non-dir
+          }
+        } else if (entry.endsWith('.yaml')) {
+          files.push(full)
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return files
   }
 
   private writeInstinctFile(instinct: Instinct): void {
@@ -497,11 +674,20 @@ export class InstinctStore {
     return existsSync(flatPath) ? flatPath : null
   }
 
-  private removeInstinctFile(id: string): boolean {
+  private removeInstinctRecord(id: string): boolean {
+    let removedDb = false
+    if (existsSync(this.baseDir)) {
+      removedDb = this.withDb(db => {
+        const res = db.prepare('DELETE FROM cortex_instincts WHERE id = ?').run(id)
+        return res.changes > 0
+      })
+    }
     const filePath = this.locateInstinctFile(id)
-    if (!filePath) return false
-    unlinkSync(filePath)
-    return true
+    if (filePath) {
+      unlinkSync(filePath)
+      return true
+    }
+    return removedDb
   }
 
   private auditPath(): string {
@@ -585,6 +771,31 @@ export class InstinctStore {
       logger.warn({ err, path: filePath }, 'Failed to parse instinct file')
       return null
     }
+  }
+}
+
+function rowToInstinct(row: InstinctRow): Instinct {
+  let evidence: string[] = []
+  try {
+    evidence = JSON.parse(row.evidence) as string[]
+  } catch {
+    evidence = []
+  }
+  return {
+    id: row.id,
+    trigger: row.trigger,
+    confidence: row.confidence,
+    domain: row.domain,
+    source: row.source,
+    scope: (row.scope === 'global' ? 'global' : 'project'),
+    projectId: row.project_id || undefined,
+    action: row.action,
+    evidence,
+    observations: row.observations,
+    appliedCount: row.applied_count,
+    hitRate: row.hit_rate,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   }
 }
 

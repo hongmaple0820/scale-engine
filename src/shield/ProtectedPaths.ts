@@ -249,8 +249,31 @@ export function verifyScaleIntegrity(cwd: string): { intact: boolean; missing: s
 }
 
 // ---------------------------------------------------------------------------
-// Simple glob matching (handles **, *, explicit paths)
+// Simple glob matching (handles **, *, explicit paths) with cached RegExps
 // ---------------------------------------------------------------------------
+
+const GLOB_REGEX_CACHE = new Map<string, RegExp | null>()
+
+function compileGlobRegex(normalizedGlob: string): RegExp | null {
+  const cached = GLOB_REGEX_CACHE.get(normalizedGlob)
+  if (cached !== undefined) return cached
+
+  const regexStr = normalizedGlob
+    .replace(/\./g, '\\.')
+    .replace(/\*\*/g, '<<<GLOBSTAR>>>')
+    .replace(/\*/g, '[^/]*')
+    .replace(/<<<GLOBSTAR>>>/g, '.*')
+
+  try {
+    const re = new RegExp(`^${regexStr}$|/${regexStr}$|^${regexStr}/`)
+    GLOB_REGEX_CACHE.set(normalizedGlob, re)
+    return re
+  } catch (err) {
+    logger.debug({ err, glob: normalizedGlob }, 'Unable to compile protected path glob')
+    GLOB_REGEX_CACHE.set(normalizedGlob, null)
+    return null
+  }
+}
 
 function matchGlob(target: string, glob: string): boolean {
   // Normalize separators
@@ -260,18 +283,6 @@ function matchGlob(target: string, glob: string): boolean {
   // Exact match
   if (t === g || t.endsWith('/' + g) || t === g.replace(/^\*\*\//, '')) return true
 
-  // Convert glob to regex
-  const regexStr = g
-    .replace(/\./g, '\\.')
-    .replace(/\*\*/g, '<<<GLOBSTAR>>>')
-    .replace(/\*/g, '[^/]*')
-    .replace(/<<<GLOBSTAR>>>/g, '.*')
-
-  try {
-    const re = new RegExp(`^${regexStr}$|/${regexStr}$|^${regexStr}/`)
-    return re.test(t)
-  } catch (err) {
-    logger.debug({ err, glob }, 'Unable to compile protected path glob')
-    return false
-  }
+  const re = compileGlobRegex(g)
+  return re ? re.test(t) : false
 }

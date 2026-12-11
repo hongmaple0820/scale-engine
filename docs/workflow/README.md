@@ -120,6 +120,8 @@ CLI commands in `src/api/cli.ts` use `citty` lazy `subCommands` dynamic imports 
 
 The Dashboard UI (`dashboard/web/src/App.vue` + `views/*`) uses a modular 6-workspace shell (`Command Deck /bro`, `Prompt Studio`, `Agent & Orchestrator`, `Verify & Ship`, `Cortex & Knowledge`, `System & Studio`) with semantic Dark/Light Design Tokens, lazy-loaded async views (`echarts` isolated from initial entry), live SSE run streaming (`/api/agents/runs/:sessionId/stream`), HTTP 206 Range media streaming, and modular Hono route sub-apps under `src/dashboard/routes/`.
 
+Wave 3 upgrades core storage and algorithmic pipelines: `SQLiteKnowledgeBase` uses FTS5 + BM25 + CJK bigrams and cached prepared statements (with `TfidfIndex` inverted-index fallback), `MemoryBrain` uses O(N) polarity/entity-indexed `detectContradictions()` and single-pass bucketed `refine()`, `ContextCompiler` ranks optional context by token value density, `InstinctStore` persists to SQLite `instincts.db` with half-life decay and Shield promotions, `PolicyCompiler` parses `.scale/policy.yaml` via `js-yaml`, `TaskDependencyGraph` and `CodeIntelligence` use O(1) indexed structures, and `scale ai-os plan --json --compact` emits sub-3 KB summaries.
+
 ## 模板与示例
 
 - 不知道一个任务该用哪些模板、模板和哪个门禁挂钩，先读 [TEMPLATE_GUIDE.md](TEMPLATE_GUIDE.md)（按等级 + 按改动类型的选择矩阵，含模板↔门禁映射）。
