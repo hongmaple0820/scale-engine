@@ -55,7 +55,7 @@ const SECRET_LINE_PATTERN = /(?:api[_-]?key|secret|password|token|private[_-]?ke
 const DANGEROUS_CMD_PATTERN = /(rm\s+-rf\s+\/|git\s+push\s+.*--force\s+.*(main|master)|drop\s+table\s+|truncate\s+table\s+|delete\s+from\s+\w+\s*;)/i
 
 const UNSOLICITED_HINT_PATTERN = /(<span\b[^>]*class=["'][^"']*(?:form-hint|field-tip|help-tip)[^"']*["']|<el-alert\b)/i
-const INTERNAL_JARGON_PATTERN = /(tb_[a-z_]+|config_json|不涉及资金|定时任务\s*\d{1,2}:\d{2}|次日\s*12:00\s*后出榜)/
+const INTERNAL_JARGON_PATTERN = /(tb_[a-z_]+|config_json|internal_debug|cron_schedule)/
 const HARDCODED_BIZ_VALUE_PATTERN = /(\{\s*1\s*:\s*\d{3,5}\s*,\s*2\s*:\s*\d{3,5}|['"`]¥\s*\d+\s*[~～-]\s*\d+['"`])/
 
 const FRONTEND_EXTS = new Set(['.vue', '.jsx', '.tsx', '.js', '.ts', '.html'])

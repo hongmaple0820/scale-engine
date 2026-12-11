@@ -9,6 +9,8 @@ import {
   NCheckbox,
   NCheckboxGroup,
   NEmpty,
+  NForm,
+  NFormItem,
   NInput,
   NInputGroup,
   NInputNumber,
@@ -111,7 +113,7 @@ interface Storyboard {
   subtitles?: Array<{ startMs: number; endMs: number; text: string }>
 }
 
-const STATUS_TAG: Record<string, 'success' | 'error' | 'warning' | 'default'> = {
+const STATUS_TAG: Record<string, 'success' | 'error' | 'warning' | 'info' | 'default'> = {
   succeeded: 'success',
   failed: 'error',
   failed_validation: 'error',
@@ -450,7 +452,7 @@ const editableStatuses = ['created', 'validated', 'failed', 'interrupted', 'fail
 
     <n-alert v-if="feedback" type="info" closable @close="feedback = ''">{{ feedback }}</n-alert>
 
-    <n-tabs v-model:tab="activeTab" type="line" animated>
+    <n-tabs v-model:value="activeTab" type="line" animated>
       <n-tab-pane name="tasks" tab="任务队列">
         <n-space vertical>
           <n-space align="center">

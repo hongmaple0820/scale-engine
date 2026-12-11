@@ -65,35 +65,32 @@ export class DAGBuilder {
    * Level N = 依赖 Level N-1 的节点
    */
   private calculateLevels(nodes: Map<string, DAGNode>): void {
-    const visited = new Set<string>()
-    
-    // BFS 计算层级
+    // Kahn's topological countdown: only enqueue a node once ALL its dependencies are resolved,
+    // ensuring longest-path level calculation even on diamond DAGs (A->B->C->D, A->D).
+    const remainingDeps = new Map<string, number>()
     const queue: string[] = []
-    
-    // 找到所有 Level 0 节点（无依赖）
+
     for (const [id, node] of nodes) {
-      if (node.dependencies.length === 0) {
+      const validDeps = node.dependencies.filter(depId => nodes.has(depId))
+      remainingDeps.set(id, validDeps.length)
+      if (validDeps.length === 0) {
         node.level = 0
         queue.push(id)
-        visited.add(id)
       }
     }
-    
-    // 逐层计算
-    while (queue.length > 0) {
-      const currentId = queue.shift()!
+
+    let head = 0
+    while (head < queue.length) {
+      const currentId = queue[head++]!
       const currentNode = nodes.get(currentId)!
-      
-      // 更新依赖此节点的层级
+
       for (const depId of currentNode.dependents) {
-        const depNode = nodes.get(depId)!
-        if (!visited.has(depId)) {
-          // 层级 = max(前置层级) + 1
-          const maxDepLevel = Math.max(
-            ...depNode.dependencies.map(d => nodes.get(d)?.level ?? 0)
-          )
-          depNode.level = maxDepLevel + 1
-          visited.add(depId)
+        const depNode = nodes.get(depId)
+        if (!depNode) continue
+        depNode.level = Math.max(depNode.level, currentNode.level + 1)
+        const nextRemaining = (remainingDeps.get(depId) ?? 1) - 1
+        remainingDeps.set(depId, nextRemaining)
+        if (nextRemaining === 0) {
           queue.push(depId)
         }
       }

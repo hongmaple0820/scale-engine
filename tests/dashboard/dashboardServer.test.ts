@@ -314,7 +314,7 @@ describe('DashboardServer API', () => {
       body: JSON.stringify({
         rawPrompt: 'Implement dashboard prompt studio and verify tests pass.',
         language: 'en',
-        files: ['src/dashboard/spa/pages/prompts.js'],
+        files: ['dashboard/web/src/App.vue'],
         successCriteria: ['dashboard API returns prompt templates'],
       }),
     }))

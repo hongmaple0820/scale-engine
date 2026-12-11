@@ -69,13 +69,17 @@ export function optimizeCodingPrompt(input: PromptOptimizationInput | string): P
   const intentType = detectIntentType(rawPrompt)
   const objective = buildObjective({ rawPrompt, title: normalizedInput.title, clauses, language, intentType })
   const context = buildContext(normalizedInput, clauses, language)
+  const userConstraints = uniqueLines(extractByKeywords(clauses, constraintKeywords(language)))
   const constraints = uniqueLines([
-    ...extractByKeywords(clauses, constraintKeywords(language)),
+    ...userConstraints,
     ...defaultConstraints(language),
   ])
-  const acceptanceCriteria = uniqueLines([
+  const userAcceptanceCriteria = uniqueLines([
     ...normalizeList(normalizedInput.successCriteria),
     ...extractByKeywords(clauses, acceptanceKeywords(language)),
+  ])
+  const acceptanceCriteria = uniqueLines([
+    ...userAcceptanceCriteria,
     ...defaultAcceptanceCriteria(language),
   ]).slice(0, 8)
   const executionRules = language === 'zh' ? ZH_EXECUTION_RULES : EN_EXECUTION_RULES
@@ -102,7 +106,13 @@ export function optimizeCodingPrompt(input: PromptOptimizationInput | string): P
     sections,
     level: normalizedInput.level,
   })
-  const score = scorePrompt({ rawPrompt, clauses, acceptanceCriteria, constraints, missingInfo })
+  const score = scorePrompt({
+    rawPrompt,
+    clauses,
+    acceptanceCriteria: userAcceptanceCriteria,
+    constraints: userConstraints,
+    missingInfo,
+  })
 
   return {
     originalPrompt: rawPrompt,
@@ -154,7 +164,10 @@ function buildObjective(options: {
   language: PromptOptimizationLanguage
   intentType: PromptIntentType
 }): string {
-  const base = options.clauses[0] ?? options.rawPrompt
+  const normalized = options.rawPrompt.replace(/\s+/g, ' ').trim()
+  const base = normalized.length <= 160
+    ? normalized.replace(/[。.!！?？]+$/u, '')
+    : (options.clauses[0] ?? normalized.slice(0, 160))
   const titlePrefix = options.title ? `${options.title}: ` : ''
   if (options.language === 'zh') {
     return `${titlePrefix}实现并交付：${base}。`
@@ -190,16 +203,14 @@ function defaultConstraints(language: PromptOptimizationLanguage): string[] {
 function defaultAcceptanceCriteria(language: PromptOptimizationLanguage): string[] {
   return language === 'zh'
     ? [
-        '输出结构化提示词，包含任务目标、上下文、约束、验收标准、执行要求和风险。',
-        '优化后的提示词完整覆盖原始需求中的关键对象、动作和边界。',
-        '提供可执行验证方式，并说明验证结果或未验证原因。',
-        '不产生与用户需求冲突的新增范围。',
+        '核心功能完整实现并覆盖原始需求中的关键对象、动作和边界。',
+        '提供可复现的实证验证方式（测试、构建、截图或基准对比），并说明验证结果或未验证原因。',
+        '从根因解决问题，不引入与用户需求冲突的新增范围或临时凑合补丁。',
       ]
     : [
-        'Produce a structured prompt with objective, context, constraints, acceptance criteria, execution rules, and risks.',
-        'Cover the key objects, actions, and boundaries from the original request.',
-        'Provide executable validation steps and state results or reasons for unverified items.',
-        'Do not create new scope that conflicts with the user request.',
+        'Core behavior covers the key objects, actions, and boundaries from the original request.',
+        'Provide reproducible empirical verification (tests, build, screenshots, or benchmarks) and state results or unverified items.',
+        'Fix root causes without introducing conflicting scope or temporary workarounds.',
       ]
 }
 
@@ -268,13 +279,15 @@ function scorePrompt(options: {
   constraints: string[]
   missingInfo: string[]
 }): number {
-  let score = 55
-  if (options.rawPrompt.length >= 30) score += 10
+  let score = 45
+  if (options.rawPrompt.length >= 30) score += 12
   if (options.clauses.length >= 2) score += 8
-  if (options.acceptanceCriteria.length >= 3) score += 12
-  if (options.constraints.length >= 3) score += 10
-  score -= options.missingInfo.length * 5
-  return Math.max(30, Math.min(95, score))
+  if (options.acceptanceCriteria.length >= 3) score += 20
+  else if (options.acceptanceCriteria.length >= 1) score += 12
+  if (options.constraints.length >= 2) score += 12
+  else if (options.constraints.length >= 1) score += 6
+  score -= options.missingInfo.length * 6
+  return Math.max(15, Math.min(95, score))
 }
 
 function renderOptimizedPrompt(options: {

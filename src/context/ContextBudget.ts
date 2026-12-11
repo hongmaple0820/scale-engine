@@ -131,9 +131,17 @@ export interface ContextPackOptions extends ContextBudgetOptions {
   budget?: number
 }
 
+const CJK_CHAR_RE = /[\u3000-\u303F\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/g
+
 export function estimateTokens(content: string): number {
   if (content.length === 0) return 0
-  return Math.max(1, Math.ceil(content.length / 4))
+  const cjkMatches = content.match(CJK_CHAR_RE)
+  const cjkCount = cjkMatches ? cjkMatches.length : 0
+  if (cjkCount === 0) {
+    return Math.max(1, Math.ceil(content.length / 4))
+  }
+  const nonCjkCount = content.length - cjkCount
+  return Math.max(1, Math.ceil(cjkCount * 1.5 + nonCjkCount / 4))
 }
 
 export function scanContextBudget(options: ContextBudgetOptions = {}): ContextBudgetReport {

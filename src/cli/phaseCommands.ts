@@ -591,8 +591,11 @@ export const phaseDefine = defineCommand({
     const rawDesc = String(args.description ?? args.title)
 
     // Parse success criteria
-    const successCriteria = args['success-criteria']
+    const explicitSuccessCriteria = args['success-criteria']
       ? args['success-criteria'].split(',').map(s => s.trim()).filter(s => s)
+      : []
+    const successCriteria = explicitSuccessCriteria.length > 0
+      ? explicitSuccessCriteria
       : ['Feature works as described', 'No regression in existing functionality']
     const promptOptimization = optimizeCodingPrompt({
       rawPrompt: rawDesc,
@@ -602,18 +605,41 @@ export const phaseDefine = defineCommand({
     })
     const desc = promptOptimization.optimizedPrompt
 
+    // Evaluate ambiguity against the user's actual input (never boilerplate-inflated prompt text).
+    // Include any explicitly supplied CLI refinement flags (--success-criteria, --goal, --constraint, etc.).
+    const providedClauses = [
+      rawDesc,
+      ...(explicitSuccessCriteria.length > 0 ? [`Acceptance: ${explicitSuccessCriteria.join('; ')}`] : []),
+      ...(args.goal ? [`Goal: ${String(args.goal)}`] : []),
+      ...(args.constraint ? [`Constraint: ${String(args.constraint)}`] : []),
+      ...(args.acceptance ? [`Acceptance: ${String(args.acceptance)}`] : []),
+      ...(args.context ? [`Context: ${String(args.context)}`] : []),
+      ...(args.risk ? [`Risk: ${String(args.risk)}`] : []),
+      ...(args.priority ? [`Priority: ${String(args.priority)}`] : []),
+    ]
+    const ambiguityInput = providedClauses.join('\n')
+
     // === WorkflowEngine Integration ===
     // Step 1: Explore with AmbiguityScorer + SocraticQuestioner
-    const exploreResult = await workflowEngine.explore(desc, { persistArtifact: false, runGate: false })
-    const ambiguityResult = workflowEngine.getAmbiguityScorer().analyzeRequirement(desc)
+    const exploreResult = await workflowEngine.explore(ambiguityInput, { persistArtifact: false, runGate: false })
+    const ambiguityResult = workflowEngine.getAmbiguityScorer().analyzeRequirement(ambiguityInput)
 
     // Step 2: Check if requirement needs refinement.
     if (ambiguityResult.blocked) {
-      console.error('\nRequirement ambiguity is too high (>40%); refine the requirement first.')
-      console.log('\n   Refine the requirement by answering:')
-      console.log('   - What is the goal?')
-      console.log('   - What are the input/output boundaries?')
-      console.log('   - What are the acceptance criteria?\n')
+      if (args.json) {
+        console.log(JSON.stringify({
+          ok: false,
+          error: 'Requirement ambiguity is too high (>40%); refine the requirement first.',
+          ambiguityScore: ambiguityResult.totalScore,
+          dimensions: ambiguityResult.dimensions,
+        }, null, 2))
+      } else {
+        console.error('\nRequirement ambiguity is too high (>40%); refine the requirement first.')
+        console.log('\n   Refine the requirement by answering:')
+        console.log('   - What is the goal?')
+        console.log('   - What are the input/output boundaries?')
+        console.log('   - What are the acceptance criteria?\n')
+      }
       process.exit(1)
     }
 
@@ -759,7 +785,14 @@ export const phaseDefine = defineCommand({
     // Phase 1: refine (DRAFT -> REVIEWING) - no guards
     const refineResult = await fsm.canTransition(spec.id, 'refine')
     if (!refineResult.allowed) {
-      if (!args.json) {
+      if (args.json) {
+        console.log(JSON.stringify({
+          ok: false,
+          error: 'FSM transition blocked: DRAFT -> REVIEWING',
+          specId: spec.id,
+          blockedBy: refineResult.blockedBy ?? [],
+        }, null, 2))
+      } else {
         console.error('\nFSM transition blocked: DRAFT -> REVIEWING')
         refineResult.blockedBy?.forEach(b => console.error(`   [GUARD] ${b.guard}: ${b.message}`))
       }
@@ -772,7 +805,15 @@ export const phaseDefine = defineCommand({
     if (!isDraft) {
       const approveResult = await fsm.canTransition(spec.id, 'approve')
       if (!approveResult.allowed) {
-        if (!args.json) {
+        if (args.json) {
+          console.log(JSON.stringify({
+            ok: false,
+            error: 'FSM transition blocked: REVIEWING -> FROZEN',
+            specId: spec.id,
+            ambiguityScore,
+            blockedBy: approveResult.blockedBy ?? [],
+          }, null, 2))
+        } else {
           console.error('\nFSM transition blocked: REVIEWING -> FROZEN')
           console.error('   Spec cannot be frozen due to:')
           approveResult.blockedBy?.forEach(b => console.error(`   [GUARD] ${b.guard}: ${b.message}`))

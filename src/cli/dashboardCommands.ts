@@ -20,8 +20,14 @@ export const dashboardCommand = defineCommand({
       meta: { name: 'serve', description: 'Run the dashboard HTTP server in the foreground (canonical entry, replaces `npm run serve`)' },
       args: commonArgs(),
       async run({ args }) {
+        const { existsSync } = await import('node:fs')
+        const { logger } = await import('../core/logger.js')
         const { DashboardServer } = await import('../dashboard/DashboardServer.js')
         const { resolveDashboardLaunchPlan } = await import('../api/DashboardHttpConfig.js')
+        const { EventBus } = await import('../core/eventBus.js')
+        const { SQLiteArtifactStore } = await import('../artifact/sqliteStore.js')
+        const { FSM } = await import('../artifact/fsm.js')
+        const { registerAllFSMs } = await import('../artifact/fsmDefinitions.js')
         const env = {
           ...process.env,
           SCALE_DASHBOARD_PROJECT_DIR: String(args.dir),
@@ -29,24 +35,60 @@ export const dashboardCommand = defineCommand({
           SCALE_DASHBOARD_HOST: String(args.host),
         }
         const plan = await resolveDashboardLaunchPlan(env, String(args.dir))
+        const explicitScaleDir = args['scale-dir'] ? String(args['scale-dir']) : undefined
         const servers: Array<{ stop: () => void }> = []
-        for (const project of plan.projects) {
-          const server = new DashboardServer({
-            port: project.port,
-            host: project.host,
-            projectDir: project.projectDir,
-            scaleDir: project.scaleDir,
-            projectName: project.name,
-            projectUrl: project.url,
-            currentProjectId: project.id,
-            projects: plan.projects,
-          })
-          await server.start()
-          servers.push(server)
-          console.log(`SCALE Dashboard is running: ${project.url}/ (${project.projectDir})`)
+        const stores: Array<{ close: () => void }> = []
+        const cleanup = () => {
+          for (const server of servers) server.stop()
+          for (const store of stores) {
+            try { store.close() } catch { /* ignore */ }
+          }
+        }
+        try {
+          for (const project of plan.projects) {
+            const effectiveScaleDir = plan.projects.length === 1 && explicitScaleDir ? explicitScaleDir : project.scaleDir
+            const bus = new EventBus({ eventsDir: join(effectiveScaleDir, 'events') })
+            let store: InstanceType<typeof SQLiteArtifactStore> | undefined
+            let fsm: InstanceType<typeof FSM> | undefined
+            const dbPath = join(effectiveScaleDir, 'scale.db')
+            if (existsSync(dbPath)) {
+              try {
+                store = new SQLiteArtifactStore(bus, { dbPath, artifactsDir: join(effectiveScaleDir, 'artifacts') })
+                fsm = new FSM(store, bus)
+                registerAllFSMs(fsm)
+                stores.push(store)
+              } catch (error) {
+                if (store) {
+                  try { store.close() } catch { /* ignore */ }
+                }
+                logger.warn({ error, dbPath }, 'Failed to open scale.db for dashboard serve; continuing in read-only mode')
+                store = undefined
+                fsm = undefined
+              }
+            }
+            const server = new DashboardServer({
+              bus,
+              store,
+              fsm,
+              port: project.port,
+              host: project.host,
+              projectDir: project.projectDir,
+              scaleDir: effectiveScaleDir,
+              projectName: project.name,
+              projectUrl: project.url,
+              currentProjectId: project.id,
+              projects: plan.projects,
+            })
+            await server.start()
+            servers.push(server)
+            console.log(`SCALE Dashboard is running: ${project.url}/ (${project.projectDir})`)
+          }
+        } catch (error) {
+          cleanup()
+          throw error
         }
         const stop = () => {
-          for (const server of servers) server.stop()
+          cleanup()
           process.exit(0)
         }
         process.once('SIGINT', stop)

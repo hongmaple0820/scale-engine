@@ -7,7 +7,7 @@
 // Save issues PUT /api/media/tasks/:id/storyboard — server-side validation
 // is the gate, client errors surface verbatim.
 import { computed, reactive, ref, watch } from 'vue'
-import { NButton, NForm, NFormItem, NInput, NInputNumber, NSelect, NSpace, NSwitch, NTag } from 'naive-ui'
+import { NButton, NCard, NForm, NFormItem, NInput, NInputNumber, NSelect, NSpace, NSwitch, NTag } from 'naive-ui'
 
 type SubtitleMode = 'none' | 'burn' | 'srt' | 'both'
 

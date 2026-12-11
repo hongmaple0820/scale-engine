@@ -141,6 +141,7 @@ async function runSync(all = false) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ all }),
     })
+    if (!res.ok) throw new Error(await res.text())
     const report = await res.json()
     notice.value = `已同步 ${report.syncedCount ?? 0} 个 Agent 的全局规范与技能`
     await loadOverview()
@@ -153,14 +154,18 @@ async function runSync(all = false) {
 
 async function toggleRule(id: string, enabled: boolean) {
   busy.value = true
+  errorMsg.value = ''
   try {
-    await fetch('/api/standards/toggle', {
+    const res = await fetch('/api/standards/toggle', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, enabled }),
     })
+    if (!res.ok) throw new Error(await res.text())
     notice.value = `规则 ${id} 已${enabled ? '启用' : '关闭'}并同步`
     await loadOverview()
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : String(err)
   } finally {
     busy.value = false
   }
@@ -192,14 +197,18 @@ async function createCustomRule() {
 
 async function saveLocalMarkdown() {
   busy.value = true
+  errorMsg.value = ''
   try {
-    await fetch('/api/standards/custom/markdown', {
+    const res = await fetch('/api/standards/custom/markdown', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ content: localMarkdown.value }),
     })
+    if (!res.ok) throw new Error(await res.text())
     notice.value = '自定义 Markdown 规范已保存并同步'
     await loadOverview()
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : String(err)
   } finally {
     busy.value = false
   }
@@ -207,10 +216,14 @@ async function saveLocalMarkdown() {
 
 async function removeCustomRule(id: string) {
   busy.value = true
+  errorMsg.value = ''
   try {
-    await fetch(`/api/standards/custom/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    const res = await fetch(`/api/standards/custom/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    if (!res.ok) throw new Error(await res.text())
     notice.value = `已删除自定义规则 ${id} 并同步`
     await loadOverview()
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : String(err)
   } finally {
     busy.value = false
   }
@@ -218,8 +231,9 @@ async function removeCustomRule(id: string) {
 
 async function handleReview(id: string, decision: 'approve' | 'edit-approve' | 'shadow' | 'reject') {
   busy.value = true
+  errorMsg.value = ''
   try {
-    await fetch(`/api/standards/candidates/${encodeURIComponent(id)}/review`, {
+    const res = await fetch(`/api/standards/candidates/${encodeURIComponent(id)}/review`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -228,8 +242,11 @@ async function handleReview(id: string, decision: 'approve' | 'edit-approve' | '
         rationale: `Dashboard ${decision}`,
       }),
     })
+    if (!res.ok) throw new Error(await res.text())
     notice.value = `候选 ${id} 已处理（${decision}）`
     await loadOverview()
+  } catch (err) {
+    errorMsg.value = err instanceof Error ? err.message : String(err)
   } finally {
     busy.value = false
   }
@@ -237,6 +254,7 @@ async function handleReview(id: string, decision: 'approve' | 'edit-approve' | '
 
 async function handleRollback(auditId: string) {
   busy.value = true
+  errorMsg.value = ''
   try {
     const res = await fetch(`/api/standards/rollback/${encodeURIComponent(auditId)}`, { method: 'POST' })
     if (!res.ok) throw new Error(await res.text())

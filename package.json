@@ -88,18 +88,14 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "@typescript-eslint/typescript-estree": "^8.59.3",
     "better-sqlite3": "^13.0.3",
-    "chokidar": "^3.6.0",
     "citty": "^0.1.6",
     "content-type": "1.0.5",
-    "echarts": "^6.1.0",
     "execa": "^9.3.0",
     "hono": "^4.13.14",
     "js-yaml": "^4.3.2",
-    "naive-ui": "^2.44.1",
     "pino": "^9.3.0",
     "pino-pretty": "^11.2.0",
-    "type-is": "2.1.0",
-    "vue": "^3.5.44"
+    "type-is": "2.1.0"
   },
   "overrides": {
     "content-type": "1.0.5",
@@ -126,11 +122,14 @@
     "@typescript-eslint/parser": "^8.59.3",
     "@vitejs/plugin-vue": "^6.0.10",
     "@vitest/coverage-v8": "5.0.5",
+    "echarts": "^6.1.0",
     "eslint": "^9.0.0",
+    "naive-ui": "^2.44.1",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "vite": "^8.3.5",
-    "vitest": "^5.0.5"
+    "vitest": "^5.0.5",
+    "vue": "^3.5.44"
   },
   "engines": {
     "node": ">=22.12.0"

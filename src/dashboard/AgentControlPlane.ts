@@ -5,6 +5,7 @@ import { DEFAULT_MODELS, LOCAL_MODELS, type ModelConfig } from '../routing/Model
 import { buildSpawnInvocation } from '../core/ExternalCommand.js'
 import { buildFeishuSendMessageCommand, type FeishuCommandPlan } from '../communication/FeishuChannelProvider.js'
 import type { EventBus } from '../core/eventBus.js'
+import { logger } from '../core/logger.js'
 import type { AiOsRunReport } from '../runtime/AiOsRuntime.js'
 
 export type AgentControlStatus = 'ready' | 'partial' | 'missing' | 'blocked'
@@ -244,11 +245,39 @@ export interface AgentControlTranscriptQueryInput {
 
 export class AgentControlPlane {
   constructor(
-    private readonly project: AgentControlProject,
-    private readonly platformTargets: AgentControlPlatformTarget[],
-    private readonly feishuRoutes: AgentControlFeishuRoute | AgentControlFeishuRoute[],
+    private project: AgentControlProject,
+    private platformTargets: AgentControlPlatformTarget[],
+    private feishuRoutes: AgentControlFeishuRoute | AgentControlFeishuRoute[],
     private readonly bus?: EventBus,
   ) {}
+
+  /**
+   * Refresh dynamic project/platform/route context on a long-lived instance
+   * without discarding the active `runningAgentCliChildren` concurrency map.
+   */
+  updateContext(
+    project: AgentControlProject,
+    platformTargets: AgentControlPlatformTarget[],
+    feishuRoutes: AgentControlFeishuRoute | AgentControlFeishuRoute[],
+  ): void {
+    this.project = project
+    this.platformTargets = platformTargets
+    this.feishuRoutes = feishuRoutes
+  }
+
+  /**
+   * Terminate any running child CLI processes when the owning DashboardServer stops.
+   */
+  dispose(): void {
+    for (const [sessionId, child] of this.runningAgentCliChildren) {
+      try {
+        child.kill()
+      } catch (error) {
+        logger.warn({ error, sessionId }, 'Failed to kill active agent-cli child during dispose')
+      }
+    }
+    this.runningAgentCliChildren.clear()
+  }
 
   getReport(): AgentControlReport {
     const modelOptions = getAgentControlModelOptions()
@@ -592,8 +621,19 @@ export class AgentControlPlane {
     child.stdout?.on('data', chunk => { if (stdout.length < 24000) stdout += chunk.toString('utf8') })
     child.stderr?.on('data', chunk => { if (stderr.length < 8000) stderr += chunk.toString('utf8') })
 
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+
     const finish = (status: 'completed' | 'failed') => {
-      this.runningAgentCliChildren.delete(sessionId)
+      if (settled) return
+      settled = true
+      if (timer) {
+        clearTimeout(timer)
+        timer = undefined
+      }
+      if (this.runningAgentCliChildren.get(sessionId) === child) {
+        this.runningAgentCliChildren.delete(sessionId)
+      }
       const durationS = Math.max(1, Math.round((Date.now() - startedAt) / 1000))
       const tail = (text: string, limit: number) => text.length > limit ? `…${text.slice(-limit)}` : text
       const body = status === 'completed'
@@ -603,14 +643,16 @@ export class AgentControlPlane {
       const ran = [resolved.executable, ...resolved.args.slice(0, -1)].join(' ')
       const text = `[agent-cli] ${status === 'completed' ? '已完成' : '执行失败'}（exit ${child.exitCode ?? 'n/a'}，${durationS}s · ${ran}）\n${body || '（无输出）'}`
       // 完成回调是 fire-and-forget（子进程 close 可能在消息存储被清理后才到达），
-      // 必须吞掉异常：否则会变成未处理拒绝，在生产里可能打挂面板进程。
+      // 记录告警但不向外抛出未处理拒绝。
       void Promise.resolve()
         .then(() => this.completeMessage(sessionId, messageId, {
           status,
           text,
           agentId: AgentControlPlane.AGENT_CLI_AGENT_ID,
         }))
-        .catch(() => { /* 消息已被清理或会话已结束：忽略 */ })
+        .catch((error) => {
+          logger.warn({ error, sessionId, messageId }, 'Failed to persist agent-cli completion message')
+        })
     }
 
     child.on('error', error => {
@@ -618,8 +660,8 @@ export class AgentControlPlane {
       finish('failed')
     })
     child.on('close', code => finish(code === 0 ? 'completed' : 'failed'))
-    const timer = setTimeout(() => {
-      if (this.runningAgentCliChildren.has(sessionId)) {
+    timer = setTimeout(() => {
+      if (!settled && this.runningAgentCliChildren.get(sessionId) === child) {
         // 先写入原因再 kill：kill 会同步触发 close → finish，顺序反了提示就丢了
         stderr += `\n[agent-cli] 超时（${AgentControlPlane.AGENT_CLI_TIMEOUT_MS / 1000}s）被终止`
         child.kill()

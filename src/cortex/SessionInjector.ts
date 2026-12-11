@@ -3,7 +3,10 @@
 // Historical context wrapped in narrative sentinels (anti-replay protection)
 // Injects: instincts + prior session summary + learned skills + project detection
 
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { EVIDENCE_DISCIPLINE_PROMPT, EVIDENCE_DISCIPLINE_PROMPT_MINIMAL } from '../agents/evidenceDiscipline.js'
+import { logger } from '../core/logger.js'
 import type { Instinct } from './InstinctExtractor.js'
 import type { InstinctStore } from './InstinctStore.js'
 
@@ -148,9 +151,6 @@ export class SessionInjector {
     packageManager: string
     hasGit: boolean
   } {
-    const { existsSync } = require('fs')
-    const { join } = require('path')
-
     let projectType = 'generic'
     let packageManager = 'none'
 
@@ -180,26 +180,31 @@ export class SessionInjector {
   // -----------------------------------------------------------------------
 
   private loadScopedSpecs(specsDir = '.scale/specs', maxSpecs = 3, maxLinesPerSpec = 20): string[] {
+    if (!existsSync(specsDir)) return []
+    let files: string[]
     try {
-      const { existsSync, readdirSync, readFileSync } = require('fs')
-      const { join } = require('path')
-      if (!existsSync(specsDir)) return []
-      const files = readdirSync(specsDir).filter((f: string) => f.endsWith('.md')).sort()
-      const result: string[] = []
-      for (const file of files.slice(0, maxSpecs)) {
-        const content = readFileSync(join(specsDir, file), 'utf-8')
+      files = readdirSync(specsDir).filter((f: string) => f.endsWith('.md')).sort()
+    } catch (err) {
+      logger.warn({ err, specsDir }, 'Failed to list scoped specs directory')
+      return []
+    }
+    const result: string[] = []
+    for (const file of files.slice(0, maxSpecs)) {
+      const filePath = join(specsDir, file)
+      try {
+        const content = readFileSync(filePath, 'utf-8')
         const lines = content.split('\n')
         const truncated = lines.slice(0, maxLinesPerSpec).join('\n')
         const suffix = lines.length > maxLinesPerSpec ? `\n... (${lines.length - maxLinesPerSpec} more lines)` : ''
         result.push(`### Spec: ${file.replace(/\.md$/, '')}\n${truncated}${suffix}`)
+      } catch (err) {
+        logger.warn({ err, filePath }, 'Failed to read scoped spec file')
       }
-      if (files.length > maxSpecs) {
-        result.push(`... and ${files.length - maxSpecs} more specs in ${specsDir}/`)
-      }
-      return result
-    } catch {
-      return []
     }
+    if (files.length > maxSpecs) {
+      result.push(`... and ${files.length - maxSpecs} more specs in ${specsDir}/`)
+    }
+    return result
   }
 
   private renderInstinctBlock(instinct: Instinct): string {

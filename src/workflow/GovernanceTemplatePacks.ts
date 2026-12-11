@@ -119,9 +119,9 @@ const PACKS: GovernanceTemplatePack[] = [
     description: 'Go multi-service repository governance.',
     modeDefaults,
     defaultServices: [
-      { name: 'netdisk', path: 'amdox-go-netdisk', type: 'go', required: true },
-      { name: 'auth', path: 'amdox-go-auth', type: 'go', required: true },
-      { name: 'gateway', path: 'amdox-go-gateway', type: 'go', required: true },
+      { name: 'netdisk', path: 'services/netdisk', type: 'go', required: true },
+      { name: 'auth', path: 'services/auth', type: 'go', required: true },
+      { name: 'gateway', path: 'services/gateway', type: 'go', required: true },
     ],
     exclude: ['OpenList', 'gfast', 'mcp-zero'],
     generatedFiles: [],

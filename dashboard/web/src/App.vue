@@ -1031,10 +1031,14 @@ const lang = ref<Lang>((localStorage.getItem('scale-dashboard-lang') as Lang) ||
 type ThemeMode = 'light' | 'dark' | 'system'
 const themeMode = ref<ThemeMode>(readThemeModePreference())
 const prefersDark = ref(false)
+let themeMediaQuery: MediaQueryList | null = null
+function handleThemeMediaChange(event: MediaQueryListEvent) {
+  prefersDark.value = event.matches
+}
 if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-  const mql = window.matchMedia('(prefers-color-scheme: dark)')
-  prefersDark.value = mql.matches
-  mql.addEventListener?.('change', (event: MediaQueryListEvent) => { prefersDark.value = event.matches })
+  themeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
+  prefersDark.value = themeMediaQuery.matches
+  themeMediaQuery.addEventListener?.('change', handleThemeMediaChange)
 }
 const isDark = computed(() => themeMode.value === 'dark' || (themeMode.value === 'system' && prefersDark.value))
 const themeModeOptions = computed(() => [
@@ -2605,8 +2609,8 @@ async function toggleFeishuBridge(start: boolean) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(start && sessionId ? { sessionId } : {}),
     })
-    const payload = await response.json().catch(() => ({})) as { ok?: boolean; error?: string }
-    if (!response.ok || !payload.ok) {
+    const payload = await response.json().catch(() => ({})) as { ok?: boolean; success?: boolean; error?: string }
+    if (!response.ok || (payload.ok !== true && payload.success !== true)) {
       notice.value = payload.error || `${response.status} ${response.statusText}`
       return
     }
@@ -2705,7 +2709,9 @@ const agentTaskFormLevel = ref<'S' | 'M' | 'L'>('M')
 const agentTaskForm = ref<{ taskId: string; action: 'checkpoint' | 'complete'; summary: string; validation: string } | null>(null)
 
 async function refreshAgentWorkbench() {
-  await load('agentWorkbench', 'agent-os-workbench', '/api/v1/workbench', value => { agentWorkbench.value = value })
+  await loadDashboardResource<AgentOsWorkbenchReport>('agentWorkbench', 'agent-os-workbench', '/api/v1/workbench', value => {
+    agentWorkbench.value = value
+  })
 }
 
 function canStartAgentTask(task: AgentOsTask): boolean {
@@ -2790,7 +2796,8 @@ async function submitAgentTaskForm() {
     const body = form.action === 'complete'
       ? { outcome: 'complete', summary: form.summary.trim(), validation }
       : { summary: form.summary.trim() }
-    const response = await dashboardFetch(`/api/v1/tasks/${encodeURIComponent(form.taskId)}/${form.action}`, {
+    const endpoint = form.action === 'checkpoint' ? 'checkpoints' : form.action
+    const response = await dashboardFetch(`/api/v1/tasks/${encodeURIComponent(form.taskId)}/${endpoint}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -2876,8 +2883,8 @@ async function saveGovernancePolicyYaml() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ yaml: policyDraft.value }),
     })
-    const payload = await response.json().catch(() => ({})) as { ok?: boolean; error?: string }
-    if (!response.ok || !payload.ok) {
+    const payload = await response.json().catch(() => ({})) as { ok?: boolean; success?: boolean; error?: string }
+    if (!response.ok || (payload.ok !== true && payload.success !== true)) {
       notice.value = payload.error || `${response.status} ${response.statusText}`
       return
     }
@@ -2900,8 +2907,8 @@ async function saveGovernanceThresholds() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(thresholdsDraft.value),
     })
-    const payload = await response.json().catch(() => ({})) as { ok?: boolean; error?: string }
-    if (!response.ok || !payload.ok) {
+    const payload = await response.json().catch(() => ({})) as { ok?: boolean; success?: boolean; error?: string }
+    if (!response.ok || (payload.ok !== true && payload.success !== true)) {
       notice.value = payload.error || `${response.status} ${response.statusText}`
       return
     }
@@ -2922,8 +2929,8 @@ async function saveGovernanceMemoryProviders() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...memoryDraft.value, defaultOrder: memoryDraft.value.defaultOrder.split(',').map(item => item.trim()).filter(Boolean) }),
     })
-    const payload = await response.json().catch(() => ({})) as { ok?: boolean; error?: string }
-    if (!response.ok || !payload.ok) {
+    const payload = await response.json().catch(() => ({})) as { ok?: boolean; success?: boolean; error?: string }
+    if (!response.ok || (payload.ok !== true && payload.success !== true)) {
       notice.value = payload.error || `${response.status} ${response.statusText}`
       return
     }
@@ -3257,8 +3264,8 @@ async function completeFeishuAuth() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ deviceCode }),
     })
-    const payload = await response.json().catch(() => ({})) as { ok?: boolean; error?: string }
-    if (!response.ok || !payload.ok) {
+    const payload = await response.json().catch(() => ({})) as { ok?: boolean; success?: boolean; error?: string }
+    if (!response.ok || (payload.ok !== true && payload.success !== true)) {
       notice.value = payload.error || `${response.status} ${response.statusText}`
       return
     }
@@ -3448,8 +3455,8 @@ async function importAgentSummaryToKnowledge() {
         content: summary.markdown,
       }),
     })
-    const payload = await response.json().catch(() => ({})) as { ok?: boolean; error?: string }
-    if (!response.ok || !payload.ok) {
+    const payload = await response.json().catch(() => ({})) as { ok?: boolean; success?: boolean; error?: string }
+    if (!response.ok || (payload.ok !== true && payload.success !== true)) {
       notice.value = payload.error || `${response.status} ${response.statusText}`
       return
     }
@@ -3499,8 +3506,8 @@ async function enableAgentLiveExecution() {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
     })
-    const payload = await response.json().catch(() => ({})) as { ok?: boolean; error?: string }
-    if (!response.ok || !payload.ok) {
+    const payload = await response.json().catch(() => ({})) as { ok?: boolean; success?: boolean; error?: string }
+    if (!response.ok || (payload.ok !== true && payload.success !== true)) {
       notice.value = payload.error || `${response.status} ${response.statusText}`
       return
     }
@@ -3556,8 +3563,8 @@ async function claimAgentMessage(message: AgentControlMessage) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ agentId: 'dashboard' }),
     })
-    const payload = await response.json().catch(() => ({})) as { ok?: boolean; error?: string }
-    if (!response.ok || !payload.ok) {
+    const payload = await response.json().catch(() => ({})) as { ok?: boolean; success?: boolean; error?: string }
+    if (!response.ok || (payload.ok !== true && payload.success !== true)) {
       notice.value = payload.error || `${response.status} ${response.statusText}`
       return
     }
@@ -3584,8 +3591,8 @@ async function completeAgentMessage(message: AgentControlMessage) {
         text: 'Completed from dashboard control plane.',
       }),
     })
-    const payload = await response.json().catch(() => ({})) as { ok?: boolean; error?: string }
-    if (!response.ok || !payload.ok) {
+    const payload = await response.json().catch(() => ({})) as { ok?: boolean; success?: boolean; error?: string }
+    if (!response.ok || (payload.ok !== true && payload.success !== true)) {
       notice.value = payload.error || `${response.status} ${response.statusText}`
       return
     }
@@ -4884,15 +4891,20 @@ watch([activePage, knowledgeTab, activeGraphKey, graphNodeLimit, graphFocusMode,
   renderKnowledgeGraphChart()
 })
 
+function handleHashChange() {
+  const next = location.hash.slice(1)
+  if (isPageKey(next)) activePage.value = next
+}
+
 onMounted(() => {
   void refreshActivePage()
   connectStream()
-  refreshTimer = window.setInterval(() => void refreshActivePage(), 30000)
+  refreshTimer = window.setInterval(() => {
+    if (typeof document !== 'undefined' && document.hidden) return
+    void refreshActivePage()
+  }, 30000)
   window.addEventListener('resize', resizeKnowledgeGraphChart)
-  window.addEventListener('hashchange', () => {
-    const next = location.hash.slice(1)
-    if (isPageKey(next)) activePage.value = next
-  })
+  window.addEventListener('hashchange', handleHashChange)
 })
 
 onBeforeUnmount(() => {
@@ -4900,7 +4912,10 @@ onBeforeUnmount(() => {
   if (refreshTimer) window.clearInterval(refreshTimer)
   if (setupRunTimer) window.clearTimeout(setupRunTimer)
   if (feishuBridgeTimer) window.clearTimeout(feishuBridgeTimer)
+  if (feishuCliJobTimer) window.clearTimeout(feishuCliJobTimer)
   window.removeEventListener('resize', resizeKnowledgeGraphChart)
+  window.removeEventListener('hashchange', handleHashChange)
+  themeMediaQuery?.removeEventListener?.('change', handleThemeMediaChange)
   disposeKnowledgeGraphChart()
 })
 

@@ -978,6 +978,7 @@ export class DashboardServer {
   private currentProject: DashboardProjectSummary
   private projects: DashboardProjectSummary[]
   private server: ServerType | null = null
+  private agentControlPlane: AgentControlPlane | null = null
   private dashboardServiceStatusCache: DashboardCacheEntry<DashboardServiceStatus> | null = null
   private agentControlReportCache: DashboardCacheEntry<AgentControlReport> | null = null
   private integrationsReportCache: DashboardCacheEntry<DashboardIntegrationsReport> | null = null
@@ -1220,11 +1221,20 @@ export class DashboardServer {
     }
 
     const serveStatic = (c: Context, prefix: string, dir: string, fallbackToIndex = false) => {
-      const path = c.req.path.replace(prefix, '') || 'index.html'
-      const filePath = join(dir, path)
+      const stripped = c.req.path.startsWith(prefix) ? c.req.path.slice(prefix.length) : c.req.path
+      const relPath = (stripped || 'index.html').replace(/^\/+/, '')
+      if (relPath.includes('\0') || relPath.includes('\\')) {
+        return c.json({ error: 'Invalid static asset path.' }, 400)
+      }
+      const resolvedDir = resolve(dir)
+      const filePath = resolve(resolvedDir, relPath)
+      const rel = relative(resolvedDir, filePath)
+      if (rel === '..' || rel.startsWith('../') || rel.startsWith('..\\') || isAbsolute(rel)) {
+        return c.json({ error: 'Invalid static asset path.' }, 400)
+      }
       if (!existsSync(filePath) || !statSync(filePath).isFile()) {
         if (!fallbackToIndex) return c.notFound()
-        const indexPath = join(dir, 'index.html')
+        const indexPath = join(resolvedDir, 'index.html')
         if (!existsSync(indexPath)) return c.notFound()
         return new Response(readFileSync(indexPath), {
           headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' },
@@ -1233,8 +1243,12 @@ export class DashboardServer {
       const ext = extname(filePath)
       const contentType = mimeTypes[ext] ?? 'application/octet-stream'
       const content = readFileSync(filePath)
+      const isHashedAsset = (prefix.startsWith('/assets') || c.req.path.startsWith('/assets/')) && ext !== '.html'
       return new Response(content, {
-        headers: { 'Content-Type': contentType, 'Cache-Control': 'no-cache' },
+        headers: {
+          'Content-Type': contentType,
+          'Cache-Control': isHashedAsset ? 'public, max-age=31536000, immutable' : 'no-cache',
+        },
       })
     }
 
@@ -1243,7 +1257,7 @@ export class DashboardServer {
       return c.html('<!doctype html><html><head><title>SCALE Engine Dashboard</title></head><body><main id="app">Run npm run build to generate the Vue dashboard.</main></body></html>', 503)
     }
 
-    this.app.get('/assets/*', (c) => existsSync(vueSpaDir) ? serveStatic(c, '/', vueSpaDir) : c.notFound())
+    this.app.get('/assets/*', (c) => existsSync(join(vueSpaDir, 'assets')) ? serveStatic(c, '/assets/', join(vueSpaDir, 'assets')) : c.notFound())
 
     // Backward-compatible preview URLs from the migration period.
     this.app.get('/spa', (c) => c.redirect('/'))
@@ -1315,6 +1329,7 @@ export class DashboardServer {
     }
 
     const topology = await read('topology', () => this.getTopology(), null)
+    const capabilities = await read('capabilities', () => this.getDashboardCapabilityReport(), null)
 
     return {
       generatedAt: Date.now(),
@@ -1323,8 +1338,8 @@ export class DashboardServer {
         '/api/dashboard/service': await read('dashboardService', () => this.getDashboardServiceStatus(), null),
         '/api/integrations': await read('integrations', () => this.getIntegrationsReport(), null),
         '/api/agent-control': await read('agentControl', () => this.getAgentControlReport(), null),
-        '/api/dashboard/capabilities': await read('capabilities', () => this.getDashboardCapabilityReport(), null),
-        '/api/capabilities': await read('capabilities-alias', () => this.getDashboardCapabilityReport(), null),
+        '/api/dashboard/capabilities': capabilities,
+        '/api/capabilities': capabilities,
         // The agent-os workbench is deliberately absent from the synchronous snapshot:
         // building it probes every tool catalog entry (`where.exe` + `--version` each),
         // which delayed first paint by tens of seconds. The SPA fetches it on demand
@@ -3240,28 +3255,35 @@ export class DashboardServer {
   }
 
   private getAgentControlPlane(): AgentControlPlane {
-    const routes = this.getFeishuRouteSummaries()
-    return new AgentControlPlane(
-      {
-        id: this.currentProject.id,
-        name: this.currentProject.name,
-        projectDir: this.projectDir,
-        scaleDir: this.scaleDir,
-      },
-      this.getAgentPlatformTargets(),
-      routes.map(route => ({
-        enabled: route.enabled,
-        configured: route.configured,
-        routeId: route.routeId,
-        agentPlatformId: route.agentPlatformId,
-        agentSessionId: route.agentSessionId,
-        targetType: route.targetType,
-        targetId: route.targetId,
-        targetLabel: route.targetLabel,
-        commandPrefix: route.commandPrefix,
-      })),
-      this.agentControlBus,
-    )
+    const routes = this.getFeishuRouteSummaries().map(route => ({
+      enabled: route.enabled,
+      configured: route.configured,
+      routeId: route.routeId,
+      agentPlatformId: route.agentPlatformId,
+      agentSessionId: route.agentSessionId,
+      targetType: route.targetType,
+      targetId: route.targetId,
+      targetLabel: route.targetLabel,
+      commandPrefix: route.commandPrefix,
+    }))
+    const projectContext = {
+      id: this.currentProject.id,
+      name: this.currentProject.name,
+      projectDir: this.projectDir,
+      scaleDir: this.scaleDir,
+    }
+    const platformTargets = this.getAgentPlatformTargets()
+    if (!this.agentControlPlane) {
+      this.agentControlPlane = new AgentControlPlane(
+        projectContext,
+        platformTargets,
+        routes,
+        this.agentControlBus,
+      )
+    } else {
+      this.agentControlPlane.updateContext(projectContext, platformTargets, routes)
+    }
+    return this.agentControlPlane
   }
 
   private getAgentControlReport(): AgentControlReport {
@@ -5662,6 +5684,8 @@ export class DashboardServer {
   }
 
   stop(): void {
+    this.agentControlPlane?.dispose()
+    this.agentControlPlane = null
     this.server?.close()
     this.server = null
     logger.info('Dashboard 2.0 stopped')

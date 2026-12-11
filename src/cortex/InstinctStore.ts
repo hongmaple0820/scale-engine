@@ -314,7 +314,9 @@ export class InstinctStore {
     if (!instinct) return
 
     const before = cloneInstinct(instinct)
-    instinct.appliedCount++
+    if (success) {
+      instinct.appliedCount++
+    }
     instinct.hitRate = computeHitRate(instinct.appliedCount, instinct.observations)
     instinct.updatedAt = new Date().toISOString()
 
