@@ -4,11 +4,12 @@
 // Startup recovery: no persistent orchestrator state — cleanup + repoll
 
 import { EventEmitter } from 'node:events'
+import { spawn, type ChildProcess } from 'node:child_process'
 import { logger } from '../core/logger.js'
+import { buildSpawnInvocation } from '../core/ExternalCommand.js'
 import type { ITrackerAdapter, TrackerIssue, IssueState } from './TrackerAdapter.js'
 import type { OrchestratorPolicy } from './PolicyLoader.js'
 import { WorkspaceManager, type WorkspaceState } from './WorkspaceManager.js'
-import * as crypto from 'node:crypto'
 
 // ---------------------------------------------------------------------------
 // Orchestration State Machine
@@ -27,7 +28,22 @@ export interface DispatchRecord {
   maxAttempts: number
   turnsCompleted: number
   pid?: number
+  exitCode?: number | null
+  workerCommand?: string
 }
+
+export interface OrchestratorWorkerHandle {
+  pid?: number
+  command?: string
+  completion: Promise<{ exitCode: number; summary?: string }>
+  cancel?: () => void
+}
+
+export type OrchestratorWorkerRunner = (
+  record: DispatchRecord,
+  issue: TrackerIssue,
+  policy: OrchestratorPolicy,
+) => OrchestratorWorkerHandle | Promise<OrchestratorWorkerHandle>
 
 // ---------------------------------------------------------------------------
 // Reconciliation Loop
@@ -49,9 +65,11 @@ export declare interface ReconciliationLoop {
 
 export class ReconciliationLoop extends EventEmitter {
   private dispatchRecords: Map<string, DispatchRecord> = new Map()
+  private activeWorkers: Map<string, OrchestratorWorkerHandle> = new Map()
   private workspaceManager: WorkspaceManager
   private tracker: ITrackerAdapter
   private policy: OrchestratorPolicy
+  private workerRunner?: OrchestratorWorkerRunner
   private running = false
   private timer: NodeJS.Timeout | null = null
 
@@ -59,11 +77,13 @@ export class ReconciliationLoop extends EventEmitter {
     tracker: ITrackerAdapter,
     workspaceManager: WorkspaceManager,
     policy: OrchestratorPolicy,
+    workerRunner?: OrchestratorWorkerRunner,
   ) {
     super()
     this.tracker = tracker
     this.workspaceManager = workspaceManager
     this.policy = policy
+    this.workerRunner = workerRunner
   }
 
   /**
@@ -136,7 +156,7 @@ export class ReconciliationLoop extends EventEmitter {
   }
 
   /**
-   * Stop the polling loop.
+   * Stop the polling loop and cancel any active workers.
    */
   stop(): void {
     this.running = false
@@ -144,6 +164,14 @@ export class ReconciliationLoop extends EventEmitter {
       clearTimeout(this.timer)
       this.timer = null
     }
+    for (const [issueId, worker] of this.activeWorkers) {
+      try {
+        worker.cancel?.()
+      } catch (err) {
+        logger.warn({ err, issueId }, 'Failed to cancel active orchestrator worker on stop')
+      }
+    }
+    this.activeWorkers.clear()
     logger.info('Reconciliation loop stopped')
   }
 
@@ -266,13 +294,88 @@ export class ReconciliationLoop extends EventEmitter {
     this.dispatchRecords.set(issue.id, dispatchRecord)
     this.emit('dispatched', dispatchRecord)
 
-    // Transition to Running
+    // Transition to Running and spawn real worker process/runner
     dispatchRecord.state = 'Running'
     this.dispatchRecords.set(issue.id, dispatchRecord)
 
-    logger.info({ issueId: issue.id, path: result.path, branch: result.branch, attempt }, 'Issue dispatched')
+    const runner = this.workerRunner ?? ((rec, iss, pol) => this.spawnDefaultWorker(rec, iss, pol))
+    try {
+      const handle = await runner(dispatchRecord, issue, this.policy)
+      if (handle.pid) dispatchRecord.pid = handle.pid
+      if (handle.command) dispatchRecord.workerCommand = handle.command
+      dispatchRecord.lastActivityAt = new Date().toISOString()
+      this.activeWorkers.set(issue.id, handle)
+      void handle.completion
+        .then(async outcome => {
+          this.activeWorkers.delete(issue.id)
+          dispatchRecord.exitCode = outcome.exitCode
+          dispatchRecord.turnsCompleted += 1
+          dispatchRecord.lastActivityAt = new Date().toISOString()
+          if (dispatchRecord.state === 'Running') {
+            await this.completeIssue(issue.id, outcome.exitCode === 0)
+          }
+        })
+        .catch(async err => {
+          this.activeWorkers.delete(issue.id)
+          logger.error({ err, issueId: issue.id }, 'Worker execution failed')
+          if (dispatchRecord.state === 'Running') {
+            await this.completeIssue(issue.id, false)
+          }
+        })
+    } catch (err) {
+      logger.warn({ err, issueId: issue.id }, 'Failed to launch worker; queueing retry')
+      await this.completeIssue(issue.id, false)
+      return false
+    }
+
+    logger.info({ issueId: issue.id, path: result.path, branch: result.branch, attempt, pid: dispatchRecord.pid }, 'Issue dispatched')
 
     return true
+  }
+
+  private spawnDefaultWorker(
+    record: DispatchRecord,
+    issue: TrackerIssue,
+    policy: OrchestratorPolicy,
+  ): OrchestratorWorkerHandle {
+    const prompt = policy.codex?.promptTemplate
+      ? policy.codex.promptTemplate
+          .replace(/\{\{issue\.title\}\}/g, issue.title)
+          .replace(/\{\{issue\.description\}\}/g, issue.description)
+      : `Solve issue #${issue.id}: ${issue.title}\n\n${issue.description}`
+
+    const executable = policy.agent?.model?.includes('codex') || policy.codex?.enabled ? 'codex' : 'claude'
+    const args = executable === 'codex' ? ['exec', prompt] : ['-p', prompt, '--output-format', 'text']
+    const invocation = buildSpawnInvocation(executable, args)
+    let child: ChildProcess | undefined
+    try {
+      child = spawn(invocation.executable, invocation.args, {
+        cwd: record.workspaceId,
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+    } catch {
+      return {
+        command: `${executable} ${args[0]}`,
+        completion: Promise.resolve({ exitCode: 1 }),
+      }
+    }
+    const spawned = child
+    const completion = new Promise<{ exitCode: number }>((resolve) => {
+      spawned.stdout?.on('data', () => {
+        record.lastActivityAt = new Date().toISOString()
+      })
+      spawned.on('error', () => resolve({ exitCode: 1 }))
+      spawned.on('close', code => resolve({ exitCode: code ?? 1 }))
+    })
+    return {
+      pid: spawned.pid,
+      command: `${executable} ${args[0]}`,
+      completion,
+      cancel: () => {
+        try { spawned.kill('SIGTERM') } catch { /* ignore */ }
+      },
+    }
   }
 
   private async reconcileRunning(): Promise<void> {

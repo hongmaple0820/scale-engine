@@ -241,7 +241,8 @@ export function requiredDashboardScope(method: string, path: string): DashboardS
     return scope('governance:read', 'governance:write')
   }
   if (/^\/api\/lessons\/[^/]+\/(approve|reject)$/.test(path)
-    || /^\/api\/knowledge\/local\/[^/]+\/review$/.test(path)) return 'governance:admin'
+    || /^\/api\/knowledge\/local\/[^/]+\/review$/.test(path)
+    || /^\/api\/cortex\/instincts\/[^/]+\/promote$/.test(path)) return 'governance:admin'
   return scope('dashboard:read', 'dashboard:write')
 }
 

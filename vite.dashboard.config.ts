@@ -20,6 +20,11 @@ export default defineConfig({
           includeDependenciesRecursively: false,
           groups: [
             {
+              name: 'echarts',
+              test: /[\\/]node_modules[\\/](echarts|zrender)[\\/]/,
+              priority: 25,
+            },
+            {
               name: 'vue',
               test: /[\\/]node_modules[\\/](vue|@vue)[\\/]/,
               priority: 20,

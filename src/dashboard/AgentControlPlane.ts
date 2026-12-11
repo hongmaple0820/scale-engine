@@ -243,6 +243,17 @@ export interface AgentControlTranscriptQueryInput {
   limit?: unknown
 }
 
+export interface AgentRunStreamEvent {
+  type: 'status' | 'stdout' | 'stderr' | 'metrics' | 'done'
+  sessionId: string
+  messageId?: string
+  timestamp: number
+  text?: string
+  status?: string
+  durationMs?: number
+  exitCode?: number
+}
+
 export class AgentControlPlane {
   constructor(
     private project: AgentControlProject,
@@ -521,6 +532,106 @@ export class AgentControlPlane {
   private static readonly AGENT_CLI_TIMEOUT_MS = 600_000
 
   private readonly runningAgentCliChildren = new Map<string, ChildProcess>()
+  private readonly runningMeta = new Map<string, { messageId: string; startedAt: number; command: string; mode: 'plan-only' | 'agent-cli' }>()
+  private readonly runSubscribers = new Map<string, Set<(event: AgentRunStreamEvent) => void>>()
+  private readonly runLogBuffer = new Map<string, AgentRunStreamEvent[]>()
+
+  private emitRunEvent(sessionId: string, event: AgentRunStreamEvent): void {
+    const buf = this.runLogBuffer.get(sessionId) ?? []
+    buf.push(event)
+    if (buf.length > 200) buf.splice(0, buf.length - 200)
+    this.runLogBuffer.set(sessionId, buf)
+    const subs = this.runSubscribers.get(sessionId)
+    if (!subs) return
+    for (const listener of subs) {
+      try {
+        listener(event)
+      } catch {
+        // ignore broken SSE client
+      }
+    }
+  }
+
+  subscribeRunStream(sessionId: string, listener: (event: AgentRunStreamEvent) => void): () => void {
+    const existing = this.runLogBuffer.get(sessionId) ?? []
+    for (const evt of existing.slice(-50)) {
+      try {
+        listener(evt)
+      } catch {
+        break
+      }
+    }
+    let set = this.runSubscribers.get(sessionId)
+    if (!set) {
+      set = new Set()
+      this.runSubscribers.set(sessionId, set)
+    }
+    set.add(listener)
+    return () => {
+      set?.delete(listener)
+      if (set?.size === 0) this.runSubscribers.delete(sessionId)
+    }
+  }
+
+  getActiveRunStatus(sessionId: string): { running: boolean; messageId?: string; startedAt?: number; elapsedMs?: number; command?: string; mode?: 'plan-only' | 'agent-cli' } {
+    const meta = this.runningMeta.get(sessionId)
+    if (!meta || !this.runningAgentCliChildren.has(sessionId)) {
+      return { running: false }
+    }
+    return {
+      running: true,
+      messageId: meta.messageId,
+      startedAt: meta.startedAt,
+      elapsedMs: Date.now() - meta.startedAt,
+      command: meta.command,
+      mode: meta.mode,
+    }
+  }
+
+  cancelRun(sessionId: string): { cancelled: boolean; messageId?: string } {
+    const child = this.runningAgentCliChildren.get(sessionId)
+    const meta = this.runningMeta.get(sessionId)
+    if (!child) return { cancelled: false }
+    this.emitRunEvent(sessionId, {
+      type: 'status',
+      sessionId,
+      timestamp: Date.now(),
+      messageId: meta?.messageId,
+      text: 'Cancellation requested (SIGTERM)...',
+    })
+    try {
+      child.kill('SIGTERM')
+    } catch {
+      // ignore
+    }
+    const forceTimer = setTimeout(() => {
+      if (this.runningAgentCliChildren.get(sessionId) === child) {
+        try { child.kill('SIGKILL') } catch { /* ignore */ }
+      }
+    }, 2000)
+    forceTimer.unref?.()
+    if (meta?.messageId) {
+      try {
+        this.completeMessage(sessionId, meta.messageId, {
+          status: 'cancelled',
+          text: '[agent-cli] Run cancelled by operator.',
+          agentId: AgentControlPlane.AGENT_CLI_AGENT_ID,
+        })
+      } catch {
+        // ignore if already settled
+      }
+    }
+    this.runningAgentCliChildren.delete(sessionId)
+    this.runningMeta.delete(sessionId)
+    this.emitRunEvent(sessionId, {
+      type: 'done',
+      sessionId,
+      timestamp: Date.now(),
+      messageId: meta?.messageId,
+      status: 'cancelled',
+    })
+    return { cancelled: true, messageId: meta?.messageId }
+  }
 
   /**
    * Windows 上 claude CLI 需要 git-bash（CLAUDE_CODE_GIT_BASH_PATH），否则直接报错退出。
@@ -618,8 +729,26 @@ export class AgentControlPlane {
       }).message
     }
     this.runningAgentCliChildren.set(sessionId, child)
-    child.stdout?.on('data', chunk => { if (stdout.length < 24000) stdout += chunk.toString('utf8') })
-    child.stderr?.on('data', chunk => { if (stderr.length < 8000) stderr += chunk.toString('utf8') })
+    const commandLabel = [resolved.executable, ...resolved.args.slice(0, -1)].join(' ')
+    this.runningMeta.set(sessionId, { messageId, startedAt, command: commandLabel, mode: 'agent-cli' })
+    this.emitRunEvent(sessionId, {
+      type: 'status',
+      sessionId,
+      messageId,
+      timestamp: startedAt,
+      status: 'running',
+      text: `Started: ${commandLabel}`,
+    })
+    child.stdout?.on('data', chunk => {
+      const piece = chunk.toString('utf8')
+      if (stdout.length < 24000) stdout += piece
+      this.emitRunEvent(sessionId, { type: 'stdout', sessionId, messageId, timestamp: Date.now(), text: piece })
+    })
+    child.stderr?.on('data', chunk => {
+      const piece = chunk.toString('utf8')
+      if (stderr.length < 8000) stderr += piece
+      this.emitRunEvent(sessionId, { type: 'stderr', sessionId, messageId, timestamp: Date.now(), text: piece })
+    })
 
     let settled = false
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -633,7 +762,18 @@ export class AgentControlPlane {
       }
       if (this.runningAgentCliChildren.get(sessionId) === child) {
         this.runningAgentCliChildren.delete(sessionId)
+        this.runningMeta.delete(sessionId)
       }
+      const durationMs = Date.now() - startedAt
+      this.emitRunEvent(sessionId, {
+        type: 'done',
+        sessionId,
+        messageId,
+        timestamp: Date.now(),
+        status,
+        durationMs,
+        exitCode: child.exitCode ?? undefined,
+      })
       const durationS = Math.max(1, Math.round((Date.now() - startedAt) / 1000))
       const tail = (text: string, limit: number) => text.length > limit ? `…${text.slice(-limit)}` : text
       const body = status === 'completed'

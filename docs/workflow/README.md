@@ -118,6 +118,8 @@ The dashboard reads `GET /api/dashboard/capabilities` before rendering capabilit
 
 CLI commands in `src/api/cli.ts` use `citty` lazy `subCommands` dynamic imports (with inline commands extracted to `src/cli/coreInlineCommands.ts`) to minimize cold-start overhead on hook and version invocations. `scale define` evaluates `AmbiguityScorer` against the raw user prompt and explicit `--success-criteria` before applying `PromptOptimizer` structure, preventing boilerplate from masking vague requirements.
 
+The Dashboard UI (`dashboard/web/src/App.vue` + `views/*`) uses a modular 6-workspace shell (`Command Deck /bro`, `Prompt Studio`, `Agent & Orchestrator`, `Verify & Ship`, `Cortex & Knowledge`, `System & Studio`) with semantic Dark/Light Design Tokens, lazy-loaded async views (`echarts` isolated from initial entry), live SSE run streaming (`/api/agents/runs/:sessionId/stream`), HTTP 206 Range media streaming, and modular Hono route sub-apps under `src/dashboard/routes/`.
+
 ## 模板与示例
 
 - 不知道一个任务该用哪些模板、模板和哪个门禁挂钩，先读 [TEMPLATE_GUIDE.md](TEMPLATE_GUIDE.md)（按等级 + 按改动类型的选择矩阵，含模板↔门禁映射）。

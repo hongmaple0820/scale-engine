@@ -312,7 +312,7 @@ onMounted(() => {
                 <div
                   v-for="g in builtinGates"
                   :key="g.id"
-                  style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.06)"
+                  style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-subtle)"
                 >
                   <n-space align="center">
                     <n-tag size="small" type="info">{{ g.stage }}</n-tag>
@@ -343,7 +343,7 @@ onMounted(() => {
                 <div
                   v-for="r in customRules"
                   :key="r.id"
-                  style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.06)"
+                  style="display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border-subtle)"
                 >
                   <n-space vertical :size="2">
                     <n-space align="center">
@@ -395,7 +395,7 @@ onMounted(() => {
               <div
                 v-for="a in audits"
                 :key="a.auditId"
-                style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.06)"
+                style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border-subtle)"
               >
                 <n-text>{{ a.timestamp.slice(0, 19) }} · {{ a.action }} {{ a.candidateId || '' }} ({{ a.decision || a.rolledBackFromAuditId }}) — {{ a.rationale }}</n-text>
                 <n-button v-if="a.action === 'review' && (a.decision === 'approve' || a.decision === 'edit-approve')" size="tiny" @click="handleRollback(a.auditId)">

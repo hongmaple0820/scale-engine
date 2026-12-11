@@ -634,7 +634,7 @@ async function confirmApplyUpdate(): Promise<void> {
 }
 
 .lifecycle-card {
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-subtle);
   border-radius: 10px;
 }
 
@@ -645,7 +645,7 @@ async function confirmApplyUpdate(): Promise<void> {
   align-items: center;
   gap: 12px;
   padding-bottom: 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .lifecycle-title-row {
@@ -663,7 +663,7 @@ async function confirmApplyUpdate(): Promise<void> {
 .lifecycle-meta-row {
   margin-top: 4px;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.55);
+  color: var(--text-secondary);
 }
 
 .policy-grid {
@@ -680,13 +680,13 @@ async function confirmApplyUpdate(): Promise<void> {
   gap: 8px;
   padding: 8px 10px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
 }
 
 .policy-label {
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.8);
+  color: var(--text-primary);
 }
 
 .agents-toolbar {
@@ -728,12 +728,12 @@ async function confirmApplyUpdate(): Promise<void> {
   gap: 10px;
   padding: 10px 12px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
 }
 
 .agent-row:hover {
-  border-color: rgba(24, 160, 88, 0.35);
+  border-color: var(--accent-primary);
 }
 
 .agent-main {
@@ -765,7 +765,7 @@ async function confirmApplyUpdate(): Promise<void> {
 }
 
 .dot-idle {
-  background: rgba(255, 255, 255, 0.28);
+  background: var(--text-muted);
 }
 
 .agent-sub {
@@ -778,7 +778,7 @@ async function confirmApplyUpdate(): Promise<void> {
 
 .agent-path {
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.5);
+  color: var(--text-secondary);
   word-break: break-all;
 }
 
@@ -789,7 +789,7 @@ async function confirmApplyUpdate(): Promise<void> {
   align-items: center;
   gap: 8px;
   padding: 6px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .modal-body {
@@ -808,7 +808,7 @@ async function confirmApplyUpdate(): Promise<void> {
 }
 
 .safe-title {
-  color: #63e2b7;
+  color: var(--accent-ink);
 }
 
 .plan-item {
@@ -818,20 +818,20 @@ async function confirmApplyUpdate(): Promise<void> {
   padding: 6px 8px;
   margin-bottom: 4px;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--bg-elevated);
   font-size: 12px;
 }
 
 .plan-item code,
 .plan-cmd {
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.65);
+  color: var(--text-secondary);
   word-break: break-all;
 }
 
 .plan-kept {
   font-size: 12px;
-  color: rgba(99, 226, 183, 0.9);
+  color: var(--accent-ink);
   padding: 2px 0;
 }
 </style>
