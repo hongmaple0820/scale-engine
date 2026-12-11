@@ -1,3 +1,5 @@
+import { buildProofContract, collectRepoFacts, type ProofContract, type RepoFacts } from './ProofContract.js'
+
 export type PromptOptimizationLanguage = 'zh' | 'en'
 export type PromptOptimizationLanguageInput = PromptOptimizationLanguage | 'auto'
 export type PromptIntentType = 'feature' | 'bugfix' | 'refactor' | 'review' | 'docs' | 'research' | 'optimization' | 'unknown'
@@ -10,6 +12,7 @@ export interface PromptOptimizationInput {
   files?: string[]
   services?: string[]
   successCriteria?: string[]
+  cwd?: string
 }
 
 export interface PromptOptimizationSections {
@@ -41,22 +44,22 @@ export interface PromptOptimizationResult {
     originalChars: number
     optimizedChars: number
   }
+  proofContract: ProofContract
+  repoFacts: RepoFacts
 }
 
 const ZH_EXECUTION_RULES = [
   '先检查现有实现和项目约束，再制定改动方案。',
-  '保持最小必要改动，不扩大用户未要求的范围。',
+  '聚焦核心目标与根因重构，不做无关扩边，也不做掩盖根因的临时凑合补丁。',
   '涉及代码变更时先补可失败的测试，再实现并验证通过。',
-  '保留用户已有未提交改动，不覆盖无关文件。',
-  '最终说明实际改动、验证命令、未验证项和剩余风险。',
+  '保留用户已有未提交改动，最终汇报实际改动、验证命令与未验证项。',
 ]
 
 const EN_EXECUTION_RULES = [
   'Inspect the existing implementation and project constraints before changing files.',
-  'Keep the smallest necessary scope and do not expand beyond the user request.',
+  'Focus on root-cause depth for the primary goal without unrelated scope expansion or superficial band-aid patches.',
   'For code changes, add a failing test first, then implement and verify it passes.',
-  'Preserve existing uncommitted user changes and avoid unrelated files.',
-  'Report the actual changes, validation commands, unverified items, and residual risks.',
+  'Preserve uncommitted user changes and report actual changes, verification commands, and unverified items.',
 ]
 
 export function optimizeCodingPrompt(input: PromptOptimizationInput | string): PromptOptimizationResult {
@@ -113,6 +116,14 @@ export function optimizeCodingPrompt(input: PromptOptimizationInput | string): P
     constraints: userConstraints,
     missingInfo,
   })
+  const repoFacts = collectRepoFacts(normalizedInput.cwd)
+  const proofContract = buildProofContract({
+    goal: objective,
+    nonGoals: constraints.slice(0, 2),
+    verificationCommands: repoFacts.verifyCommands.slice(0, 3),
+    cwd: normalizedInput.cwd,
+    language,
+  })
 
   return {
     originalPrompt: rawPrompt,
@@ -125,6 +136,8 @@ export function optimizeCodingPrompt(input: PromptOptimizationInput | string): P
       originalChars: rawPrompt.length,
       optimizedChars: optimizedPrompt.length,
     },
+    proofContract,
+    repoFacts,
   }
 }
 
@@ -189,28 +202,26 @@ function buildContext(input: PromptOptimizationInput, clauses: string[], languag
 function defaultConstraints(language: PromptOptimizationLanguage): string[] {
   return language === 'zh'
     ? [
-        '保留用户真实意图，不改写成新的需求。',
-        '不引入与当前任务无关的功能或架构改造。',
-        '如果信息不足，明确列出待澄清问题和合理默认假设。',
+        '忠于用户真实意图，禁止擅自改写需求或扩散到无关模块。',
+        '信息不足时显式标注假设并逐题澄清，不猜着写。',
       ]
     : [
-        'Preserve the user intent and do not rewrite it into a different request.',
-        'Do not introduce unrelated features or architecture changes.',
-        'When information is missing, list clarification questions and explicit assumptions.',
+        'Preserve true user intent without drifting into unrelated modules.',
+        'When context is missing, surface explicit assumptions and clarify one step at a time.',
       ]
 }
 
 function defaultAcceptanceCriteria(language: PromptOptimizationLanguage): string[] {
   return language === 'zh'
     ? [
-        '核心功能完整实现并覆盖原始需求中的关键对象、动作和边界。',
-        '提供可复现的实证验证方式（测试、构建、截图或基准对比），并说明验证结果或未验证原因。',
-        '从根因解决问题，不引入与用户需求冲突的新增范围或临时凑合补丁。',
+        '核心闭环完整打通并覆盖原始需求的关键对象、动作与边界。',
+        '附真实可复现的实证验证结果（测试/构建/截图/前后指标对比）。',
+        '从根因解决而非临时凑合补丁。',
       ]
     : [
-        'Core behavior covers the key objects, actions, and boundaries from the original request.',
-        'Provide reproducible empirical verification (tests, build, screenshots, or benchmarks) and state results or unverified items.',
-        'Fix root causes without introducing conflicting scope or temporary workarounds.',
+        'Core end-to-end behavior covers key objects, actions, and boundaries.',
+        'Attach reproducible empirical proof (tests, build, screenshots, or before/after metrics).',
+        'Resolve root causes rather than adding superficial workarounds.',
       ]
 }
 
@@ -299,54 +310,40 @@ function renderOptimizedPrompt(options: {
 }): string {
   if (options.language === 'zh') {
     return [
-      '# 优化后的 Coding Prompt',
-      '',
-      '## 原始需求',
-      options.originalPrompt,
+      '# Coding Prompt',
       '',
       '## 任务目标',
-      options.sections.objective,
-      '',
-      '## 意图分类',
-      options.intentType,
+      `${options.sections.objective} (意图: ${options.intentType})`,
       '',
       '## 输入与输出边界',
-      '- 输入：用户原始需求、仓库现状、相关文件、现有测试和项目规范。',
-      '- 输出：可执行改动、验证证据、风险说明和必要文档更新。',
+      '- 输入：原始需求、仓库现状、相关代码与测试；输出：纵深改动、实证命令结果与风险说明。',
       '',
       renderList('## 背景与上下文', options.sections.context),
       renderList('## 约束与边界', options.sections.constraints),
       renderList('## 验收标准', options.sections.acceptanceCriteria),
       renderList('## 执行要求', options.sections.executionRules),
-      renderList('## 交付物', options.sections.deliverables),
-      renderList('## 风险与防错', options.sections.risks),
-      renderList('## 待澄清问题', options.sections.missingInfoQuestions.length ? options.sections.missingInfoQuestions : ['暂无阻塞性问题；若发现新不确定性，先显式记录再继续。']),
+      ...(options.sections.missingInfoQuestions.length
+        ? [renderList('## 待澄清问题', options.sections.missingInfoQuestions)]
+        : []),
     ].filter(Boolean).join('\n')
   }
 
   return [
-    '# Optimized Coding Prompt',
-    '',
-    '## Original Request',
-    options.originalPrompt,
+    '# Coding Prompt',
     '',
     '## Objective',
-    options.sections.objective,
-    '',
-    '## Intent Type',
-    options.intentType,
+    `${options.sections.objective} (intent: ${options.intentType})`,
     '',
     '## Input and Output Boundaries',
-    '- Input: user request, repository state, relevant files, existing tests, and project rules.',
-    '- Output: executable changes, validation evidence, risks, and required documentation updates.',
+    '- Input: request, repo state, relevant files & tests; Output: root-cause changes, empirical proof, and risks.',
     '',
     renderList('## Context', options.sections.context),
     renderList('## Constraints', options.sections.constraints),
     renderList('## Acceptance Criteria', options.sections.acceptanceCriteria),
     renderList('## Execution Rules', options.sections.executionRules),
-    renderList('## Deliverables', options.sections.deliverables),
-    renderList('## Risks', options.sections.risks),
-    renderList('## Clarification Questions', options.sections.missingInfoQuestions.length ? options.sections.missingInfoQuestions : ['No blocking questions; if new uncertainty appears, record it explicitly before continuing.']),
+    ...(options.sections.missingInfoQuestions.length
+      ? [renderList('## Clarification Questions', options.sections.missingInfoQuestions)]
+      : []),
   ].filter(Boolean).join('\n')
 }
 

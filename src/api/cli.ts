@@ -81,6 +81,7 @@ const main = defineCommand({
     update: lazy(() => import('../cli/updateCommands.js'), 'updateCommand'),
     governance: lazy(() => import('../cli/coreInlineCommands.js'), 'governance'),
     prompt: lazy(() => import('../cli/promptCommands.js'), 'promptCommand'),
+    rules: lazy(() => import('../cli/rulesCommands.js'), 'rulesCommand'),
     score: lazy(() => import('../cli/scoreCommands.js'), 'scoreCommand'),
     'ai-os': lazy(() => import('../cli/coreInlineCommands.js'), 'aiOs'),
     codegraph: lazy(() => import('../cli/codegraphCommands.js'), 'codegraphCommand'),
