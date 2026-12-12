@@ -1,0 +1,512 @@
+#!/usr/bin/env node
+// 本地一键打包、质检、双包发版、打 Tag、推送并创建 GitHub/Gitee Release 的幂等脚本
+
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import process from 'node:process'
+import { fileURLToPath } from 'node:url'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
+const REPO_ROOT = resolve(__dirname, '../..')
+const PLUGIN_DIR = join(REPO_ROOT, 'packages', 'dsh-scale')
+const IS_WIN = process.platform === 'win32'
+const DEFAULT_REGISTRY = 'https://registry.npmjs.org'
+
+function parseArgs(argv) {
+  const opts = {
+    dryRun: false,
+    planOnly: false,
+    json: false,
+    registry: DEFAULT_REGISTRY,
+    targetBranch: 'master',
+    mergeMaster: true,
+    fullTests: false,
+    skipTests: false,
+    skipE2e: false,
+    skipAudit: false,
+    skipGithubRelease: false,
+    skipGitee: false,
+    skipPostSmoke: false,
+    allowDirty: false,
+    otp: '',
+    help: false,
+  }
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i]
+    const nextValue = () => {
+      i += 1
+      if (i >= argv.length || !argv[i]) {
+        throw new Error(`参数 ${arg} 缺少取值`)
+      }
+      return argv[i]
+    }
+
+    if (arg === '--dry-run') opts.dryRun = true
+    else if (arg === '--plan-only') opts.planOnly = true
+    else if (arg === '--json') opts.json = true
+    else if (arg === '--registry') opts.registry = nextValue()
+    else if (arg === '--target-branch') opts.targetBranch = nextValue()
+    else if (arg === '--no-merge-master') opts.mergeMaster = false
+    else if (arg === '--full-tests') opts.fullTests = true
+    else if (arg === '--skip-tests') opts.skipTests = true
+    else if (arg === '--skip-e2e') opts.skipE2e = true
+    else if (arg === '--skip-audit') opts.skipAudit = true
+    else if (arg === '--skip-github-release') opts.skipGithubRelease = true
+    else if (arg === '--skip-gitee') opts.skipGitee = true
+    else if (arg === '--skip-post-smoke') opts.skipPostSmoke = true
+    else if (arg === '--allow-dirty') opts.allowDirty = true
+    else if (arg === '--otp') opts.otp = nextValue()
+    else if (arg === '--help' || arg === '-h') opts.help = true
+    else throw new Error(`未知参数: ${arg}（使用 --help 查看用法）`)
+  }
+
+  if (opts.allowDirty && !opts.dryRun) {
+    throw new Error('--allow-dirty 仅允许与 --dry-run 一起用于本地预演')
+  }
+
+  return opts
+}
+
+function printHelp() {
+  process.stdout.write(`SCALE Engine 本地一键打包发版推送脚本
+
+用法:
+  powershell -NoProfile -ExecutionPolicy Bypass -File ${join(__dirname, 'local-release.ps1')} [选项]
+  node ${join(__dirname, 'local-release.mjs')} [选项]
+  npm run release:local -- [选项]
+
+选项:
+  --dry-run               预演发版计划与只读构建/质检，不登录、不改分支、不发版、不推送
+  --plan-only             仅输出发版上下文、授权状态与计划清单，跳过耗时构建与烟测
+  --json                  搭配 --plan-only 输出结构化 JSON 计划
+  --registry <url>        指定 npm registry，默认 ${DEFAULT_REGISTRY}
+  --target-branch <name>  指定生产发布分支，默认 master
+  --no-merge-master       留在当前分支构建打标，不自动合入 master
+  --full-tests            发版门禁改跑全量 npm test（默认跑 npm run test:quick）
+  --skip-tests            跳过 Vitest（适用于同 commit 刚刚跑完全量测试的场景）
+  --skip-e2e              跳过 Playwright Dashboard E2E 门禁
+  --skip-audit            跳过 npm audit --omit=dev
+  --skip-github-release   跳过创建 GitHub Release
+  --skip-gitee            跳过推送 Gitee 远端与 Gitee Release 同步
+  --skip-post-smoke       跳过发布后 npm Registry 实装回测
+  --otp <code>            显式传入 npm 2FA 一次性验证码
+  --allow-dirty           仅在 --dry-run 下允许存在未提交改动进行预演
+  --help, -h              显示此帮助信息
+`)
+}
+
+function logPhase(title) {
+  process.stdout.write(`\n=== ${title} ===\n`)
+}
+
+function logInfo(msg) {
+  process.stdout.write(`[local-release] ${msg}\n`)
+}
+
+function runCapture(cmd, args, options = {}) {
+  const res = spawnSync(cmd, args, {
+    cwd: options.cwd ?? REPO_ROOT,
+    env: options.env ?? process.env,
+    encoding: 'utf8',
+    shell: options.shell ?? false,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  return {
+    status: res.status ?? (res.error ? 1 : 0),
+    stdout: (res.stdout ?? '').trim(),
+    stderr: (res.stderr ?? '').trim(),
+    error: res.error,
+  }
+}
+
+function runInherit(cmd, args, options = {}) {
+  const res = spawnSync(cmd, args, {
+    cwd: options.cwd ?? REPO_ROOT,
+    env: options.env ?? process.env,
+    shell: options.shell ?? false,
+    stdio: 'inherit',
+  })
+  if (res.error) {
+    throw new Error(`${cmd} ${args.join(' ')} 启动失败: ${res.error.message}`)
+  }
+  if ((res.status ?? 1) !== 0) {
+    throw new Error(`${cmd} ${args.join(' ')} 执行失败（exit=${res.status}）`)
+  }
+}
+
+function runGit(args, options = {}) {
+  const res = runCapture('git', args, { ...options, shell: false })
+  if (res.error || res.status !== 0) {
+    throw new Error(`git ${args.join(' ')} 失败: ${res.stderr || res.stdout || res.error?.message || ''}`)
+  }
+  return res.stdout
+}
+
+function runNpmInherit(args, cwd = REPO_ROOT) {
+  if (IS_WIN) {
+    runInherit('cmd.exe', ['/d', '/c', 'npm', ...args], { cwd, shell: false })
+  } else {
+    runInherit('npm', args, { cwd, shell: false })
+  }
+}
+
+function runNpmCapture(args, cwd = REPO_ROOT) {
+  if (IS_WIN) {
+    return runCapture('cmd.exe', ['/d', '/c', 'npm', ...args], { cwd, shell: false })
+  }
+  return runCapture('npm', args, { cwd, shell: false })
+}
+
+function extractChangelogNotes(changelogPath, version) {
+  const content = readFileSync(changelogPath, 'utf8')
+  const escapedVersion = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const headingPattern = new RegExp(`^##\\s+${escapedVersion}\\s+-.*$`, 'm')
+  const match = headingPattern.exec(content)
+  if (!match) {
+    throw new Error(`CHANGELOG.md 缺少版本 "${version}" 的章节（需以 "## ${version} -" 开头）`)
+  }
+
+  const afterHeading = content.slice(match.index + match[0].length)
+  const nextHeading = /^##\s+\S+/m.exec(afterHeading)
+  const section = nextHeading ? afterHeading.slice(0, nextHeading.index) : afterHeading
+  const trimmed = section.trim()
+  if (!trimmed) {
+    throw new Error(`CHANGELOG.md 中 "${version}" 章节内容为空`)
+  }
+  return trimmed
+}
+
+function queryPublishedVersion(pkgName, version, registry) {
+  const res = runNpmCapture(['view', `${pkgName}@${version}`, 'version', '--registry', registry], REPO_ROOT)
+  if (res.status === 0 && res.stdout === version) return version
+  return ''
+}
+
+function hasRemote(remoteName) {
+  const res = runCapture('git', ['remote', 'get-url', remoteName], { cwd: REPO_ROOT, shell: false })
+  return res.status === 0 && Boolean(res.stdout)
+}
+
+function checkGhAvailable() {
+  const res = runCapture('gh', ['--version'], { cwd: REPO_ROOT, shell: false })
+  return res.status === 0
+}
+
+function checkGhAuthed() {
+  const res = runCapture('gh', ['auth', 'status'], { cwd: REPO_ROOT, shell: false })
+  return res.status === 0
+}
+
+function checkNpmUser(registry) {
+  const res = runNpmCapture(['whoami', '--registry', registry], REPO_ROOT)
+  if (res.status === 0 && res.stdout) return res.stdout
+  return ''
+}
+
+function main() {
+  const opts = parseArgs(process.argv.slice(2))
+  if (opts.help) {
+    printHelp()
+    return
+  }
+
+  logPhase('Phase 0: 预检仓库状态与版本元数据')
+  const rootPkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'))
+  const pluginPkg = JSON.parse(readFileSync(join(PLUGIN_DIR, 'package.json'), 'utf8'))
+  const version = String(rootPkg.version ?? '').trim()
+  const pluginVersion = String(pluginPkg.version ?? '').trim()
+  const tagName = `v${version}`
+
+  const dirtyLines = runGit(['status', '--porcelain']).split(/\r?\n/).filter(Boolean)
+  if (dirtyLines.length > 0 && !opts.allowDirty) {
+    throw new Error(`工作区存在未提交改动，请先提交或清理：\n${dirtyLines.slice(0, 10).join('\n')}`)
+  }
+
+  const changelogNotes = extractChangelogNotes(join(REPO_ROOT, 'CHANGELOG.md'), version)
+  const sourceBranch = runGit(['rev-parse', '--abbrev-ref', 'HEAD'])
+  const headSha = runGit(['rev-parse', 'HEAD'])
+  const originUrl = hasRemote('origin') ? runGit(['remote', 'get-url', 'origin']) : ''
+  const giteeUrl = hasRemote('gitee') ? runGit(['remote', 'get-url', 'gitee']) : ''
+
+  logInfo(`主包: ${rootPkg.name}@${version}`)
+  logInfo(`伴生插件: ${pluginPkg.name}@${pluginVersion}`)
+  logInfo(`当前分支: ${sourceBranch} (${headSha.slice(0, 8)}) -> 目标分支: ${opts.mergeMaster ? opts.targetBranch : sourceBranch}`)
+  logInfo(`目标 Tag: ${tagName} | Registry: ${opts.registry}`)
+  logInfo(`CHANGELOG 章节已就绪（${changelogNotes.split(/\r?\n/).length} 行）`)
+
+  logPhase('Phase 1: 检查 npm 与 GitHub 登录授权状态')
+  let npmUser = checkNpmUser(opts.registry)
+  if (npmUser) {
+    logInfo(`npm 已授权登录: ${npmUser}`)
+  } else if (opts.dryRun) {
+    logInfo(`[dry-run] npm 尚未登录（正式执行时将自动拉起 npm login --registry=${opts.registry}）`)
+  } else {
+    logInfo(`npm 尚未登录或凭据已过期，正在启动 npm login（请按终端/浏览器提示完成授权）...`)
+    runNpmInherit(['login', '--registry', opts.registry], REPO_ROOT)
+    npmUser = checkNpmUser(opts.registry)
+    if (!npmUser) {
+      throw new Error('npm 登录完成后仍无法读取 npm whoami，请检查账号或网络')
+    }
+    logInfo(`npm 授权成功: ${npmUser}`)
+  }
+
+  const ghInstalled = !opts.skipGithubRelease && checkGhAvailable()
+  let ghAuthed = ghInstalled ? checkGhAuthed() : false
+  if (!opts.skipGithubRelease) {
+    if (!ghInstalled) {
+      logInfo('未检测到 gh CLI，正式执行时将跳过 GitHub Release（仍可手动或由 tag CI 创建）')
+    } else if (ghAuthed) {
+      logInfo('GitHub CLI (gh) 已授权登录')
+    } else if (opts.dryRun) {
+      logInfo('[dry-run] gh 尚未登录（正式执行时将自动拉起 gh auth login）')
+    } else {
+      logInfo('GitHub CLI 尚未授权，正在启动 gh auth login（请完成授权）...')
+      runInherit('gh', ['auth', 'login'], { cwd: REPO_ROOT, shell: false })
+      ghAuthed = checkGhAuthed()
+      if (!ghAuthed) {
+        throw new Error('gh auth login 后仍未检测到有效授权')
+      }
+      logInfo('GitHub CLI 授权成功')
+    }
+  }
+
+  logPhase('Phase 2: 检查并合入生产分支')
+  const willMergeToTarget = opts.mergeMaster && sourceBranch !== opts.targetBranch
+  let divergence = ''
+  if (willMergeToTarget) {
+    const revCheck = runCapture('git', ['rev-list', '--left-right', '--count', `${opts.targetBranch}...${sourceBranch}`], { cwd: REPO_ROOT, shell: false })
+    divergence = revCheck.status === 0 ? revCheck.stdout : 'unknown'
+  }
+
+  if (opts.planOnly) {
+    const plan = {
+      ok: true,
+      dryRun: opts.dryRun,
+      planOnly: true,
+      repoRoot: REPO_ROOT,
+      mainPackage: { name: rootPkg.name, version },
+      pluginPackage: { name: pluginPkg.name, version: pluginVersion },
+      tag: tagName,
+      registry: opts.registry,
+      sourceBranch,
+      targetBranch: opts.mergeMaster ? opts.targetBranch : sourceBranch,
+      willMergeToTarget,
+      divergence,
+      auth: {
+        npmUser: npmUser || null,
+        ghInstalled,
+        ghAuthed,
+      },
+      remotes: {
+        origin: originUrl || null,
+        gitee: giteeUrl || null,
+      },
+      steps: [
+        willMergeToTarget ? `合入 ${sourceBranch} -> ${opts.targetBranch}` : `留在分支 ${sourceBranch}`,
+        '运行 health / typecheck / lint / build / release:verify-manifest --require-sha / eval:golden / test / E2E / smoke / pack / dsh-scale',
+        opts.skipAudit ? '跳过 npm audit' : '运行 npm audit --omit=dev',
+        `幂等发布 ${rootPkg.name}@${version} 与 ${pluginPkg.name}@${pluginVersion}`,
+        `创建并推送 ${tagName}、推送 ${opts.mergeMaster ? opts.targetBranch : sourceBranch} 到 origin` + (giteeUrl && !opts.skipGitee ? ' 与 gitee' : ''),
+        ghInstalled && !opts.skipGithubRelease ? `创建 GitHub Release ${tagName}` : '跳过 GitHub Release',
+        opts.skipPostSmoke ? '跳过发布后 Registry 实装回测' : '运行发布后 post-publish-smoke --mode registry',
+      ],
+    }
+    if (opts.json) {
+      process.stdout.write(`${JSON.stringify(plan, null, 2)}\n`)
+    } else {
+      for (const step of plan.steps) logInfo(`[plan] ${step}`)
+    }
+    return
+  }
+
+  let releaseSha = headSha
+  const releaseBranch = opts.mergeMaster ? opts.targetBranch : sourceBranch
+
+  if (willMergeToTarget) {
+    if (opts.dryRun) {
+      logInfo(`[dry-run] 将把 ${sourceBranch} 合入 ${opts.targetBranch}（当前分歧度 ${opts.targetBranch}...${sourceBranch}: ${divergence}）`)
+    } else {
+      logInfo(`同步 origin/${opts.targetBranch} 并合入 ${sourceBranch}...`)
+      runGit(['fetch', 'origin', opts.targetBranch])
+      runGit(['checkout', opts.targetBranch])
+      const ffOrigin = runCapture('git', ['merge', '--ff-only', `origin/${opts.targetBranch}`], { cwd: REPO_ROOT, shell: false })
+      if (ffOrigin.status !== 0) {
+        throw new Error(`本地 ${opts.targetBranch} 无法 fast-forward 到 origin/${opts.targetBranch}，请先手动对齐:\n${ffOrigin.stderr || ffOrigin.stdout}`)
+      }
+      const isAncestor = runCapture('git', ['merge-base', '--is-ancestor', opts.targetBranch, sourceBranch], { cwd: REPO_ROOT, shell: false })
+      if (isAncestor.status === 0) {
+        runGit(['merge', '--ff-only', sourceBranch])
+      } else {
+        runGit(['merge', '--no-ff', sourceBranch, '-m', `release: merge ${sourceBranch} for ${tagName}`])
+      }
+      releaseSha = runGit(['rev-parse', 'HEAD'])
+      logInfo(`已合入 ${opts.targetBranch}，发布基准 Commit: ${releaseSha}`)
+    }
+  } else {
+    logInfo(`已在目标分支 ${releaseBranch}，基准 Commit: ${releaseSha}`)
+  }
+
+  logPhase('Phase 3: 构建产物、SHA 绑定 Manifest 与全套发版门禁')
+  runNpmInherit(['run', 'learning:health'], REPO_ROOT)
+  runNpmInherit(['run', 'docs:health'], REPO_ROOT)
+  runNpmInherit(['run', 'typecheck'], REPO_ROOT)
+  runNpmInherit(['run', 'lint', '--', '--quiet'], REPO_ROOT)
+  runNpmInherit(['run', 'build'], REPO_ROOT)
+
+  runInherit(
+    process.execPath,
+    ['scripts/release/verify-release-manifest.mjs', '--expected-version', version, '--expected-sha', releaseSha, '--require-sha'],
+    { cwd: REPO_ROOT, shell: false },
+  )
+
+  runNpmInherit(['run', 'eval:golden'], REPO_ROOT)
+  if (opts.fullTests) {
+    runNpmInherit(['test'], REPO_ROOT)
+  } else if (!opts.skipTests) {
+    runNpmInherit(['run', 'test:quick'], REPO_ROOT)
+  } else {
+    logInfo('已按 --skip-tests 跳过 Vitest 执行')
+  }
+
+  if (!opts.skipE2e) {
+    runNpmInherit(['run', 'test:e2e:dashboard'], REPO_ROOT)
+  } else {
+    logInfo('已按 --skip-e2e 跳过浏览器 E2E')
+  }
+
+  runNpmInherit(['run', 'smoke:package'], REPO_ROOT)
+  runNpmInherit(['run', 'smoke:tarball'], REPO_ROOT)
+  runNpmInherit(['pack', '--dry-run'], REPO_ROOT)
+
+  runNpmInherit(['run', 'typecheck'], PLUGIN_DIR)
+  runNpmInherit(['run', 'build'], PLUGIN_DIR)
+  runNpmInherit(['pack', '--dry-run'], PLUGIN_DIR)
+
+  if (!opts.skipAudit) {
+    runNpmInherit(['audit', '--omit=dev', '--registry', opts.registry], REPO_ROOT)
+  } else {
+    logInfo('已按 --skip-audit 跳过生产依赖审计')
+  }
+
+  logPhase('Phase 4: 幂等发布主包与伴生插件到 npm')
+  const existingMain = queryPublishedVersion(rootPkg.name, version, opts.registry)
+  const existingPlugin = queryPublishedVersion(pluginPkg.name, pluginVersion, opts.registry)
+  const otpArgs = opts.otp ? ['--otp', opts.otp] : []
+
+  if (existingMain) {
+    logInfo(`${rootPkg.name}@${version} 已存在于 Registry，跳过发布`)
+  } else if (opts.dryRun) {
+    logInfo(`[dry-run] 将执行: npm publish --access public --registry ${opts.registry} (${rootPkg.name}@${version})`)
+  } else {
+    logInfo(`发布主包 ${rootPkg.name}@${version}（如开启 2FA 请按浏览器/终端提示完成授权）...`)
+    runNpmInherit(['publish', '--access', 'public', '--registry', opts.registry, ...otpArgs], REPO_ROOT)
+  }
+
+  if (existingPlugin) {
+    logInfo(`${pluginPkg.name}@${pluginVersion} 已存在于 Registry，跳过发布`)
+  } else if (opts.dryRun) {
+    logInfo(`[dry-run] 将执行: npm publish --access public --registry ${opts.registry} (${pluginPkg.name}@${pluginVersion} in packages/dsh-scale)`)
+  } else {
+    logInfo(`发布伴生插件 ${pluginPkg.name}@${pluginVersion}...`)
+    runNpmInherit(['publish', '--access', 'public', '--registry', opts.registry, ...otpArgs], PLUGIN_DIR)
+  }
+
+  logPhase('Phase 5: 创建 Tag、推送远端与同步 GitHub / Gitee Release')
+  if (opts.dryRun) {
+    logInfo(`[dry-run] 将创建/复核 Tag ${tagName} 并推送 ${releaseBranch} 与 ${tagName} 到 origin`)
+    if (ghInstalled && !opts.skipGithubRelease) {
+      logInfo(`[dry-run] 将通过 gh release create ${tagName} 创建 GitHub Release`)
+    }
+    if (giteeUrl && !opts.skipGitee) {
+      logInfo(`[dry-run] 将推送 ${releaseBranch} 与 ${tagName} 到 gitee 远端并同步 Release`)
+    }
+  } else {
+    const tagCheck = runCapture('git', ['rev-parse', '-q', '--verify', `refs/tags/${tagName}`], { cwd: REPO_ROOT, shell: false })
+    if (tagCheck.status === 0) {
+      const tagCommit = runGit(['rev-list', '-n', '1', tagName])
+      if (tagCommit !== releaseSha) {
+        throw new Error(`本地 Tag ${tagName} 已存在但指向 ${tagCommit}，与当前发布 Commit ${releaseSha} 不一致。如确认需重建请先手动执行: git tag -d ${tagName}`)
+      }
+      logInfo(`Tag ${tagName} 已存在且指向 ${releaseSha.slice(0, 8)}，直接复用`)
+    } else {
+      runGit(['tag', '-a', tagName, '-m', `Release ${tagName}`])
+      logInfo(`已创建 Annotated Tag: ${tagName}`)
+    }
+
+    if (originUrl) {
+      logInfo(`推送 ${releaseBranch} 与 ${tagName} 到 origin...`)
+      runInherit('git', ['push', 'origin', releaseBranch], { cwd: REPO_ROOT, shell: false })
+      runInherit('git', ['push', 'origin', tagName], { cwd: REPO_ROOT, shell: false })
+    }
+
+    if (ghAuthed && !opts.skipGithubRelease) {
+      const ghView = runCapture('gh', ['release', 'view', tagName], { cwd: REPO_ROOT, shell: false })
+      if (ghView.status === 0) {
+        logInfo(`GitHub Release ${tagName} 已存在，跳过创建`)
+      } else {
+        const tmpDir = mkdtempSync(join(tmpdir(), 'scale-gh-release-'))
+        const notesFile = join(tmpDir, 'notes.md')
+        try {
+          writeFileSync(notesFile, `${changelogNotes}\n`, 'utf8')
+          runInherit('gh', ['release', 'create', tagName, '--title', tagName, '--notes-file', notesFile], { cwd: REPO_ROOT, shell: false })
+        } finally {
+          rmSync(tmpDir, { recursive: true, force: true })
+        }
+      }
+    }
+
+    if (giteeUrl && !opts.skipGitee) {
+      try {
+        logInfo(`推送 ${releaseBranch} 与 ${tagName} 到 gitee...`)
+        runInherit('git', ['push', 'gitee', releaseBranch], { cwd: REPO_ROOT, shell: false })
+        runInherit('git', ['push', 'gitee', tagName], { cwd: REPO_ROOT, shell: false })
+        if (process.env.GITEE_TOKEN) {
+          runInherit(process.execPath, ['scripts/release/sync-gitee-releases.mjs', '--gitee-owner', 'hongmaple', '--gitee-repo', 'scale-engine'], { cwd: REPO_ROOT, shell: false })
+        } else {
+          logInfo('未设置 GITEE_TOKEN，跳过 Gitee API Release 同步（稍后可手动执行: $env:GITEE_TOKEN="<token>"; node scripts/release/sync-gitee-releases.mjs）')
+        }
+      } catch (err) {
+        logInfo(`Gitee 推送失败（不影响已完成的 npm/GitHub 发布），可稍后重试: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
+  }
+
+  logPhase('Phase 6: 发布后 Registry 实装回测')
+  if (opts.dryRun || opts.skipPostSmoke) {
+    logInfo(opts.dryRun ? '[dry-run] 已跳过发布后 Registry 实装回测' : '已按 --skip-post-smoke 跳过发布后 Registry 实装回测')
+  } else {
+    runInherit(
+      process.execPath,
+      [
+        'scripts/release/post-publish-smoke.mjs',
+        '--mode',
+        'registry',
+        '--version',
+        version,
+        '--expected-sha',
+        releaseSha,
+        '--plugin-version',
+        pluginVersion,
+        '--registry',
+        opts.registry,
+      ],
+      { cwd: REPO_ROOT, shell: false },
+    )
+  }
+
+  logPhase(opts.dryRun ? '预演完成（未改动分支/Tag/Registry）' : '本地发版推送全流程完成')
+  logInfo(`主包: https://www.npmjs.com/package/${rootPkg.name}/v/${version}`)
+  logInfo(`插件: https://www.npmjs.com/package/${pluginPkg.name}/v/${pluginVersion}`)
+  logInfo(`Release: https://github.com/hongmaple0820/scale-engine/releases/tag/${tagName}`)
+  logInfo(`Commit: ${releaseSha}`)
+}
+
+try {
+  main()
+} catch (error) {
+  process.stderr.write(`\n[local-release] ERROR: ${error instanceof Error ? error.message : String(error)}\n`)
+  process.exit(1)
+}

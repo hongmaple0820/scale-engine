@@ -22,6 +22,7 @@
 | --- | --- |
 | [guides/GETTING_STARTED.md](guides/GETTING_STARTED.md) | `scale-engine` 仓库维护者的 15 分钟上手路径 |
 | [guides/DEVELOPMENT_WORKFLOW.md](guides/DEVELOPMENT_WORKFLOW.md) | 本仓库日常开发工作流 |
+| [guides/RELEASE_DEPLOYMENT.md](guides/RELEASE_DEPLOYMENT.md) | 本地一键打包发版、授权与双仓库推送部署指南 |
 | [workflow/README.md](workflow/README.md) | 仓库门禁、分支策略和 workflow 命令面 |
 
 ## 当前治理能力

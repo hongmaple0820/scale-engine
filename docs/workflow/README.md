@@ -104,7 +104,7 @@ The performance baseline workflow uses typed `workflow_dispatch` inputs, emits w
 
 Dependabot opens weekly non-major npm dependency updates and monthly GitHub Actions updates so dependency maintenance stays visible without automatically taking major-version risk.
 
-The npm publish workflow runs on Node.js 22, uses npm cache, publishes with `NODE_AUTH_TOKEN`, and keeps npm provenance enabled with `npm publish --provenance`. Releases are tag-triggered by pushing a `vX.Y.Z` tag; the package version, changelog entry, release checks, commit, tag, and remote push are the local release evidence before GitHub Actions publishes.
+The npm publish workflow runs on Node.js 22, uses npm cache, publishes with `NODE_AUTH_TOKEN`, and keeps npm provenance enabled with `npm publish --provenance`. Releases are tag-triggered by pushing a `vX.Y.Z` tag; the package version, changelog entry, release checks, commit, tag, and remote push are the local release evidence before GitHub Actions publishes. For direct local releases, use `npm run release:local` (`scripts/release/local-release.mjs` / `scripts/release/local-release.ps1`); see [../guides/RELEASE_DEPLOYMENT.md](../guides/RELEASE_DEPLOYMENT.md).
 
 Gitee release metadata sync is intentionally local-only. The tag workflow does not require or read a GitHub Actions `GITEE_TOKEN`; maintainers who need the Gitee release page mirrored run `npm run release:sync-gitee` locally with a process-scoped Gitee API token after npm and GitHub Release publication.
 
