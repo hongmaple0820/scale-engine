@@ -429,6 +429,7 @@ export class InstinctStore {
       const stmt = this.prepareUpsert(db)
       this.runUpsert(stmt, instinct)
     })
+    this.writeInstinctFile(instinct)
   }
 
   exportYamlBackup(): number {
@@ -703,9 +704,6 @@ export class InstinctStore {
       if (!instinctChanged(before, after)) continue
 
       this.persistInstinct(after)
-      if (this.locateInstinctFile(after.id)) {
-        this.writeInstinctFile(after)
-      }
       this.appendAudit({
         op: 'repair',
         id: after.id,

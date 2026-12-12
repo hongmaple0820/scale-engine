@@ -402,19 +402,22 @@ const evalShadowHit = defineCommand({
     }
     const digest = createHash('sha256').update(readFileSync(evidencePath)).digest('hex')
     const evidenceId = `sha256:${digest}`
+    const canonicalPath = (target: string): string =>
+      (typeof realpathSync.native === 'function' ? realpathSync.native(target) : realpathSync(target))
+    const relativeEvidencePath = relative(canonicalPath(projectDir), canonicalPath(evidencePath))
     const store = new PersistentRuleMaturityStore({ projectDir, scaleDir })
     const record = store.recordHit({
       ruleId: String(args.id),
       evidenceId,
       evidenceArtifact: {
-        path: relative(realpathSync(projectDir), realpathSync(evidencePath)),
+        path: relativeEvidencePath,
         sizeBytes: evidenceStat.size,
       },
       falsePositive: Boolean(args['false-positive']),
     })
     const manifestArtifact = record.evidenceArtifacts?.find(item => item.evidenceId === evidenceId)
     const evidenceArtifact = {
-      path: manifestArtifact?.path ?? relative(realpathSync(projectDir), realpathSync(evidencePath)),
+      path: manifestArtifact?.path ?? relativeEvidencePath,
       sha256: digest,
     }
     if (args.json) {
