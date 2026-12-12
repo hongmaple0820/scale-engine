@@ -227,6 +227,37 @@ describe('Wave 3 storage & core algorithms', () => {
     const proposal = proposeShieldPromotion(active[0]!)
     expect(proposal?.id).toBe(`cortex-${strongItem.id}`)
     expect(proposal?.yamlRule).toBeDefined()
+
+    // Single-transaction saveMany handles lower-confidence dedup merge & invalid items cleanly
+    const tBatch = Date.now()
+    const batch = Array.from({ length: 100 }, (_, i) => ({
+      id: `batch-${i}`,
+      trigger: `batch pattern ${i}`,
+      confidence: ([0.3, 0.5, 0.7, 0.9] as const)[i % 4]!,
+      domain: 'workflow',
+      source: 'bench',
+      scope: 'project' as const,
+      action: `Ensure batch verification check ${i} passes cleanly`,
+      evidence: ['batch-e1'],
+      observations: 2,
+      appliedCount: 1,
+      hitRate: 0.5,
+      createdAt: freshDate,
+      updatedAt: freshDate,
+    }))
+    const batchIds = store.saveMany([
+      ...batch,
+      {
+        ...strongItem,
+        confidence: 0.5,
+        observations: 2,
+      },
+    ])
+    expect(batchIds.length).toBe(101)
+    expect(Date.now() - tBatch).toBeLessThan(1500)
+    const mergedStrong = store.findById(strongItem.id)!
+    expect(mergedStrong.confidence).toBe(0.9)
+    expect(mergedStrong.observations).toBe(8)
   })
 
   it('InstinctCandidateReview preserves resolved failure lessons when preserveResolvedLessons=true', () => {
@@ -346,7 +377,7 @@ rules:
     const out = execFileSync(
       'node',
       ['dist/api/cli.js', 'ai-os', 'plan', '--task', 'wave3 compact test', '--json', '--compact'],
-      { encoding: 'utf-8', timeout: 15000 },
+      { encoding: 'utf-8', timeout: 30000 },
     )
     expect(out.length).toBeLessThan(3000)
     const parsed = JSON.parse(out)

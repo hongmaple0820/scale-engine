@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { chromium } from 'playwright'
+import { InstinctStore } from '../../dist/cortex/InstinctStore.js'
 import { DashboardServer } from '../../dist/dashboard/DashboardServer.js'
+import { createJob } from '../../dist/media/index.js'
 
 function resolveBrowserExecutable() {
   const fromEnv = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim()
@@ -80,9 +82,41 @@ function seedE2eProject(rootDir) {
   const projectDir = join(rootDir, 'project')
   const scaleDir = join(projectDir, '.scale')
   mkdirSync(scaleDir, { recursive: true })
+  mkdirSync(join(projectDir, 'src'), { recursive: true })
+  writeFileSync(join(projectDir, 'src', 'helper.ts'), 'export function ping(): string {\n  return "ok"\n}\n', 'utf-8')
+  writeFileSync(join(projectDir, 'src', 'index.ts'), 'import { ping } from "./helper.js"\nexport const status = ping()\n', 'utf-8')
   writeFileSync(join(projectDir, 'AGENTS.md'), '# E2E Test Project\n\n- Keep CI green.\n', 'utf-8')
   writeFileSync(join(scaleDir, 'workspace.json'), JSON.stringify({ name: 'e2e-project', version: 1 }, null, 2), 'utf-8')
   writeFileSync(join(scaleDir, 'policy.yaml'), 'version: 1\nrules: []\n', 'utf-8')
+
+  const nowIso = new Date().toISOString()
+  const store = new InstinctStore(join(scaleDir, 'instincts'))
+  const seededInstinctId = store.save({
+    id: 'e2e-seeded-instinct',
+    trigger: 'rm -rf protected path in e2e',
+    confidence: 0.9,
+    domain: 'security',
+    source: 'e2e-fixture',
+    scope: 'project',
+    action: 'Ensure recursive deletion is blocked on protected workspace paths',
+    evidence: ['e2e-evidence-1'],
+    observations: 4,
+    appliedCount: 3,
+    hitRate: 0.75,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  })
+
+  const { job, taskDir } = createJob({
+    root: projectDir,
+    projectId: 'e2e-range',
+    type: 'generate_image',
+    imageRequest: { prompt: 'e2e range streaming check', size: '1024x1024', providerId: 'mock' },
+    requestedBy: 'e2e',
+    idempotencyKey: 'e2e-range-1',
+  })
+  const mediaPayload = '0123456789abcdef-scale-media-e2e'
+  writeFileSync(join(taskDir, 'sample.png'), Buffer.from(mediaPayload, 'utf-8'))
 
   try {
     execFileSync('git', ['init'], { cwd: projectDir, stdio: 'ignore' })
@@ -94,7 +128,13 @@ function seedE2eProject(rootDir) {
     // Git init is best-effort; Dashboard handles non-git dirs gracefully too
   }
 
-  return { projectDir, scaleDir }
+  return {
+    projectDir,
+    scaleDir,
+    seededInstinctId,
+    mediaPath: `/api/media/assets/content?project=e2e-range&taskId=${encodeURIComponent(job.id)}&path=sample.png`,
+    mediaLength: Buffer.byteLength(mediaPayload, 'utf-8'),
+  }
 }
 
 async function run() {
@@ -105,7 +145,7 @@ async function run() {
 
   const browserInfo = resolveBrowserExecutable()
   const tempRoot = mkdtempSync(join(tmpdir(), 'scale-dashboard-e2e-'))
-  const { projectDir, scaleDir } = seedE2eProject(tempRoot)
+  const { projectDir, scaleDir, mediaPath, mediaLength } = seedE2eProject(tempRoot)
 
   const portOpen = await getFreePort()
   const serverOpen = new DashboardServer({
@@ -141,7 +181,7 @@ async function run() {
     })
 
     // ------------------------------------------------------------------
-    // Suite 1: Full Workspace & Interactive pstack Flow (Unauthenticated)
+    // Suite 1: Full Workspace, Interactive pstack, SSE, Cortex Promote & Media 206
     // ------------------------------------------------------------------
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
     const page = await context.newPage()
@@ -192,11 +232,12 @@ async function run() {
     await page.getByText('Step 1 · 目标输入与模糊度检测 (Align)').waitFor({ state: 'visible', timeout: 10000 })
     results.push({ step: 'command-palette-navigation', passed: true })
 
-    // Prompt Studio interactive pstack flow: Catalog -> Render -> Align -> Reframe & Sharpen
+    // Prompt Studio interactive pstack flow: Catalog -> Render -> Align -> Reframe & Sharpen -> Create Task
     await page.getByText(/PromptCatalog \(\d+\)/).waitFor({ state: 'visible' })
     await page.locator('.studio-grid button.decision-card').first().click()
     await page.getByText('模板预览（已自动注入项目事实）').waitFor({ state: 'visible', timeout: 10000 })
 
+    await page.getByPlaceholder(/可选任务标题/).fill('E2E 检索优化任务')
     await page.getByPlaceholder(/输入原始想法/).fill('把数据库检索变快并支持中文双字分词')
     await page.getByRole('button', { name: '1. 对齐目标 (Align)' }).click()
     await page.getByText('3 句目标复述 & 单问采访').waitFor({ state: 'visible', timeout: 10000 })
@@ -208,23 +249,63 @@ async function run() {
 
     await page.getByRole('button', { name: '2. 术语升维 + 纵深打磨' }).click()
     await page.getByText('Step 3 · /reframe 专业术语锚点 & /sharpen 纵深聚焦').waitFor({ state: 'visible', timeout: 10000 })
-    results.push({ step: 'prompt-studio-pstack-loop', passed: true })
 
-    // Lazy workspace tabs: Agents -> Verify -> Cortex (ECharts lazy load) -> System
+    await page.getByRole('button', { name: '创建 Agent OS 任务' }).click()
+    await page.getByText(/已创建任务/).waitFor({ state: 'visible', timeout: 10000 })
+    results.push({ step: 'prompt-studio-pstack-and-dispatch', passed: true })
+
+    // Agent & Orchestrator: live SSE stream connect -> plan-only run -> disconnect
     await page.locator('.n-menu-item-content', { hasText: 'Agent & Orchestrator' }).click()
     await page.getByText('Agent 实时流式执行台').waitFor({ state: 'visible', timeout: 10000 })
+    await page.getByRole('button', { name: '连接日志流' }).click()
+    await page.getByText('SSE: 已连接').waitFor({ state: 'visible', timeout: 10000 })
+    await page.getByPlaceholder('输入指令发送到选定 Agent 会话...').fill('检查当前构建状态')
+    await page.getByRole('button', { name: '生成规划预览' }).click()
+    await page.locator('.terminal-box').getByText(/\[plan-only\]/).waitFor({ state: 'visible', timeout: 10000 })
+    await page.getByRole('button', { name: '断开流' }).click()
+    await page.getByText('SSE: 空闲').waitFor({ state: 'visible', timeout: 5000 })
+    results.push({ step: 'agent-sse-stream-and-plan-only', passed: true })
 
+    // Verify & Ship workspace
     await page.locator('.n-menu-item-content', { hasText: '实证与 Ship' }).click()
     await page.getByText('实证与门禁实验室 (Verification & Ship)').waitFor({ state: 'visible', timeout: 10000 })
 
+    // Cortex & Knowledge: seeded instinct render + Promote to Shield policy + ECharts canvas lazy load
     await page.locator('.n-menu-item-content', { hasText: 'Cortex & 图谱' }).click()
     await page.getByText('Cortex 本能管理 & Shield 自动晋升').waitFor({ state: 'visible', timeout: 10000 })
+    await page.getByText('rm -rf protected path in e2e').waitFor({ state: 'visible', timeout: 10000 })
+    await page.getByRole('button', { name: '晋升 Shield' }).first().click()
+    await page.getByText(/已晋升写入 \.scale\/policy\.yaml Shield 硬门禁/).waitFor({ state: 'visible', timeout: 10000 })
+    const policyYaml = readFileSync(join(scaleDir, 'policy.yaml'), 'utf-8')
+    assert.equal(policyYaml.includes('rm -rf protected path in e2e'), true, 'Promoted Shield rule must persist to .scale/policy.yaml')
+    await page.locator('.graph-canvas canvas').waitFor({ state: 'attached', timeout: 10000 })
+    assert.equal(
+      requestedAssets.some(u => u.includes('echarts')),
+      true,
+      'ECharts chunk should load lazily once Cortex & 图谱 opens',
+    )
+    results.push({ step: 'cortex-shield-promote-and-echarts', passed: true })
 
+    // System & Media workspace + HTTP 206 Partial Content verification via browser fetch
     await page.locator('.n-menu-item-content', { hasText: '系统 / 规范 / Media' }).click()
     await page.getByText('全局规范与门禁').waitFor({ state: 'visible', timeout: 10000 })
     await page.getByText('常驻规则 Token 审计').click()
     await page.getByText('常驻规则 Token 审计').waitFor({ state: 'visible' })
-    results.push({ step: 'all-6-lazy-workspaces-mount', passed: true })
+
+    const rangeRes = await page.evaluate(async (url) => {
+      const res = await fetch(url, { headers: { Range: 'bytes=0-15' } })
+      return {
+        status: res.status,
+        acceptRanges: res.headers.get('accept-ranges'),
+        contentRange: res.headers.get('content-range'),
+        body: await res.text(),
+      }
+    }, mediaPath)
+    assert.equal(rangeRes.status, 206)
+    assert.equal(rangeRes.acceptRanges, 'bytes')
+    assert.equal(rangeRes.contentRange, `bytes 0-15/${mediaLength}`)
+    assert.equal(rangeRes.body, '0123456789abcdef')
+    results.push({ step: 'system-and-media-range-206', passed: true })
 
     assert.deepEqual(pageErrors, [], `Unexpected pageerror(s): ${pageErrors.join(' | ')}`)
     assert.deepEqual(consoleErrors, [], `Unexpected console.error(s): ${consoleErrors.join(' | ')}`)

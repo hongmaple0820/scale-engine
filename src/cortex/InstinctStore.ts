@@ -170,11 +170,124 @@ export class InstinctStore {
   }
 
   saveMany(instincts: Instinct[]): string[] {
-    const savedIds: string[] = []
-    for (const item of instincts) {
-      const id = this.save(item)
-      if (id) savedIds.push(id)
+    if (instincts.length === 0) return []
+    if (instincts.length === 1) {
+      const id = this.save(instincts[0]!)
+      return id ? [id] : []
     }
+
+    const rejectedAudits: Array<Omit<InstinctAuditEntry, 'auditId' | 'ts'>> = []
+    const validCandidates: Instinct[] = []
+    for (const item of instincts) {
+      const candidate = this.normalizeForSave(item)
+      const validation = validateInstinct(candidate)
+      if (!validation.ok) {
+        logger.warn({ id: candidate.id, reasons: validation.reasons }, 'Rejected invalid instinct')
+        rejectedAudits.push({
+          op: 'reject',
+          id: candidate.id || 'unknown',
+          scope: candidate.scope,
+          projectId: candidate.projectId,
+          after: cloneInstinct(candidate),
+          reason: 'validation-failed',
+          reasons: validation.reasons,
+        })
+        continue
+      }
+      candidate.id = deriveScopedInstinctId(candidate.trigger, candidate.scope, candidate.projectId)
+      validCandidates.push(candidate)
+    }
+
+    const savedIds: string[] = []
+    const batchAudits: Array<Omit<InstinctAuditEntry, 'auditId' | 'ts'>> = []
+
+    if (validCandidates.length > 0) {
+      withFileLockSync('instinct:batch', this.lockRoot(), () => {
+        this.withDb(db => {
+          this.importYamlIfPresent(db)
+          const existingRows = db.prepare('SELECT * FROM cortex_instincts').all() as InstinctRow[]
+          const byId = new Map<string, Instinct>()
+          const byKey = new Map<string, Instinct>()
+          for (const row of existingRows) {
+            const inst = rowToInstinct(row)
+            byId.set(inst.id, inst)
+            byKey.set(`${inst.scope}:${inst.projectId ?? ''}:${normalizeInstinctTrigger(inst.trigger)}`, inst)
+          }
+
+          const stmtUpsert = this.prepareUpsert(db)
+          const stmtDelete = db.prepare('DELETE FROM cortex_instincts WHERE id = ?')
+          const nowIso = new Date().toISOString()
+
+          const runBatch = db.transaction(() => {
+            for (const candidate of validCandidates) {
+              const key = `${candidate.scope}:${candidate.projectId ?? ''}:${candidate.trigger}`
+              const existing = byId.get(candidate.id) ?? byKey.get(key)
+
+              if (existing && existing.confidence >= candidate.confidence) {
+                const before = cloneInstinct(existing)
+                const after = this.normalizeForSave({
+                  ...existing,
+                  observations: existing.observations + candidate.observations,
+                  updatedAt: nowIso,
+                })
+                this.runUpsert(stmtUpsert, after)
+                byId.set(after.id, after)
+                byKey.set(key, after)
+                batchAudits.push({
+                  op: 'save',
+                  id: after.id,
+                  scope: after.scope,
+                  projectId: after.projectId,
+                  before,
+                  after: cloneInstinct(after),
+                  reason: 'dedup-merge-lower-confidence',
+                })
+                savedIds.push(after.id)
+                continue
+              }
+
+              if (existing) {
+                const before = cloneInstinct(existing)
+                stmtDelete.run(existing.id)
+                byId.delete(existing.id)
+                candidate.updatedAt = nowIso
+                this.runUpsert(stmtUpsert, candidate)
+                byId.set(candidate.id, candidate)
+                byKey.set(key, candidate)
+                batchAudits.push({
+                  op: 'replace',
+                  id: candidate.id,
+                  scope: candidate.scope,
+                  projectId: candidate.projectId,
+                  before,
+                  after: cloneInstinct(candidate),
+                  reason: 'higher-confidence-replacement',
+                })
+                savedIds.push(candidate.id)
+                continue
+              }
+
+              candidate.updatedAt = nowIso
+              this.runUpsert(stmtUpsert, candidate)
+              byId.set(candidate.id, candidate)
+              byKey.set(key, candidate)
+              batchAudits.push({
+                op: 'save',
+                id: candidate.id,
+                scope: candidate.scope,
+                projectId: candidate.projectId,
+                after: cloneInstinct(candidate),
+                reason: 'new-instinct',
+              })
+              savedIds.push(candidate.id)
+            }
+          })
+          runBatch()
+        })
+      })
+    }
+
+    this.appendAuditBatch([...rejectedAudits, ...batchAudits])
     return savedIds
   }
 
@@ -695,14 +808,22 @@ export class InstinctStore {
   }
 
   private appendAudit(input: Omit<InstinctAuditEntry, 'auditId' | 'ts'>): InstinctAuditEntry {
+    const [entry] = this.appendAuditBatch([input])
+    return entry!
+  }
+
+  private appendAuditBatch(inputs: Array<Omit<InstinctAuditEntry, 'auditId' | 'ts'>>): InstinctAuditEntry[] {
+    if (inputs.length === 0) return []
     if (!existsSync(this.baseDir)) mkdirSync(this.baseDir, { recursive: true })
-    const entry: InstinctAuditEntry = {
+    const nowIso = new Date().toISOString()
+    const entries: InstinctAuditEntry[] = inputs.map(input => ({
       auditId: `audit-${Date.now()}-${randomUUID().slice(0, 8)}`,
-      ts: new Date().toISOString(),
+      ts: nowIso,
       ...input,
-    }
-    writeFileSync(this.auditPath(), `${JSON.stringify(entry)}\n`, { encoding: 'utf-8', flag: 'a' })
-    return entry
+    }))
+    const payload = entries.map(entry => JSON.stringify(entry)).join('\n') + '\n'
+    writeFileSync(this.auditPath(), payload, { encoding: 'utf-8', flag: 'a' })
+    return entries
   }
 
   private serializeInstinct(instinct: Instinct): string {
