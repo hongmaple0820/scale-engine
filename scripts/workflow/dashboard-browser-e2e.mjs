@@ -200,7 +200,7 @@ async function run() {
       if (res.url().includes('/assets/')) requestedAssets.push(res.url())
     })
 
-    await page.goto(baseUrl, { waitUntil: 'networkidle' })
+    await page.goto(baseUrl, { waitUntil: 'domcontentloaded' })
     await page.getByText('指挥台 · /bro 30 秒拍板摘要').waitFor({ state: 'visible', timeout: 10000 })
     assert.equal(await page.getByText('SCALE Engine').isVisible(), true)
     assert.equal(await page.getByText('6 Workspaces').isVisible(), true)
@@ -329,7 +329,7 @@ async function run() {
       if (res.status() >= 500) authServerErrors.push(`${res.status()} ${res.url()}`)
     })
 
-    const indexRes = await authPage.goto(authUrl, { waitUntil: 'networkidle' })
+    const indexRes = await authPage.goto(authUrl, { waitUntil: 'domcontentloaded' })
     assert.equal(indexRes?.status(), 200, 'Authenticated Dashboard GET / must return 200 (non-deadlock)')
     await authPage.getByText('Dashboard 访问鉴权').waitFor({ state: 'visible', timeout: 10000 })
 
@@ -343,8 +343,10 @@ async function run() {
     await authPage.getByPlaceholder('输入 SCALE_DASHBOARD_TOKEN').fill(authToken)
     await authPage.getByRole('button', { name: '验证并解锁' }).click()
     await authPage.getByText('Dashboard 访问鉴权').waitFor({ state: 'hidden', timeout: 10000 })
-    await authPage.getByRole('button', { name: '刷新摘要' }).click()
-    await authPage.waitForLoadState('networkidle')
+    await Promise.all([
+      authPage.waitForResponse(r => r.url().includes('/api/prompts/bro') && r.status() === 200, { timeout: 10000 }),
+      authPage.getByRole('button', { name: '刷新摘要' }).click(),
+    ])
 
     assert.deepEqual(authPageErrors, [], `Unexpected auth pageerror(s): ${authPageErrors.join(' | ')}`)
     assert.deepEqual(authServerErrors, [], `Unexpected auth 5xx response(s): ${authServerErrors.join(' | ')}`)

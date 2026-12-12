@@ -1,3 +1,15 @@
+## 0.59.0 - 2026-12-12
+
+### Added
+- **pstack Prompt Engine & CLI 原语**: 新增 `PromptCatalog`、`PromptAlignmentEngine`、`DomainReframer`、`PromptSharpener`、`CrossSessionBrief`、`ArenaWorkflow` 与 `RulesAuditor`；提供 `scale prompt align|reframe|sharpen|bro|arena` 及 `scale rules audit` 命令，并通过仓库常驻规则瘦身将常驻 Token 压缩至 1,236（<= 1,500 预算）。
+- **模块化 Vue 3 Dashboard 2.0 控制台**: 按 6 大工作区懒加载拆分（指挥台 `/bro`、Prompt Studio、Agent & Orchestrator、实证与 Ship、Cortex & 图谱、系统/规范/Media），引入明暗语义化 Design Tokens、Cmd/Ctrl+K 命令面板、`echarts` 独立分块懒加载（初始入口 JS 161.75 kB / 59.54 kB gzip），以及 `src/dashboard/routes/*` 模块化 Hono 路由。
+- **真实浏览器自动化 E2E 门禁**: 新增 [scripts/workflow/dashboard-browser-e2e.mjs](scripts/workflow/dashboard-browser-e2e.mjs)（`npm run test:e2e:dashboard`），自动探测 Playwright Chromium 或本地 Chrome/Edge，并集成至 Source CI `gate` 作业。
+
+### Performance & Architecture
+- **SQLite FTS5/BM25 与 CJK 双字索引**: `SQLiteKnowledgeBase` 启用 `knowledge_fts` FTS5 + BM25 + CJK bigrams 与缓存预编译语句，`TfidfIndex` 升级为倒排索引。
+- **核心算法复杂度优化**: `MemoryBrain.detectContradictions()` 升级为 O(N) 极性位掩码 + 实体倒排索引，`refine()` 升级为单趟分桶扫描；`ContextCompiler` 引入价值密度 0-1 背包启发式；`InstinctStore` 迁移至 SQLite `instincts.db` 并实现单事务 `saveMany()` 批处理（200 条 + 衰减筛选 ~97 ms）；`PolicyCompiler` 接入 `js-yaml`；`TaskDependencyGraph` 与 `CodeIntelligence` 改用 O(1) 索引结构；`scale ai-os plan --json --compact` 支持 < 3 KB 精简输出。
+- **Tier 2/3A/3C 瘦身与 SCALE 2.0 收敛**: 统一 14 个 Agent Adapter 至 `GenericProjectAgentAdapter` 并修复 `mergeSettingsEntries()` 丢弃次要钩子的缺陷；`DangerousCommandDetector` 复用 `ProtectedPaths` 核心规则；移除旧版 `src/dashboard/views/*.html` 与 `/legacy/:view` 路由、孤岛模块（`SelfImproveEngine.ts`、`SessionStateTracker.ts`）与重复根锁文件（`pnpm-lock.yaml`、`bun.lock`），`src/media/` 与公共导出全量兼容保留。
+
 ## Unreleased
 
 ### P0 第一公里修复 — 安装可信度（v0.59 阶段）
