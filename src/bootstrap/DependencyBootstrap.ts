@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { execa, execaSync } from 'execa'
 import { inspectCodeIntelligence, writeCodeIntelligenceConfig } from '../codegraph/CodeIntelligence.js'
 import { externalCommandExists } from '../core/ExternalCommand.js'
@@ -1129,17 +1129,64 @@ function detectCuaPackage(context: BootstrapInstallContext): string {
   return imported.ok ? `PYTHON:${python}:cua` : 'missing'
 }
 
+function resolveGraphifyPython(context: BootstrapInstallContext): string {
+  const fallback = context.commandExists('python') ? 'python' : 'python3'
+  if (!context.commandExists('graphify')) return fallback
+
+  const candidates = new Set<string>()
+  try {
+    const locator = process.platform === 'win32' ? 'where' : 'which'
+    const res = execaSync(locator, ['graphify'], { reject: false, timeout: 3_000 })
+    const paths = String(res.stdout ?? '')
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .filter(Boolean)
+
+    for (const exePath of paths) {
+      const binDir = dirname(exePath)
+      const parentDir = dirname(binDir)
+      for (const candidate of [
+        join(binDir, 'python.exe'),
+        join(binDir, 'python'),
+        join(binDir, 'python3'),
+        join(parentDir, 'python.exe'),
+        join(parentDir, 'python'),
+        join(parentDir, 'python3'),
+      ]) {
+        if (existsSync(candidate)) candidates.add(candidate)
+      }
+    }
+  } catch {
+    // Fallback to PATH python commands below
+  }
+
+  if (context.commandExists('python')) candidates.add('python')
+  if (context.commandExists('python3')) candidates.add('python3')
+
+  for (const candidate of candidates) {
+    try {
+      const probe = execaSync(candidate, ['-c', 'import graphify'], { reject: false, timeout: 5_000 })
+      if (probe.exitCode === 0) return candidate
+    } catch {
+      // Try next Python candidate
+    }
+  }
+
+  return fallback
+}
+
 function graphifyBuildCommand(context: BootstrapInstallContext): BootstrapCliCommand {
-  const python = context.commandExists('python') ? 'python' : 'python3'
+  const python = resolveGraphifyPython(context)
   const script = [
     'from pathlib import Path',
     'from graphify.watch import _rebuild_code',
     "_rebuild_code(Path('.'))",
   ].join('; ')
+  const displayPython = /\s/.test(python) ? quotePath(python) : python
   return {
     command: python,
     args: ['-c', script],
-    display: `${python} -c "from graphify.watch import _rebuild_code; _rebuild_code(Path('.'))"`,
+    display: `${displayPython} -c "from graphify.watch import _rebuild_code; _rebuild_code(Path('.'))"`,
   }
 }
 
