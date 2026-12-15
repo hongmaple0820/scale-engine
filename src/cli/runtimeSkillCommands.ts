@@ -10,9 +10,11 @@ import {
   ModelUsageLedger,
   RuntimeEvidenceLedger,
   SessionLedger,
+  auditSessionTokens,
   buildModelUsageInput,
   doctorRuntimeEvidence,
   evaluateFinalReportReadiness,
+  renderSessionTokenAudit,
   type ModelUsageInput,
   type RuntimeEvidenceKind,
   type RuntimeEvidenceStatus,
@@ -271,9 +273,35 @@ const tokenReport = defineCommand({
   },
 })
 
+const tokenAudit = defineCommand({
+  meta: { name: 'audit', description: 'Zero-config privacy-safe token & context snowball audit across local agent sessions' },
+  args: {
+    hours: { type: 'string', default: '48', description: 'Lookback window in hours' },
+    'context-warn-k': { type: 'string', default: '200', description: 'Context snowball threshold in thousands of tokens' },
+    dir: { type: 'string', default: PROJECT_DIR, description: 'Project directory for .scale/model-usage ledger' },
+    json: { type: 'boolean', default: false },
+  },
+  run({ args }) {
+    const projectDir = resolve(String(args.dir ?? PROJECT_DIR))
+    const hours = Number.parseInt(String(args.hours ?? '48'), 10) || 48
+    const contextWarnK = Number.parseInt(String(args['context-warn-k'] ?? '200'), 10) || 200
+    const report = auditSessionTokens({
+      hours,
+      contextWarnK,
+      projectDir,
+      scaleDir: resolveScaleDirForProject(projectDir),
+    })
+    if (isTruthyFlag(args.json)) {
+      console.log(JSON.stringify(report, null, 2))
+      return
+    }
+    console.log(renderSessionTokenAudit(report))
+  },
+})
+
 const token = defineCommand({
   meta: { name: 'token', description: 'Record and audit real model token usage' },
-  subCommands: { record: tokenRecord, report: tokenReport },
+  subCommands: { record: tokenRecord, report: tokenReport, audit: tokenAudit },
 })
 
 const runtimeStart = defineCommand({

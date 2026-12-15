@@ -14,7 +14,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { RuntimeEvidenceLedger } from '../../runtime/RuntimeEvidenceLedger.js'
-import { compressCommandOutput, type CommandOutputCompressionResult } from '../../tools/CommandOutputCompressor.js'
+import { compressCommandOutput, type CommandOutputCompressionPreset, type CommandOutputCompressionResult } from '../../tools/CommandOutputCompressor.js'
 import { CommandRunLedger, type CommandRunEvidenceOptions } from '../../tools/CommandRunLedger.js'
 import { auditDependencies, type DependencyAuditMode, type DependencyAuditReport } from '../../guardrails/DependencyAuditor.js'
 import { runSafeCommand } from '../../tools/SafeCommandRunner.js'
@@ -47,6 +47,8 @@ export interface RunShellCommandOptions {
   compressOutput?: boolean
   compressionMaxChars?: number
   compressionMaxLines?: number
+  compressionPreset?: CommandOutputCompressionPreset
+  persistRawLogDir?: string
   env?: NodeJS.ProcessEnv
   commandRunEvidence?: CommandRunEvidenceOptions
 }
@@ -163,6 +165,8 @@ function finalizeCommandResult(
       exitCode: result.code,
       maxChars: options.compressionMaxChars,
       maxLines: options.compressionMaxLines,
+      preset: options.compressionPreset,
+      persistRawLogDir: options.persistRawLogDir,
     })
   }
 

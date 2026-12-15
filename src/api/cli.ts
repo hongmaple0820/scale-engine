@@ -134,6 +134,7 @@ const main = defineCommand({
     'cost-report': lazy(() => import('../cli/costCommands.js'), 'costReportCommand'),
     'cost-optimize': lazy(() => import('../cli/costCommands.js'), 'costOptimizeCommand'),
     'cross-review': lazy(() => import('../review/reviewCommands.js'), 'reviewCommand'),
+    'review-delta': lazy(() => import('../cli/deltaReviewCommands.js'), 'deltaReviewCommand'),
     shield: lazy(() => import('../cli/shieldCommands.js'), 'shieldCommand'),
     spec: lazy(() => import('../cli/specCommands.js'), 'specCommand'),
     clean: lazy(() => import('../cli/cleanCommands.js'), 'cleanCommand'),
@@ -145,6 +146,8 @@ const main = defineCommand({
     orch: lazy(() => import('../cli/orchCommands.js'), 'orchCommand'),
     cortex: lazy(() => import('../cli/cortexCommands.js'), 'cortexCommand'),
     media: lazy(() => import('../cli/mediaCommands.js'), 'mediaCommand'),
+    compact: lazy(() => import('../cli/compactCommands.js'), 'compactCommand'),
+    env: lazy(() => import('../cli/envCommands.js'), 'envCommand'),
   },
 })
 

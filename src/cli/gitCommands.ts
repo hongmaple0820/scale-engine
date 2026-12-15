@@ -7,6 +7,13 @@ import {
   inspectGitGuardian,
   type GitGuardianReport,
 } from '../setup/GitGuardian.js'
+import {
+  cleanTier0Worktrees,
+  listVaultReceipts,
+  restoreVaultReceipt,
+  scanWorktreeHygiene,
+  slimWorktreeCaches,
+} from '../workflow/WorktreeHygiene.js'
 
 function renderGitError(error: unknown, json: boolean, command: string): void {
   if (json) console.log(JSON.stringify({ ok: false, error: error instanceof Error ? error.message : String(error) }, null, 2))
@@ -207,14 +214,157 @@ export const gitSubrepoCommand = defineCommand({
 // scale git (parent command)
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// scale git hygiene | slim | restore
+// ---------------------------------------------------------------------------
+
+export const gitHygieneCommand = defineCommand({
+  meta: {
+    name: 'hygiene',
+    description: 'Scan worktrees & branches (4-tier fail-closed + zero-write squash probe), optionally clean Tier 0',
+  },
+  args: {
+    dir: { type: 'string', default: PROJECT_DIR, description: 'Repository directory' },
+    base: { type: 'string', description: 'Base branch for merge probing' },
+    'grace-hours': { type: 'string', default: '24', description: 'Minimum age in hours before Tier 0 auto-clean' },
+    'clean-tier0': { type: 'boolean', default: false, description: 'Include Tier 0 cleanup plan (dry-run unless --apply)' },
+    apply: { type: 'boolean', default: false, description: 'Execute Tier 0 removals with Recovery Vault backup' },
+    json: { type: 'boolean', default: false, description: 'Output machine-readable JSON' },
+  },
+  run({ args }) {
+    const repoDir = String(args.dir ?? PROJECT_DIR)
+    const graceHours = Number.parseFloat(String(args['grace-hours'] ?? '24'))
+    const effectiveGrace = Number.isFinite(graceHours) && graceHours >= 0 ? graceHours : 24
+    try {
+      if (isTruthyFlag(args['clean-tier0']) || isTruthyFlag(args.apply)) {
+        const result = cleanTier0Worktrees({
+          repoDir,
+          baseBranch: args.base ? String(args.base) : undefined,
+          graceHours: effectiveGrace,
+          apply: isTruthyFlag(args.apply),
+        })
+        if (isTruthyFlag(args.json)) {
+          console.log(JSON.stringify(result, null, 2))
+          return
+        }
+        console.log(`\nSCALE Git Hygiene (${result.mode}) — base=${result.baseBranch}`)
+        console.log(`  Actions: ${result.actions.length} | Removed: ${result.removedCount} | Vaulted: ${result.vaultedCount}`)
+        for (const a of result.actions) {
+          console.log(`  - [${a.kind}] ${a.target} (${a.mergeStatus})${a.vaultReceiptId ? ` vault=${a.vaultReceiptId}` : ''}${a.removed ? ' -> REMOVED' : ''}${a.skippedReason ? ` -> SKIPPED: ${a.skippedReason}` : ''}`)
+        }
+        return
+      }
+
+      const report = scanWorktreeHygiene({
+        repoDir,
+        baseBranch: args.base ? String(args.base) : undefined,
+        graceHours: effectiveGrace,
+      })
+      if (isTruthyFlag(args.json)) {
+        console.log(JSON.stringify(report, null, 2))
+        return
+      }
+      console.log(`\nSCALE Git Hygiene Scan — base=${report.baseBranch} (grace=${report.graceHours}h)`)
+      console.log(`  Tier 0 (safe clean): ${report.summary.tier0Worktrees} worktree(s), ${report.summary.tier0Branches} branch(es)`)
+      console.log(`  Tier 1 (cache slim): ${report.slimmableCaches.length} dir(s), ${(report.summary.tier1CacheBytes / 1048576).toFixed(2)} MiB`)
+      console.log(`  Tier 2 (review):     ${report.summary.tier2Review}`)
+      console.log(`  Tier 3 (protected):  ${report.summary.tier3Protected}\n`)
+    } catch (error) {
+      renderGitError(error, isTruthyFlag(args.json), 'scale git hygiene')
+    }
+  },
+})
+
+export const gitSlimCommand = defineCommand({
+  meta: {
+    name: 'slim',
+    description: 'Reclaim untracked dependency/build caches in idle worktrees without deleting branches',
+  },
+  args: {
+    dir: { type: 'string', default: PROJECT_DIR, description: 'Repository directory' },
+    'include-main': { type: 'boolean', default: false, description: 'Also inspect main checkout (disabled by default)' },
+    apply: { type: 'boolean', default: false, description: 'Delete candidate untracked cache directories' },
+    json: { type: 'boolean', default: false, description: 'Output machine-readable JSON' },
+  },
+  run({ args }) {
+    const repoDir = String(args.dir ?? PROJECT_DIR)
+    try {
+      const result = slimWorktreeCaches({
+        repoDir,
+        includeMain: isTruthyFlag(args['include-main']),
+        apply: isTruthyFlag(args.apply),
+      })
+      if (isTruthyFlag(args.json)) {
+        console.log(JSON.stringify(result, null, 2))
+        return
+      }
+      console.log(`\nSCALE Git Slim (${result.mode})`)
+      console.log(`  Candidates: ${result.candidates.length} | Removed: ${result.removedCount} | Reclaimed: ${(result.reclaimedBytes / 1048576).toFixed(2)} MiB`)
+      for (const c of result.candidates) {
+        console.log(`  - ${c.absoluteDir} (${(c.bytes / 1048576).toFixed(2)} MiB)`)
+      }
+    } catch (error) {
+      renderGitError(error, isTruthyFlag(args.json), 'scale git slim')
+    }
+  },
+})
+
+export const gitRestoreCommand = defineCommand({
+  meta: {
+    name: 'restore',
+    description: 'List or restore deleted branches from the Recovery Vault',
+  },
+  args: {
+    'receipt-id': { type: 'positional', required: false, description: 'Vault receipt id to restore' },
+    list: { type: 'boolean', default: false, description: 'List available vault receipts' },
+    branch: { type: 'string', description: 'Target branch name for restoration' },
+    dir: { type: 'string', default: PROJECT_DIR, description: 'Repository directory' },
+    apply: { type: 'boolean', default: false, description: 'Restore branch from verified bundle' },
+    json: { type: 'boolean', default: false, description: 'Output machine-readable JSON' },
+  },
+  run({ args }) {
+    const repoDir = String(args.dir ?? PROJECT_DIR)
+    try {
+      if (isTruthyFlag(args.list) || !args['receipt-id']) {
+        const receipts = listVaultReceipts(repoDir)
+        if (isTruthyFlag(args.json)) {
+          console.log(JSON.stringify({ receipts }, null, 2))
+          return
+        }
+        console.log(`\nSCALE Recovery Vault (${receipts.length} receipt(s))`)
+        for (const r of receipts.slice(0, 20)) {
+          console.log(`  - ${r.id} | branch=${r.branch ?? '(detached)'} | ${r.mergeStatus} | ${r.headSha.slice(0, 8)} | ${r.createdAt}`)
+        }
+        return
+      }
+      const res = restoreVaultReceipt(String(args['receipt-id']), {
+        repoDir,
+        branchName: args.branch ? String(args.branch) : undefined,
+        apply: isTruthyFlag(args.apply),
+      })
+      if (!res.found) process.exitCode = 1
+      if (isTruthyFlag(args.json)) {
+        console.log(JSON.stringify(res, null, 2))
+        return
+      }
+      console.log(`\n${res.message}\n`)
+    } catch (error) {
+      renderGitError(error, isTruthyFlag(args.json), 'scale git restore')
+    }
+  },
+})
+
 export const gitCommand = defineCommand({
   meta: {
     name: 'git',
-    description: 'GitGuardian — repository detection, bootstrap and subrepo registry',
+    description: 'GitGuardian — repository detection, bootstrap, subrepo registry, and worktree hygiene',
   },
   subCommands: {
     status: gitStatusCommand,
     init: gitInitCommand,
     subrepo: gitSubrepoCommand,
+    hygiene: gitHygieneCommand,
+    slim: gitSlimCommand,
+    restore: gitRestoreCommand,
   },
 })

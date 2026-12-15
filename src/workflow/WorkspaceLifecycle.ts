@@ -516,3 +516,8 @@ function normalizeAbsolute(path: string): string {
 function normalizeRelative(path: string): string {
   return path.replace(/\\/g, '/')
 }
+
+export {
+  probeBranchMergeStatus as inspectWorktreeMergeStatus,
+  type BranchMergeStatus,
+} from './WorktreeHygiene.js'

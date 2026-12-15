@@ -1,14 +1,23 @@
 import { createHash } from 'node:crypto'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { runSafeCommand } from './SafeCommandRunner.js'
 
 export type CommandOutputCompressionStrategy =
   | 'bounded-raw'
   | 'vitest'
+  | 'go-test'
+  | 'pytest'
+  | 'cargo-test'
+  | 'jvm-test'
   | 'typescript'
   | 'eslint'
   | 'git-diff'
   | 'git-status'
   | 'failure-focused'
   | 'success-summary'
+
+export type CommandOutputCompressionPreset = 'default' | 'compact'
 
 export interface CommandOutputCompressionInput {
   command: string
@@ -17,6 +26,9 @@ export interface CommandOutputCompressionInput {
   exitCode?: number
   maxChars?: number
   maxLines?: number
+  preset?: CommandOutputCompressionPreset
+  persistRawLogDir?: string
+  logSlug?: string
 }
 
 export interface CommandOutputCompressionResult {
@@ -35,6 +47,27 @@ export interface CommandOutputCompressionResult {
   omittedLineCount: number
   rawSha256: string
   rawTail: string
+  rawLogPath?: string
+}
+
+export interface RunAndCompactOptions {
+  cwd?: string
+  timeoutMs?: number
+  maxLines?: number
+  maxChars?: number
+  preset?: CommandOutputCompressionPreset
+  persistRawLogDir?: string
+  logSlug?: string
+  env?: NodeJS.ProcessEnv
+  allowShell?: boolean
+}
+
+export interface RunAndCompactResult {
+  command: string
+  cwd: string
+  exitCode: number
+  durationMs: number
+  compression: CommandOutputCompressionResult
 }
 
 interface Selection {
@@ -47,6 +80,8 @@ interface Selection {
 const COMPRESSOR_ID = 'scale-command-output-compressor/v1'
 const DEFAULT_MAX_CHARS = 4000
 const DEFAULT_MAX_LINES = 100
+const COMPACT_MAX_CHARS = 2500
+const COMPACT_MAX_LINES = 25
 const RAW_TAIL_CHARS = 2000
 const SHORT_OUTPUT_CHARS = 1200
 
@@ -54,8 +89,11 @@ export function compressCommandOutput(input: CommandOutputCompressionInput): Com
   const command = input.command.trim()
   const raw = composeCommandOutput(input.stdout ?? '', input.stderr ?? '')
   const rawLines = toLines(raw)
-  const maxChars = Math.max(500, input.maxChars ?? DEFAULT_MAX_CHARS)
-  const maxLines = Math.max(20, input.maxLines ?? DEFAULT_MAX_LINES)
+  const isCompact = input.preset === 'compact'
+  const defaultChars = isCompact ? COMPACT_MAX_CHARS : DEFAULT_MAX_CHARS
+  const defaultLines = isCompact ? COMPACT_MAX_LINES : DEFAULT_MAX_LINES
+  const maxChars = Math.max(300, input.maxChars ?? defaultChars)
+  const maxLines = Math.max(5, input.maxLines ?? defaultLines)
   const exitCode = input.exitCode ?? 0
 
   const selected = selectOutput({
@@ -70,6 +108,10 @@ export function compressCommandOutput(input: CommandOutputCompressionInput): Com
   const compressedOutput = bounded.output || fallbackOutput(raw, exitCode, maxChars)
   const rawEstimatedTokens = estimateTokens(raw)
   const compressedEstimatedTokens = estimateTokens(compressedOutput)
+  const rawSha256 = sha256(raw)
+  const rawLogPath = input.persistRawLogDir && raw.length > 0
+    ? persistRawLog(input.persistRawLogDir, command, raw, rawSha256, input.logSlug)
+    : undefined
 
   return {
     compressorId: COMPRESSOR_ID,
@@ -87,9 +129,55 @@ export function compressCommandOutput(input: CommandOutputCompressionInput): Com
     truncated: selected.truncated === true || bounded.truncated,
     preservedLineCount: bounded.preservedLineCount,
     omittedLineCount: Math.max(0, rawLines.length - bounded.preservedLineCount),
-    rawSha256: sha256(raw),
+    rawSha256,
     rawTail: tail(raw, RAW_TAIL_CHARS),
+    ...(rawLogPath ? { rawLogPath } : {}),
   }
+}
+
+export async function runAndCompactCommand(
+  command: string,
+  options: RunAndCompactOptions = {},
+): Promise<RunAndCompactResult> {
+  const cwd = options.cwd ?? process.cwd()
+  const startedAt = Date.now()
+  const res = await runSafeCommand(command, {
+    cwd,
+    timeout: options.timeoutMs ?? 180_000,
+    env: options.env,
+    allowShell: options.allowShell,
+  })
+  const durationMs = Date.now() - startedAt
+  const compression = compressCommandOutput({
+    command,
+    stdout: res.stdout,
+    stderr: res.stderr,
+    exitCode: res.exitCode,
+    preset: options.preset ?? 'compact',
+    maxLines: options.maxLines,
+    maxChars: options.maxChars,
+    persistRawLogDir: options.persistRawLogDir,
+    logSlug: options.logSlug,
+  })
+  return {
+    command,
+    cwd,
+    exitCode: res.exitCode,
+    durationMs,
+    compression,
+  }
+}
+
+function persistRawLog(dir: string, command: string, raw: string, digest: string, slug?: string): string {
+  mkdirSync(dir, { recursive: true })
+  const baseSlug = (slug ?? command.split(/\s+/)[0] ?? 'cmd')
+    .replace(/[^a-zA-Z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32) || 'cmd'
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  const filePath = join(dir, `${baseSlug}-${stamp}-${digest.slice(0, 8)}.log`)
+  writeFileSync(filePath, raw, 'utf-8')
+  return filePath.replace(/\\/g, '/')
 }
 
 export function estimateCommandOutputTokens(value: string): number {
@@ -115,6 +203,18 @@ function selectOutput(input: {
     }
   }
 
+  if (/\bgo\s+test\b/.test(normalized)) {
+    return selectGoTestOutput(input.rawLines, input.exitCode)
+  }
+  if (/\b(?:pytest|py\.test)\b/.test(normalized) || /\bpython3?\s+-m\s+(?:pytest|unittest)\b/.test(normalized)) {
+    return selectPytestOutput(input.rawLines, input.exitCode)
+  }
+  if (/\bcargo\s+test\b/.test(normalized)) {
+    return selectCargoTestOutput(input.rawLines, input.exitCode)
+  }
+  if (/\b(?:mvn|mvnw|gradle|gradlew)\b/.test(normalized)) {
+    return selectJvmTestOutput(input.rawLines, input.exitCode)
+  }
   if (/\b(vitest|jest|mocha|ava)\b/.test(normalized) || /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test\b/.test(normalized)) {
     return selectTestOutput(input.rawLines, input.exitCode)
   }
@@ -153,6 +253,86 @@ function selectTestOutput(lines: string[], exitCode: number): Selection {
   }
 }
 
+function selectGoTestOutput(lines: string[], exitCode: number): Selection {
+  const selectedIndexes = new Set<number>()
+  let lastRunIdx = -1
+  lines.forEach((line, index) => {
+    if (/^=== RUN\b/.test(line)) {
+      lastRunIdx = index
+      return
+    }
+    const isFail = /^---\s*FAIL:/.test(line) || /^FAIL\b/.test(line) || /^panic:/.test(line)
+    const isSummary = /^(?:ok\s+\S+|PASS$|\?\s+\S+\s+\[no test files\])/.test(line)
+    if (isFail) {
+      if (lastRunIdx >= 0) selectedIndexes.add(lastRunIdx)
+      for (let offset = -1; offset <= 3; offset += 1) {
+        const idx = index + offset
+        if (idx >= 0 && idx < lines.length) selectedIndexes.add(idx)
+      }
+    } else if (isSummary || isErrorLine(line)) {
+      selectedIndexes.add(index)
+    }
+  })
+  const important = [...selectedIndexes].sort((a, b) => a - b).map(idx => lines[idx])
+  return {
+    strategy: 'go-test',
+    summary: `Go test output compressed (${exitCode === 0 ? 'passed' : 'failed'}): ${important.length}/${lines.length} lines preserved`,
+    lines: important.length > 0 ? important : tailLines(lines, 25),
+  }
+}
+
+function selectPytestOutput(lines: string[], exitCode: number): Selection {
+  const inShortSummaryIdx = lines.findIndex(l => /short test summary info/i.test(l))
+  const important = preserveContext(lines, (line, idx) =>
+    /^(?:FAILED|ERROR)\s+/.test(line) ||
+    /^E\s{2,}/.test(line) ||
+    /^=+\s.*\b(?:failed|passed|errors?|warnings?)\b.*=+$/.test(line) ||
+    (inShortSummaryIdx >= 0 && idx >= inShortSummaryIdx) ||
+    isErrorLine(line),
+    1,
+    1,
+  )
+  return {
+    strategy: 'pytest',
+    summary: `Pytest output compressed (${exitCode === 0 ? 'passed' : 'failed'}): ${important.length}/${lines.length} lines preserved`,
+    lines: important.length > 0 ? important : tailLines(lines, 25),
+  }
+}
+
+function selectCargoTestOutput(lines: string[], exitCode: number): Selection {
+  const important = preserveContext(lines, line =>
+    /^test\s+\S+\s+\.\.\.\s+FAILED\b/.test(line) ||
+    /^failures:\s*$/.test(line) ||
+    /panicked at/.test(line) ||
+    /^error(?:\[E\d+\])?:/.test(line) ||
+    /^test result:/.test(line) ||
+    isErrorLine(line),
+    1,
+    2,
+  )
+  return {
+    strategy: 'cargo-test',
+    summary: `Cargo test output compressed (${exitCode === 0 ? 'passed' : 'failed'}): ${important.length}/${lines.length} lines preserved`,
+    lines: important.length > 0 ? important : tailLines(lines, 25),
+  }
+}
+
+function selectJvmTestOutput(lines: string[], exitCode: number): Selection {
+  const important = preserveContext(lines, line =>
+    /^\[ERROR\]/.test(line) ||
+    /\b(?:FAILURE!|BUILD FAILED|BUILD SUCCESS|Tests run:)\b/.test(line) ||
+    /<<<\s*(?:FAILURE|ERROR)!/.test(line) ||
+    isErrorLine(line),
+    1,
+    1,
+  )
+  return {
+    strategy: 'jvm-test',
+    summary: `JVM test/build output compressed (${exitCode === 0 ? 'passed' : 'failed'}): ${important.length}/${lines.length} lines preserved`,
+    lines: important.length > 0 ? important : tailLines(lines, 25),
+  }
+}
+
 function selectTypeScriptOutput(lines: string[], exitCode: number): Selection {
   const important = preserveContext(lines, line =>
     /\berror\s+TS\d+:/i.test(line) ||
@@ -179,7 +359,7 @@ function selectEslintOutput(lines: string[], exitCode: number): Selection {
   }
 }
 
-function selectGitDiffOutput(lines: string[], exitCode: number): Selection {
+function selectGitDiffOutput(lines: string[], _exitCode: number): Selection {
   const important = keepImportantLines(lines, line =>
     /^diff --git /.test(line) ||
     /^index /.test(line) ||
@@ -257,10 +437,10 @@ function boundSelectedOutput(lines: string[], originalLineCount: number, maxLine
   }
 }
 
-function preserveContext(lines: string[], predicate: (line: string) => boolean, before = 1, after = 2): string[] {
+function preserveContext(lines: string[], predicate: (line: string, index: number) => boolean, before = 1, after = 2): string[] {
   const indexes = new Set<number>()
   lines.forEach((line, index) => {
-    if (!predicate(line)) return
+    if (!predicate(line, index)) return
     for (let offset = -before; offset <= after; offset += 1) {
       const selectedIndex = index + offset
       if (selectedIndex >= 0 && selectedIndex < lines.length) indexes.add(selectedIndex)

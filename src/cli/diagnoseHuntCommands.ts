@@ -1,12 +1,20 @@
 // SCALE Engine — Diagnose and Hunt Commands
 import { defineCommand } from 'citty'
-import { getEngine, SCALE_DIR, PROJECT_DIR, isTruthyFlag } from './engineBootstrap.js'
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { SCALE_DIR, PROJECT_DIR, isTruthyFlag } from './engineBootstrap.js'
 import { WorkflowArtifactWriter } from '../workflow/WorkflowArtifactWriter.js'
 import {
   createDiagnosticLoop,
   renderDiagnosticLoopMarkdown,
   validateDiagnosticLoop,
 } from '../workflow/DiagnosticLoop.js'
+import {
+  huntTestFixtures,
+  intersectStackWithDiff,
+  runDiagnosticTriage,
+  sieveLogs,
+} from '../workflow/DiagnosticForensics.js'
 import { BackgroundHunter, HuntFindingStore } from '../workflow/autonomous/BackgroundHunter.js'
 import { removeWorkflowOpenTask } from '../workflow/WorkflowOpenTasks.js'
 import { appendDiagnosticLoopArtifact } from '../workflow/TaskArtifactScaffolder.js'
@@ -88,9 +96,156 @@ export const diagnosePlanCommand = defineCommand({
   },
 })
 
+export const diagnoseTriageCommand = defineCommand({
+  meta: { name: 'triage', description: 'Run deterministic forensics triage (stack-diff, log-sieve, fixture-hunt, env refs)' },
+  args: {
+    dir: { type: 'string', default: PROJECT_DIR, description: 'Repository directory' },
+    'task-id': { type: 'string', default: 'TRIAGE', description: 'Task identifier' },
+    symptom: { type: 'string', description: 'Observed symptom or failure message' },
+    hint: { type: 'string', description: 'Symbol, route, or fixture hint' },
+    'trace-file': { type: 'string', description: 'Path to stack trace text file' },
+    'log-file': { type: 'string', description: 'Path to log text file' },
+    focus: { type: 'string', description: 'Route or keyword to correlate in logs' },
+    commits: { type: 'string', default: '5', description: 'Recent commits to intersect with stack frames' },
+    'window-sec': { type: 'string', default: '5', description: 'Log correlation window in seconds' },
+    json: { type: 'boolean', default: false },
+  },
+  run({ args }) {
+    const repoDir = resolve(String(args.dir ?? PROJECT_DIR))
+    const traceFile = args['trace-file'] ? resolve(repoDir, String(args['trace-file'])) : undefined
+    const logFile = args['log-file'] ? resolve(repoDir, String(args['log-file'])) : undefined
+    const traceText = traceFile && existsSync(traceFile) ? readFileSync(traceFile, 'utf-8') : undefined
+    const logText = logFile && existsSync(logFile) ? readFileSync(logFile, 'utf-8') : undefined
+
+    const report = runDiagnosticTriage({
+      repoDir,
+      taskId: String(args['task-id'] ?? 'TRIAGE'),
+      symptom: args.symptom ? String(args.symptom) : undefined,
+      hint: args.hint ? String(args.hint) : undefined,
+      traceText,
+      logText,
+      focus: args.focus ? String(args.focus) : undefined,
+      commitsBack: Number.parseInt(String(args.commits ?? '5'), 10) || 5,
+      windowSec: Number.parseInt(String(args['window-sec'] ?? '5'), 10) || 5,
+    })
+
+    if (isTruthyFlag(args.json)) {
+      console.log(JSON.stringify(report, null, 2))
+      return
+    }
+    console.log('\nSCALE Diagnostic Triage')
+    console.log(`  Repo:    ${report.repoDir}`)
+    console.log(`  Symptom: ${report.symptom}`)
+    if (report.stackDiff) console.log(`  Stack-Diff: ${report.stackDiff.summary}`)
+    if (report.logSieve) {
+      console.log(`  Log-Sieve:  kept ${report.logSieve.keptSignalLines}/${report.logSieve.totalLines} (dropped ${report.logSieve.droppedProbeLines} probes, fastFails=${report.logSieve.fastFailCount})`)
+    }
+    console.log(`  Fixtures:   ${report.fixtureHunt.recommendation}`)
+    console.log(`  Rule:       ${report.circuitBreakerRule}\n`)
+  },
+})
+
+export const diagnoseStackDiffCommand = defineCommand({
+  meta: { name: 'stack-diff', description: 'Intersect stack trace frames with recent git diff hunks' },
+  args: {
+    'trace-file': { type: 'string', required: true, description: 'Path to stack trace file' },
+    dir: { type: 'string', default: PROJECT_DIR, description: 'Repository directory' },
+    commits: { type: 'string', default: '5', description: 'Recent commits to compare' },
+    json: { type: 'boolean', default: false },
+  },
+  run({ args }) {
+    const repoDir = resolve(String(args.dir ?? PROJECT_DIR))
+    const tracePath = resolve(repoDir, String(args['trace-file']))
+    if (!existsSync(tracePath)) {
+      console.error(`Trace file not found: ${tracePath}`)
+      process.exitCode = 1
+      return
+    }
+    const traceText = readFileSync(tracePath, 'utf-8')
+    const result = intersectStackWithDiff({
+      repoDir,
+      traceText,
+      commitsBack: Number.parseInt(String(args.commits ?? '5'), 10) || 5,
+    })
+    if (isTruthyFlag(args.json)) {
+      console.log(JSON.stringify(result, null, 2))
+      return
+    }
+    console.log(`\n${result.summary}`)
+    for (const hit of result.hits) {
+      console.log(`  - [${hit.matchType}] ${hit.frame.normalizedFile}:${hit.frame.line} (${hit.offendingCommit ?? 'working-tree'}) ${hit.offendingSubject ?? ''}`)
+    }
+  },
+})
+
+export const diagnoseLogSieveCommand = defineCommand({
+  meta: { name: 'log-sieve', description: 'Drop health-probe noise, cluster errors, and flag fast-fails in logs' },
+  args: {
+    'log-file': { type: 'string', required: true, description: 'Path to log file' },
+    focus: { type: 'string', description: 'Route or keyword to correlate' },
+    'window-sec': { type: 'string', default: '5', description: 'Correlation window in seconds' },
+    'max-lines': { type: 'string', default: '80', description: 'Max signal lines to emit' },
+    json: { type: 'boolean', default: false },
+  },
+  run({ args }) {
+    const logPath = resolve(PROJECT_DIR, String(args['log-file']))
+    if (!existsSync(logPath)) {
+      console.error(`Log file not found: ${logPath}`)
+      process.exitCode = 1
+      return
+    }
+    const result = sieveLogs({
+      logText: readFileSync(logPath, 'utf-8'),
+      focus: args.focus ? String(args.focus) : undefined,
+      windowSec: Number.parseInt(String(args['window-sec'] ?? '5'), 10) || 5,
+      maxLines: Number.parseInt(String(args['max-lines'] ?? '80'), 10) || 80,
+    })
+    if (isTruthyFlag(args.json)) {
+      console.log(JSON.stringify(result, null, 2))
+      return
+    }
+    console.log(`\nLog Sieve: ${result.keptSignalLines}/${result.totalLines} signal lines (dropped ${result.droppedProbeLines} probes, fastFails=${result.fastFailCount})`)
+    for (const c of result.clusters.slice(0, 10)) {
+      console.log(`  [${c.count}x] ${c.signature}`)
+    }
+  },
+})
+
+export const diagnoseFixtureHuntCommand = defineCommand({
+  meta: { name: 'fixture-hunt', description: 'Find existing test/DB fixtures to reuse instead of writing from scratch' },
+  args: {
+    dir: { type: 'string', default: PROJECT_DIR, description: 'Repository directory' },
+    hint: { type: 'string', description: 'Module, route, or domain hint' },
+    limit: { type: 'string', default: '10', description: 'Maximum candidate files to show' },
+    json: { type: 'boolean', default: false },
+  },
+  run({ args }) {
+    const repoDir = resolve(String(args.dir ?? PROJECT_DIR))
+    const result = huntTestFixtures({
+      repoDir,
+      hint: args.hint ? String(args.hint) : undefined,
+      maxResults: Number.parseInt(String(args.limit ?? '10'), 10) || 10,
+    })
+    if (isTruthyFlag(args.json)) {
+      console.log(JSON.stringify(result, null, 2))
+      return
+    }
+    console.log(`\nFixture Hunt: ${result.recommendation}`)
+    for (const c of result.candidates) {
+      console.log(`  - ${c.file}${c.firstHelperLine ? `#L${c.firstHelperLine}` : ''} (score=${c.score}, markers=${c.matchedMarkers.join(',')})`)
+    }
+  },
+})
+
 export const diagnoseCommand = defineCommand({
-  meta: { name: 'diagnose', description: 'Evidence-first debugging workflows' },
-  subCommands: { plan: diagnosePlanCommand },
+  meta: { name: 'diagnose', description: 'Evidence-first debugging and deterministic forensics workflows' },
+  subCommands: {
+    plan: diagnosePlanCommand,
+    triage: diagnoseTriageCommand,
+    'stack-diff': diagnoseStackDiffCommand,
+    'log-sieve': diagnoseLogSieveCommand,
+    'fixture-hunt': diagnoseFixtureHuntCommand,
+  },
 })
 
 function createBackgroundHunter(args: { dir?: string }): BackgroundHunter {

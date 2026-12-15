@@ -1,6 +1,7 @@
 import type { TaskPayload } from '../artifact/types.js'
 import type { ReviewFinding } from './ReviewStore.js'
 import type { SkillRole } from '../skills/RoleSkills.js'
+import { scanMultiLangLeftShiftDiffs } from './MultiLangLeftShiftGate.js'
 
 export interface ChangedFile {
   status: string
@@ -465,15 +466,23 @@ export function analyzeReview(input: ReviewAnalysisInput): { changedFiles: Chang
   }
 
   let totalDiffLines = 0
+  const cappedDiffs: DiffInput[] = []
   for (const diff of input.diffs) {
     const text = diff.text.slice(0, 20000)
+    cappedDiffs.push({ ...diff, text })
     totalDiffLines += text.split('\n').filter(isDiffPayloadLine).length
     findings.push(...analyzeDiffRisk({ ...diff, text }))
   }
 
+  // Run multi-language left-shift rules for non-TS/JS ecosystems (TS/JS is already covered by analyzeDiffRisk above).
+  const multiLangFindings = scanMultiLangLeftShiftDiffs(cappedDiffs, {
+    stacks: ['go', 'python', 'rust', 'java-kotlin', 'sql', 'ci-shell'],
+  })
+  findings.push(...multiLangFindings)
+
   findings.push(...analyzeLazyGuardrails(
     changedFiles,
-    input.diffs.map(diff => ({ ...diff, text: diff.text.slice(0, 20000) })),
+    cappedDiffs,
   ))
 
   if (input.diffs.length > 0 && changedFiles.length > input.diffs.length) {

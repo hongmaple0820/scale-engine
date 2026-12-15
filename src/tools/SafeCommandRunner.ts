@@ -19,6 +19,7 @@ export interface SafeCommandOptions {
   allowShell?: boolean
   allowShellFromEnv?: boolean
   env?: NodeJS.ProcessEnv
+  extendEnv?: boolean
 }
 
 export function parseCommandLine(command: string): ParsedCommand {
@@ -79,6 +80,7 @@ export async function runSafeCommand(command: string, options: SafeCommandOption
   const execaOptions: Options = {
     cwd: options.cwd,
     env: options.env,
+    extendEnv: options.extendEnv,
     timeout: options.timeout,
     reject: false,
   }

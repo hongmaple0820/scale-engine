@@ -1,6 +1,7 @@
 import { defineCommand } from 'citty'
 import { OrchestratorDaemon } from '../orchestrator/OrchestratorDaemon.js'
 import { PolicyLoader } from '../orchestrator/PolicyLoader.js'
+import { runStableHashPrecheck } from '../orchestrator/StableHashPrecheck.js'
 import { logger } from '../core/logger.js'
 
 // ---------------------------------------------------------------------------
@@ -134,6 +135,37 @@ export const orchLogCommand = defineCommand({
   },
 })
 
+export const orchPrecheckCommand = defineCommand({
+  meta: {
+    name: 'precheck',
+    description: '0-token stable-hash gate for recurring probes (exit 10 when unchanged, 0 to wake agent)',
+  },
+  args: {
+    cmd: { type: 'string', required: true, description: 'Deterministic probe command to run' },
+    'state-file': { type: 'string', required: true, description: 'Path to persistent hash state JSON' },
+    dir: { type: 'string', default: process.cwd(), description: 'Working directory' },
+    'cooldown-sec': { type: 'string', default: '7200', description: 'Error suppression cooldown in seconds' },
+    'remind-sec': { type: 'string', default: '86400', description: 'Periodic reminder interval in seconds' },
+    json: { type: 'boolean', default: false },
+  },
+  async run({ args }) {
+    const result = await runStableHashPrecheck({
+      command: String(args.cmd),
+      stateFile: String(args['state-file']),
+      cwd: String(args.dir ?? process.cwd()),
+      cooldownSec: Number.parseInt(String(args['cooldown-sec'] ?? '7200'), 10) || 7200,
+      remindSec: Number.parseInt(String(args['remind-sec'] ?? '86400'), 10) || 86400,
+    })
+
+    if (args.json) {
+      console.log(JSON.stringify(result, null, 2))
+    } else {
+      console.log(`[orch precheck] action=${result.action} wake=${result.shouldWakeAgent} exit=${result.exitCode} — ${result.reason}`)
+    }
+    process.exitCode = result.exitCode
+  },
+})
+
 // ---------------------------------------------------------------------------
 // scale orch (parent)
 // ---------------------------------------------------------------------------
@@ -148,5 +180,6 @@ export const orchCommand = defineCommand({
     stop: orchStopCommand,
     status: orchStatusCommand,
     log: orchLogCommand,
+    precheck: orchPrecheckCommand,
   },
 })

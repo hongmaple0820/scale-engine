@@ -679,3 +679,24 @@ export type {
 
 export { SCALE_ENGINE_VERSION, getScaleEngineVersion, getScaleEngineReleaseManifest } from './version.js'
 export type { ScaleEngineReleaseManifest } from './version.js'
+
+// Fireworks-Inspired Deterministic Engineering Upgrades
+export {
+  compressCommandOutput,
+  runAndCompactCommand,
+} from './tools/CommandOutputCompressor.js'
+export type {
+  CommandOutputCompressionPreset,
+  CommandOutputCompressionStrategy,
+  CommandOutputCompressionInput,
+  CommandOutputCompressionResult,
+  RunAndCompactOptions,
+  RunAndCompactResult,
+} from './tools/CommandOutputCompressor.js'
+export * from './workflow/MultiLangLeftShiftGate.js'
+export * from './review/DeltaReviewPack.js'
+export * from './workflow/WorktreeHygiene.js'
+export * from './workflow/DiagnosticForensics.js'
+export * from './runtime/SessionTokenAuditor.js'
+export * from './orchestrator/StableHashPrecheck.js'
+export * from './env/EnvBridge.js'

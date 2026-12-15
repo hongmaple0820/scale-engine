@@ -124,6 +124,16 @@ Wave 3 upgrades core storage and algorithmic pipelines: `SQLiteKnowledgeBase` us
 
 Wave 4 completes Tier 2/3A/3C convergence: shared `GenericProjectAgentAdapter` + `mergeSettingsEntries()` fixes per-entry hook merging across 15+ platform adapters without dropping secondary hooks, `DangerousCommandDetector` shares canonical SQL/RCE/permission patterns with `ProtectedPaths.ts`, legacy `src/dashboard/views/*.html` + `/legacy/:view`, dead workflow islands (`SelfImproveEngine.ts`, `SessionStateTracker.ts`), and duplicate root lockfiles (`pnpm-lock.yaml`, `bun.lock`) are retired while keeping `src/media/` and all `src/index.ts` exports intact, and `EvolutionEngine` bridges verified lessons into `proposeShieldPromotion()`. Run `npm run test:e2e` for zero-mock Studio v6 browser/MCP App E2E verification, backed by single-transaction batched `InstinctStore.saveMany()` persistence (with `.yaml` mirror sync on single-record `persistInstinct()`), `realpathSync.native` normalization for Windows shadow evidence paths, system Chrome/Edge fallback in `FrameCapture`, and multi-Python `graphify` interpreter resolution in `DependencyBootstrap`.
 
+### Deterministic Engineering & Token-Hygiene CLI Surface
+
+- `scale compact --cmd "<cmd>"`: Zero-dependency multi-stack (`vitest`, `go test`, `pytest`, `cargo test`, `mvn`/`gradle`) output compaction (`<=25` lines) with full raw log archival under `.scale/evidence/logs/` (`CommandOutputCompressor`, `GateSystem`).
+- `scale review-delta --base <sha>`: Diff risk-tier classification (`T0`/`T1`/`T2`), 7-stack left-shift static defect checks (`MultiLangLeftShiftGate`, also integrated into `ReviewAnalyzer` for non-TS/JS stacks), and bounded R1..R2 delta review packs (`DeltaReviewPack`, compatible with `FreshContextVerifier`).
+- `scale git hygiene | slim | restore`: Zero-write isolated `GIT_OBJECT_DIRECTORY` squash/cherry merge probing (`WorktreeHygiene`), 4-tier fail-closed classification, verified `.bundle` Recovery Vault + JSONL receipts, and symlink/tracked-safe cache slimming.
+- `scale diagnose triage | stack-diff | log-sieve | fixture-hunt`: Multi-language stack-to-diff hunk intersection (`EXACT_DIFF_HUNK_HIT`), probe-noise log sieving with fast-fail clustering, reusable test fixture discovery, and 3-turn circuit-breaker triage (`DiagnosticForensics`).
+- `scale token audit`: Zero-config privacy-safe multi-harness token and `>=200k` context snowball audit across Claude Code, Codex, and `.scale/model-usage/usage.jsonl` (`SessionTokenAuditor`).
+- `scale orch precheck`: Volatile-field-normalized SHA-256 precheck gate (`exit 10` unchanged/cooldown skip, `exit 0` wake/remind, `exit 1` new error) (`StableHashPrecheck`).
+- `scale env clean-run | parity | doctor`: Isolated command execution stripping `PG*`/`DATABASE_URL`/`KUBECONFIG`/`*_SECRET` (plus `GOWORK=off` when `go.work` exists) and zero-plaintext `env.contract.json` parity checks including `raw`/`base64`/`double_base64` drift detection (`EnvBridge`).
+
 ## 模板与示例
 
 - 不知道一个任务该用哪些模板、模板和哪个门禁挂钩，先读 [TEMPLATE_GUIDE.md](TEMPLATE_GUIDE.md)（按等级 + 按改动类型的选择矩阵，含模板↔门禁映射）。
