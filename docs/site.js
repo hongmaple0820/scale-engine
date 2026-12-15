@@ -1,0 +1,918 @@
+/*
+ * SCALE Engine 零构建官网脚本：i18n、主题切换、路线图/更新日志/能力渲染。
+ * 数据来自 releases.js（单一数据源），不在此处硬编码版本号。
+ */
+(function () {
+  'use strict'
+
+  var REPO_URL = 'https://github.com/hongmaple0820/scale-engine'
+  var RELEASES = (typeof window !== 'undefined' && window.SCALE_RELEASES) || {
+    product: 'SCALE Engine', current: '', lastUpdated: '', roadmap: { now: [], next: [], later: [] }, changelog: [],
+  }
+
+  /* zh / en 两侧键集合必须完全相等：新增键时两边同时加。 */
+  var I18N = {
+    en: {
+      skipLink: 'Skip to content',
+      navOverview: 'Overview', navInstall: 'Install', navCapabilities: 'Capabilities',
+      navLearn: 'Tutorials', navRoadmap: 'Roadmap', navChangelog: 'Changelog',
+      navFaq: 'FAQ', navGuestbook: 'Guestbook', navCommunity: 'Community',
+      docStamp: 'FIELD MANUAL · REV. 01 · 2026',
+      heroTitlePre: 'Governed AI agents,', heroTitleGrad: 'from intent to evidence.',
+      heroLead: 'SCALE Engine turns explore, plan, implement, verify, review and release into executable commands, gates and evidence files — so you can see what an AI agent did, what it skipped and why it was allowed to ship.',
+      specRuntime: 'RUNTIME', specHosts: 'HOSTS', specLicense: 'LICENSE',
+      ctaInstall: 'Install in 30 seconds', ctaRoadmap: 'See the roadmap', ctaKb: 'Open knowledge base ↗',
+      metricPlatforms: 'Agent platforms', metricAdapters: 'Adapters', metricTests: 'Verified tests', metricDeps: 'Build deps added',
+      installTitle: 'One command, guided install',
+      installDesc: 'No global setup required. npx runs the latest CLI, detects your project, walks you through numbered choices with defaults and prints a plan before it writes anything.',
+      tabNpx: 'npx (recommended)', tabGlobal: 'Global CLI', copyBtn: 'Copy', copiedBtn: 'Copied ✓',
+      flowTitle: 'What the wizard does',
+      flow1: 'Shows a branded banner: version, author, author site, project site and license.',
+      flow2: 'Detects the project and asks you to pick hosts and a governance profile by number, with a clear default.',
+      flow3: 'Prints a plan summary — selected hosts, storage scope, hooks, whether to open Studio — before applying.',
+      flow4: 'Prints a result recap with succeeded / skipped / warning items and the exact next commands.',
+      installJsonNote: 'CI or scripts: use --json / --yes. stdout is pure JSON with no banner or prompts.',
+      capTitle: 'A governance runtime, not a checklist',
+      capDesc: 'Three engines make engineering standards executable and observable across 10 agent hosts through a single shared kernel.',
+      capFlow: 'Delivery workflow', capFlowDesc: 'define → plan → build → verify → review → ship: a gated state machine with an 8-step ship pipeline, dry-run and rollback.',
+      capGates: 'Gates & verification', capGatesDesc: 'build, lint, test, coverage, security, TDD and review gates, plus OWASP/STRIDE audits and spec-conformance traceability checks.',
+      capAiOs: 'AI OS runtime', capAiOsDesc: 'scale ai-os plan/run/status for task planning, governed execution and a live governance dashboard.',
+      capShield: 'Scale Shield', capShieldDesc: 'Exit-code hook interception engine: compile YAML policy into 40+ dangerous-command blockers.',
+      capOrch: 'Scale Orchestrator', capOrchDesc: 'Declarative orchestration daemon with git-worktree isolation and bounded coordination loops.',
+      capCortex: 'Scale Cortex', capCortexDesc: 'Evidence-driven continuous evolution: instinct extraction, session injection and governance ROI.',
+      capMemory: 'Memory & context', capMemoryDesc: 'Six-signal quality scoring, cross-provider conflict detection, FTS5/BM25 retrieval and budgeted context compilation.',
+      capMulti: 'Multi-agent & cross-repo', capMultiDesc: 'Session coordination with file-overlap detection, a cross-repo Git orchestrator and 10 platform adapters.',
+      capStudio: 'Unified Studio & plugins', capStudioDesc: 'Single-file Preact workbench, multi-host native plugin bundles and a shared 10-platform kernel.',
+      learnTitle: '教程与上手 / Tutorials',
+      learnDesc: 'Three commands to a governed project, then go deeper. Every guide is copy-paste ready and works on the published CLI.',
+      learnStep1Title: '安装接入 / Install', learnStep1Body: 'One command detects your project, picks hosts and a governance profile, and shows a plan summary before writing anything.',
+      learnStep2Title: '打开工作台 / Open Studio', learnStep2Body: 'Configure agents, models and message channels in the browser workbench and watch governance status live.',
+      learnStep3Title: '跑通闭环 / Run the loop', learnStep3Body: 'Take a requirement through spec, plan, implementation, verification and release evidence.',
+      learnDocQuick: '3-minute quickstart', learnDocQuickDesc: 'The shortest path from install to your first verified run.',
+      learnDocNpx: 'Interactive install guide', learnDocNpxDesc: 'npx, fixed versions, China mirror fallback and non-TTY/JSON usage.',
+      learnDocWorkflow: 'Full agent workflow', learnDocWorkflowDesc: 'A paste-ready prompt that makes your coding agent self-check the whole toolchain.',
+      learnDocGetting: 'Maintainer getting started', learnDocGettingDesc: 'A 15-minute tour of the repository and its gates.',
+      learnDocPath: 'Learning path', learnDocPathDesc: 'A guided route through capabilities from basics to advanced engines.',
+      learnMore: 'Browse all docs in the site ↗',
+      faqTitle: '常见问题 / FAQ',
+      faqDesc: 'The questions people ask before installing. Still open? The issue tracker answers faster than email.',
+      faq1Q: 'SCALE Engine 到底是什么？ / What is it?', faq1A: '一个可执行的 AI Agent 治理引擎：把探索、规划、实现、验证、评审、发版变成命令、门禁和证据文件，让你看得见 Agent 做了什么、跳过了什么、为什么能交付。它不是又一个 Agent 框架，而是套在 Agent 外面的交付规范与证据层。',
+      faq2Q: '需要 API Key 或联网吗？ / Do I need an API key?', faq2A: '不需要。核心工作流、门禁、Shield 拦截与证据链全部本地运行、零密钥。记忆供应商、联网搜索、消息通道都是可选增强，按需接入，不装也能用主流程。',
+      faq3Q: '支持哪些 Agent 与平台？ / Which agents are supported?', faq3A: '覆盖 Codex、Claude Code、Cursor、Gemini CLI、OpenCode、DSH、WorkBuddy 等 10 大平台，另有 20+ 适配器与统一共享内核。安装向导会检测你机器上已装的宿主，让你选要接入哪些。',
+      faq4Q: '会改我的项目文件吗？ / Will it modify my files?', faq4A: '安装只写入明确生成的 `.scale/` 配置与治理文件，不碰你已有的源码；Git 治理不会自动提交你的改动。卸载默认保留个人记忆数据，摘除段落前先给清单，清除数据要二次确认。全程可 `--dry-run` 预览。',
+      faq5Q: '公司能用吗？协议怎么算？ / Can my company use it?', faq5A: '可以，而且免费。发布的制品（npm 包、Release 整包、`dist/`、静态官网）任何用途免费含商业使用，无需申请。只有为商业目的 fork / 改造 / 再分发源码、发布闭源衍生品或提供收费托管白标服务，才需要书面商业源码授权，联系 2496155694@qq.com。',
+      faq6Q: '怎么更新和卸载？ / How do I update or uninstall?', faq6A: '运行 `scale update` 会先显示「当前版本 → 最新版本」与将同步的内容，确认后再执行；`npx -y @hongmaple0820/scale-engine@latest uninstall` 先预览清单、默认保留你的记忆数据。CI 里用 `--yes` / `--json` 走纯 JSON 契约。',
+      faq7Q: '能离线或内网用吗？ / Offline or air-gapped?', faq7A: '可以。核心工作流与门禁零外部依赖；GitHub Release 提供带校验和的离线整包。记忆、联网工具是可选增强，断网时不影响主流程。',
+      faq8Q: '从哪里开始学？ / Where do I start?', faq8A: '按上面「教程」三步走完安装 → 工作台 → 验收闭环，再看快速开始与满血工作流文档。给编码 Agent 发「Agent 满血工作流接入」提示词，它会自检环境并给出安装计划与验证证据。',
+      faqNote: '没找到答案？在 GitHub Issues 提问，或通过上述作者渠道联系。',
+      roadmapTitle: 'Roadmap',
+      roadmapDesc: 'What is shipping now, what comes next and what is further out. A direction, not a contract — shipped work is recorded in the changelog, and statuses use text markers so they never depend on color alone.',
+      roadmapCurrent: 'CURRENT', roadmapUpdated: 'UPDATED', roadmapRepoBtn: 'Read ROADMAP.md ↗',
+      roadmapNote: 'Source of truth: ROADMAP.md in the repository · Completed items are always written back to CHANGELOG.md.',
+      phaseNow: 'NOW · 正在进行', phaseNext: 'NEXT · 下一步', phaseLater: 'LATER · 远期',
+      statusActive: '[WIP] In progress', statusReleased: '[DONE] Shipped', statusPlanned: '[PLAN] Planned',
+      roadmapEmpty: 'Roadmap data is not loaded. Open docs/releases.js.',
+      changelogTitle: 'Changelog',
+      changelogDesc: 'Every notable change in reverse chronological order, following Keep a Changelog. Versions align with package.json; full history lives in the repository.',
+      changelogRepoBtn: 'Read CHANGELOG.md ↗',
+      clAdded: 'Added', clChanged: 'Changed', clFixed: 'Fixed', clViewRelease: 'Release notes ↗',
+      clEmpty: 'Changelog data is not loaded. Open docs/releases.js.',
+      docNavTag: '[ DOCS · IN-SITE ]', docNavTitle: 'Documentation',
+      docGroupStart: 'Start here', docGroupGuides: 'Guides', docGroupProject: 'Project files',
+      docSource: 'Source on GitHub ↗', docClose: 'Close reader',
+      docLoading: 'Loading document…', docMissing: 'This document is not in the in-site manifest. Open the source on GitHub instead.',
+      docCopy: 'Copy code', docCopied: 'Copied ✓',
+      gbTitle: 'Guestbook',
+      gbDesc: 'Messages are real GitHub issues in this repository, read live from the public GitHub API. Write one below — it opens a pre-filled GitHub issue composer, and after you publish there it appears here.',
+      gbRefresh: 'Refresh', gbOpenGithub: 'All messages on GitHub ↗',
+      gbBoardTag: '[ GUESTBOOK · GITHUB ISSUES ]',
+      gbLoading: 'Loading messages from GitHub…',
+      gbEmpty: 'No messages yet. Be the first to leave one.',
+      gbError: 'Could not load messages (offline, rate-limited or blocked). Open the guestbook on GitHub instead.',
+      gbCountLabel: 'messages',
+      gbFormTag: '[ WRITE A MESSAGE ]', gbFormTitle: 'Leave a message',
+      gbFormName: 'Name (optional)', gbNamePh: 'How should we call you?',
+      gbFormMessage: 'Message', gbMessagePh: 'Share feedback, a use case or what you are building…',
+      gbSubmit: 'Continue on GitHub ↗',
+      gbFormNote: 'Posting opens the GitHub issue composer pre-filled with your message; press Submit there to publish. Messages live in repository issues and are not stored on this page.',
+      gbRequired: 'Please write a message first.', gbOpened: 'Opened GitHub in a new tab. Press Submit there, then Refresh here to see your message.',
+      gbViewIssue: 'Open issue ↗',
+      communityTitle: '社区 / Community',
+      communityDesc: 'License, author, knowledge base, more products, sponsorship and community — every off-code question lives here. Published artifacts are free for any purpose including commercial use.',
+      licTag: '[ LICENSE · COMMUNITY v2.0 ]', licTitle: 'SCALE Engine Community License v2.0',
+      licFreeTag: 'FREE · NO APPLICATION',
+      licFreeBody: 'Use the published artifacts — npm packages, GitHub Release bundles, dist/ output and the static website — for anything, commercially or not. No application, no fee.',
+      licPaidTag: 'PAID · SOURCE ONLY',
+      licPaidBody: 'Commercial use of the Source Code — forking, modifying or redistributing it, shipping a closed-source derivative, or offering a paid hosted or white-labelled service — needs a written license from the author.',
+      licNote: 'Attribution is required either way; you may not sell a product whose main purpose is to replace SCALE Engine.',
+      licBtn: 'Read full LICENSE ↗',
+      authorTag: '[ AUTHOR ]', contactEmail: 'Email', contactSite: 'Author website', contactGroup: 'QQ group (technical only)',
+      authorTitle: '鸿枫 / hongmaple',
+      kbTag: '[ KNOWLEDGE BASE · PUBLIC ]', kbTitle: 'Agent engineering, in the open',
+      kbDesc: 'Field notes on agent governance, delivery practice, memory and context strategy, evaluation and open-source picks — distilled from this project.',
+      kbBtn: 'Open knowledge base ↗',
+      supportTag: '[ VOLUNTARY ]', supportTitle: 'Voluntary sponsorship & community',
+      supportDesc: 'If SCALE Engine saved you time, a voluntary sponsorship funds maintenance, tests and community support. Sponsorship is optional and never changes license terms. The WeChat group is for technical exchange only — commercial licensing goes through email or the author\'s channels.',
+      qrWechat: 'WeChat Pay', qrAlipay: 'Alipay', qrWxmp: 'WeChat: 鸿枫技术栈',
+      footerText: 'Community License v2.0 (artifacts free, commercial use included) · by 鸿枫 (hongmaple)', footerMore: 'More products ↗',
+      footerRoadmap: 'Roadmap', footerChangelog: 'Changelog', footerGuestbook: 'Guestbook',
+      pulseAria: 'Site traffic statistics', pulseTag: '[ SITE PULSE · VERCCOUNT ]',
+      pulsePage: 'Page views', pulseVisits: 'Total visits', pulseVisitors: 'Visitors',
+      pulseSrc: 'Stats by Vercount ↗', pulseUnavailable: 'Traffic stats are unavailable right now.',
+    },
+    zh: {
+      skipLink: '跳到主要内容',
+      navOverview: '概览', navInstall: '安装', navCapabilities: '核心能力',
+      navLearn: '教程', navRoadmap: '路线图', navChangelog: '更新日志',
+      navFaq: '常见问题', navGuestbook: '留言', navCommunity: '社区',
+      docStamp: '工程手册 · 修订 01 · 2026',
+      heroTitlePre: '让 AI Agent 守规矩，',
+      heroTitleGrad: '从意图到证据。',
+      heroLead: 'SCALE Engine 把探索、规划、实现、验证、评审与发版变成可执行的命令、门禁和证据文件，让你看得见 Agent 做了什么、跳过了什么、为什么能交付。',
+      specRuntime: '运行时', specHosts: '宿主', specLicense: '协议',
+      ctaInstall: '30 秒完成安装', ctaRoadmap: '查看路线图', ctaKb: '打开知识库 ↗',
+      metricPlatforms: 'Agent 平台', metricAdapters: '适配器', metricTests: '已验证测试', metricDeps: '新增构建依赖',
+      installTitle: '一条命令，引导式安装',
+      installDesc: '无需全局安装。npx 运行最新 CLI，检测项目、以编号选项和默认值引导选择，并在写入任何文件前打印计划摘要。',
+      tabNpx: 'npx（推荐）', tabGlobal: '全局 CLI', copyBtn: '复制', copiedBtn: '已复制 ✓',
+      flowTitle: '向导会做什么',
+      flow1: '显示品牌横幅：版本、作者、作者官网、项目官网与开源协议。',
+      flow2: '检测项目，让你用编号选择宿主与治理强度，并明确标出默认项。',
+      flow3: '执行前打印计划摘要：已选宿主、存储作用域、Hooks、是否打开 Studio。',
+      flow4: '执行后打印结果总结：成功 / 跳过 / 警告项，以及下一步命令。',
+      installJsonNote: 'CI 或脚本：使用 --json / --yes，stdout 为纯 JSON，无横幅、无提问。',
+      capTitle: '治理运行时，不是一张清单',
+      capDesc: '三大引擎把工程规范变成可执行、可观测的能力，通过单一共享内核覆盖 10 种 Agent 宿主。',
+      capFlow: '交付工作流', capFlowDesc: 'define → plan → build → verify → review → ship 门禁状态机，配 8 步 ship 闭环、dry-run 与回滚。',
+      capGates: '门禁与验证', capGatesDesc: 'build / lint / test / coverage / security / TDD / review 门禁，OWASP 与 STRIDE 安全审计，以及 SDD 可追溯性校验。',
+      capAiOs: 'AI OS 运行时', capAiOsDesc: 'scale ai-os plan/run/status：任务规划、受控运行与实时治理仪表盘。',
+      capShield: 'Scale Shield', capShieldDesc: '退出码钩子拦截引擎：把 YAML 策略编译为 40+ 危险命令阻断规则。',
+      capOrch: 'Scale Orchestrator', capOrchDesc: '声明式编排守护进程，支持 git worktree 隔离与有界的协调循环。',
+      capCortex: 'Scale Cortex', capCortexDesc: '证据驱动的持续进化：直觉提取、会话注入与治理 ROI 度量。',
+      capMemory: '记忆与上下文', capMemoryDesc: '六信号质量评分、跨 provider 冲突检测、FTS5/BM25 检索与预算化上下文编译。',
+      capMulti: '多 Agent 与跨仓库', capMultiDesc: '文件重叠检测的会话协调、跨仓库 Git 编排，以及 10 平台适配器。',
+      capStudio: 'Unified Studio 与插件', capStudioDesc: '单文件 Preact 工作台、多宿主原生插件包与 10 平台共享内核。',
+      learnTitle: '教程与上手 / Tutorials',
+      learnDesc: '三条命令搭起受治理的项目，然后逐步深入。每份指南都可以直接复制运行，适用于已发布的 CLI。',
+      learnStep1Title: '安装接入 / Install', learnStep1Body: '一条命令检测项目、选择宿主与治理强度，写入前先给你看计划摘要。',
+      learnStep2Title: '打开工作台 / Open Studio', learnStep2Body: '在浏览器工作台里配置 Agent、模型与消息通道，实时看治理状态。',
+      learnStep3Title: '跑通闭环 / Run the loop', learnStep3Body: '从一个需求走到可交付规格、计划、实现、验证与发版证据。',
+      learnDocQuick: '3 分钟快速开始', learnDocQuickDesc: '从安装到首次验证运行的最短路径。',
+      learnDocNpx: '交互式安装指南', learnDocNpxDesc: 'npx、固定版本、国内镜像兜底与非 TTY/JSON 用法。',
+      learnDocWorkflow: 'Agent 满血工作流', learnDocWorkflowDesc: '一段可直接复制的提示词，让编码 Agent 自检整条工具链。',
+      learnDocGetting: '维护者上手', learnDocGettingDesc: '15 分钟逛完仓库与门禁体系。',
+      learnDocPath: '学习路径', learnDocPathDesc: '从基础到高级引擎的引导式路线。',
+      learnMore: '在文档中心浏览全部文档 ↗',
+      faqTitle: '常见问题 / FAQ',
+      faqDesc: '安装之前最常被问到的问题。还有疑问？在 issue 里提问通常比邮件更快。',
+      faq1Q: 'SCALE Engine 到底是什么？', faq1A: '一个可执行的 AI Agent 治理引擎：把探索、规划、实现、验证、评审、发版变成命令、门禁和证据文件，让你看得见 Agent 做了什么、跳过了什么、为什么能交付。它不是又一个 Agent 框架，而是套在 Agent 外面的交付规范与证据层。',
+      faq2Q: '需要 API Key 或联网吗？', faq2A: '不需要。核心工作流、门禁、Shield 拦截与证据链全部本地运行、零密钥。记忆供应商、联网搜索、消息通道都是可选增强，按需接入，不装也能用主流程。',
+      faq3Q: '支持哪些 Agent 与平台？', faq3A: '覆盖 Codex、Claude Code、Cursor、Gemini CLI、OpenCode、DSH、WorkBuddy 等 10 大平台，另有 20+ 适配器与统一共享内核。安装向导会检测你机器上已装的宿主，让你选要接入哪些。',
+      faq4Q: '会改我的项目文件吗？', faq4A: '安装只写入明确生成的 `.scale/` 配置与治理文件，不碰你已有的源码；Git 治理不会自动提交你的改动。卸载默认保留个人记忆数据，摘除段落前先给清单，清除数据要二次确认。全程可 `--dry-run` 预览。',
+      faq5Q: '公司能用吗？协议怎么算？', faq5A: '可以，而且免费。发布的制品（npm 包、Release 整包、`dist/`、静态官网）任何用途免费含商业使用，无需申请。只有为商业目的 fork / 改造 / 再分发源码、发布闭源衍生品或提供收费托管白标服务，才需要书面商业源码授权，联系 2496155694@qq.com。',
+      faq6Q: '怎么更新和卸载？', faq6A: '运行 `scale update` 会先显示「当前版本 → 最新版本」与将同步的内容，确认后再执行；`npx -y @hongmaple0820/scale-engine@latest uninstall` 先预览清单、默认保留你的记忆数据。CI 里用 `--yes` / `--json` 走纯 JSON 契约。',
+      faq7Q: '能离线或内网用吗？', faq7A: '可以。核心工作流与门禁零外部依赖；GitHub Release 提供带校验和的离线整包。记忆、联网工具是可选增强，断网时不影响主流程。',
+      faq8Q: '从哪里开始学？', faq8A: '按上面「教程」三步走完安装 → 工作台 → 验收闭环，再看快速开始与满血工作流文档。给编码 Agent 发「Agent 满血工作流接入」提示词，它会自检环境并给出安装计划与验证证据。',
+      faqNote: '没找到答案？在 GitHub Issues 提问，或通过上述作者渠道联系。',
+      roadmapTitle: '更新路线图 / Roadmap',
+      roadmapDesc: '正在做什么、下一步做什么、更远处规划什么。路线图表达方向而非承诺；已完成的工作都记录在更新日志里，状态用文本符号表达，绝不依赖颜色。',
+      roadmapCurrent: '当前版本', roadmapUpdated: '最后更新', roadmapRepoBtn: '站内阅读 ROADMAP.md ↗',
+      roadmapNote: '数据来源：仓库中的 ROADMAP.md · 已完成项一律回写 CHANGELOG.md。',
+      phaseNow: 'NOW · 正在进行', phaseNext: 'NEXT · 下一步', phaseLater: 'LATER · 远期',
+      statusActive: '[WIP] 进行中', statusReleased: '[DONE] 已发布', statusPlanned: '[PLAN] 计划中',
+      roadmapEmpty: '路线图数据未加载，请检查 docs/releases.js。',
+      changelogTitle: '更新日志 / Changelog',
+      changelogDesc: '按时间倒序记录每次重要变更，遵循 Keep a Changelog。版本号与 package.json 对齐，完整历史见仓库。',
+      changelogRepoBtn: 'Read CHANGELOG.md ↗',
+      clAdded: '新增', clChanged: '变更', clFixed: '修复', clViewRelease: '发行说明 ↗',
+      clEmpty: '更新日志数据未加载，请检查 docs/releases.js。',
+      docNavTag: '[ 文档中心 · 站内 ]', docNavTitle: '文档中心',
+      docGroupStart: '入门', docGroupGuides: '指南', docGroupProject: '项目文件',
+      docSource: 'GitHub 原文 ↗', docClose: '关闭阅读器',
+      docLoading: '正在加载文档…', docMissing: '该文档不在站内清单中，请打开 GitHub 原文。',
+      docCopy: '复制代码', docCopied: '已复制 ✓',
+      gbTitle: '在线留言 / Guestbook',
+      gbDesc: '这里的留言都是本仓库里真实的 GitHub Issues，通过公开 GitHub API 实时读取。在下方写下留言会打开预填内容的 GitHub issue 页面，在 GitHub 提交后就会出现在这里。',
+      gbRefresh: '刷新', gbOpenGithub: '在 GitHub 查看全部 ↗',
+      gbBoardTag: '[ 留言板 · GITHUB ISSUES ]',
+      gbLoading: '正在从 GitHub 加载留言…',
+      gbEmpty: '还没有留言，来写第一条吧。',
+      gbError: '留言加载失败（离线、限流或被拦截）。可以直接到 GitHub 查看留言板。',
+      gbCountLabel: '条留言',
+      gbFormTag: '[ 写留言 ]', gbFormTitle: '写一条留言',
+      gbFormName: '昵称（可选）', gbNamePh: '怎么称呼你？',
+      gbFormMessage: '留言内容', gbMessagePh: '说说你的使用感受、建议或正在做的事…',
+      gbSubmit: '去 GitHub 发布 ↗',
+      gbFormNote: '提交会打开预填内容的 GitHub 新建 issue 页面，在 GitHub 点提交后才会公开；留言保存在仓库 issues，不存本页。',
+      gbRequired: '请先填写留言内容。', gbOpened: '已在新标签页打开 GitHub，在那边点提交后回来点刷新即可看到你的留言。',
+      gbViewIssue: '查看 issue ↗',
+      communityTitle: '社区 / Community',
+      communityDesc: '协议、作者、知识库、更多产品、赞赏与社群——所有代码之外的问题都在这里。发布的制品任何用途免费，含商业使用。',
+      licTag: '[ 协议 · 社区版 v2.0 ]', licTitle: 'SCALE Engine 社区许可协议 v2.0',
+      licFreeTag: '免费 · 无需申请',
+      licFreeBody: '使用发布的制品——npm 包、GitHub Release 离线整包、dist/ 输出与静态官网——做任何事都免费，含商业使用，无需申请、无需付费。',
+      licPaidTag: '付费 · 仅限源码',
+      licPaidBody: '源码的商业使用——为商业目的 fork、改造或再分发，发布闭源衍生品，或提供收费托管 / 白标服务——须取得作者书面授权。',
+      licNote: '两种情形都须署名；不得售卖以替代 SCALE Engine 为主要目的的竞品。',
+      licBtn: '阅读完整协议 ↗',
+      authorTag: '[ 作者 ]', contactEmail: '邮箱', contactSite: '作者官网', contactGroup: 'QQ 群（仅限技术交流）',
+      authorTitle: '鸿枫 / hongmaple',
+      kbTag: '[ 公开知识库 ]', kbTitle: '开放分享的 Agent 工程实践',
+      kbDesc: '关于 Agent 治理、交付实践、记忆与上下文策略、评测与开源精选的实战笔记，提炼自本项目。',
+      kbBtn: '打开知识库 ↗',
+      supportTag: '[ 自愿 ]', supportTitle: '自愿赞赏与社群',
+      supportDesc: '如果 SCALE Engine 帮你节省了时间，自愿赞赏会用于持续维护、测试与社区支持。赞赏完全自愿，不改变任何协议条款。微信交流群仅限技术交流——商业授权请走邮箱或作者渠道。',
+      qrWechat: '微信赞赏', qrAlipay: '支付宝赞赏', qrWxmp: '公众号：鸿枫技术栈',
+      footerText: '社区协议 v2.0（制品免费，含商业使用）· 作者 鸿枫 (hongmaple)', footerMore: '更多产品 ↗',
+      footerRoadmap: '路线图', footerChangelog: '更新日志', footerGuestbook: '留言板',
+      pulseAria: '站点访问统计', pulseTag: '[ 站点脉搏 · VERCCOUNT ]',
+      pulsePage: '本页浏览', pulseVisits: '全站访问', pulseVisitors: '访客数',
+      pulseSrc: '统计来源 Vercount ↗', pulseUnavailable: '访问统计暂不可用。',
+    },
+  }
+
+  var lang = document.documentElement.lang === 'zh-CN' ? 'zh' : 'en'
+  var t = I18N[lang]
+
+  function esc(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+  }
+
+  function applyI18n() {
+    document.querySelectorAll('[data-i18n]').forEach(function (el) {
+      var key = el.getAttribute('data-i18n')
+      if (t[key] !== undefined) el.textContent = t[key]
+    })
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) {
+      var key = el.getAttribute('data-i18n-placeholder')
+      if (t[key] !== undefined) el.setAttribute('placeholder', t[key])
+    })
+    document.querySelectorAll('[data-i18n-aria-label]').forEach(function (el) {
+      var key = el.getAttribute('data-i18n-aria-label')
+      if (t[key] !== undefined) el.setAttribute('aria-label', t[key])
+    })
+    document.querySelectorAll('[data-i18n-title]').forEach(function (el) {
+      var key = el.getAttribute('data-i18n-title')
+      if (t[key] !== undefined) el.setAttribute('title', t[key])
+    })
+  }
+
+  function bindVersion() {
+    document.querySelectorAll('[data-version]').forEach(function (el) {
+      el.textContent = RELEASES.current ? 'v' + RELEASES.current : ''
+    })
+    document.querySelectorAll('[data-release-date]').forEach(function (el) {
+      el.textContent = RELEASES.lastUpdated || ''
+    })
+  }
+
+  function statusText(status) {
+    if (status === 'released') return t.statusReleased
+    if (status === 'active') return t.statusActive
+    return t.statusPlanned
+  }
+
+  function renderRoadmap() {
+    var root = document.getElementById('roadmapList')
+    if (!root) return
+    var groups = [
+      { key: 'now', label: t.phaseNow },
+      { key: 'next', label: t.phaseNext },
+      { key: 'later', label: t.phaseLater },
+    ]
+    var phases = (RELEASES.roadmap && typeof RELEASES.roadmap === 'object') ? RELEASES.roadmap : {}
+    var hasAny = groups.some(function (g) { return Array.isArray(phases[g.key]) && phases[g.key].length })
+    if (!hasAny) {
+      root.innerHTML = '<p class="release-empty">' + esc(t.roadmapEmpty) + '</p>'
+      return
+    }
+    root.innerHTML = groups.map(function (group) {
+      var items = Array.isArray(phases[group.key]) ? phases[group.key] : []
+      if (!items.length) return ''
+      var cards = items.map(function (item) {
+        var copy = item[lang] || item.en || {}
+        return '<article class="rm-card">'
+          + '<div class="rm-card-top"><span class="rm-status mono">' + esc(statusText(item.status)) + '</span>'
+          + '<span class="rm-id mono">' + esc(item.id || '') + '</span></div>'
+          + '<h4>' + esc(copy.title || '') + '</h4>'
+          + '<p>' + esc(copy.desc || '') + '</p>'
+          + '</article>'
+      }).join('')
+      return '<div class="rm-phase"><h3 class="rm-phase-title">' + esc(group.label) + '</h3>'
+        + '<div class="rm-phase-grid">' + cards + '</div></div>'
+    }).join('')
+  }
+
+  function renderChangelog() {
+    var root = document.getElementById('changelogList')
+    if (!root) return
+    var entries = Array.isArray(RELEASES.changelog) ? RELEASES.changelog : []
+    if (!entries.length) {
+      root.innerHTML = '<p class="release-empty">' + esc(t.clEmpty) + '</p>'
+      return
+    }
+    root.innerHTML = entries.map(function (entry) {
+      var copy = entry[lang] || entry.en || {}
+      var sections = [
+        { key: 'added', label: t.clAdded },
+        { key: 'changed', label: t.clChanged },
+        { key: 'fixed', label: t.clFixed },
+      ].map(function (sec) {
+        var lines = Array.isArray(copy[sec.key]) ? copy[sec.key] : []
+        if (!lines.length) return ''
+        return '<div class="cl-section"><h5>' + esc(sec.label) + '</h5><ul>'
+          + lines.map(function (line) { return '<li>' + esc(line) + '</li>' }).join('')
+          + '</ul></div>'
+      }).join('')
+      var releaseUrl = REPO_URL + '/releases'
+      var version = esc(entry.version || '')
+      var head = '<div class="cl-head"><span class="cl-version mono">' + version + '</span>'
+        + '<span class="cl-date mono">' + esc(entry.date || '') + '</span>'
+        + (copy.tag ? '<span class="cl-tag mono">' + esc(copy.tag) + '</span>' : '')
+        + (entry.version === RELEASES.current ? '<span class="cl-badge mono">' + esc(t.roadmapCurrent) + '</span>' : '')
+        + '<a class="cl-link mono" href="' + releaseUrl + '" target="_blank" rel="noopener">' + esc(t.clViewRelease) + '</a></div>'
+      return '<article class="cl-entry">' + head + sections + '</article>'
+    }).join('')
+  }
+
+  var CAPS = [
+    { icon: '01', key: 'capFlow', desc: 'capFlowDesc' },
+    { icon: '02', key: 'capGates', desc: 'capGatesDesc' },
+    { icon: '03', key: 'capAiOs', desc: 'capAiOsDesc' },
+    { icon: '04', key: 'capShield', desc: 'capShieldDesc' },
+    { icon: '05', key: 'capOrch', desc: 'capOrchDesc' },
+    { icon: '06', key: 'capCortex', desc: 'capCortexDesc' },
+    { icon: '07', key: 'capMemory', desc: 'capMemoryDesc' },
+    { icon: '08', key: 'capMulti', desc: 'capMultiDesc' },
+    { icon: '09', key: 'capStudio', desc: 'capStudioDesc' },
+  ]
+
+  function renderCapabilities() {
+    var root = document.getElementById('capGrid')
+    if (!root) return
+    root.innerHTML = CAPS.map(function (cap) {
+      return '<article class="cap-card"><div class="cap-icon mono" aria-hidden="true">' + cap.icon + '</div>'
+        + '<h3>' + esc(t[cap.key]) + '</h3><p>' + esc(t[cap.desc]) + '</p></article>'
+    }).join('')
+  }
+
+  // slug 必须与 scripts/docs/build-pages.mjs 的 DOC_SOURCES 一致（发版校验会比对清单）。
+  var LEARN_DOCS = [
+    { slug: 'quickstart', file: 'docs/start/quickstart.md', title: 'learnDocQuick', desc: 'learnDocQuickDesc' },
+    { slug: 'npx-install', file: 'docs/start/npx-interactive-install.md', title: 'learnDocNpx', desc: 'learnDocNpxDesc' },
+    { slug: 'agent-workflow', file: 'docs/start/agent-full-workflow.md', title: 'learnDocWorkflow', desc: 'learnDocWorkflowDesc' },
+    { slug: 'getting-started', file: 'docs/guides/GETTING_STARTED.md', title: 'learnDocGetting', desc: 'learnDocGettingDesc' },
+    { slug: 'learning-path', file: 'docs/guides/LEARNING_PATH.md', title: 'learnDocPath', desc: 'learnDocPathDesc' },
+  ]
+
+  function renderLearnDocs() {
+    var root = document.getElementById('learnDocs')
+    if (!root) return
+    var cards = LEARN_DOCS.map(function (doc) {
+      return '<a class="learn-doc" href="#doc/' + esc(doc.slug) + '" data-open-doc="' + esc(doc.slug) + '">'
+        + '<span class="learn-doc-title">' + esc(t[doc.title]) + ' ↗</span>'
+        + '<span class="learn-doc-desc">' + esc(t[doc.desc]) + '</span>'
+        + '<span class="learn-doc-path mono">' + esc(doc.file) + '</span></a>'
+    }).join('')
+    // 全部文档：打开站内阅读器（侧栏列出全部 9 篇，含 README / ROADMAP / CHANGELOG / LICENSE）。
+    root.innerHTML = cards + '<a class="learn-doc learn-doc-all" href="#doc/quickstart" data-open-doc="quickstart">' + esc(t.learnMore) + '</a>'
+  }
+
+  var INSTALL_COMMANDS = {
+    npx: 'npx -y @hongmaple0820/scale-engine@latest install --dir .',
+    global: 'npm install -g @hongmaple0820/scale-engine\nscale install --dir .',
+  }
+
+  function renderInstall() {
+    var code = document.getElementById('installCode')
+    if (!code) return
+    var active = 'npx'
+    function draw() {
+      code.textContent = INSTALL_COMMANDS[active]
+      document.querySelectorAll('[data-install-tab]').forEach(function (btn) {
+        var on = btn.getAttribute('data-install-tab') === active
+        btn.classList.toggle('is-active', on)
+        btn.setAttribute('aria-selected', on ? 'true' : 'false')
+      })
+    }
+    document.querySelectorAll('[data-install-tab]').forEach(function (btn) {
+      btn.addEventListener('click', function () { active = btn.getAttribute('data-install-tab'); draw() })
+    })
+    draw()
+    var copyBtn = document.getElementById('copyInstallBtn')
+    if (copyBtn) {
+      copyBtn.addEventListener('click', function () {
+        var text = INSTALL_COMMANDS[active]
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () {
+            copyBtn.textContent = t.copiedBtn
+            setTimeout(function () { copyBtn.textContent = t.copyBtn }, 1500)
+          })
+        }
+      })
+    }
+  }
+
+  function bindToggles() {
+    var langBtn = document.getElementById('langToggle')
+    var themeBtn = document.getElementById('themeToggle')
+    if (langBtn) {
+      langBtn.addEventListener('click', function () {
+        lang = lang === 'zh' ? 'en' : 'zh'
+        t = I18N[lang]
+        document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en'
+        try { localStorage.setItem('scale.site.lang', lang) } catch (e) { /* ignore */ }
+        langBtn.textContent = lang === 'zh' ? 'EN' : '中文'
+        renderAll()
+      })
+      langBtn.textContent = lang === 'zh' ? 'EN' : '中文'
+    }
+    if (themeBtn) {
+      themeBtn.addEventListener('click', function () {
+        var next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'
+        document.documentElement.setAttribute('data-theme', next)
+        try { localStorage.setItem('scale.site.theme', next) } catch (e) { /* ignore */ }
+        themeBtn.textContent = next === 'dark' ? '☀ Light' : '☾ Dark'
+      })
+      themeBtn.textContent = document.documentElement.getAttribute('data-theme') === 'dark' ? '☀ Light' : '☾ Dark'
+    }
+  }
+
+  function renderAll() {
+    applyI18n()
+    bindVersion()
+    renderRoadmap()
+    renderChangelog()
+    renderCapabilities()
+    renderLearnDocs()
+    if (openDocSlug && window.SCALE_DOC_MANIFEST) renderDocNav(window.SCALE_DOC_MANIFEST, openDocSlug)
+    if (guestbookState.loading || guestbookState.error || Array.isArray(guestbookState.items)) renderGuestbook()
+  }
+
+  function openLightbox(imgEl) {
+    var lb = document.getElementById('qrLightbox')
+    var lbImg = document.getElementById('lightboxImg')
+    var lbCap = document.getElementById('lightboxCaption')
+    if (!lb || !lbImg || !imgEl) return
+    lbImg.src = imgEl.currentSrc || imgEl.src
+    lbImg.alt = imgEl.alt || ''
+    if (lbCap) {
+      var box = imgEl.closest('.qr-box')
+      var cap = box ? box.querySelector('.qr-caption') : null
+      lbCap.textContent = cap ? cap.textContent : (imgEl.alt || '')
+    }
+    lb.classList.add('is-open')
+    lb.setAttribute('aria-hidden', 'false')
+  }
+
+  function closeLightbox() {
+    var lb = document.getElementById('qrLightbox')
+    if (lb) {
+      lb.classList.remove('is-open')
+      lb.setAttribute('aria-hidden', 'true')
+    }
+  }
+
+  function bindLightbox() {
+    /* 图片在本地 / Pages 路径下偶发加载失败时回退到 raw.githubusercontent。 */
+    document.querySelectorAll('img[data-fallback-src]').forEach(function (img) {
+      img.addEventListener('error', function () {
+        var fb = img.getAttribute('data-fallback-src')
+        if (fb && !img.dataset.fallbackApplied) {
+          img.dataset.fallbackApplied = '1'
+          img.src = fb
+        }
+      })
+    })
+    document.querySelectorAll('.qr-box').forEach(function (card) {
+      var img = card.querySelector('.qr-zoomable')
+      if (!img) return
+      card.setAttribute('role', 'button')
+      card.setAttribute('tabindex', '0')
+      card.addEventListener('click', function () { openLightbox(img) })
+      card.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLightbox(img) }
+      })
+    })
+    var lbClose = document.getElementById('lightboxClose')
+    if (lbClose) lbClose.addEventListener('click', closeLightbox)
+    var lb = document.getElementById('qrLightbox')
+    if (lb) lb.addEventListener('click', function (e) { if (e.target === lb) closeLightbox() })
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeLightbox() })
+  }
+
+  /* ===================== 站内文档阅读器（#doc/<slug>） ===================== */
+  var openDocSlug = ''
+  var lastNonDocHash = '#learn'
+  var lastFocused = null
+  var scriptPromises = {}
+
+  function cacheVersion() {
+    return encodeURIComponent(RELEASES.current || '1')
+  }
+
+  function loadScriptOnce(src, isReady) {
+    if (isReady()) return Promise.resolve()
+    if (scriptPromises[src]) return scriptPromises[src]
+    var promise = new Promise(function (resolve, reject) {
+      var script = document.createElement('script')
+      script.src = src
+      script.async = true
+      script.onload = function () { resolve() }
+      script.onerror = function () {
+        delete scriptPromises[src]
+        reject(new Error('failed to load ' + src))
+      }
+      document.head.appendChild(script)
+    })
+    scriptPromises[src] = promise
+    return promise
+  }
+
+  function ensureManifest() {
+    if (window.SCALE_DOC_MANIFEST && Array.isArray(window.SCALE_DOC_MANIFEST.docs)) {
+      return Promise.resolve(window.SCALE_DOC_MANIFEST)
+    }
+    return loadScriptOnce('./docs-manifest.js?v=' + cacheVersion(), function () {
+      return Boolean(window.SCALE_DOC_MANIFEST && Array.isArray(window.SCALE_DOC_MANIFEST.docs))
+    }).then(function () { return window.SCALE_DOC_MANIFEST })
+  }
+
+  function loadDocPage(slug) {
+    return ensureManifest().then(function (manifest) {
+      var exists = manifest.docs.some(function (doc) { return doc.slug === slug })
+      if (!exists) throw new Error('document not in manifest: ' + slug)
+      return loadScriptOnce('./pages/' + slug + '.js?v=' + cacheVersion(), function () {
+        return Boolean(window.SCALE_DOCS && window.SCALE_DOCS[slug])
+      }).then(function () { return window.SCALE_DOCS[slug] })
+    })
+  }
+
+  function docSlugFromHash() {
+    var match = /^#doc\/([a-z0-9-]+)$/i.exec(location.hash || '')
+    return match ? match[1].toLowerCase() : ''
+  }
+
+  function renderDocNav(manifest, activeSlug) {
+    var root = document.getElementById('docNav')
+    if (!root) return
+    var groups = [
+      { key: 'start', label: t.docGroupStart },
+      { key: 'guides', label: t.docGroupGuides },
+      { key: 'project', label: t.docGroupProject },
+    ]
+    var docs = (manifest && Array.isArray(manifest.docs)) ? manifest.docs : []
+    root.innerHTML = groups.map(function (group) {
+      var items = docs.filter(function (doc) { return doc.group === group.key })
+      if (!items.length) return ''
+      return '<div class="doc-nav-group"><span class="doc-nav-label mono">' + esc(group.label) + '</span>'
+        + items.map(function (doc) {
+          var active = doc.slug === activeSlug
+          return '<a class="doc-nav-link' + (active ? ' is-active' : '') + '" href="#doc/' + esc(doc.slug) + '" data-open-doc="' + esc(doc.slug) + '"'
+            + (active ? ' aria-current="page"' : '') + '>' + esc(doc.title || doc.slug) + '</a>'
+        }).join('') + '</div>'
+    }).join('')
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text)
+    return new Promise(function (resolve, reject) {
+      try {
+        var area = document.createElement('textarea')
+        area.value = text
+        area.setAttribute('readonly', '')
+        area.style.position = 'fixed'
+        area.style.opacity = '0'
+        document.body.appendChild(area)
+        area.select()
+        var ok = document.execCommand('copy')
+        document.body.removeChild(area)
+        if (ok) resolve(); else reject(new Error('copy failed'))
+      } catch (error) { reject(error) }
+    })
+  }
+
+  function enhanceDocBody(root) {
+    if (!root) return
+    root.querySelectorAll('pre.doc-pre').forEach(function (pre) {
+      if (pre.querySelector('.doc-copy')) return
+      var button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'doc-copy mono'
+      button.textContent = t.docCopy
+      button.addEventListener('click', function () {
+        var code = pre.querySelector('code')
+        copyText(code ? code.textContent : pre.textContent).then(function () {
+          button.textContent = t.docCopied
+          setTimeout(function () { button.textContent = t.docCopy }, 1500)
+        }).catch(function () { /* 剪贴板不可用时保持原样 */ })
+      })
+      pre.appendChild(button)
+    })
+    root.querySelectorAll('img').forEach(function (img) {
+      img.classList.add('doc-zoomable')
+      img.addEventListener('click', function () { openLightbox(img) })
+    })
+  }
+
+  function openDocBySlug(slug) {
+    var viewer = document.getElementById('docViewer')
+    var titleEl = document.getElementById('docTitle')
+    var fileEl = document.getElementById('docFile')
+    var body = document.getElementById('docBody')
+    var source = document.getElementById('docSource')
+    if (!viewer || !titleEl || !fileEl || !body) return
+    if (!openDocSlug) lastFocused = document.activeElement
+    openDocSlug = slug
+    viewer.classList.add('is-open')
+    viewer.setAttribute('aria-hidden', 'false')
+    document.body.classList.add('doc-open')
+    titleEl.textContent = t.docLoading
+    fileEl.textContent = ''
+    source.href = 'https://github.com/hongmaple0820/scale-engine'
+    body.innerHTML = '<p class="doc-state mono">' + esc(t.docLoading) + '</p>'
+    body.scrollTop = 0
+    var closeBtn = document.getElementById('docViewerClose')
+    if (closeBtn) closeBtn.focus({ preventScroll: true })
+
+    loadDocPage(slug).then(function (doc) {
+      if (openDocSlug !== slug) return
+      var manifest = window.SCALE_DOC_MANIFEST || {}
+      var entry = (manifest.docs || []).filter(function (item) { return item.slug === slug })[0] || {}
+      renderDocNav(manifest, slug)
+      titleEl.textContent = doc.title || entry.title || slug
+      fileEl.textContent = doc.file || entry.file || ''
+      source.href = 'https://github.com/' + (manifest.repo || 'hongmaple0820/scale-engine')
+        + '/blob/' + (manifest.branch || 'master') + '/' + (doc.file || entry.file || '')
+      body.innerHTML = doc.html || ''
+      enhanceDocBody(body)
+      body.scrollTop = 0
+    }).catch(function () {
+      if (openDocSlug !== slug) return
+      ensureManifest().then(function (manifest) {
+        if (openDocSlug !== slug) return
+        renderDocNav(manifest, slug)
+      }).catch(function () { /* 清单也不可用时保留提示 */ })
+      titleEl.textContent = slug
+      fileEl.textContent = ''
+      body.innerHTML = '<p class="doc-state mono">' + esc(t.docMissing) + '</p>'
+    })
+  }
+
+  function hideDocViewer() {
+    var viewer = document.getElementById('docViewer')
+    if (!viewer) return
+    viewer.classList.remove('is-open')
+    viewer.setAttribute('aria-hidden', 'true')
+    document.body.classList.remove('doc-open')
+    openDocSlug = ''
+  }
+
+  function closeDocViewer() {
+    var wasOpen = openDocSlug
+    if (!wasOpen) return
+    hideDocViewer()
+    var target = lastNonDocHash || '#learn'
+    if (/^#doc\//.test(location.hash || '')) {
+      try {
+        history.replaceState(null, '', location.pathname + location.search + target)
+      } catch (error) {
+        location.hash = target
+      }
+    }
+    if (lastFocused && typeof lastFocused.focus === 'function') {
+      try { lastFocused.focus({ preventScroll: true }) } catch (error) { /* ignore */ }
+    }
+    lastFocused = null
+  }
+
+  function bindDocViewer() {
+    var viewer = document.getElementById('docViewer')
+    if (!viewer) return
+    var closeBtn = document.getElementById('docViewerClose')
+    if (closeBtn) closeBtn.addEventListener('click', closeDocViewer)
+    viewer.addEventListener('click', function (e) { if (e.target === viewer) closeDocViewer() })
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') return
+      var lightbox = document.getElementById('qrLightbox')
+      if (lightbox && lightbox.classList.contains('is-open')) return
+      closeDocViewer()
+    })
+    window.addEventListener('hashchange', function () {
+      var slug = docSlugFromHash()
+      if (slug) {
+        openDocBySlug(slug)
+      } else {
+        if (location.hash) lastNonDocHash = location.hash
+        hideDocViewer()
+      }
+    })
+    syncDocRoute()
+  }
+
+  function syncDocRoute() {
+    var slug = docSlugFromHash()
+    if (slug) openDocBySlug(slug)
+  }
+
+  /* ===================== 在线留言板（GitHub Issues 真实数据） ===================== */
+  var GB_PREFIX = '[Guestbook]'
+  var GB_API = 'https://api.github.com/repos/hongmaple0820/scale-engine/issues?state=all&per_page=100&sort=created&direction=desc'
+  var guestbookState = { loading: false, error: false, items: null }
+
+  function guestbookEntries() {
+    return (guestbookState.items || []).map(function (issue) {
+      var raw = String(issue.body || '').replace(/<!--[\s\S]*?-->/g, '').trim()
+      var lines = raw ? raw.split(/\r?\n/) : []
+      var author = ''
+      while (lines.length && !lines[lines.length - 1].trim()) lines.pop()
+      if (lines.length && /^—\s+/.test(lines[lines.length - 1].trim())) {
+        author = lines.pop().trim().replace(/^—\s+/, '')
+      }
+      var text = lines.join('\n').trim() || String(issue.title || '').slice(GB_PREFIX.length).trim()
+      var login = (issue.user && issue.user.login) || 'ghost'
+      return {
+        text: text,
+        author: author || ('@' + login),
+        login: login,
+        date: issue.created_at || '',
+        url: issue.html_url || '',
+      }
+    })
+  }
+
+  function renderGuestbook() {
+    var list = document.getElementById('guestbookList')
+    var count = document.getElementById('guestbookCount')
+    if (!list) return
+    if (guestbookState.loading) {
+      if (count) count.textContent = ''
+      list.innerHTML = '<p class="gb-state mono">' + esc(t.gbLoading) + '</p>'
+      return
+    }
+    if (guestbookState.error || !Array.isArray(guestbookState.items)) {
+      if (count) count.textContent = ''
+      list.innerHTML = '<p class="gb-state mono">' + esc(t.gbError) + '</p>'
+      return
+    }
+    var entries = guestbookEntries()
+    if (count) count.textContent = entries.length + ' ' + t.gbCountLabel
+    if (!entries.length) {
+      list.innerHTML = '<p class="gb-state mono">' + esc(t.gbEmpty) + '</p>'
+      return
+    }
+    list.innerHTML = entries.map(function (entry) {
+      var date = ''
+      try {
+        date = new Date(entry.date).toLocaleDateString(lang === 'zh' ? 'zh-CN' : 'en-US', {
+          year: 'numeric', month: 'short', day: 'numeric',
+        })
+      } catch (error) { date = entry.date }
+      return '<article class="gb-item"><p class="gb-item-msg">' + esc(entry.text) + '</p>'
+        + '<div class="gb-item-meta mono"><span>' + esc(entry.author) + '</span>'
+        + (date ? '<span>' + esc(date) + '</span>' : '')
+        + (entry.url ? '<a href="' + esc(entry.url) + '" target="_blank" rel="noopener">' + esc(t.gbViewIssue) + '</a>' : '')
+        + '</div></article>'
+    }).join('')
+  }
+
+  function loadGuestbook() {
+    if (guestbookState.loading) return
+    guestbookState.loading = true
+    guestbookState.error = false
+    renderGuestbook()
+    if (typeof fetch !== 'function') {
+      guestbookState.loading = false
+      guestbookState.error = true
+      renderGuestbook()
+      return
+    }
+    fetch(GB_API, { headers: { Accept: 'application/vnd.github+json' } })
+      .then(function (response) {
+        if (!response.ok) throw new Error('GitHub API ' + response.status)
+        return response.json()
+      })
+      .then(function (data) {
+        var items = (Array.isArray(data) ? data : []).filter(function (issue) {
+          return issue && !issue.pull_request && typeof issue.title === 'string'
+            && issue.title.indexOf(GB_PREFIX) === 0
+        }).sort(function (a, b) {
+          return String(b.created_at || '').localeCompare(String(a.created_at || ''))
+        })
+        guestbookState.items = items
+        guestbookState.loading = false
+        guestbookState.error = false
+        renderGuestbook()
+      })
+      .catch(function () {
+        guestbookState.loading = false
+        guestbookState.error = true
+        renderGuestbook()
+      })
+  }
+
+  function bindGuestbook() {
+    var refresh = document.getElementById('guestbookRefresh')
+    if (refresh) refresh.addEventListener('click', function () { loadGuestbook() })
+    var form = document.getElementById('guestbookForm')
+    if (!form) return
+    form.addEventListener('submit', function (e) {
+      e.preventDefault()
+      var nameEl = document.getElementById('gbName')
+      var msgEl = document.getElementById('gbMessage')
+      var hint = document.getElementById('guestbookHint')
+      var message = String((msgEl && msgEl.value) || '').trim()
+      var name = String((nameEl && nameEl.value) || '').trim()
+      if (!message) {
+        if (hint) { hint.textContent = t.gbRequired; hint.classList.add('is-error') }
+        if (msgEl) { msgEl.setAttribute('aria-invalid', 'true'); msgEl.focus() }
+        return
+      }
+      if (msgEl) msgEl.removeAttribute('aria-invalid')
+      if (hint) { hint.textContent = t.gbFormNote; hint.classList.remove('is-error') }
+      var excerpt = message.replace(/\s+/g, ' ').slice(0, 60)
+      var author = name || (lang === 'zh' ? '匿名访客' : 'Anonymous')
+      var title = GB_PREFIX + ' ' + excerpt
+      var body = message + '\n\n— ' + author + '\n\n<!-- scale-engine-guestbook -->'
+      var url = 'https://github.com/hongmaple0820/scale-engine/issues/new?title='
+        + encodeURIComponent(title) + '&body=' + encodeURIComponent(body)
+      window.open(url, '_blank', 'noopener')
+      if (hint) { hint.textContent = t.gbOpened; hint.classList.remove('is-error') }
+    })
+  }
+
+  /* 浏览量：Vercount（兼容不蒜子 span id），主端点失败回退国内端点；
+     两端都不可达时保留「—」并标注不可用，不阻塞页面、不残留 Loading。 */
+  var VERC_PRIMARY = 'https://events.vercount.one/js'
+  var VERC_FALLBACK = 'https://cn.vercount.one/js'
+  function bindSitePulse() {
+    var pulse = document.getElementById('sitePulse')
+    if (!pulse) return
+    var counters = [
+      document.getElementById('vercount_value_page_pv'),
+      document.getElementById('vercount_value_site_pv'),
+      document.getElementById('vercount_value_site_uv')
+    ]
+    var loaded = false
+    var failTimer = null
+    function markLoaded() {
+      if (loaded) return
+      loaded = true
+      if (failTimer) { clearTimeout(failTimer); failTimer = null }
+      pulse.classList.remove('is-unavailable')
+      pulse.removeAttribute('data-i18n-title')
+      pulse.removeAttribute('title')
+    }
+    function markFailed() {
+      if (loaded) return
+      pulse.classList.add('is-unavailable')
+      pulse.setAttribute('data-i18n-title', 'pulseUnavailable')
+      pulse.setAttribute('title', t.pulseUnavailable)
+    }
+    /* Vercount 直接改写三个 span 文本；值一出现就撤销不可用态。 */
+    if (typeof MutationObserver !== 'undefined') {
+      var observer = new MutationObserver(function () {
+        for (var i = 0; i < counters.length; i += 1) {
+          if (counters[i] && counters[i].textContent && counters[i].textContent !== '—') {
+            markLoaded()
+            observer.disconnect()
+            break
+          }
+        }
+      })
+      counters.forEach(function (node) {
+        if (node) observer.observe(node, { childList: true, characterData: true, subtree: true })
+      })
+    }
+    function inject(src, next) {
+      var script = document.createElement('script')
+      script.src = src
+      script.async = true
+      script.onerror = function () {
+        script.remove()
+        next()
+      }
+      document.head.appendChild(script)
+    }
+    failTimer = setTimeout(function () {
+      if (!loaded) markFailed()
+    }, 9000)
+    inject(VERC_PRIMARY, function () {
+      inject(VERC_FALLBACK, function () {
+        if (failTimer) { clearTimeout(failTimer); failTimer = null }
+        markFailed()
+      })
+    })
+  }
+
+  bindToggles()
+  bindLightbox()
+  bindDocViewer()
+  bindGuestbook()
+  bindSitePulse()
+  renderInstall()
+  renderAll()
+  loadGuestbook()
+})()

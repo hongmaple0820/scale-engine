@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { fileURLToPath } from 'node:url'
+
+const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url))
 
 type DocsHealthReport = {
   ok: boolean
@@ -115,5 +118,182 @@ describe('docs-health gate', () => {
 
     expect(report.ok).toBe(false)
     expect(report.failures[0].message).toContain('broken internal markdown link: missing.md')
+  })
+})
+
+function makeSiteProject(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'scale-site-sync-'))
+  dirs.push(dir)
+  const files = [
+    'package.json',
+    'src/api/cli.ts',
+    'docs/index.html',
+    'docs/site.css',
+    'docs/site.js',
+    'docs/releases.js',
+    'docs/docs-manifest.js',
+    'ROADMAP.md',
+    'CHANGELOG.md',
+    'LICENSE',
+    'README.md',
+    'README.en.md',
+    'docs/guides/GETTING_STARTED.md',
+    'docs/guides/LEARNING_PATH.md',
+  ]
+  for (const file of files) {
+    write(dir, file, readFileSync(join(REPO_ROOT, file), 'utf8'))
+  }
+  const pagesDir = join(REPO_ROOT, 'docs', 'pages')
+  for (const entry of readdirSync(pagesDir, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith('.js')) {
+      write(dir, `docs/pages/${entry.name}`, readFileSync(join(pagesDir, entry.name), 'utf8'))
+    }
+  }
+  const startDir = join(REPO_ROOT, 'docs', 'start')
+  for (const entry of readdirSync(startDir, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith('.md')) {
+      write(dir, `docs/start/${entry.name}`, readFileSync(join(startDir, entry.name), 'utf8'))
+    }
+  }
+  for (const asset of ['wxPay.jpg', 'zfb.jpg', 'wechat-public.jpg']) {
+    write(dir, `docs/assets/${asset}`, '')
+  }
+  return dir
+}
+
+describe('site release sync and command contract gates', () => {
+  const checks = ['site-release-sync', 'cli-command-contract']
+
+  it('官网数据与文档命令一致时通过', async () => {
+    const dir = makeSiteProject()
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(true)
+    expect(report.failures).toEqual([])
+  })
+
+  it('官网版本漂移时阻断发版', async () => {
+    const dir = makeSiteProject()
+    const path = join(dir, 'docs/releases.js')
+    const text = readFileSync(path, 'utf8')
+    const current = /current: '([^']+)'/.exec(text)?.[1]
+    expect(current).toBeTruthy()
+    write(dir, 'docs/releases.js', text.replace(`current: '${current}'`, "current: '0.0.1'"))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('does not match package.json version'))).toBe(true)
+  })
+
+  it('导航锚点指向不存在的章节时阻断', async () => {
+    const dir = makeSiteProject()
+    const html = readFileSync(join(dir, 'docs/index.html'), 'utf8')
+    write(dir, 'docs/index.html', html.replace('href="#faq"', 'href="#faq-missing"'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('navigation target #faq-missing has no matching id'))).toBe(true)
+  })
+
+  it('教程里出现未注册的 CLI 命令时阻断', async () => {
+    const dir = makeSiteProject()
+    const quickstart = join(dir, 'docs/start/quickstart.md')
+    write(dir, 'docs/start/quickstart.md', `${readFileSync(quickstart, 'utf8')}\n\`\`\`bash\nscale not-a-command --json\n\`\`\`\n`)
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('scale not-a-command') && failure.message.includes('not registered'))).toBe(true)
+  })
+
+  it('文档中的 Node 版本低于 engines.node 时阻断', async () => {
+    const dir = makeSiteProject()
+    const path = join(dir, 'docs/guides/LEARNING_PATH.md')
+    write(dir, 'docs/guides/LEARNING_PATH.md', readFileSync(path, 'utf8').replace('Node.js 22.12+', 'Node.js 18+'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('below package.json engines.node minimum'))).toBe(true)
+  })
+
+  it('留言板章节缺失时阻断', async () => {
+    const dir = makeSiteProject()
+    const html = readFileSync(join(dir, 'docs/index.html'), 'utf8')
+    write(dir, 'docs/index.html', html.replace('id="guestbook"', 'id="guestbook-missing"'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('required section id #guestbook is missing'))).toBe(true)
+  })
+
+  it('仓库文档改动后未重新生成站内文档页时阻断', async () => {
+    const dir = makeSiteProject()
+    const path = join(dir, 'README.md')
+    write(dir, 'README.md', `${readFileSync(path, 'utf8')}\n\nAppended line that was never rendered.\n`)
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('docs/docs-manifest.js is stale relative to repo docs'))).toBe(true)
+    expect(report.failures.some(failure => failure.message.includes('doc page is stale: docs/pages/readme.js'))).toBe(true)
+  })
+
+  it('站内文档深链指向清单外 slug 时阻断', async () => {
+    const dir = makeSiteProject()
+    const html = readFileSync(join(dir, 'docs/index.html'), 'utf8')
+    write(dir, 'docs/index.html', html.replace('href="#doc/license"', 'href="#doc/not-a-doc"'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('in-site doc link #doc/not-a-doc is not in docs/docs-manifest.js'))).toBe(true)
+  })
+
+  it('站内文档页清单缺失时阻断', async () => {
+    const dir = makeSiteProject()
+    rmSync(join(dir, 'docs/docs-manifest.js'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('docs/docs-manifest.js is missing'))).toBe(true)
+  })
+
+  it('浏览量计数节点缺失时阻断', async () => {
+    const dir = makeSiteProject()
+    const html = readFileSync(join(dir, 'docs/index.html'), 'utf8')
+    write(dir, 'docs/index.html', html.replace('id="vercount_value_page_pv"', 'id="vercount_value_page_pv-missing"'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('traffic counter id #vercount_value_page_pv is missing'))).toBe(true)
+  })
+
+  it('Vercount 主备端点缺失时阻断', async () => {
+    const dir = makeSiteProject()
+    const siteJs = readFileSync(join(dir, 'docs/site.js'), 'utf8')
+    write(dir, 'docs/site.js', siteJs.replace('https://cn.vercount.one/js', 'https://example.invalid/js'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('docs/site.js must load Vercount endpoint https://cn.vercount.one/js'))).toBe(true)
   })
 })

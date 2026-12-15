@@ -1,18 +1,36 @@
-## 0.59.0 - 2026-12-15
+# 更新日志 / Changelog
 
-### Added
-- **Unified SCALE Studio v6 & SEP-1865 MCP App**: 交付单文件 Preact Studio v6（`dashboard/mcp-app`）与多宿主原生插件包（`build-mcp-app.mjs` / `build-plugin-bundles.mjs`）、6 步引导与多 IM 扫码接入、多工作区隔离、Command Center 自愈接口（`StandardsControlPlane`）、四轨内容创作提示词套件（`content-*`）与无 Mock E2E（`npm run test:e2e`）。
-- **pstack Prompt Engine & CLI 原语**: 新增 `PromptCatalog`、`PromptAlignmentEngine`、`DomainReframer`、`PromptSharpener`、`CrossSessionBrief`、`ArenaWorkflow` 与 `RulesAuditor`；提供 `scale prompt align|reframe|sharpen|bro|arena` 及 `scale rules audit` 命令，并通过仓库常驻规则瘦身压缩常驻上下文 Token。
-- **模块化 Dashboard 后端与本地一键发版流水线**: 拆分 `src/dashboard/routes/*` 模块化 Hono 路由，新增跨平台一键发版脚本 [scripts/release/local-release.mjs](scripts/release/local-release.mjs)（`npm run release:local`）与 [scripts/release/local-release.ps1](scripts/release/local-release.ps1)。
-- **确定性工程与 Token 治理引擎套件**: 新增零依赖多栈输出压扁与原始日志归档（`scale compact` / `CommandOutputCompressor`）、`T0/T1/T2` 风险分流 + 7 栈左移静态门禁与 R1..R2 差量审查包（`scale review-delta` / `MultiLangLeftShiftGate` / `DeltaReviewPack`）、零写入隔离 `GIT_OBJECT_DIRECTORY` Squash 探测 + 四级 Fail-Closed 保护 + 可验证 `.bundle` Recovery Vault 与安全缓存瘦身（`scale git hygiene|slim|restore` / `WorktreeHygiene`）、多语言堆栈×Diff 交集与日志过筛/Fixture 发现引擎（`scale diagnose triage|stack-diff|log-sieve|fixture-hunt` / `DiagnosticForensics`）、免埋点多宿主 Token 与 `>=200k` 上下文雪球审计（`scale token audit` / `SessionTokenAuditor`）、稳定哈希定时巡检门禁（`scale orch precheck` / `StableHashPrecheck`），以及环境变量隔离执行与零明文 `env.contract.json`（含 `base64`/`double_base64` 漂移检测）对齐工具（`scale env clean-run|parity|doctor` / `EnvBridge`）。
-- **10 平台共享内核插件化架构与三子包发布链路**: 新增 `~/.scale/kernel/runtime.json` 共享内核指针与离线单文件自动降级薄壳桥（`SharedKernel` / `PluginRegistry` / `PluginLifecycleManager`），覆盖 Antigravity (`agy`)、ZCode、Orca (`stablyai/orca`)、Claude Code、Codex、CodeBuddy、WorkBuddy、DSH、OpenCode 与 Magpie 10 大平台；新增 `scale plugin status|install|update|uninstall` CLI、Studio `Agents` 10 平台插件面板、`/api/standards/plugins/*` 控制面端点（含 428 二次确认门禁）、`npm run build:plugins` / `release:plugins` 10 平台离线 ZIP + `SHA256SUMS.txt` 产出，以及 `@hongmaple0820/opencode-scale` / `@hongmaple0820/magpie-scale` 独立伴生 npm 子包。
+> 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式与语义化版本。
+> 官网同步展示：[hongmaple0820.github.io/scale-engine/#changelog](https://hongmaple0820.github.io/scale-engine/#changelog)
+> 规划中的版本见 [ROADMAP.md](./ROADMAP.md)。
 
-### Performance & Architecture
-- **SQLite FTS5/BM25 与 CJK 双字索引**: `SQLiteKnowledgeBase` 启用 `knowledge_fts` FTS5 + BM25 + CJK bigrams 与缓存预编译语句，`TfidfIndex` 升级为倒排索引。
-- **核心算法复杂度优化**: `MemoryBrain.detectContradictions()` 升级为 O(N) 极性位掩码 + 实体倒排索引，`refine()` 升级为单趟分桶扫描；`ContextCompiler` 引入价值密度 0-1 背包启发式；`InstinctStore` 迁移至 SQLite `instincts.db` 并实现单事务 `saveMany()` 批处理（同时保留单条 `.yaml` 镜像）；`PolicyCompiler` 接入 `js-yaml`；`TaskDependencyGraph` 与 `CodeIntelligence` 改用 O(1) 索引结构；`scale ai-os plan --json --compact` 支持 < 3 KB 精简输出。
-- **Tier 2/3A/3C 瘦身与 SCALE 2.0 收敛**: 统一 14 个 Agent Adapter 至 `GenericProjectAgentAdapter` 并修复 `mergeSettingsEntries()` 丢弃次要钩子的缺陷；`DangerousCommandDetector` 复用 `ProtectedPaths` 核心规则；移除旧版 `src/dashboard/views/*.html` 与 `/legacy/:view` 路由、孤岛模块（`SelfImproveEngine.ts`、`SessionStateTracker.ts`）与重复根锁文件（`pnpm-lock.yaml`、`bun.lock`），`src/media/` 与公共导出全量兼容保留。
+## [Unreleased]
 
-## Unreleased
+### 站内文档中心、在线留言与访问统计（2026-12-15）
+
+- **站内文档阅读器（`#doc/<slug>`）**：官网不再把 Markdown 与协议甩给 GitHub 页面展示。新增 [`scripts/docs/render-markdown.mjs`](scripts/docs/render-markdown.mjs)（零新增依赖，白名单清洗标签 / 去事件属性与 `javascript:`，改写站内 `#doc/<slug>` 链接、仓库根图片走 `raw.githubusercontent`）与 [`scripts/docs/build-pages.mjs`](scripts/docs/build-pages.mjs)（把教程 3 篇、指南 2 篇、`README.md`、`ROADMAP.md`、`CHANGELOG.md`、`LICENSE` 预渲染成 `docs/docs-manifest.js` + `docs/pages/<slug>.js`，带内容哈希并自动清理过期页面）。
+- **阅读器交互**：`docs/index.html` 新增 `#docViewer` 全屏阅读器（侧栏分组目录 9 篇、标题与源文件路径、GitHub 原文链接、关闭按钮）；`docs/site.js` 支持按需加载清单与页面、`#doc/<slug>` 深链直达、Esc / 点遮罩关闭并恢复原 hash、正文图片复用灯箱放大、代码块复制按钮；教程卡片、协议卡、路线图 / 更新日志按钮与页脚 LICENSE 全部改为站内打开。
+- **真实在线留言板（`#guestbook`）**：新增 `#guestbook` 章节并进顶部导航与页脚；留言读取仓库真实的 GitHub Issues（标题前缀 `[Guestbook]`、排除 PR，走公开 REST API），表单校验空内容后打开预填标题 / 正文的 GitHub new-issue 链接，由用户在 GitHub 提交；提供加载 / 空 / 失败（离线、限流、被拦截）三态与 GitHub 直达入口，不用 localStorage 伪造留言。
+- **官网浏览量统计（Vercount）**：页脚新增「站点脉搏」条，展示本页浏览（`vercount_value_page_pv`）、全站访问（`vercount_value_site_pv`）与访客数（`vercount_value_site_uv`）；`docs/site.js` 异步加载 `events.vercount.one/js`，失败回退 `cn.vercount.one/js`，两端都不可达时保留 `—` 并双语标注不可用、不残留 Loading，不阻塞留言板与文档阅读器。
+- **门禁与测试**：[`scripts/release/check-site-sync.mjs`](scripts/release/check-site-sync.mjs) 新增校验 `#guestbook` 章节、站内文档清单 / 页面与仓库源文件一致（过期或缺失即失败）、残留过期页面、`#doc/<slug>` 与 `data-open-doc` 指向合法 slug、`LEARN_DOCS` 的 slug 在清单中、阅读器 / 留言板 / 浏览量条所需 DOM id、Vercount 主备端点，以及 `docs/index.html` 中所有 `data-i18n*` 引用键必须存在（顺手补齐缺失的 `authorTitle`）；`package.json` 新增 `docs:pages` 并接入 `build` 链；`tests/workflow/docsHealth.test.ts` 增至 16 条测试（新增留言板章节缺失、文档页过期、深链指向清单外 slug、清单缺失、浏览量计数节点缺失、Vercount 主备端点缺失 6 条负向断言）；Playwright 实测 44 项（计数成功 / 回退 / 双失败降级 / 表单预填 / 语言切换 / 28 组合无溢出）。
+- **开源规范**：`open-source-upgrade-prompt.md` 升 v1.3 并新增 R10「站内文档中心、在线留言与访问统计」（站内预览、白名单清洗、预渲染同源校验、真实留言不造假、三态降级、Vercount 真实计数与失败降级、DOM / i18n 契约）与验收清单。
+
+### 文档准确性与发版同步（2026-12-15）
+
+- **官网成为发版硬门禁**：新增 [`scripts/release/check-site-sync.mjs`](scripts/release/check-site-sync.mjs)，校验 `docs/releases.js` 的版本与 `package.json` 一致、changelog 含当前版本、中英键集合相等、导航锚点与 JS 依赖的 DOM id 齐全、图片资源存在；同时挂到 `docs:health` 与构建期 `generate-release-manifest.mjs`，不只是本地测试断言；补 5 个负向测试守护版本漂移、断链锚点、未注册命令与过时 Node 要求。
+- **文档命令契约校验**：`docs:health` 新增 `cli-command-contract`，从 `src/api/cli.ts` 提取注册命令，检查教程代码块里的 `scale <command>` 与 Node 版本表述是否漂移。修复 `scale evolution stats` / `scale serve` / `scale verify-task` / `scale create --level` / `scale config profile standard` / `cortex evolve --project` 等文档误写，统一 Node 要求为 22.12+。
+- **官网细节校正**：更新日志的「当前版本」标记改为按版本号匹配（原来误标在 Unreleased 上）；导航 Overview 从 `#top` 改为 `#overview`。
+- **图示补充**：新增 [工作闭环图](docs/assets/workflow-loop.svg) 并在快速开始中引用，用随源码走的 SVG 说明 define → plan → build → verify → review → ship 与证据回流。
+- **发版格式修复**：`CHANGELOG.md` 当前版本标题统一为 `## 0.59.0 - 2026-12-15`，与发版脚本的 release notes 提取格式一致；验证 `awk` 能产出非空说明。
+
+### 发布面升级 — 官网路线图与交互式 CLI（2026-12-15）
+
+- **官网新增路线图与更新日志**：仓库根新增 `ROADMAP.md`（Now / Next / Later 中英双语）并修复 `CHANGELOG.md` 指向它的断链；静态官网（零构建 `docs/index.html` + `site.css` + `site.js`）新增 `#roadmap` 与 `#changelog` 章节并进入顶部导航，版本、路线图与日志数据集中在 `docs/releases.js` 单一数据源，当前版本通过 `[data-version]` 与 `package.json` 绑定，支持中英双语与深浅主题。
+- **官网扩充教程 / FAQ / 核心能力**：能力区块从 3 张扩到 9 张，覆盖交付工作流、门禁验证、AI OS、三引擎、记忆上下文、多 Agent 与跨仓库、Studio 插件；新增 `#learn`（3 步快速上手 + 6 个指向真实 `docs/` 的入口卡）与 `#faq`（8 个 `<details>` 折叠双语问答），均进顶部导航、章节编号顺延至 01–07；顶部导航窄屏改为换行横滚，不再隐藏。
+- **交互式安装 / 更新 / 卸载统一品牌体验**：无参数入口新增交互中心（`interactiveHub`），与 `install` / `update` / `uninstall` 共享品牌横幅（版本、一句话价值、作者「鸿枫 / hongmaple」、作者官网、项目官网、协议）、编号步骤与默认项标记；安装给出计划摘要与结果总结，更新先展示「当前版本 → 最新版本」，卸载预览清单、默认保留个人记忆数据且清除需二次确认。
+- **非交互契约与可访问性**：非 TTY / `--yes` / `--json` 下 stdout 保持可直接 `JSON.parse` 的纯 JSON，提示与进度只在 TTY 分支输出；`NO_COLOR` 生效，无颜色时用 `[x]` / `>` / `✓` / `!` 表达状态；Ctrl+C 取消输出明确提示并返回退出码 130。
+- **协议升级为社区许可协议 v2.0**：主 `LICENSE` 与三个子包 `packages/*/LICENSE` 统一为 [SCALE Engine Community License v2.0](LICENSE)（PolyForm Perimeter 1.0.1 + 附加条款，英文正文为准）——发布的制品（npm 包、Release 整包、`dist/`、静态官网）任何用途免费含商用，源码商业使用须书面授权；四份 LICENSE 哈希一致，`package.json` 与三个子包的 `license` 字段改为 `SEE LICENSE IN LICENSE`。两份 README 与官网同步协议三行结构、协议徽章与 Star History；官网二维码/赞赏图新增点击放大灯箱与加载失败兜底。
+- **协议校验**：发版文档对 LICENSE 的校验按社区许可协议 v2.0 执行（原 MIT 说明作废；v2.0 之前取得的副本仍按 MIT 条款执行）。
 
 ### P0 第一公里修复 — 安装可信度（v0.59 阶段）
 
@@ -191,6 +209,20 @@
   （runHookScript spawnSync node）同样受沙箱限制，settings 断言类用例已全绿且经 dist e2e 等效验证。
 - 相关发现（未处理，建议另开任务）：`src/shield/PolicyCompiler.ts patchClaudeSettings` 也向
   `.claude/settings.json` 写平铺 `{type, command}` hook 条目，Shield 子系统有独立测试面，本次不动。
+
+## 0.59.0 - 2026-12-15
+
+### Added
+- **Unified SCALE Studio v6 & SEP-1865 MCP App**: 交付单文件 Preact Studio v6（`dashboard/mcp-app`）与多宿主原生插件包（`build-mcp-app.mjs` / `build-plugin-bundles.mjs`）、6 步引导与多 IM 扫码接入、多工作区隔离、Command Center 自愈接口（`StandardsControlPlane`）、四轨内容创作提示词套件（`content-*`）与无 Mock E2E（`npm run test:e2e`）。
+- **pstack Prompt Engine & CLI 原语**: 新增 `PromptCatalog`、`PromptAlignmentEngine`、`DomainReframer`、`PromptSharpener`、`CrossSessionBrief`、`ArenaWorkflow` 与 `RulesAuditor`；提供 `scale prompt align|reframe|sharpen|bro|arena` 及 `scale rules audit` 命令，并通过仓库常驻规则瘦身压缩常驻上下文 Token。
+- **模块化 Dashboard 后端与本地一键发版流水线**: 拆分 `src/dashboard/routes/*` 模块化 Hono 路由，新增跨平台一键发版脚本 [scripts/release/local-release.mjs](scripts/release/local-release.mjs)（`npm run release:local`）与 [scripts/release/local-release.ps1](scripts/release/local-release.ps1)。
+- **确定性工程与 Token 治理引擎套件**: 新增零依赖多栈输出压扁与原始日志归档（`scale compact` / `CommandOutputCompressor`）、`T0/T1/T2` 风险分流 + 7 栈左移静态门禁与 R1..R2 差量审查包（`scale review-delta` / `MultiLangLeftShiftGate` / `DeltaReviewPack`）、零写入隔离 `GIT_OBJECT_DIRECTORY` Squash 探测 + 四级 Fail-Closed 保护 + 可验证 `.bundle` Recovery Vault 与安全缓存瘦身（`scale git hygiene|slim|restore` / `WorktreeHygiene`）、多语言堆栈×Diff 交集与日志过筛/Fixture 发现引擎（`scale diagnose triage|stack-diff|log-sieve|fixture-hunt` / `DiagnosticForensics`）、免埋点多宿主 Token 与 `>=200k` 上下文雪球审计（`scale token audit` / `SessionTokenAuditor`）、稳定哈希定时巡检门禁（`scale orch precheck` / `StableHashPrecheck`），以及环境变量隔离执行与零明文 `env.contract.json`（含 `base64`/`double_base64` 漂移检测）对齐工具（`scale env clean-run|parity|doctor` / `EnvBridge`）。
+- **10 平台共享内核插件化架构与三子包发布链路**: 新增 `~/.scale/kernel/runtime.json` 共享内核指针与离线单文件自动降级薄壳桥（`SharedKernel` / `PluginRegistry` / `PluginLifecycleManager`），覆盖 Antigravity (`agy`)、ZCode、Orca (`stablyai/orca`)、Claude Code、Codex、CodeBuddy、WorkBuddy、DSH、OpenCode 与 Magpie 10 大平台；新增 `scale plugin status|install|update|uninstall` CLI、Studio `Agents` 10 平台插件面板、`/api/standards/plugins/*` 控制面端点（含 428 二次确认门禁）、`npm run build:plugins` / `release:plugins` 10 平台离线 ZIP + `SHA256SUMS.txt` 产出，以及 `@hongmaple0820/opencode-scale` / `@hongmaple0820/magpie-scale` 独立伴生 npm 子包。
+
+### Performance & Architecture
+- **SQLite FTS5/BM25 与 CJK 双字索引**: `SQLiteKnowledgeBase` 启用 `knowledge_fts` FTS5 + BM25 + CJK bigrams 与缓存预编译语句，`TfidfIndex` 升级为倒排索引。
+- **核心算法复杂度优化**: `MemoryBrain.detectContradictions()` 升级为 O(N) 极性位掩码 + 实体倒排索引，`refine()` 升级为单趟分桶扫描；`ContextCompiler` 引入价值密度 0-1 背包启发式；`InstinctStore` 迁移至 SQLite `instincts.db` 并实现单事务 `saveMany()` 批处理（同时保留单条 `.yaml` 镜像）；`PolicyCompiler` 接入 `js-yaml`；`TaskDependencyGraph` 与 `CodeIntelligence` 改用 O(1) 索引结构；`scale ai-os plan --json --compact` 支持 < 3 KB 精简输出。
+- **Tier 2/3A/3C 瘦身与 SCALE 2.0 收敛**: 统一 14 个 Agent Adapter 至 `GenericProjectAgentAdapter` 并修复 `mergeSettingsEntries()` 丢弃次要钩子的缺陷；`DangerousCommandDetector` 复用 `ProtectedPaths` 核心规则；移除旧版 `src/dashboard/views/*.html` 与 `/legacy/:view` 路由、孤岛模块（`SelfImproveEngine.ts`、`SessionStateTracker.ts`）与重复根锁文件（`pnpm-lock.yaml`、`bun.lock`），`src/media/` 与公共导出全量兼容保留。
 
 ## 0.58.0 - 2026-11-03
 

@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SCALE Engine — Field Manual for Governed AI Agent Workflows</title>
+  <meta name="description" content="SCALE Engine turns explore / plan / implement / verify / review / release into executable commands, gates and evidence — so humans can see what an AI agent did, skipped and why it shipped." />
+  <meta property="og:title" content="SCALE Engine — Field Manual" />
+  <meta property="og:description" content="Executable AI agent governance: workflow gates, evidence, skill/tool orchestration and traceable artifacts." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231b4336'/%3E%3Cpath d='M8 10h16M8 16h11M8 22h14' stroke='%23f4efe3' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./site.css?v=20261215c" />
+  <script>
+    /* 首帧前套用已保存的主题与语言，避免闪烁。 */
+    try {
+      var theme = localStorage.getItem('scale.site.theme');
+      if (theme === 'dark' || theme === 'light') document.documentElement.setAttribute('data-theme', theme);
+      if (localStorage.getItem('scale.site.lang') === 'zh') document.documentElement.lang = 'zh-CN';
+    } catch (e) { /* file:// 或隐私模式下忽略 */ }
+  </script>
+</head>
+<body id="top">
+  <div class="page-backdrop" aria-hidden="true"></div>
+  <a class="skip" href="#main" data-i18n="skipLink">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false"><path d="M8 10h16M8 16h11M8 22h14" /></svg></span>
+        <span class="brand-name">SCALE Engine</span>
+        <span class="version-pill" data-version></span>
+      </a>
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#overview" data-i18n="navOverview">Overview</a>
+        <a href="#install" data-i18n="navInstall">Install</a>
+        <a href="#capabilities" data-i18n="navCapabilities">Capabilities</a>
+        <a href="#learn" data-i18n="navLearn">Tutorials</a>
+        <a href="#roadmap" data-i18n="navRoadmap">Roadmap</a>
+        <a href="#changelog" data-i18n="navChangelog">Changelog</a>
+        <a href="#faq" data-i18n="navFaq">FAQ</a>
+        <a href="#guestbook" data-i18n="navGuestbook">Guestbook</a>
+        <a href="#community" data-i18n="navCommunity">Community</a>
+      </nav>
+      <div class="header-actions">
+        <button id="langToggle" class="icon-btn" type="button" aria-label="Switch Language">中文</button>
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle Theme">☾ Dark</button>
+        <a class="icon-btn icon-btn-solid" href="https://github.com/hongmaple0820/scale-engine" target="_blank" rel="noopener">GitHub ↗</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="overview">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="doc-stamp"><span class="doc-stamp-mark">SCALE</span> <span data-i18n="docStamp">FIELD MANUAL · REV. 01 · 2026</span></p>
+          <h1>
+            <span class="hero-title-main" data-i18n="heroTitlePre">Governed AI agents,</span>
+            <span class="hero-title-sub" data-i18n="heroTitleGrad">from intent to evidence.</span>
+          </h1>
+          <p class="hero-lead" data-i18n="heroLead">
+            SCALE Engine turns explore, plan, implement, verify, review and release into executable commands, gates and evidence files — so you can see what an AI agent did, what it skipped and why it was allowed to ship.
+          </p>
+          <div class="spec-strip">
+            <span><b data-i18n="specRuntime">RUNTIME</b> Node ≥ 22.12</span>
+            <span><b data-i18n="specHosts">HOSTS</b> 10 platforms</span>
+            <span><b>I18N</b> zh / en</span>
+            <span><b data-i18n="specLicense">LICENSE</b> Community v2.0</span>
+          </div>
+          <div class="hero-cta">
+            <a class="btn btn-primary" href="#install" data-i18n="ctaInstall">Install in 30 seconds</a>
+            <a class="btn btn-secondary" href="#roadmap" data-i18n="ctaRoadmap">See the roadmap</a>
+            <a class="btn btn-text" href="https://scale-os.hongmaple.top/" target="_blank" rel="noopener" data-i18n="ctaKb">Open knowledge base ↗</a>
+          </div>
+          <div class="metrics-row">
+            <div class="metric-chip"><div class="metric-value">10</div><div class="metric-label" data-i18n="metricPlatforms">Agent platforms</div></div>
+            <div class="metric-chip"><div class="metric-value">23+</div><div class="metric-label" data-i18n="metricAdapters">Adapters</div></div>
+            <div class="metric-chip"><div class="metric-value">2500+</div><div class="metric-label" data-i18n="metricTests">Verified tests</div></div>
+            <div class="metric-chip"><div class="metric-value">0</div><div class="metric-label" data-i18n="metricDeps">Build deps added</div></div>
+          </div>
+        </div>
+        <aside class="hero-terminal" aria-label="Quick start preview">
+          <div class="terminal-bar">
+            <span class="terminal-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="terminal-title">quickstart.sh</span>
+            <span class="terminal-tag mono">VERIFIED</span>
+          </div>
+          <div class="terminal-body">
+            <div><span class="t-comment"># 一条命令接入当前项目</span></div>
+            <div><span class="t-cmd">$</span> npx -y @hongmaple0820/scale-engine@latest install --dir .</div>
+            <br />
+            <div><span class="t-comment"># 打开工作台并跑一键验收</span></div>
+            <div><span class="t-cmd">$</span> npx -y @hongmaple0820/scale-engine@latest open --dir .</div>
+            <div><span class="t-cmd">$</span> npx -y @hongmaple0820/scale-engine@latest smoke --dir .</div>
+            <br />
+            <div><span class="t-ok">  ✓</span> <span class="t-dim">project detected · hosts selected</span></div>
+            <div><span class="t-ok">  ✓</span> <span class="t-dim">workflow initialized · gates compiled</span></div>
+            <div class="t-pass">PASS · governed loop ready · zh/en</div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section" id="install">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="sec-index">01 / INSTALL</span>
+            <h2 class="sec-title"><span class="hash" aria-hidden="true">§</span> <span data-i18n="installTitle">One command, guided install</span></h2>
+            <p class="sec-desc" data-i18n="installDesc">No global setup required. npx runs the latest CLI, detects your project, walks you through numbered choices with defaults and prints a plan before it writes anything.</p>
+          </div>
+        </div>
+        <div class="install-grid">
+          <div class="install-box">
+            <div class="install-tabs" role="tablist">
+              <button type="button" class="tab-btn is-active" data-install-tab="npx" data-i18n="tabNpx">npx (recommended)</button>
+              <button type="button" class="tab-btn" data-install-tab="global" data-i18n="tabGlobal">Global CLI</button>
+            </div>
+            <button id="copyInstallBtn" type="button" class="btn btn-primary btn-sm" data-i18n="copyBtn">Copy</button>
+            <pre id="installCode" class="code-block"></pre>
+          </div>
+          <div class="install-notes">
+            <h3 data-i18n="flowTitle">What the wizard does</h3>
+            <ol>
+              <li data-i18n="flow1">Shows a branded banner: version, author, author site, project site and license.</li>
+              <li data-i18n="flow2">Detects the project and asks you to pick hosts and a governance profile by number, with a clear default.</li>
+              <li data-i18n="flow3">Prints a plan summary — selected hosts, storage scope, hooks, whether to open Studio — before applying.</li>
+              <li data-i18n="flow4">Prints a result recap with succeeded / skipped / warning items and the exact next commands.</li>
+            </ol>
+            <p class="note mono" data-i18n="installJsonNote">CI or scripts: use --json / --yes. stdout is pure JSON with no banner or prompts.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="capabilities">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="sec-index">02 / CAPABILITIES</span>
+            <h2 class="sec-title"><span class="hash" aria-hidden="true">§</span> <span data-i18n="capTitle">A governance runtime, not a checklist</span></h2>
+            <p class="sec-desc" data-i18n="capDesc">Three engines make engineering standards executable and observable across 10 agent hosts through a single shared kernel.</p>
+          </div>
+        </div>
+        <div id="capGrid" class="cap-grid"></div>
+      </div>
+    </section>
+
+    <section class="section" id="learn">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="sec-index">03 / LEARN</span>
+            <h2 class="sec-title"><span class="hash" aria-hidden="true">§</span> <span data-i18n="learnTitle">教程与上手 / Tutorials</span></h2>
+            <p class="sec-desc" data-i18n="learnDesc">Three commands to a governed project, then go deeper. Every guide is copy-paste ready and works on the published CLI.</p>
+          </div>
+        </div>
+        <div class="learn-steps">
+          <div class="learn-step"><span class="learn-num mono">01</span><h3 data-i18n="learnStep1Title">安装接入 / Install</h3><p data-i18n="learnStep1Body">一条命令检测项目、选择宿主与治理强度，写入前先给你看计划摘要。</p><pre class="code-block code-block-sm">npx -y @hongmaple0820/scale-engine@latest install --dir .</pre></div>
+          <div class="learn-step"><span class="learn-num mono">02</span><h3 data-i18n="learnStep2Title">打开工作台 / Open Studio</h3><p data-i18n="learnStep2Body">在浏览器工作台里配置 Agent、模型与消息通道，实时看治理状态。</p><pre class="code-block code-block-sm">npx -y @hongmaple0820/scale-engine@latest open --dir .</pre></div>
+          <div class="learn-step"><span class="learn-num mono">03</span><h3 data-i18n="learnStep3Title">跑通闭环 / Run the loop</h3><p data-i18n="learnStep3Body">从一个需求走到可交付规格、计划、实现、验证与发版证据。</p><pre class="code-block code-block-sm">npx -y @hongmaple0820/scale-engine@latest smoke --dir .</pre></div>
+        </div>
+        <div id="learnDocs" class="learn-docs"></div>
+      </div>
+    </section>
+
+    <section class="section" id="roadmap">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="sec-index">04 / ROADMAP</span>
+            <h2 class="sec-title"><span class="hash" aria-hidden="true">§</span> <span data-i18n="roadmapTitle">更新路线图 / Roadmap</span></h2>
+            <p class="sec-desc" data-i18n="roadmapDesc">What is shipping now, what comes next and what is further out. A direction, not a contract — shipped work is recorded in the changelog, and statuses use text markers so they never depend on color alone.</p>
+          </div>
+          <div class="head-actions">
+            <span class="meta-tag mono"><span data-i18n="roadmapCurrent">CURRENT</span> <span data-version></span></span>
+            <span class="meta-tag mono"><span data-i18n="roadmapUpdated">UPDATED</span> <span data-release-date></span></span>
+            <a class="btn btn-secondary btn-sm" href="#doc/roadmap" data-open-doc="roadmap" data-i18n="roadmapRepoBtn">ROADMAP.md ↗</a>
+          </div>
+        </div>
+        <div id="roadmapList" class="roadmap"></div>
+        <p class="roadmap-note" data-i18n="roadmapNote">Source of truth: ROADMAP.md in the repository · Completed items are always written back to CHANGELOG.md.</p>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="changelog">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="sec-index">05 / CHANGELOG</span>
+            <h2 class="sec-title"><span class="hash" aria-hidden="true">§</span> <span data-i18n="changelogTitle">更新日志 / Changelog</span></h2>
+            <p class="sec-desc" data-i18n="changelogDesc">Every notable change in reverse chronological order, following Keep a Changelog. Versions align with package.json; full history lives in the repository.</p>
+          </div>
+          <div class="head-actions">
+            <a class="btn btn-secondary btn-sm" href="#doc/changelog" data-open-doc="changelog" data-i18n="changelogRepoBtn">CHANGELOG.md ↗</a>
+          </div>
+        </div>
+        <div id="changelogList" class="changelog-list"></div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="faq">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="sec-index">06 / FAQ</span>
+            <h2 class="sec-title"><span class="hash" aria-hidden="true">§</span> <span data-i18n="faqTitle">常见问题 / FAQ</span></h2>
+            <p class="sec-desc" data-i18n="faqDesc">The questions people ask before installing. Still open? The issue tracker answers faster than email.</p>
+          </div>
+        </div>
+        <div class="faq-list">
+          <details><summary data-i18n="faq1Q">SCALE Engine 到底是什么？ / What is it?</summary><p data-i18n="faq1A">一个可执行的 AI Agent 治理引擎：把探索、规划、实现、验证、评审、发版变成命令、门禁和证据文件，让你看得见 Agent 做了什么、跳过了什么、为什么能交付。它不是又一个 Agent 框架，而是套在 Agent 外面的交付规范与证据层。</p></details>
+          <details><summary data-i18n="faq2Q">需要 API Key 或联网吗？ / Do I need an API key?</summary><p data-i18n="faq2A">不需要。核心工作流、门禁、Shield 拦截与证据链全部本地运行、零密钥。记忆供应商、联网搜索、消息通道都是可选增强，按需接入，不装也能用主流程。</p></details>
+          <details><summary data-i18n="faq3Q">支持哪些 Agent 与平台？ / Which agents are supported?</summary><p data-i18n="faq3A">覆盖 Codex、Claude Code、Cursor、Gemini CLI、OpenCode、DSH、WorkBuddy 等 10 大平台，另有 20+ 适配器与统一共享内核。安装向导会检测你机器上已装的宿主，让你选要接入哪些。</p></details>
+          <details><summary data-i18n="faq4Q">会改我的项目文件吗？ / Will it modify my files?</summary><p data-i18n="faq4A">安装只写入明确生成的 `.scale/` 配置与治理文件，不碰你已有的源码；Git 治理不会自动提交你的改动。卸载默认保留个人记忆数据，摘除段落前先给清单，清除数据要二次确认。全程可 `--dry-run` 预览。</p></details>
+          <details><summary data-i18n="faq5Q">公司能用吗？协议怎么算？ / Can my company use it?</summary><p data-i18n="faq5A">可以，而且免费。发布的制品（npm 包、Release 整包、`dist/`、静态官网）任何用途免费含商业使用，无需申请。只有为商业目的 fork / 改造 / 再分发源码、发布闭源衍生品或提供收费托管白标服务，才需要书面商业源码授权，联系 2496155694@qq.com。</p></details>
+          <details><summary data-i18n="faq6Q">怎么更新和卸载？ / How do I update or uninstall?</summary><p data-i18n="faq6A">运行 `scale update` 会先显示「当前版本 → 最新版本」与将同步的内容，确认后再执行；`npx -y @hongmaple0820/scale-engine@latest uninstall` 先预览清单、默认保留你的记忆数据。CI 里用 `--yes` / `--json` 走纯 JSON 契约。</p></details>
+          <details><summary data-i18n="faq7Q">能离线或内网用吗？ / Offline or air-gapped?</summary><p data-i18n="faq7A">可以。核心工作流与门禁零外部依赖；GitHub Release 提供带校验和的离线整包。记忆、联网工具是可选增强，断网时不影响主流程。</p></details>
+          <details><summary data-i18n="faq8Q">从哪里开始学？ / Where do I start?</summary><p data-i18n="faq8A">按上面「教程」三步走完安装 → 工作台 → 验收闭环，再看快速开始与满血工作流文档。给编码 Agent 发「Agent 满血工作流接入」提示词，它会自检环境并给出安装计划与验证证据。</p></details>
+        </div>
+        <p class="faq-note" data-i18n="faqNote">没找到答案？在 GitHub Issues 提问，或通过上述作者渠道联系。</p>
+      </div>
+    </section>
+
+    <section class="section" id="guestbook">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="sec-index">07 / GUESTBOOK</span>
+            <h2 class="sec-title"><span class="hash" aria-hidden="true">§</span> <span data-i18n="gbTitle">留言板 / Guestbook</span></h2>
+            <p class="sec-desc" data-i18n="gbDesc">Messages are real GitHub issues in this repository, read live from the public GitHub API. Write one below — it opens a pre-filled GitHub issue composer, and after you publish there it appears here.</p>
+          </div>
+          <div class="head-actions">
+            <button id="guestbookRefresh" class="btn btn-secondary btn-sm" type="button" data-i18n="gbRefresh">Refresh</button>
+            <a class="btn btn-secondary btn-sm" href="https://github.com/hongmaple0820/scale-engine/issues?q=is%3Aissue+%22%5BGuestbook%5D%22" target="_blank" rel="noopener" data-i18n="gbOpenGithub">All messages on GitHub ↗</a>
+          </div>
+        </div>
+        <div class="gb-grid">
+          <div class="gb-board">
+            <div class="gb-board-head mono"><span data-i18n="gbBoardTag">[ GUESTBOOK · GITHUB ISSUES ]</span><span id="guestbookCount"></span></div>
+            <div id="guestbookList" class="gb-list" aria-live="polite"></div>
+          </div>
+          <form id="guestbookForm" class="gb-form" novalidate>
+            <p class="res-tag mono" data-i18n="gbFormTag">[ WRITE A MESSAGE ]</p>
+            <h3 data-i18n="gbFormTitle">Leave a message</h3>
+            <label class="gb-field" for="gbName"><span data-i18n="gbFormName">Name (optional)</span><input id="gbName" name="name" type="text" maxlength="40" autocomplete="nickname" data-i18n-placeholder="gbNamePh" /></label>
+            <label class="gb-field" for="gbMessage"><span data-i18n="gbFormMessage">Message</span><textarea id="gbMessage" name="message" rows="4" maxlength="600" required data-i18n-placeholder="gbMessagePh"></textarea></label>
+            <button id="guestbookSubmit" class="btn btn-primary btn-sm" type="submit" data-i18n="gbSubmit">Continue on GitHub ↗</button>
+            <p id="guestbookHint" class="gb-hint" data-i18n="gbFormNote">Posting opens the GitHub issue composer pre-filled with your message; press Submit there to publish. Messages live in repository issues and are not stored on this page.</p>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-alt" id="community">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="sec-index">08 / COMMUNITY</span>
+            <h2 class="sec-title"><span class="hash" aria-hidden="true">§</span> <span data-i18n="communityTitle">社区 / Community</span></h2>
+            <p class="sec-desc" data-i18n="communityDesc">License, author, knowledge base, more products, sponsorship and community — every off-code question lives here. Published artifacts are free for any purpose including commercial use.</p>
+          </div>
+        </div>
+        <div class="community-grid">
+          <article class="info-card info-card-feature">
+            <p class="res-tag mono" data-i18n="licTag">[ LICENSE · COMMUNITY v2.0 ]</p>
+            <h3 data-i18n="licTitle">SCALE Engine Community License v2.0</h3>
+            <div class="license-split">
+              <div class="license-block">
+                <span class="license-block-tag mono" data-i18n="licFreeTag">FREE · NO APPLICATION</span>
+                <p data-i18n="licFreeBody">Use the published artifacts — npm packages, GitHub Release bundles, <span class="mono">dist/</span> output and the static website — for anything, commercially or not. No application, no fee.</p>
+              </div>
+              <div class="license-block">
+                <span class="license-block-tag mono" data-i18n="licPaidTag">PAID · SOURCE ONLY</span>
+                <p data-i18n="licPaidBody">Commercial use of the Source Code — forking, modifying or redistributing it, shipping a closed-source derivative, or offering a paid hosted or white-labelled service — needs a written license from the author.</p>
+              </div>
+            </div>
+            <p class="license-note" data-i18n="licNote">Attribution is required either way; you may not sell a product whose main purpose is to replace SCALE Engine.</p>
+            <a class="btn btn-secondary btn-sm" href="#doc/license" data-open-doc="license" data-i18n="licBtn">Read full LICENSE ↗</a>
+          </article>
+
+          <article class="info-card">
+            <p class="res-tag mono" data-i18n="authorTag">[ AUTHOR ]</p>
+            <h3 data-i18n="authorTitle">鸿枫 / hongmaple</h3>
+            <div class="contact-list">
+              <div class="contact-item"><div class="contact-label" data-i18n="contactEmail">Email</div><div class="contact-value"><a href="mailto:2496155694@qq.com">2496155694@qq.com</a></div></div>
+              <div class="contact-item"><div class="contact-label" data-i18n="contactSite">Author website</div><div class="contact-value"><a href="https://scale-os.hongmaple.top/" target="_blank" rel="noopener">scale-os.hongmaple.top ↗</a></div></div>
+              <div class="contact-item"><div class="contact-label">WeChat / QQ</div><div class="contact-value">mapleCx330 · 2496155694</div></div>
+              <div class="contact-item"><div class="contact-label" data-i18n="contactGroup">QQ group (technical only)</div><div class="contact-value">628043364</div></div>
+              <div class="contact-item"><div class="contact-label">X / Bilibili</div><div class="contact-value"><a href="https://x.com/hongmaple0820" target="_blank" rel="noopener">@hongmaple0820</a> · <a href="https://space.bilibili.com/435181713" target="_blank" rel="noopener">B站 ↗</a></div></div>
+            </div>
+          </article>
+
+          <article class="info-card info-card-feature">
+            <p class="res-tag mono" data-i18n="kbTag">[ KNOWLEDGE BASE · PUBLIC ]</p>
+            <h3 data-i18n="kbTitle">Agent engineering, in the open</h3>
+            <p data-i18n="kbDesc">Field notes on agent governance, delivery practice, memory and context strategy, evaluation and open-source picks — distilled from this project.</p>
+            <a class="btn btn-primary btn-sm" href="https://scale-os.hongmaple.top/" target="_blank" rel="noopener" data-i18n="kbBtn">Open knowledge base ↗</a>
+            <ul class="product-list mono">
+              <li><a href="https://github.com/hongmaple0820/memloom" target="_blank" rel="noopener"><span>MEM</span> Memloom · memory OS ↗</a></li>
+              <li><a href="https://github.com/hongmaple0820/magpie-plugin-pack" target="_blank" rel="noopener"><span>MAG</span> Magpie Plugin Pack ↗</a></li>
+              <li><a href="https://github.com/hongmaple0820/dsh-plugin-pack" target="_blank" rel="noopener"><span>DSH</span> DSH Plugin Pack ↗</a></li>
+              <li><a href="https://github.com/hongmaple0820/maple-strike" target="_blank" rel="noopener"><span>STK</span> MapleStrike · browser game ↗</a></li>
+            </ul>
+          </article>
+
+          <article class="info-card">
+            <p class="res-tag mono" data-i18n="supportTag">[ VOLUNTARY ]</p>
+            <h3 data-i18n="supportTitle">Voluntary sponsorship & community</h3>
+            <p data-i18n="supportDesc">If SCALE Engine saved you time, a voluntary sponsorship funds maintenance, tests and community support. Sponsorship is optional and never changes license terms. The WeChat group is for technical exchange only — commercial licensing goes through email or the author's channels.</p>
+            <div class="qr-grid">
+              <div class="qr-box">
+                <img class="qr-zoomable" src="./assets/wxPay.jpg" data-fallback-src="https://raw.githubusercontent.com/hongmaple0820/scale-engine/master/docs/assets/wxPay.jpg" alt="WeChat Pay sponsorship" width="120" />
+                <div class="qr-caption" data-i18n="qrWechat">WeChat Pay</div>
+              </div>
+              <div class="qr-box">
+                <img class="qr-zoomable" src="./assets/zfb.jpg" data-fallback-src="https://raw.githubusercontent.com/hongmaple0820/scale-engine/master/docs/assets/zfb.jpg" alt="Alipay sponsorship" width="120" />
+                <div class="qr-caption" data-i18n="qrAlipay">Alipay</div>
+              </div>
+              <div class="qr-box">
+                <img class="qr-zoomable" src="./assets/wechat-public.jpg" data-fallback-src="https://raw.githubusercontent.com/hongmaple0820/scale-engine/master/docs/assets/wechat-public.jpg" alt="WeChat Official Account: 鸿枫技术栈" width="120" />
+                <div class="qr-caption" data-i18n="qrWxmp">WeChat: 鸿枫技术栈</div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 图片点击放大灯箱：二维码缩略图 120px 扫不出，点击看原图 -->
+  <div id="qrLightbox" class="lightbox-backdrop" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="lightboxCaption">
+    <div class="lightbox-dialog">
+      <button id="lightboxClose" type="button" class="icon-btn lightbox-close" aria-label="Close">✕</button>
+      <img id="lightboxImg" src="" alt="" />
+      <div id="lightboxCaption" class="qr-caption"></div>
+    </div>
+  </div>
+
+  <!-- 站内文档阅读器：预渲染数据来自 docs/pages/*.js，深链 #doc/<slug> -->
+  <div id="docViewer" class="doc-viewer" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="docTitle">
+    <div class="doc-viewer-dialog">
+      <aside class="doc-sidebar" aria-label="Documentation">
+        <div class="doc-side-head">
+          <span class="doc-side-tag mono" data-i18n="docNavTag">[ DOCS · IN-SITE ]</span>
+          <strong data-i18n="docNavTitle">Documentation</strong>
+        </div>
+        <nav id="docNav" class="doc-nav"></nav>
+      </aside>
+      <div class="doc-main">
+        <div class="doc-toolbar">
+          <div class="doc-meta">
+            <span id="docFile" class="doc-file mono"></span>
+            <h2 id="docTitle" class="doc-title"></h2>
+          </div>
+          <div class="doc-tools">
+            <a id="docSource" class="btn btn-secondary btn-sm" href="https://github.com/hongmaple0820/scale-engine" target="_blank" rel="noopener" data-i18n="docSource">Source on GitHub ↗</a>
+            <button id="docViewerClose" type="button" class="icon-btn" data-i18n-aria-label="docClose" aria-label="Close reader">✕</button>
+          </div>
+        </div>
+        <div id="docBody" class="doc-body" tabindex="0"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div id="sitePulse" class="site-pulse" role="group" aria-label="Site traffic statistics" data-i18n-aria-label="pulseAria">
+        <span class="pulse-tag mono" data-i18n="pulseTag">[ SITE PULSE · VERCCOUNT ]</span>
+        <div class="pulse-stats">
+          <span class="pulse-stat"><span class="pulse-label" data-i18n="pulsePage">Page views</span><span id="vercount_value_page_pv" class="pulse-value mono">—</span></span>
+          <span class="pulse-stat"><span class="pulse-label" data-i18n="pulseVisits">Total visits</span><span id="vercount_value_site_pv" class="pulse-value mono">—</span></span>
+          <span class="pulse-stat"><span class="pulse-label" data-i18n="pulseVisitors">Visitors</span><span id="vercount_value_site_uv" class="pulse-value mono">—</span></span>
+        </div>
+        <a class="pulse-src" href="https://vercount.one/" target="_blank" rel="noopener" data-i18n="pulseSrc">Stats by Vercount ↗</a>
+      </div>
+      <div class="footer-inner">
+        <div><strong>SCALE Engine</strong> · <span data-i18n="footerText">Community License v2.0 (artifacts free, commercial use included) · by 鸿枫 (hongmaple)</span></div>
+        <div class="footer-links">
+          <a href="https://scale-os.hongmaple.top/" target="_blank" rel="noopener" data-i18n="footerMore">More products ↗</a>
+          <a href="#roadmap" data-i18n="footerRoadmap">Roadmap</a>
+          <a href="#changelog" data-i18n="footerChangelog">Changelog</a>
+          <a href="#guestbook" data-i18n="footerGuestbook">Guestbook</a>
+          <a href="https://github.com/hongmaple0820/scale-engine" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://gitee.com/hongmaple/scale-engine" target="_blank" rel="noopener">Gitee</a>
+          <a href="#doc/license" data-open-doc="license">LICENSE</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./releases.js?v=20261215a"></script>
+  <script src="./site.js?v=20261215c"></script>
+</body>
+</html>

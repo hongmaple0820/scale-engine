@@ -1,0 +1,233 @@
+/*
+ * 官网版本 / 路线图 / 更新日志的单一数据源。
+ * 与 ROADMAP.md、CHANGELOG.md、package.json 保持一致：
+ *  - current 必须等于根 package.json 的 version（官网用 [data-version] 绑定展示）。
+ *  - 每条路线图与日志都同时提供 zh / en 文案，两侧键集合完全相等。
+ *  - 每条 changelog 必须带 version；其中一条必须等于 current，供发版硬校验比对。
+ *  - 状态用文本符号表达，不依赖颜色（released / active / planned）。
+ */
+window.SCALE_RELEASES = {
+  product: 'SCALE Engine',
+  current: '0.59.0',
+  lastUpdated: '2026-12-15',
+  roadmap: {
+    now: [
+      {
+        id: 'install-first-mile',
+        status: 'active',
+        zh: {
+          title: '交互式安装 / 更新 / 卸载体验升级',
+          desc: '无参数入口与 install / update / uninstall 统一品牌横幅（版本、一句话价值、作者、作者官网、项目官网、协议）、编号步骤、默认项标记、执行前计划摘要与结果总结；非 TTY / --yes / --json 保持纯 JSON 契约。',
+        },
+        en: {
+          title: 'Interactive install / update / uninstall upgrade',
+          desc: 'The no-arg entry plus install / update / uninstall share one branded banner (version, one-line value, author, author site, project site, license), numbered steps, default markers, a plan summary and a result recap; non-TTY / --yes / --json stay pure JSON.',
+        },
+      },
+      {
+        id: 'site-roadmap',
+        status: 'active',
+        zh: {
+          title: '官网路线图与更新日志',
+          desc: '官网新增 #roadmap 与 #changelog 章节并进入顶部导航，版本、路线图与日志数据集中在 docs/releases.js，当前版本通过 [data-version] 与 package.json 绑定，中英双语与深浅主题一致。',
+        },
+        en: {
+          title: 'Website roadmap & changelog',
+          desc: 'New #roadmap and #changelog sections linked from the top navigation; versions, roadmap and log data live in docs/releases.js, the current version binds to package.json via [data-version], with matching zh/en copy and light/dark themes.',
+        },
+      },
+      {
+        id: 'studio-v6',
+        status: 'released',
+        zh: {
+          title: 'Unified Studio v6 与三引擎闭环',
+          desc: '单文件 Preact Studio v6、多宿主原生插件包、Shield 拦截 / Orchestrator 编排 / Cortex 进化三引擎，以及可验证、可复盘的交付门禁已随 v0.59.0 发布。',
+        },
+        en: {
+          title: 'Unified Studio v6 & the three-engine loop',
+          desc: 'Single-file Preact Studio v6, multi-host native plugin bundles, the Shield / Orchestrator / Cortex engines and verifiable, replayable delivery gates shipped in v0.59.0.',
+        },
+      },
+    ],
+    next: [
+      {
+        id: 'install-observability',
+        status: 'planned',
+        zh: {
+          title: '安装第一公里可观测性',
+          desc: 'doctor 覆盖 Node 版本、原生绑定 ABI、宿主配置备份与更新源连通性，给出可操作的修复建议，让首次安装失败一眼可见原因。',
+        },
+        en: {
+          title: 'First-mile install observability',
+          desc: 'doctor covers Node version, native binding ABI, host config backups and update-source reachability with actionable fixes, so a failed first install explains itself.',
+        },
+      },
+      {
+        id: 'verification-depth',
+        status: 'planned',
+        zh: {
+          title: '验证深度自动化',
+          desc: '把 EARS+ 验收条款编译为可执行检查，持续检测 spec 与代码漂移，并把金数据集评测纳入 CI。',
+        },
+        en: {
+          title: 'Verification depth automation',
+          desc: 'Compile EARS+ acceptance clauses into executable checks, continuously detect spec/code drift and bring golden-dataset evals into CI.',
+        },
+      },
+      {
+        id: 'changelog-automation',
+        status: 'planned',
+        zh: {
+          title: '更新日志自动化',
+          desc: '发版脚本从提交记录生成 CHANGELOG 草稿，并在发布前校验版本号与 package.json 及官网 releases.js 三方一致。',
+        },
+        en: {
+          title: 'Changelog automation',
+          desc: 'The release script drafts CHANGELOG entries from commits and verifies version parity across package.json and the website releases.js before publishing.',
+        },
+      },
+    ],
+    later: [
+      {
+        id: 'platform-plugins',
+        status: 'planned',
+        zh: {
+          title: '更多 Agent 宿主与渠道适配',
+          desc: '跟随主流 AI 编程宿主的插件规范变化，持续收敛 10+ 平台的共享内核与离线 ZIP 发布链路。',
+        },
+        en: {
+          title: 'More agent hosts & channels',
+          desc: 'Track plugin-spec changes across major AI coding hosts while converging the shared kernel and offline ZIP release pipeline for 10+ platforms.',
+        },
+      },
+      {
+        id: 'visual-roadmap',
+        status: 'planned',
+        zh: {
+          title: '可视化路线图与里程碑同步',
+          desc: '官网支持按状态筛选路线图条目，并与 GitHub Milestones 建立只读同步。',
+        },
+        en: {
+          title: 'Filterable roadmap & milestone sync',
+          desc: 'Filter roadmap items by status on the site and mirror GitHub Milestones read-only.',
+        },
+      },
+      {
+        id: 'governance-roi',
+        status: 'planned',
+        zh: {
+          title: '治理 ROI 度量',
+          desc: '用运行时证据量化门禁、审查与进化引擎拦截的问题与节省的时间，让治理投入可被看见。',
+        },
+        en: {
+          title: 'Governance ROI metrics',
+          desc: 'Quantify the issues gates, reviews and evolution engines catch and the time they save from runtime evidence, so governance value becomes visible.',
+        },
+      },
+    ],
+  },
+  changelog: [
+    {
+      version: 'Unreleased',
+      date: '2026-12-15',
+      zh: {
+        tag: '进行中',
+        added: [
+          '官网新增站内文档中心（#doc/<slug>）：教程、指南、README、ROADMAP、CHANGELOG 与 LICENSE 由零依赖渲染器预渲染为静态页，支持侧栏目录、代码复制、图片放大与深链直达，不再跳转 GitHub 阅读。',
+          '官网新增真实在线留言板（#guestbook）：留言来自仓库 GitHub Issues 的 [Guestbook] 条目并实时读取，表单提交打开预填内容的 GitHub new-issue 页面，含加载 / 空 / 失败降级三态。',
+          '官网页脚新增「站点脉搏」浏览量条（本页浏览 / 全站访问 / 访客数）：由 Vercount（兼容不蒜子 span id）真实计数，异步加载并在主端点失败时回退国内端点，两端均不可达则保留「—」并标注不可用。',
+          '官网新增「更新路线图（#roadmap）」与「更新日志（#changelog）」章节并进入顶部导航；版本、路线图与日志数据集中在 docs/releases.js，当前版本通过 [data-version] 与 package.json 绑定。',
+          '交互式 CLI 新增统一品牌横幅（版本、作者「鸿枫 / hongmaple」、作者官网、项目官网、协议）与编号步骤：无参数入口、install / update / uninstall 共享同一版式。',
+          '新增交互式安装计划摘要与结果总结、更新前「当前版本 → 最新版本」预览、卸载预览（默认保留个人记忆数据，清除需二次确认）。',
+        ],
+        changed: [
+          'docs:health 的 site-release-sync 扩展校验站内文档清单与页面是否过期、#doc/<slug> 与 data-open-doc 是否指向合法 slug、留言板章节与 DOM / i18n 契约、浏览量计数节点与 Vercount 主备端点；新增 docs:pages 并接入 build 链。',
+          '非 TTY / --yes / --json 下 stdout 保持可直接 JSON.parse 的纯 JSON，交互提示只走 TTY 分支；支持 NO_COLOR 与文本状态符号，Ctrl+C 取消返回可判断退出码。',
+        ],
+        fixed: [
+          '修复官网缺少路线图 / 更新日志入口、CHANGELOG.md 指向的 ROADMAP.md 不存在的问题。',
+        ],
+      },
+      en: {
+        tag: 'In progress',
+        added: [
+          'Added an in-site documentation center (#doc/<slug>): tutorials, guides, README, ROADMAP, CHANGELOG and LICENSE are pre-rendered by a zero-dependency renderer into static pages with a sidebar, code copy, image zoom and deep links — no more bouncing out to GitHub to read.',
+          'Added a real guestbook (#guestbook): entries are live GitHub Issues prefixed [Guestbook] in this repository, and the form opens a pre-filled GitHub new-issue page; loading, empty and error fallback states are covered.',
+          'Added a “Site Pulse” traffic strip in the website footer (page views / total visits / visitors): real counts from Vercount (busuanzi-compatible span ids), loaded asynchronously with a China-endpoint fallback and a neutral dash plus unavailable note when both fail.',
+          'The website gains Roadmap (#roadmap) and Changelog (#changelog) sections linked from the top navigation; versions, roadmap and log data live in docs/releases.js and the current version binds to package.json via [data-version].',
+          'The interactive CLI gains one unified branded banner (version, author 鸿枫 / hongmaple, author site, project site, license) and numbered steps: the no-arg entry and install / update / uninstall share the same layout.',
+          'Added an install plan summary and result recap, a current → latest preview before updating, and an uninstall preview that keeps personal memory data by default with double confirmation to purge.',
+        ],
+        changed: [
+          'docs:health site-release-sync now also blocks stale in-site doc manifests/pages, unknown #doc/<slug> and data-open-doc slugs, missing guestbook anchors or DOM/i18n contracts, missing traffic counter ids and Vercount primary/fallback endpoints; docs:pages is wired into the build chain.',
+          'On non-TTY / --yes / --json, stdout stays pure parseable JSON with prompts only on the TTY branch; NO_COLOR and text status markers are respected and Ctrl+C returns a distinguishable exit code.',
+        ],
+        fixed: [
+          'Fixed the missing roadmap / changelog entry points on the website and the dangling ROADMAP.md link in CHANGELOG.md.',
+        ],
+      },
+    },
+    {
+      version: '0.59.0',
+      date: '2026-12-15',
+      zh: {
+        tag: '当前版本',
+        added: [
+          '交付 Unified SCALE Studio v6 与 SEP-1865 MCP App：单文件 Preact Studio、多宿主原生插件包、6 步引导与多 IM 扫码接入、多工作区隔离、Command Center 自愈接口与无 Mock E2E。',
+          '新增 pstack Prompt Engine 与 CLI 原语（align / reframe / sharpen / bro / arena、rules audit），压缩常驻上下文 Token。',
+          '新增 10 平台共享内核插件架构、跨平台一键发版脚本，以及确定性的 Token、差量审查、取证诊断与 Git 卫生引擎套件。',
+        ],
+        changed: [
+          '模块化 Dashboard 后端路由，拆分 src/dashboard/routes/*；SQLite FTS5/BM25 与 CJK 双字索引提升检索质量。',
+        ],
+        fixed: [
+          '统一 14 个 Agent Adapter 并修复合并钩子丢弃次要条目的问题；移除废弃的 legacy dashboard 视图与重复根锁文件。',
+        ],
+      },
+      en: {
+        tag: 'Current',
+        added: [
+          'Delivered Unified SCALE Studio v6 and the SEP-1865 MCP App: single-file Preact Studio, multi-host native plugin bundles, six-step onboarding, multi-IM QR enrollment, workspace isolation, a self-healing Command Center and mock-free E2E.',
+          'Added the pstack Prompt Engine and CLI primitives (align / reframe / sharpen / bro / arena, rules audit) to shrink always-on context tokens.',
+          'Added a 10-platform shared-kernel plugin architecture, cross-platform one-click release scripts, and deterministic token, delta-review, forensic-diagnosis and Git-hygiene engines.',
+        ],
+        changed: [
+          'Modularized the Dashboard backend into src/dashboard/routes/*; SQLite FTS5/BM25 with CJK bigram indexing improves retrieval quality.',
+        ],
+        fixed: [
+          'Unified 14 agent adapters and fixed secondary-hook loss during merge; removed the retired legacy dashboard views and duplicate root lockfiles.',
+        ],
+      },
+    },
+    {
+      version: '0.58.0',
+      date: '2026-11-03',
+      zh: {
+        tag: '稳定版',
+        added: [
+          '受治理动作平台 v2：以媒体为首个域，落地动作目录、异步 create → run → wait、审批与预算、成本账本、多规格导出与 DSH 卡片。',
+          '新增构建生成的发版清单（版本、提交、运行时、DSH 兼容性），通过 scale version --json 暴露。',
+        ],
+        changed: [
+          'Dashboard 默认只绑定回环地址；远程绑定需要显式 host 设置。标签发布改为匹配 package.json 并运行完整 release:check。',
+        ],
+        fixed: [
+          '修正 FALLBACK_SCALE_ENGINE_VERSION 与 package.json 的漂移；生产依赖审计漏洞从 18 清零。',
+        ],
+      },
+      en: {
+        tag: 'Stable',
+        added: [
+          'Governed actions platform v2 with media as the first domain: action catalog, async create → run → wait, approvals and budgets, a cost ledger, multi-format export and DSH cards.',
+          'Added a build-generated release manifest (version, commit, runtime, DSH compatibility) exposed via scale version --json.',
+        ],
+        changed: [
+          'The Dashboard now binds to loopback by default; remote binding requires an explicit host setting. Tag publishing validates package.json and runs the full release:check.',
+        ],
+        fixed: [
+          'Corrected FALLBACK_SCALE_ENGINE_VERSION drift from package.json and cleared production-dependency audit findings from 18 to zero.',
+        ],
+      },
+    },
+  ],
+}

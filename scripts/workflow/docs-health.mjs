@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { checkSiteSync } from '../release/check-site-sync.mjs'
 
 const DEFAULT_CORE_DOCS = [
   'README.md',
@@ -386,6 +387,87 @@ function checkMarkdownLinkHealth(root) {
   return { id: 'markdown-link-health', failures, detail: { documents: files.length, links } }
 }
 
+function checkCliCommandContract(root) {
+  const failures = []
+  const detail = { cliCommands: 0, documents: 0, usedCommands: 0 }
+  const fail = message => failures.push({ id: 'cli-command-contract', message })
+
+  const cliPath = join(root, 'src', 'api', 'cli.ts')
+  if (!existsSync(cliPath)) {
+    fail('src/api/cli.ts is missing; cannot verify documented commands')
+    return { id: 'cli-command-contract', failures, detail }
+  }
+  const cliText = readText(cliPath)
+  const commands = new Set()
+  const commandPattern = /^ {4}'?([a-zA-Z][a-zA-Z0-9-]*)'?: (?:lazy\(|defineCommand\()/gm
+  let commandMatch
+  while ((commandMatch = commandPattern.exec(cliText))) commands.add(commandMatch[1])
+  detail.cliCommands = commands.size
+  if (!commands.size) {
+    fail('no top-level commands found in src/api/cli.ts')
+    return { id: 'cli-command-contract', failures, detail }
+  }
+
+  const documents = [
+    'README.md',
+    'README.en.md',
+    'docs/guides/GETTING_STARTED.md',
+    'docs/guides/LEARNING_PATH.md',
+  ]
+  const startDir = join(root, 'docs', 'start')
+  if (existsSync(startDir)) {
+    for (const entry of readdirSync(startDir, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.endsWith('.md')) documents.push(`docs/start/${entry.name}`)
+    }
+  }
+
+  const used = new Set()
+  let requiredMajor = 0
+  let requiredMinor = 0
+  try {
+    const engines = JSON.parse(readText(join(root, 'package.json'))).engines?.node ?? ''
+    const parsed = /(\d+)\.(\d+)/.exec(engines)
+    if (parsed) {
+      requiredMajor = Number(parsed[1])
+      requiredMinor = Number(parsed[2])
+    }
+  } catch { /* version check is skipped when engines cannot be parsed */ }
+
+  for (const relPath of documents) {
+    const path = join(root, relPath)
+    if (!existsSync(path)) continue
+    detail.documents += 1
+    const text = readText(path)
+    // 只检查代码块里的命令：正文里的反例（"没有 scale xxx"）不应算作用法。
+    const blocks = Array.from(text.matchAll(/```[^\n]*\n([\s\S]*?)```/g), match => match[1])
+    for (const block of blocks) {
+      for (const match of block.matchAll(/\bscale[ \t]+([a-z][a-z0-9-]*)\b/g)) used.add(match[1])
+    }
+    for (const match of text.matchAll(/Node\.js[ \t]+(\d+)(?:\.(\d+))?\+/gi)) {
+      const major = Number(match[1])
+      const minor = Number(match[2] ?? 0)
+      if (requiredMajor && (major < requiredMajor || (major === requiredMajor && minor < requiredMinor))) {
+        failures.push({
+          id: 'cli-command-contract',
+          file: relPath,
+          message: `documented Node.js ${match[1]}+ is below package.json engines.node minimum ${requiredMajor}.${requiredMinor}`,
+        })
+      }
+    }
+  }
+
+  detail.usedCommands = used.size
+  for (const name of used) {
+    if (!commands.has(name)) {
+      failures.push({
+        id: 'cli-command-contract',
+        message: `documented command "scale ${name}" is not registered in src/api/cli.ts`,
+      })
+    }
+  }
+  return { id: 'cli-command-contract', failures, detail }
+}
+
 const CHECKS = new Map([
   ['source-doc-health', checkSourceDocHealth],
   ['config-health', checkConfigHealth],
@@ -393,6 +475,8 @@ const CHECKS = new Map([
   ['root-artifact-placement', checkRootArtifactPlacement],
   ['changed-file-size-policy', checkChangedFileSizePolicy],
   ['markdown-link-health', checkMarkdownLinkHealth],
+  ['site-release-sync', checkSiteSync],
+  ['cli-command-contract', checkCliCommandContract],
 ])
 
 export function runDocsHealth(options = {}) {

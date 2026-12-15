@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 260" width="960" height="260" role="img" aria-labelledby="title desc">
+  <title id="title">SCALE Engine 治理闭环</title>
+  <desc id="desc">define 到 ship 的六个阶段，以及支撑它们的门禁、三引擎与证据回流。</desc>
+  <rect width="960" height="260" rx="14" fill="#fbfaf7" stroke="#d8d3c7"/>
+  <text x="28" y="38" font-family="system-ui,-apple-system,'Microsoft YaHei',sans-serif" font-size="16" font-weight="700" fill="#2c2a26">SCALE ENGINE · 治理闭环</text>
+  <text x="932" y="38" text-anchor="end" font-family="ui-monospace,Consolas,monospace" font-size="12" fill="#7a746a">define → plan → build → verify → review → ship</text>
+
+  <g font-family="ui-monospace,Consolas,monospace" font-size="13" fill="#2c2a26">
+    <g>
+      <rect x="28" y="72" width="132" height="62" rx="9" fill="#ffffff" stroke="#9a958a"/>
+      <text x="94" y="99" text-anchor="middle" font-weight="700">define</text>
+      <text x="94" y="119" text-anchor="middle" font-size="11" fill="#6d675e">规格 · 歧义评分</text>
+    </g>
+    <path d="M164 103 L184 103" stroke="#8a8478" stroke-width="2" marker-end="url(#arrow)"/>
+    <g>
+      <rect x="188" y="72" width="132" height="62" rx="9" fill="#ffffff" stroke="#9a958a"/>
+      <text x="254" y="99" text-anchor="middle" font-weight="700">plan</text>
+      <text x="254" y="119" text-anchor="middle" font-size="11" fill="#6d675e">计划 · 共识确认</text>
+    </g>
+    <path d="M324 103 L344 103" stroke="#8a8478" stroke-width="2" marker-end="url(#arrow)"/>
+    <g>
+      <rect x="348" y="72" width="132" height="62" rx="9" fill="#ffffff" stroke="#9a958a"/>
+      <text x="414" y="99" text-anchor="middle" font-weight="700">build</text>
+      <text x="414" y="119" text-anchor="middle" font-size="11" fill="#6d675e">任务 · 受控实现</text>
+    </g>
+    <path d="M484 103 L504 103" stroke="#8a8478" stroke-width="2" marker-end="url(#arrow)"/>
+    <g>
+      <rect x="508" y="72" width="132" height="62" rx="9" fill="#ffffff" stroke="#2f6b5f"/>
+      <text x="574" y="99" text-anchor="middle" font-weight="700" fill="#2f6b5f">verify</text>
+      <text x="574" y="119" text-anchor="middle" font-size="11" fill="#6d675e">门禁 · 证据落盘</text>
+    </g>
+    <path d="M644 103 L664 103" stroke="#8a8478" stroke-width="2" marker-end="url(#arrow)"/>
+    <g>
+      <rect x="668" y="72" width="132" height="62" rx="9" fill="#ffffff" stroke="#9a958a"/>
+      <text x="734" y="99" text-anchor="middle" font-weight="700">review</text>
+      <text x="734" y="119" text-anchor="middle" font-size="11" fill="#6d675e">差量审查 · 风险</text>
+    </g>
+    <path d="M804 103 L824 103" stroke="#8a8478" stroke-width="2" marker-end="url(#arrow)"/>
+    <g>
+      <rect x="828" y="72" width="104" height="62" rx="9" fill="#ffffff" stroke="#9a958a"/>
+      <text x="880" y="99" text-anchor="middle" font-weight="700">ship</text>
+      <text x="880" y="119" text-anchor="middle" font-size="11" fill="#6d675e">交付 · 复盘</text>
+    </g>
+  </g>
+
+  <path d="M880 138 L880 166 L480 166 L480 182" fill="none" stroke="#8a8478" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="490" y="161" font-family="ui-monospace,Consolas,monospace" font-size="11" fill="#6d675e">evidence → replay → evolve（下一次 define 的输入）</text>
+
+  <g font-family="system-ui,-apple-system,'Microsoft YaHei',sans-serif" font-size="12">
+    <rect x="28" y="196" width="292" height="42" rx="8" fill="#f2efe8" stroke="#d8d3c7"/>
+    <text x="44" y="222" fill="#2c2a26">门禁与证据：build · lint · test · security · review</text>
+    <rect x="334" y="196" width="292" height="42" rx="8" fill="#f2efe8" stroke="#d8d3c7"/>
+    <text x="350" y="222" fill="#2c2a26">三引擎：Shield · Orchestrator · Cortex</text>
+    <rect x="640" y="196" width="292" height="42" rx="8" fill="#f2efe8" stroke="#d8d3c7"/>
+    <text x="656" y="222" fill="#2c2a26">记忆与上下文：跨会话复用，不靠口头交接</text>
+  </g>
+
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#8a8478"/>
+    </marker>
+  </defs>
+</svg>

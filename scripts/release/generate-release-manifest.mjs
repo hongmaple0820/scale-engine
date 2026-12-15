@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { assertSiteSync } from './check-site-sync.mjs'
 
 const root = process.cwd()
 const readJson = path => JSON.parse(readFileSync(resolve(root, path), 'utf8'))
@@ -102,6 +103,8 @@ for (const readmePath of ['README.md', 'README.en.md']) {
 if (!readText('CHANGELOG.md').includes(`## ${version} -`)) {
   throw new Error(`CHANGELOG.md must contain a release section for ${version}`)
 }
+// 官网是发版面的一部分：版本、路线图、日志与 DOM/i18n 契约在此一并硬校验。
+assertSiteSync(root)
 
 const envSha = process.env.GITHUB_SHA?.trim() ?? ''
 const candidateSha = isFullGitSha(envSha) ? envSha : (git(['rev-parse', 'HEAD']) || readGitHeadSha(root))
