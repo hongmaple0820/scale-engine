@@ -134,14 +134,14 @@ window.SCALE_RELEASES = {
         tag: '进行中',
         added: [
           '官网新增站内文档中心（#doc/<slug>）：教程、指南、README、ROADMAP、CHANGELOG 与 LICENSE 由零依赖渲染器预渲染为静态页，支持侧栏目录、代码复制、图片放大与深链直达，不再跳转 GitHub 阅读。',
-          '官网新增真实在线留言板（#guestbook）：留言来自仓库 GitHub Issues 的 [Guestbook] 条目并实时读取，表单提交打开预填内容的 GitHub new-issue 页面，含加载 / 空 / 失败降级三态。',
+          '官网新增真实在线留言板（#guestbook）：同时聚合 GitHub 与 Gitee 两个仓库的 [Guestbook] Issues，合并倒序并标注来源与查看 issue 链接；GitHub 列表接口 403 限流时自动回退 Search API，单源失败时另一源照常展示并单独提示；表单可选发布到 GitHub（预填 new-issue）或 Gitee（说明需登录并先复制正文再打开新建页）。',
           '官网页脚新增「站点脉搏」浏览量条（本页浏览 / 全站访问 / 访客数）：由 Vercount（兼容不蒜子 span id）真实计数，异步加载并在主端点失败时回退国内端点，两端均不可达则保留「—」并标注不可用。',
           '官网新增「更新路线图（#roadmap）」与「更新日志（#changelog）」章节并进入顶部导航；版本、路线图与日志数据集中在 docs/releases.js，当前版本通过 [data-version] 与 package.json 绑定。',
           '交互式 CLI 新增统一品牌横幅（版本、作者「鸿枫 / hongmaple」、作者官网、项目官网、协议）与编号步骤：无参数入口、install / update / uninstall 共享同一版式。',
           '新增交互式安装计划摘要与结果总结、更新前「当前版本 → 最新版本」预览、卸载预览（默认保留个人记忆数据，清除需二次确认）。',
         ],
         changed: [
-          'docs:health 的 site-release-sync 扩展校验站内文档清单与页面是否过期、#doc/<slug> 与 data-open-doc 是否指向合法 slug、留言板章节与 DOM / i18n 契约、浏览量计数节点与 Vercount 主备端点；新增 docs:pages 并接入 build 链。',
+          'docs:health 的 site-release-sync 扩展校验站内文档清单与页面是否过期、#doc/<slug> 与 data-open-doc 是否指向合法 slug、留言板章节与 DOM / i18n 契约、浏览量计数节点与 Vercount 主备端点、GitHub / Gitee 留言端点与仓库选择器；新增 docs:pages 并接入 build 链。',
           '非 TTY / --yes / --json 下 stdout 保持可直接 JSON.parse 的纯 JSON，交互提示只走 TTY 分支；支持 NO_COLOR 与文本状态符号，Ctrl+C 取消返回可判断退出码。',
         ],
         fixed: [
@@ -152,14 +152,14 @@ window.SCALE_RELEASES = {
         tag: 'In progress',
         added: [
           'Added an in-site documentation center (#doc/<slug>): tutorials, guides, README, ROADMAP, CHANGELOG and LICENSE are pre-rendered by a zero-dependency renderer into static pages with a sidebar, code copy, image zoom and deep links — no more bouncing out to GitHub to read.',
-          'Added a real guestbook (#guestbook): entries are live GitHub Issues prefixed [Guestbook] in this repository, and the form opens a pre-filled GitHub new-issue page; loading, empty and error fallback states are covered.',
+          'Added a real guestbook (#guestbook) that aggregates [Guestbook] issues from both GitHub and Gitee, merges them newest-first with a source badge and issue link; GitHub list rate limits fall back to the Search API, and a single failing source shows the other with its own notice; the form targets GitHub (pre-filled composer) or Gitee (explains sign-in, copies the body and opens the new-issue page).',
           'Added a “Site Pulse” traffic strip in the website footer (page views / total visits / visitors): real counts from Vercount (busuanzi-compatible span ids), loaded asynchronously with a China-endpoint fallback and a neutral dash plus unavailable note when both fail.',
           'The website gains Roadmap (#roadmap) and Changelog (#changelog) sections linked from the top navigation; versions, roadmap and log data live in docs/releases.js and the current version binds to package.json via [data-version].',
           'The interactive CLI gains one unified branded banner (version, author 鸿枫 / hongmaple, author site, project site, license) and numbered steps: the no-arg entry and install / update / uninstall share the same layout.',
           'Added an install plan summary and result recap, a current → latest preview before updating, and an uninstall preview that keeps personal memory data by default with double confirmation to purge.',
         ],
         changed: [
-          'docs:health site-release-sync now also blocks stale in-site doc manifests/pages, unknown #doc/<slug> and data-open-doc slugs, missing guestbook anchors or DOM/i18n contracts, missing traffic counter ids and Vercount primary/fallback endpoints; docs:pages is wired into the build chain.',
+          'docs:health site-release-sync now also blocks stale in-site doc manifests/pages, unknown #doc/<slug> and data-open-doc slugs, missing guestbook anchors or DOM/i18n contracts, missing traffic counter ids and Vercount primary/fallback endpoints, missing GitHub / Gitee guestbook endpoints or the repository selector; docs:pages is wired into the build chain.',
           'On non-TTY / --yes / --json, stdout stays pure parseable JSON with prompts only on the TTY branch; NO_COLOR and text status markers are respected and Ctrl+C returns a distinguishable exit code.',
         ],
         fixed: [

@@ -339,6 +339,16 @@ body.doc-open { overflow: hidden; }
 .gb-field [aria-invalid="true"] { border-color: var(--warn); }
 .gb-hint { font-size: 0.76rem; color: var(--ink-faint); margin: 10px 0 0; line-height: 1.55; }
 .gb-hint.is-error { color: var(--warn); }
+.gb-warn { margin: 12px 0 0; padding: 9px 11px; border: 1px dashed var(--warn); border-radius: 8px; color: var(--warn); font-size: 0.7rem; line-height: 1.5; }
+.gb-source { display: inline-flex; align-items: center; padding: 1px 7px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.62rem; letter-spacing: 0.06em; color: var(--ink-soft); background: var(--paper-2); }
+.gb-source-gitee { color: var(--accent); border-color: var(--accent); }
+.gb-target { border: none; padding: 0; margin: 0 0 12px; }
+.gb-target legend { padding: 0; margin-bottom: 6px; font-size: 0.8rem; color: var(--ink-soft); }
+.gb-target-options { display: flex; gap: 8px; flex-wrap: wrap; }
+.gb-target-opt { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.8rem; color: var(--ink-soft); background: var(--paper-2); cursor: pointer; }
+.gb-target-opt input { accent-color: var(--accent); margin: 0; }
+.gb-target-opt.is-active { border-color: var(--accent); color: var(--ink); background: var(--paper); }
+.gb-target-opt:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 @media (max-width: 1120px) {
   /* 9 个导航项在中等宽度可能放不下：导航自身横向滚动，不把整页撑出横向滚动条。 */

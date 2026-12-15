@@ -35,6 +35,15 @@ const VERCCOUNT_ENDPOINTS = [
   'https://cn.vercount.one/js',
 ]
 
+// 留言板多仓库数据源：GitHub（列表接口限流时回退 Search API）与 Gitee 端点、Gitee 新建 issue 入口
+// 必须保留，任一被删都会让某个仓库的留言静默消失或无法提交。
+const GUESTBOOK_ENDPOINTS = [
+  'https://api.github.com/repos/hongmaple0820/scale-engine/issues?state=all&per_page=100&sort=created&direction=desc',
+  'https://api.github.com/search/issues?q=repo%3Ahongmaple0820%2Fscale-engine+is%3Aissue+in%3Atitle+%22%5BGuestbook%5D%22&per_page=100&sort=created&order=desc',
+  'https://gitee.com/api/v5/repos/hongmaple/scale-engine/issues?state=all&per_page=100&sort=created&direction=desc',
+  'https://gitee.com/hongmaple/scale-engine/issues/new',
+]
+
 function readText(root, relPath) {
   return readFileSync(join(root, relPath), 'utf8').replace(/^\uFEFF/, '')
 }
@@ -257,6 +266,12 @@ export function checkSiteSync(rootInput = process.cwd()) {
   }
   for (const endpoint of VERCCOUNT_ENDPOINTS) {
     if (!siteJs.includes(endpoint)) fail(`docs/site.js must load Vercount endpoint ${endpoint}`, 'docs/site.js')
+  }
+  for (const endpoint of GUESTBOOK_ENDPOINTS) {
+    if (!siteJs.includes(endpoint)) fail(`docs/site.js must query guestbook source ${endpoint}`, 'docs/site.js')
+  }
+  if (!html.includes('name="gbTarget"')) {
+    fail('docs/index.html must offer a guestbook repository selector (name="gbTarget")', 'docs/index.html')
   }
   for (const slug of collectQuotedStrings(html, /\bdata-open-doc\s*=\s*["']([^"']+)["']/g)) {
     if (docsReady && !docsSlugs.has(slug)) {

@@ -83,19 +83,25 @@
       docLoading: 'Loading document…', docMissing: 'This document is not in the in-site manifest. Open the source on GitHub instead.',
       docCopy: 'Copy code', docCopied: 'Copied ✓',
       gbTitle: 'Guestbook',
-      gbDesc: 'Messages are real GitHub issues in this repository, read live from the public GitHub API. Write one below — it opens a pre-filled GitHub issue composer, and after you publish there it appears here.',
-      gbRefresh: 'Refresh', gbOpenGithub: 'All messages on GitHub ↗',
-      gbBoardTag: '[ GUESTBOOK · GITHUB ISSUES ]',
-      gbLoading: 'Loading messages from GitHub…',
+      gbDesc: 'Messages are real issues from both the GitHub and Gitee repositories, read live from their public APIs. Write one below and it opens the composer for the repository you pick — after you publish there it appears here.',
+      gbRefresh: 'Refresh', gbOpenGithub: 'GitHub issues ↗', gbOpenGitee: 'Gitee issues ↗',
+      gbBoardTag: '[ GUESTBOOK · GITHUB + GITEE ISSUES ]',
+      gbLoading: 'Loading messages from GitHub and Gitee…',
       gbEmpty: 'No messages yet. Be the first to leave one.',
-      gbError: 'Could not load messages (offline, rate-limited or blocked). Open the guestbook on GitHub instead.',
+      gbError: 'Could not load messages from either repository (offline, rate-limited or blocked). Open the guestbook on GitHub or Gitee instead.',
+      gbWarnGithub: 'GitHub messages could not be loaded right now (rate-limited or blocked); showing Gitee instead.',
+      gbWarnGitee: 'Gitee messages could not be loaded right now; showing GitHub instead.',
       gbCountLabel: 'messages',
       gbFormTag: '[ WRITE A MESSAGE ]', gbFormTitle: 'Leave a message',
+      gbTargetLabel: 'Post to',
       gbFormName: 'Name (optional)', gbNamePh: 'How should we call you?',
       gbFormMessage: 'Message', gbMessagePh: 'Share feedback, a use case or what you are building…',
-      gbSubmit: 'Continue on GitHub ↗',
+      gbSubmitGithub: 'Continue on GitHub ↗', gbSubmitGitee: 'Copy & open Gitee ↗',
       gbFormNote: 'Posting opens the GitHub issue composer pre-filled with your message; press Submit there to publish. Messages live in repository issues and are not stored on this page.',
+      gbGiteeFormNote: 'Gitee requires sign-in to post an issue. Submitting copies your message and opens the Gitee new-issue page; paste it there, publish, then Refresh here to see it.',
       gbRequired: 'Please write a message first.', gbOpened: 'Opened GitHub in a new tab. Press Submit there, then Refresh here to see your message.',
+      gbGiteeOpened: 'Copied your message and opened Gitee in a new tab. Sign in there, paste and submit the issue, then Refresh here to see it.',
+      gbCopyFailed: 'Could not copy automatically — your message is still in the box; copy it and paste it on the Gitee page.',
       gbViewIssue: 'Open issue ↗',
       communityTitle: '社区 / Community',
       communityDesc: 'License, author, knowledge base, more products, sponsorship and community — every off-code question lives here. Published artifacts are free for any purpose including commercial use.',
@@ -192,19 +198,26 @@
       docLoading: '正在加载文档…', docMissing: '该文档不在站内清单中，请打开 GitHub 原文。',
       docCopy: '复制代码', docCopied: '已复制 ✓',
       gbTitle: '在线留言 / Guestbook',
-      gbDesc: '这里的留言都是本仓库里真实的 GitHub Issues，通过公开 GitHub API 实时读取。在下方写下留言会打开预填内容的 GitHub issue 页面，在 GitHub 提交后就会出现在这里。',
-      gbRefresh: '刷新', gbOpenGithub: '在 GitHub 查看全部 ↗',
-      gbBoardTag: '[ 留言板 · GITHUB ISSUES ]',
-      gbLoading: '正在从 GitHub 加载留言…',
+      gbDesc: '这里的留言是 GitHub 与 Gitee 两个仓库里真实的 Issues，通过各自的公开 API 实时读取。在下方写下留言并选择发布仓库，提交后就会出现在这里。',
+      gbRefresh: '刷新', gbOpenGithub: 'GitHub 留言板 ↗', gbOpenGitee: 'Gitee 留言板 ↗',
+      gbBoardTag: '[ 留言板 · GITHUB + GITEE ISSUES ]',
+      gbLoading: '正在从 GitHub 与 Gitee 加载留言…',
       gbEmpty: '还没有留言，来写第一条吧。',
-      gbError: '留言加载失败（离线、限流或被拦截）。可以直接到 GitHub 查看留言板。',
+      gbError: '两个仓库的留言都加载失败（离线、限流或被拦截）。可以直接到 GitHub 或 Gitee 查看留言板。',
+      gbWarnGithub: 'GitHub 留言暂时加载失败（可能被限流或拦截），当前只显示 Gitee 的留言。',
+      gbWarnGitee: 'Gitee 留言暂时加载失败，当前只显示 GitHub 的留言。',
       gbCountLabel: '条留言',
       gbFormTag: '[ 写留言 ]', gbFormTitle: '写一条留言',
+      gbTargetLabel: '发布到',
       gbFormName: '昵称（可选）', gbNamePh: '怎么称呼你？',
       gbFormMessage: '留言内容', gbMessagePh: '说说你的使用感受、建议或正在做的事…',
-      gbSubmit: '去 GitHub 发布 ↗',
+      gbSubmitGithub: '去 GitHub 发布 ↗', gbSubmitGitee: '复制并前往 Gitee ↗',
       gbFormNote: '提交会打开预填内容的 GitHub 新建 issue 页面，在 GitHub 点提交后才会公开；留言保存在仓库 issues，不存本页。',
-      gbRequired: '请先填写留言内容。', gbOpened: '已在新标签页打开 GitHub，在那边点提交后回来点刷新即可看到你的留言。',
+      gbGiteeFormNote: 'Gitee 新建 issue 需要登录。提交时会复制你的留言并打开 Gitee 新建 issue 页面，登录后粘贴发布，再回来点刷新即可看到。',
+      gbRequired: '请先填写留言内容。',
+      gbOpened: '已在新标签页打开 GitHub，在那边点提交后回来点刷新即可看到你的留言。',
+      gbGiteeOpened: '已复制留言内容并打开 Gitee 新标签页。登录后粘贴提交 issue，再回来点刷新即可看到。',
+      gbCopyFailed: '自动复制失败——留言仍在输入框里，请手动复制并粘贴到 Gitee 页面。',
       gbViewIssue: '查看 issue ↗',
       communityTitle: '社区 / Community',
       communityDesc: '协议、作者、知识库、更多产品、赞赏与社群——所有代码之外的问题都在这里。发布的制品任何用途免费，含商业使用。',
@@ -448,7 +461,8 @@
     renderCapabilities()
     renderLearnDocs()
     if (openDocSlug && window.SCALE_DOC_MANIFEST) renderDocNav(window.SCALE_DOC_MANIFEST, openDocSlug)
-    if (guestbookState.loading || guestbookState.error || Array.isArray(guestbookState.items)) renderGuestbook()
+    if (guestbookState.loading || Array.isArray(guestbookState.items)) renderGuestbook()
+    syncGuestbookTarget(true)
   }
 
   function openLightbox(imgEl) {
@@ -717,10 +731,113 @@
     if (slug) openDocBySlug(slug)
   }
 
-  /* ===================== 在线留言板（GitHub Issues 真实数据） ===================== */
+  /* ===================== 在线留言板（GitHub + Gitee 多仓库 Issues 真实数据） ===================== */
   var GB_PREFIX = '[Guestbook]'
-  var GB_API = 'https://api.github.com/repos/hongmaple0820/scale-engine/issues?state=all&per_page=100&sort=created&direction=desc'
-  var guestbookState = { loading: false, error: false, items: null }
+  var GB_GITHUB_API = 'https://api.github.com/repos/hongmaple0820/scale-engine/issues?state=all&per_page=100&sort=created&direction=desc'
+  /* GitHub Issues 列表接口未认证限额极低（403 限流常见），回退到独立配额的 Search API。 */
+  var GB_GITHUB_SEARCH_API = 'https://api.github.com/search/issues?q=repo%3Ahongmaple0820%2Fscale-engine+is%3Aissue+in%3Atitle+%22%5BGuestbook%5D%22&per_page=100&sort=created&order=desc'
+  var GB_GITEE_API = 'https://gitee.com/api/v5/repos/hongmaple/scale-engine/issues?state=all&per_page=100&sort=created&direction=desc'
+  var GB_GITHUB_NEW = 'https://github.com/hongmaple0820/scale-engine/issues/new'
+  var GB_GITEE_NEW = 'https://gitee.com/hongmaple/scale-engine/issues/new'
+
+  var GB_SOURCES = [
+    {
+      id: 'github',
+      label: 'GitHub',
+      repo: 'hongmaple0820/scale-engine',
+      load: loadGithubMessages,
+    },
+    {
+      id: 'gitee',
+      label: 'Gitee',
+      repo: 'hongmaple/scale-engine',
+      load: loadGiteeMessages,
+    },
+  ]
+
+  var guestbookState = { loading: false, items: null, failures: [] }
+
+  function fetchJson(url, headers) {
+    return new Promise(function (resolve, reject) {
+      if (typeof fetch !== 'function') { reject(new Error('fetch unavailable')); return }
+      var controller = typeof AbortController !== 'undefined' ? new AbortController() : null
+      var timer = controller ? setTimeout(function () { controller.abort() }, 7000) : null
+      fetch(url, { headers: headers || {}, signal: controller ? controller.signal : undefined })
+        .then(function (response) {
+          if (!response.ok) {
+            var error = new Error('HTTP ' + response.status)
+            error.status = response.status
+            throw error
+          }
+          return response.json()
+        })
+        .then(function (data) {
+          if (timer) clearTimeout(timer)
+          resolve(data)
+        })
+        .catch(function (error) {
+          if (timer) clearTimeout(timer)
+          reject(error)
+        })
+    })
+  }
+
+  function withGithubSource(issue) {
+    if (!issue || typeof issue !== 'object') return issue
+    return {
+      title: issue.title,
+      body: issue.body,
+      created_at: issue.created_at,
+      html_url: issue.html_url,
+      user: issue.user,
+      pull_request: issue.pull_request,
+      source: 'github',
+    }
+  }
+
+  function loadGithubMessages() {
+    return fetchJson(GB_GITHUB_API, { Accept: 'application/vnd.github+json' })
+      .then(function (data) {
+        return (Array.isArray(data) ? data : []).map(withGithubSource)
+      })
+      .catch(function (primaryError) {
+        return fetchJson(GB_GITHUB_SEARCH_API, { Accept: 'application/vnd.github+json' })
+          .then(function (data) {
+            var items = data && Array.isArray(data.items) ? data.items : []
+            return items.map(withGithubSource)
+          })
+          .catch(function () { throw primaryError })
+      })
+  }
+
+  function loadGiteeMessages() {
+    return fetchJson(GB_GITEE_API, { Accept: 'application/json' })
+      .then(function (data) {
+        return (Array.isArray(data) ? data : []).map(function (issue) {
+          if (!issue || typeof issue !== 'object') return null
+          return {
+            title: issue.title,
+            body: issue.body,
+            created_at: issue.created_at,
+            html_url: issue.html_url || (issue.number ? 'https://gitee.com/hongmaple/scale-engine/issues/' + issue.number : ''),
+            user: { login: (issue.user && (issue.user.login || issue.user.name)) || '' },
+            source: 'gitee',
+          }
+        }).filter(Boolean)
+      })
+  }
+
+  function isGuestbookIssue(issue) {
+    return Boolean(issue) && !issue.pull_request && typeof issue.title === 'string'
+      && issue.title.trim().indexOf(GB_PREFIX) === 0
+  }
+
+  function guestbookSourceMeta(id) {
+    for (var i = 0; i < GB_SOURCES.length; i += 1) {
+      if (GB_SOURCES[i].id === id) return GB_SOURCES[i]
+    }
+    return GB_SOURCES[0]
+  }
 
   function guestbookEntries() {
     return (guestbookState.items || []).map(function (issue) {
@@ -733,12 +850,16 @@
       }
       var text = lines.join('\n').trim() || String(issue.title || '').slice(GB_PREFIX.length).trim()
       var login = (issue.user && issue.user.login) || 'ghost'
+      var source = guestbookSourceMeta(issue.source)
       return {
         text: text,
         author: author || ('@' + login),
         login: login,
         date: issue.created_at || '',
         url: issue.html_url || '',
+        source: source.id,
+        sourceLabel: source.label,
+        sourceRepo: source.repo,
       }
     })
   }
@@ -752,65 +873,127 @@
       list.innerHTML = '<p class="gb-state mono">' + esc(t.gbLoading) + '</p>'
       return
     }
-    if (guestbookState.error || !Array.isArray(guestbookState.items)) {
+    var failures = Array.isArray(guestbookState.failures) ? guestbookState.failures : []
+    if (!Array.isArray(guestbookState.items) || failures.length >= GB_SOURCES.length) {
       if (count) count.textContent = ''
       list.innerHTML = '<p class="gb-state mono">' + esc(t.gbError) + '</p>'
       return
     }
     var entries = guestbookEntries()
     if (count) count.textContent = entries.length + ' ' + t.gbCountLabel
+    var html = ''
+    failures.forEach(function (id) {
+      html += '<p class="gb-warn mono">' + esc(id === 'github' ? t.gbWarnGithub : t.gbWarnGitee) + '</p>'
+    })
     if (!entries.length) {
-      list.innerHTML = '<p class="gb-state mono">' + esc(t.gbEmpty) + '</p>'
-      return
+      html += '<p class="gb-state mono">' + esc(t.gbEmpty) + '</p>'
     }
-    list.innerHTML = entries.map(function (entry) {
+    html += entries.map(function (entry) {
       var date = ''
       try {
-        date = new Date(entry.date).toLocaleDateString(lang === 'zh' ? 'zh-CN' : 'en-US', {
-          year: 'numeric', month: 'short', day: 'numeric',
-        })
+        var parsed = new Date(entry.date)
+        if (!isNaN(parsed.getTime())) {
+          date = parsed.toLocaleDateString(lang === 'zh' ? 'zh-CN' : 'en-US', {
+            year: 'numeric', month: 'short', day: 'numeric',
+          })
+        }
       } catch (error) { date = entry.date }
       return '<article class="gb-item"><p class="gb-item-msg">' + esc(entry.text) + '</p>'
-        + '<div class="gb-item-meta mono"><span>' + esc(entry.author) + '</span>'
+        + '<div class="gb-item-meta mono">'
+        + '<span class="gb-source gb-source-' + esc(entry.source) + '" title="' + esc(entry.sourceRepo) + '">' + esc(entry.sourceLabel) + '</span>'
+        + '<span>' + esc(entry.author) + '</span>'
         + (date ? '<span>' + esc(date) + '</span>' : '')
         + (entry.url ? '<a href="' + esc(entry.url) + '" target="_blank" rel="noopener">' + esc(t.gbViewIssue) + '</a>' : '')
         + '</div></article>'
     }).join('')
+    list.innerHTML = html
   }
 
   function loadGuestbook() {
     if (guestbookState.loading) return
     guestbookState.loading = true
-    guestbookState.error = false
     renderGuestbook()
     if (typeof fetch !== 'function') {
       guestbookState.loading = false
-      guestbookState.error = true
+      guestbookState.items = []
+      guestbookState.failures = GB_SOURCES.map(function (source) { return source.id })
       renderGuestbook()
       return
     }
-    fetch(GB_API, { headers: { Accept: 'application/vnd.github+json' } })
-      .then(function (response) {
-        if (!response.ok) throw new Error('GitHub API ' + response.status)
-        return response.json()
+    Promise.all(GB_SOURCES.map(function (source) {
+      return source.load().then(function (items) {
+        return { source: source, ok: true, items: items }
+      }, function () {
+        return { source: source, ok: false, items: [] }
       })
-      .then(function (data) {
-        var items = (Array.isArray(data) ? data : []).filter(function (issue) {
-          return issue && !issue.pull_request && typeof issue.title === 'string'
-            && issue.title.indexOf(GB_PREFIX) === 0
-        }).sort(function (a, b) {
-          return String(b.created_at || '').localeCompare(String(a.created_at || ''))
+    })).then(function (results) {
+      var merged = []
+      var failures = []
+      results.forEach(function (result) {
+        if (!result.ok) {
+          failures.push(result.source.id)
+          return
+        }
+        result.items.forEach(function (issue) {
+          if (isGuestbookIssue(issue)) merged.push(issue)
         })
-        guestbookState.items = items
-        guestbookState.loading = false
-        guestbookState.error = false
-        renderGuestbook()
       })
-      .catch(function () {
-        guestbookState.loading = false
-        guestbookState.error = true
-        renderGuestbook()
+      merged.sort(function (a, b) {
+        return String(b.created_at || '').localeCompare(String(a.created_at || ''))
       })
+      guestbookState.items = merged
+      guestbookState.failures = failures
+      guestbookState.loading = false
+      renderGuestbook()
+    })
+  }
+
+  function guestbookTarget(form) {
+    var pick = form.querySelector('input[name="gbTarget"]:checked')
+    return pick && pick.value === 'gitee' ? 'gitee' : 'github'
+  }
+
+  function legacyCopy(text) {
+    try {
+      var area = document.createElement('textarea')
+      area.value = text
+      area.setAttribute('readonly', '')
+      area.style.position = 'fixed'
+      area.style.opacity = '0'
+      document.body.appendChild(area)
+      area.select()
+      var ok = typeof document.execCommand === 'function' && document.execCommand('copy')
+      area.remove()
+      return Boolean(ok)
+    } catch (error) {
+      return false
+    }
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () { return true }, function () { return legacyCopy(text) })
+    }
+    return Promise.resolve(legacyCopy(text))
+  }
+
+  function syncGuestbookTarget(updateHint) {
+    var form = document.getElementById('guestbookForm')
+    if (!form) return
+    var target = guestbookTarget(form)
+    form.querySelectorAll('.gb-target-opt').forEach(function (label) {
+      var input = label.querySelector('input[name="gbTarget"]')
+      label.classList.toggle('is-active', Boolean(input && input.checked))
+    })
+    var submit = document.getElementById('guestbookSubmit')
+    if (submit) submit.textContent = target === 'gitee' ? t.gbSubmitGitee : t.gbSubmitGithub
+    if (updateHint) {
+      var hint = document.getElementById('guestbookHint')
+      if (hint) {
+        hint.classList.remove('is-error')
+        hint.textContent = target === 'gitee' ? t.gbGiteeFormNote : t.gbFormNote
+      }
+    }
   }
 
   function bindGuestbook() {
@@ -818,6 +1001,10 @@
     if (refresh) refresh.addEventListener('click', function () { loadGuestbook() })
     var form = document.getElementById('guestbookForm')
     if (!form) return
+    form.querySelectorAll('input[name="gbTarget"]').forEach(function (input) {
+      input.addEventListener('change', function () { syncGuestbookTarget(true) })
+    })
+    syncGuestbookTarget(true)
     form.addEventListener('submit', function (e) {
       e.preventDefault()
       var nameEl = document.getElementById('gbName')
@@ -831,13 +1018,26 @@
         return
       }
       if (msgEl) msgEl.removeAttribute('aria-invalid')
-      if (hint) { hint.textContent = t.gbFormNote; hint.classList.remove('is-error') }
+      if (hint) hint.classList.remove('is-error')
+      var target = guestbookTarget(form)
       var excerpt = message.replace(/\s+/g, ' ').slice(0, 60)
       var author = name || (lang === 'zh' ? '匿名访客' : 'Anonymous')
       var title = GB_PREFIX + ' ' + excerpt
       var body = message + '\n\n— ' + author + '\n\n<!-- scale-engine-guestbook -->'
-      var url = 'https://github.com/hongmaple0820/scale-engine/issues/new?title='
-        + encodeURIComponent(title) + '&body=' + encodeURIComponent(body)
+      var base = target === 'gitee' ? GB_GITEE_NEW : GB_GITHUB_NEW
+      var url = base + '?title=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(body)
+      if (target === 'gitee') {
+        /* Gitee 新建 issue 必须登录，且预填参数未公开保证：先复制正文，再打开新建页由用户粘贴提交。 */
+        var copying = copyText(message + '\n\n— ' + author)
+        window.open(url, '_blank', 'noopener')
+        copying.then(function (ok) {
+          if (hint) {
+            hint.textContent = ok ? t.gbGiteeOpened : t.gbCopyFailed
+            hint.classList.remove('is-error')
+          }
+        })
+        return
+      }
       window.open(url, '_blank', 'noopener')
       if (hint) { hint.textContent = t.gbOpened; hint.classList.remove('is-error') }
     })

@@ -296,4 +296,46 @@ describe('site release sync and command contract gates', () => {
     expect(report.ok).toBe(false)
     expect(report.failures.some(failure => failure.message.includes('docs/site.js must load Vercount endpoint https://cn.vercount.one/js'))).toBe(true)
   })
+
+  it('多仓库留言端点缺失时阻断', async () => {
+    const dir = makeSiteProject()
+    const siteJs = readFileSync(join(dir, 'docs/site.js'), 'utf8')
+    write(dir, 'docs/site.js', siteJs.replace(
+      'https://gitee.com/api/v5/repos/hongmaple/scale-engine/issues?state=all&per_page=100&sort=created&direction=desc',
+      'https://example.invalid/gitee-issues',
+    ))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('docs/site.js must query guestbook source https://gitee.com/api/v5/repos/hongmaple/scale-engine/issues'))).toBe(true)
+  })
+
+  it('GitHub 留言限流回退端点缺失时阻断', async () => {
+    const dir = makeSiteProject()
+    const siteJs = readFileSync(join(dir, 'docs/site.js'), 'utf8')
+    write(dir, 'docs/site.js', siteJs.replace(
+      'https://api.github.com/search/issues?q=repo%3Ahongmaple0820%2Fscale-engine+is%3Aissue+in%3Atitle+%22%5BGuestbook%5D%22&per_page=100&sort=created&order=desc',
+      'https://example.invalid/github-search',
+    ))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('docs/site.js must query guestbook source https://api.github.com/search/issues'))).toBe(true)
+  })
+
+  it('留言板仓库选择器缺失时阻断', async () => {
+    const dir = makeSiteProject()
+    const html = readFileSync(join(dir, 'docs/index.html'), 'utf8')
+    write(dir, 'docs/index.html', html.replaceAll('name="gbTarget"', 'name="gbTarget-missing"'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('must offer a guestbook repository selector'))).toBe(true)
+  })
 })

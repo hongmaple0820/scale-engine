@@ -31,7 +31,7 @@ Mirror: https://gitee.com/hongmaple/scale-engine
 npm: https://www.npmjs.com/package/@hongmaple0820/scale-engine
 Language: [Chinese](README.md) | [English](README.en.md)
 Changelog: [CHANGELOG.md](CHANGELOG.md) · [Roadmap (ROADMAP.md)](ROADMAP.md)
-Website: [Changelog](https://hongmaple0820.github.io/scale-engine/#changelog) · [Roadmap](https://hongmaple0820.github.io/scale-engine/#roadmap)
+Website: [Docs](https://hongmaple0820.github.io/scale-engine/#learn) · [Changelog](https://hongmaple0820.github.io/scale-engine/#changelog) · [Roadmap](https://hongmaple0820.github.io/scale-engine/#roadmap) · [Guestbook (GitHub + Gitee)](https://hongmaple0820.github.io/scale-engine/#guestbook)
 
 ## Shortest Agent-First Setup
 

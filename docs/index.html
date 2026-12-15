@@ -8,7 +8,7 @@
   <meta property="og:title" content="SCALE Engine — Field Manual" />
   <meta property="og:description" content="Executable AI agent governance: workflow gates, evidence, skill/tool orchestration and traceable artifacts." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231b4336'/%3E%3Cpath d='M8 10h16M8 16h11M8 22h14' stroke='%23f4efe3' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./site.css?v=20261215c" />
+  <link rel="stylesheet" href="./site.css?v=20261215d" />
   <script>
     /* 首帧前套用已保存的主题与语言，避免闪烁。 */
     try {
@@ -227,24 +227,32 @@
           <div>
             <span class="sec-index">07 / GUESTBOOK</span>
             <h2 class="sec-title"><span class="hash" aria-hidden="true">§</span> <span data-i18n="gbTitle">留言板 / Guestbook</span></h2>
-            <p class="sec-desc" data-i18n="gbDesc">Messages are real GitHub issues in this repository, read live from the public GitHub API. Write one below — it opens a pre-filled GitHub issue composer, and after you publish there it appears here.</p>
+            <p class="sec-desc" data-i18n="gbDesc">Messages are real issues from both the GitHub and Gitee repositories, read live from their public APIs. Write one below and it opens the composer for the repository you pick — after you publish there it appears here.</p>
           </div>
           <div class="head-actions">
             <button id="guestbookRefresh" class="btn btn-secondary btn-sm" type="button" data-i18n="gbRefresh">Refresh</button>
-            <a class="btn btn-secondary btn-sm" href="https://github.com/hongmaple0820/scale-engine/issues?q=is%3Aissue+%22%5BGuestbook%5D%22" target="_blank" rel="noopener" data-i18n="gbOpenGithub">All messages on GitHub ↗</a>
+            <a class="btn btn-secondary btn-sm" href="https://github.com/hongmaple0820/scale-engine/issues?q=is%3Aissue+%22%5BGuestbook%5D%22" target="_blank" rel="noopener" data-i18n="gbOpenGithub">GitHub issues ↗</a>
+            <a class="btn btn-secondary btn-sm" href="https://gitee.com/hongmaple/scale-engine/issues" target="_blank" rel="noopener" data-i18n="gbOpenGitee">Gitee issues ↗</a>
           </div>
         </div>
         <div class="gb-grid">
           <div class="gb-board">
-            <div class="gb-board-head mono"><span data-i18n="gbBoardTag">[ GUESTBOOK · GITHUB ISSUES ]</span><span id="guestbookCount"></span></div>
+            <div class="gb-board-head mono"><span data-i18n="gbBoardTag">[ GUESTBOOK · GITHUB + GITEE ISSUES ]</span><span id="guestbookCount"></span></div>
             <div id="guestbookList" class="gb-list" aria-live="polite"></div>
           </div>
           <form id="guestbookForm" class="gb-form" novalidate>
             <p class="res-tag mono" data-i18n="gbFormTag">[ WRITE A MESSAGE ]</p>
             <h3 data-i18n="gbFormTitle">Leave a message</h3>
+            <fieldset class="gb-target">
+              <legend data-i18n="gbTargetLabel">Post to</legend>
+              <div class="gb-target-options">
+                <label class="gb-target-opt is-active"><input type="radio" name="gbTarget" value="github" checked /><span>GitHub</span></label>
+                <label class="gb-target-opt"><input type="radio" name="gbTarget" value="gitee" /><span>Gitee</span></label>
+              </div>
+            </fieldset>
             <label class="gb-field" for="gbName"><span data-i18n="gbFormName">Name (optional)</span><input id="gbName" name="name" type="text" maxlength="40" autocomplete="nickname" data-i18n-placeholder="gbNamePh" /></label>
             <label class="gb-field" for="gbMessage"><span data-i18n="gbFormMessage">Message</span><textarea id="gbMessage" name="message" rows="4" maxlength="600" required data-i18n-placeholder="gbMessagePh"></textarea></label>
-            <button id="guestbookSubmit" class="btn btn-primary btn-sm" type="submit" data-i18n="gbSubmit">Continue on GitHub ↗</button>
+            <button id="guestbookSubmit" class="btn btn-primary btn-sm" type="submit">Continue on GitHub ↗</button>
             <p id="guestbookHint" class="gb-hint" data-i18n="gbFormNote">Posting opens the GitHub issue composer pre-filled with your message; press Submit there to publish. Messages live in repository issues and are not stored on this page.</p>
           </form>
         </div>
@@ -389,6 +397,6 @@
   </footer>
 
   <script src="./releases.js?v=20261215a"></script>
-  <script src="./site.js?v=20261215c"></script>
+  <script src="./site.js?v=20261215d"></script>
 </body>
 </html>

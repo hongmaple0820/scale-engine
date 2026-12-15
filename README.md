@@ -72,7 +72,7 @@ dsh --profile <your-profile> --dump-config   # 确认 scale-governance 层未被
 npm：https://www.npmjs.com/package/@hongmaple0820/scale-engine
 语言：[中文](README.md) | [English](README.en.md)
 更新记录：[CHANGELOG.md](CHANGELOG.md) · [更新路线图 ROADMAP.md](ROADMAP.md)
-官网：[更新日志](https://hongmaple0820.github.io/scale-engine/#changelog) · [更新路线图](https://hongmaple0820.github.io/scale-engine/#roadmap)
+官网：[站内文档](https://hongmaple0820.github.io/scale-engine/#learn) · [更新日志](https://hongmaple0820.github.io/scale-engine/#changelog) · [更新路线图](https://hongmaple0820.github.io/scale-engine/#roadmap) · [在线留言（GitHub + Gitee）](https://hongmaple0820.github.io/scale-engine/#guestbook)
 
 ## 给 Agent 的最短用法
 
