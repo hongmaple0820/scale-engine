@@ -4,9 +4,10 @@
 // frames. Playwright is an optional dependency: absence surfaces as
 // MEDIA_BIN_MISSING with install guidance instead of a crash.
 
-import { existsSync, mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
 import { MediaError } from '../errors.js'
 
 export interface CaptureOptions {
@@ -38,9 +39,11 @@ export interface CaptureResult {
 
 // minimal structural types so the module compiles without playwright's types
 interface PlaywrightPage {
-  goto(url: string): Promise<unknown>
-  evaluate<R>(fn: (t: number) => R, arg: number): Promise<R>
+  goto(url: string, options?: { waitUntil?: 'load' | 'domcontentloaded' | 'commit'; timeout?: number }): Promise<unknown>
+  setContent?(html: string, options?: { waitUntil?: 'load' | 'domcontentloaded' | 'commit'; timeout?: number }): Promise<unknown>
+  evaluate<R, A = unknown>(fn: (arg: A) => R, arg?: A): Promise<R>
   screenshot(options: { path: string; type: 'png'; omitBackground?: boolean }): Promise<unknown>
+  close?(): Promise<void>
 }
 interface PlaywrightBrowser {
   newPage(options: { viewport: { width: number; height: number }; deviceScaleFactor: number }): Promise<PlaywrightPage>
@@ -48,7 +51,98 @@ interface PlaywrightBrowser {
 }
 interface PlaywrightChromium {
   executablePath?: () => string
-  launch(options: { headless: boolean; executablePath?: string }): Promise<PlaywrightBrowser>
+  launch(options: { headless: boolean; executablePath?: string; args?: string[]; timeout?: number }): Promise<PlaywrightBrowser>
+}
+
+// FrameCapture only renders trusted, locally generated SceneRenderer static HTML (file:///).
+const HEADLESS_LAUNCH_ARGS = [
+  '--no-sandbox',
+  '--disable-setuid-sandbox',
+  '--disable-gpu',
+  '--disable-dev-shm-usage',
+  '--no-first-run',
+  '--disable-extensions',
+  '--disable-background-networking',
+  '--disable-sync',
+  '--metrics-recording-only',
+]
+
+function buildLaunchArgs(executablePath?: string): string[] {
+  return executablePath ? ['--headless=new', ...HEADLESS_LAUNCH_ARGS] : [...HEADLESS_LAUNCH_ARGS]
+}
+
+async function closeBrowserBounded(browser: PlaywrightBrowser, timeoutMs = 5_000): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      browser.close().catch(() => undefined),
+      new Promise<void>((resolveTimeout) => {
+        timer = setTimeout(resolveTimeout, timeoutMs)
+        timer.unref?.()
+      }),
+    ])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
+const MIME_BY_EXT: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  svg: 'image/svg+xml',
+}
+
+function inlineRelativeImageAssets(html: string, htmlDir: string): string {
+  return html.replace(/(<img\b[^>]*\bsrc=")([^"]+)(")/gi, (full, prefix: string, rawSrc: string, suffix: string) => {
+    const trimmed = rawSrc.trim()
+    if (!trimmed || /^(?:https?:|data:|file:|\/)/i.test(trimmed)) return full
+    const targetPath = resolve(htmlDir, trimmed)
+    if (!existsSync(targetPath)) return full
+    const ext = targetPath.split('.').pop()?.toLowerCase() ?? ''
+    const mime = MIME_BY_EXT[ext]
+    if (!mime) return full
+    const dataUri = `data:${mime};base64,${readFileSync(targetPath).toString('base64')}`
+    return `${prefix}${dataUri}${suffix}`
+  })
+}
+
+async function loadLocalScenePage(page: PlaywrightPage, pageHtmlPath: string): Promise<void> {
+  try {
+    await page.goto(pathToFileURL(pageHtmlPath).href, { waitUntil: 'domcontentloaded', timeout: 15_000 })
+  } catch (err) {
+    if (typeof page.setContent !== 'function') throw err
+    const html = inlineRelativeImageAssets(readFileSync(pageHtmlPath, 'utf-8'), dirname(pageHtmlPath))
+    await page.setContent(html, { waitUntil: 'domcontentloaded', timeout: 15_000 })
+  }
+  await page.evaluate(() => {
+    const doc = (globalThis as unknown as {
+      document?: {
+        images?: ArrayLike<{
+          complete?: boolean
+          addEventListener?: (ev: string, fn: () => void, opts?: { once?: boolean }) => void
+        }>
+      }
+    }).document
+    const imgs = Array.from(doc?.images ?? [])
+    if (imgs.length === 0) return Promise.resolve()
+    return Promise.all(
+      imgs.map((img) => {
+        if (img.complete) return Promise.resolve()
+        return new Promise<void>((resolveImg) => {
+          const timer = setTimeout(resolveImg, 10_000)
+          const done = () => {
+            clearTimeout(timer)
+            resolveImg()
+          }
+          img.addEventListener?.('load', done, { once: true })
+          img.addEventListener?.('error', done, { once: true })
+        })
+      }),
+    ).then(() => undefined)
+  })
 }
 
 function resolveChromiumExecutable(chromium: PlaywrightChromium): string | undefined {
@@ -66,9 +160,9 @@ function resolveChromiumExecutable(chromium: PlaywrightChromium): string | undef
     ? [
         'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
         'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-        join(process.env.LOCALAPPDATA ?? '', 'Google/Chrome/Application/chrome.exe'),
         'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
         'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+        join(process.env.LOCALAPPDATA ?? '', 'Google/Chrome/Application/chrome.exe'),
       ]
     : process.platform === 'darwin'
       ? [
@@ -99,17 +193,23 @@ export async function captureFrames(options: CaptureOptions): Promise<CaptureRes
   mkdirSync(options.framesDir, { recursive: true })
 
   const executablePath = resolveChromiumExecutable(chromium)
-  const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) })
+  const browser = await chromium.launch({
+    headless: true,
+    args: buildLaunchArgs(executablePath),
+    timeout: 60_000,
+    ...(executablePath ? { executablePath } : {}),
+  })
   const started = Date.now()
   let completed = 0
   const timeOffsetMs = options.timeOffsetMs ?? 0
   const frameStart = options.frameStart ?? 0
+  let page: PlaywrightPage | undefined
   try {
-    const page = await browser.newPage({
+    page = await browser.newPage({
       viewport: { width: options.width, height: options.height },
       deviceScaleFactor: 1,
     })
-    await page.goto('file:///' + options.pageHtmlPath.replace(/\\/g, '/'))
+    await loadLocalScenePage(page, options.pageHtmlPath)
     for (let frame = 0; frame < options.totalFrames; frame++) {
       if (options.isCancelled?.()) throw new MediaError('MEDIA_JOB_CANCELLED', 'capture cancelled by request', { retryable: false })
       const globalMs = timeOffsetMs + Math.round((frame * 1000) / options.fps)
@@ -120,7 +220,8 @@ export async function captureFrames(options: CaptureOptions): Promise<CaptureRes
       if (completed % 30 === 0) options.onProgress?.(completed, options.totalFrames)
     }
   } finally {
-    await browser.close().catch(() => undefined)
+    await page?.close?.().catch(() => undefined)
+    await closeBrowserBounded(browser)
   }
   const captureMs = Date.now() - started
   return { framesDir: options.framesDir, totalFrames: completed, captureMs, avgMsPerFrame: Math.round(captureMs / Math.max(1, completed)) }
@@ -141,16 +242,23 @@ export async function captureStill(options: StillCaptureOptions): Promise<{ capt
   const chromium = loadChromium()
   const started = Date.now()
   const executablePath = resolveChromiumExecutable(chromium)
-  const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) })
+  const browser = await chromium.launch({
+    headless: true,
+    args: buildLaunchArgs(executablePath),
+    timeout: 60_000,
+    ...(executablePath ? { executablePath } : {}),
+  })
+  let page: PlaywrightPage | undefined
   try {
-    const page = await browser.newPage({
+    page = await browser.newPage({
       viewport: { width: options.width, height: options.height },
       deviceScaleFactor: 1,
     })
-    await page.goto('file:///' + options.pageHtmlPath.replace(/\\/g, '/'))
+    await loadLocalScenePage(page, options.pageHtmlPath)
     await page.screenshot({ path: options.outPath, type: 'png', omitBackground: true })
   } finally {
-    await browser.close().catch(() => undefined)
+    await page?.close?.().catch(() => undefined)
+    await closeBrowserBounded(browser)
   }
   return { captureMs: Date.now() - started }
 }
