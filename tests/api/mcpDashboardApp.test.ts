@@ -460,4 +460,42 @@ describe('ScaleMCPServer SEP-1865 Dashboard App & scale_open_dashboard', () => {
     expect(statePayload?.knowledge?.memoryHub?.providers?.some(p => p.id === 'memloom')).toBe(true)
     expect(statePayload?.knowledge?.memoryHub?.providers?.find(p => p.id === 'scale-brain')?.available).toBe(false)
   })
+
+  it('exposes 10-platform pluginFleet state and executes plugin lifecycle actions cleanly', async () => {
+    const tmpHome = join(tmpDir, 'plugin-studio-home')
+    mkdirSync(join(tmpHome, '.orca'), { recursive: true })
+    const { collectScaleAppState, executeScaleAppAction } = await import('../../src/api/mcpAppDashboard.js')
+
+    const initialState = collectScaleAppState({ homeDir: tmpHome, projectDir: tmpDir })
+    expect(initialState.pluginFleet.platforms).toHaveLength(10)
+    expect(initialState.pluginFleet.platforms.find(p => p.id === 'orca')?.detected).toBe(true)
+
+    const installed = await executeScaleAppAction(
+      { action: 'plugin_install', platform: 'orca', mode: 'shared', connectHost: false },
+      { homeDir: tmpHome, projectDir: tmpDir },
+    )
+    expect(installed.ok).toBe(true)
+    expect(existsSync(join(tmpHome, '.orca', 'plugins', 'scale-engine', 'orca-plugin.json'))).toBe(true)
+
+    const updated = await executeScaleAppAction(
+      { action: 'plugin_update', platforms: ['orca'], mode: 'shared' },
+      { homeDir: tmpHome, projectDir: tmpDir },
+    )
+    expect(updated.ok).toBe(true)
+
+    const preview = await executeScaleAppAction(
+      { action: 'plugin_uninstall_preview', platform: 'orca' },
+      { homeDir: tmpHome, projectDir: tmpDir },
+    )
+    expect(preview.ok).toBe(true)
+    expect((preview.pluginUninstall as { mode: string }).mode).toBe('dry-run')
+
+    const removed = await executeScaleAppAction(
+      { action: 'plugin_uninstall_apply', platform: 'orca' },
+      { homeDir: tmpHome, projectDir: tmpDir },
+    )
+    expect(removed.ok).toBe(true)
+    expect((removed.pluginUninstall as { removed: boolean }).removed).toBe(true)
+    expect(existsSync(join(tmpHome, '.orca', 'plugins', 'scale-engine'))).toBe(false)
+  })
 })

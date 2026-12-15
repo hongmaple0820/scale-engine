@@ -141,4 +141,91 @@ describe('Dashboard Lifecycle API & High-Risk Confirmation Gates', () => {
     expect(offlineApplyRes.status).toBe(200)
     expect(existsSync(join(homeDir, '.zcode', 'plugins', 'scale-engine', '.zcode-plugin', 'plugin.json'))).toBe(true)
   })
+
+  it('exposes 10-platform /api/standards/plugins/* endpoints and enforces 428 confirmation on plugin uninstall', async () => {
+    const projectDir = mkdtempSync(join(tmpdir(), 'scale-plugin-api-proj-'))
+    const homeDir = mkdtempSync(join(tmpdir(), 'scale-plugin-api-home-'))
+    roots.push(projectDir, homeDir)
+    mkdirSync(join(homeDir, '.orca'), { recursive: true })
+
+    const app = new DashboardServer({ projectDir, homeDir }).getApp()
+
+    const statusRes = await app.request('/api/standards/plugins/status')
+    expect(statusRes.status).toBe(200)
+    const statusJson = (await statusRes.json()) as {
+      platforms: Array<{ id: string; detected: boolean; installed: boolean }>
+    }
+    expect(statusJson.platforms).toHaveLength(10)
+    expect(statusJson.platforms.find(p => p.id === 'orca')?.detected).toBe(true)
+
+    const installRes = await app.request('/api/standards/plugins/install', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ platform: 'orca', mode: 'shared', connectHost: false, apply: true }),
+    })
+    expect(installRes.status).toBe(200)
+    const installJson = (await installRes.json()) as {
+      ok: boolean
+      fleet: { platforms: Array<{ id: string; installed: boolean }> }
+    }
+    expect(installJson.ok).toBe(true)
+    expect(installJson.fleet.platforms.find(p => p.id === 'orca')?.installed).toBe(true)
+    expect(existsSync(join(homeDir, '.orca', 'plugins', 'scale-engine', 'orca-plugin.json'))).toBe(true)
+
+    const updateRes = await app.request('/api/standards/plugins/update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ platforms: ['orca'], apply: true }),
+    })
+    expect(updateRes.status).toBe(200)
+
+    const previewRes = await app.request('/api/standards/plugins/uninstall-preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ platform: 'orca' }),
+    })
+    expect(previewRes.status).toBe(200)
+    const previewJson = (await previewRes.json()) as { mode: string; platform: string }
+    expect(previewJson.mode).toBe('dry-run')
+    expect(previewJson.platform).toBe('orca')
+
+    const uninstallBody = JSON.stringify({ platform: 'orca' })
+    const deniedRes = await app.request('/api/standards/plugins/uninstall', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: uninstallBody,
+    })
+    expect(deniedRes.status).toBe(428)
+
+    const challengeRes = await app.request(DASHBOARD_CONFIRMATION_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        method: 'POST',
+        path: '/api/standards/plugins/uninstall',
+        body: uninstallBody,
+      }),
+    })
+    expect(challengeRes.status).toBe(201)
+    const { confirmationToken } = (await challengeRes.json()) as { confirmationToken: string }
+
+    const uninstallRes = await app.request('/api/standards/plugins/uninstall', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        [DASHBOARD_CONFIRMATION_HEADER]: confirmationToken,
+      },
+      body: uninstallBody,
+    })
+    expect(uninstallRes.status).toBe(200)
+    const uninstallJson = (await uninstallRes.json()) as {
+      ok: boolean
+      result: { removed: boolean; userDataPreserved: boolean }
+      fleet: { platforms: Array<{ id: string; installed: boolean }> }
+    }
+    expect(uninstallJson.ok).toBe(true)
+    expect(uninstallJson.result.removed).toBe(true)
+    expect(uninstallJson.result.userDataPreserved).toBe(true)
+    expect(uninstallJson.fleet.platforms.find(p => p.id === 'orca')?.installed).toBe(false)
+  })
 })

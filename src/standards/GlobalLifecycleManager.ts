@@ -33,6 +33,14 @@ import {
   type GlobalSyncReport,
 } from './GlobalStandardsManager.js'
 import { computeSha256Hex, extractZipBuffer, parseSha256Sums } from './OfflineArchive.js'
+import {
+  inspectAllPlatformPlugins,
+  updatePlatformPlugins,
+  type PluginFleetStatus,
+  type PluginUpdateResult,
+} from '../plugins/PluginLifecycleManager.js'
+import { getPlatformPluginSpec, type PluginPlatformId } from '../plugins/PluginRegistry.js'
+import { registerSharedKernel } from '../plugins/SharedKernel.js'
 
 const STANDARDS_BEGIN = '<!-- SCALE-STANDARDS:BEGIN -->'
 const STANDARDS_END = '<!-- SCALE-STANDARDS:END -->'
@@ -141,11 +149,23 @@ export interface ScaleUpdateApplyResult {
   installMode: ScaleInstallMode
   command?: string
   syncReport?: GlobalSyncReport
+  pluginUpdate?: PluginUpdateResult
   offlineResult?: OfflineArchiveInstallResult
   reason?: string
 }
 
-export type OfflineArchiveKind = 'all-agents' | 'antigravity-plugin' | 'claude-plugin' | 'zcode-plugin'
+export type OfflineArchiveKind =
+  | 'all-agents'
+  | 'antigravity-plugin'
+  | 'claude-plugin'
+  | 'zcode-plugin'
+  | 'orca-plugin'
+  | 'codex-plugin'
+  | 'codebuddy-plugin'
+  | 'workbuddy-plugin'
+  | 'opencode-plugin'
+  | 'magpie-plugin'
+  | 'dsh-plugin'
 
 export interface OfflineArchiveInstallResult {
   ok: boolean
@@ -485,11 +505,19 @@ function collectAgentUninstallOps(
     if (existsSync(ocPlugin)) {
       ops.push({ kind: 'remove-path', agentId: spec.id, path: ocPlugin, summary: '移除 OpenCode Shield 拦截插件' })
     }
+    const ocManagedPlugin = getPlatformPluginSpec('opencode').defaultInstallDir(homeDir)
+    if (existsSync(ocManagedPlugin)) {
+      ops.push({ kind: 'remove-path', agentId: spec.id, path: ocManagedPlugin, summary: '移除 OpenCode SCALE 插件目录' })
+    }
   } else if (spec.id === 'codex') {
     const tomlPath = join(homeDir, '.codex', 'config.toml')
     if ((readTextSafe(tomlPath) ?? '').includes(CODEX_MCP_BEGIN)) {
       ops.push({ kind: 'strip-section', agentId: spec.id, path: tomlPath, begin: CODEX_MCP_BEGIN, end: CODEX_MCP_END, summary: '从 Codex config.toml 摘除 [mcp_servers.scale] 区块' })
       preservedUserItems.push(`${tomlPath} 的模型与其余配置`)
+    }
+    const codexManagedPlugin = getPlatformPluginSpec('codex').defaultInstallDir(homeDir)
+    if (existsSync(codexManagedPlugin)) {
+      ops.push({ kind: 'remove-path', agentId: spec.id, path: codexManagedPlugin, summary: '移除 Codex .codex-plugin 插件包' })
     }
   } else if (spec.id === 'zcode') {
     const bundleDir = join(homeDir, '.zcode', 'plugins', 'scale-engine')
@@ -501,6 +529,10 @@ function collectAgentUninstallOps(
     if (hasObjectKey(parseJsonObjectSafe(readTextSafe(mcpPath)), 'mcpServers', 'scale')) {
       ops.push({ kind: 'strip-mcp-json', agentId: spec.id, path: mcpPath, serverKey: 'scale', summary: '从 mcp.json 摘除 mcpServers.scale（保留其他 MCP）' })
       preservedUserItems.push(`${mcpPath} 中的其他 MCP 服务`)
+    }
+    const buddyManagedPlugin = getPlatformPluginSpec(spec.id).defaultInstallDir(homeDir)
+    if (existsSync(buddyManagedPlugin)) {
+      ops.push({ kind: 'remove-path', agentId: spec.id, path: buddyManagedPlugin, summary: `移除 ${spec.displayName} .codebuddy-plugin 插件包` })
     }
   }
 
@@ -888,15 +920,38 @@ function verifyOfflineArchiveChecksum(
   return { sha256, checksumVerified: true }
 }
 
-function detectOfflineBundleKind(entries: Array<{ name: string; data: Buffer }>): OfflineArchiveKind {
+function detectOfflineBundleKind(entries: Array<{ name: string; data: Buffer }>, archivePath?: string): OfflineArchiveKind {
   const names = new Set(entries.map(e => e.name))
   if (names.has('manifest.json') && entries.some(e => e.name.startsWith('plugins/antigravity/'))) {
     return 'all-agents'
   }
+  if (names.has('orca-plugin.json')) return 'orca-plugin'
+  if (names.has('.codex-plugin/plugin.json')) return 'codex-plugin'
+  if (names.has('.codebuddy-plugin/plugin.json')) {
+    return basename(archivePath ?? '').toLowerCase().includes('workbuddy') ? 'workbuddy-plugin' : 'codebuddy-plugin'
+  }
+  if (names.has('magpie-import.json')) return 'magpie-plugin'
   if (names.has('.claude-plugin/plugin.json')) return 'claude-plugin'
   if (names.has('.zcode-plugin/plugin.json')) return 'zcode-plugin'
+  if (names.has('cordis.patch.yml')) return 'dsh-plugin'
+  if (names.has('scale-shield.mjs')) return 'opencode-plugin'
   if (names.has('plugin.json') && names.has('mcp_config.json')) return 'antigravity-plugin'
-  throw new Error('无法识别的离线插件包结构：缺少 plugin.json 或 manifest.json')
+  throw new Error('无法识别的离线插件包结构：缺少 plugin.json、orca-plugin.json、package.json 或 manifest.json')
+}
+
+function offlineKindToPlatformId(kind: Exclude<OfflineArchiveKind, 'all-agents'>): PluginPlatformId {
+  switch (kind) {
+    case 'antigravity-plugin': return 'antigravity'
+    case 'claude-plugin': return 'claude-code'
+    case 'zcode-plugin': return 'zcode'
+    case 'orca-plugin': return 'orca'
+    case 'codex-plugin': return 'codex'
+    case 'codebuddy-plugin': return 'codebuddy'
+    case 'workbuddy-plugin': return 'workbuddy'
+    case 'opencode-plugin': return 'opencode'
+    case 'magpie-plugin': return 'magpie'
+    case 'dsh-plugin': return 'dsh'
+  }
 }
 
 function writeExtractedSubtree(
@@ -1006,8 +1061,14 @@ export function installFromOfflineArchive(options: {
   }
 
   const entries = extractZipBuffer(rawBuf)
-  const archiveKind = detectOfflineBundleKind(entries)
-  const manifestEntry = entries.find(e => e.name === 'manifest.json' || e.name.endsWith('plugin.json'))
+  const archiveKind = detectOfflineBundleKind(entries, options.archivePath)
+  const manifestEntry = entries.find(
+    e =>
+      e.name === 'manifest.json'
+      || e.name === 'orca-plugin.json'
+      || e.name === 'package.json'
+      || e.name.endsWith('plugin.json'),
+  )
   const parsedMeta = parseJsonObjectSafe(manifestEntry?.data.toString('utf-8') ?? null)
   const version = typeof parsedMeta?.version === 'string' ? parsedMeta.version : undefined
 
@@ -1033,6 +1094,11 @@ export function installFromOfflineArchive(options: {
     installedFiles += writeExtractedSubtree(entries, 'bin/', join(runtimeDir, 'bin'))
     installedFiles += writeExtractedSubtree(entries, 'standards/', join(runtimeDir, 'standards'))
     writeFileSync(join(runtimeDir, 'package.json'), JSON.stringify({ name: '@hongmaple0820/scale-engine', version: version ?? '0.58.0' }, null, 2), 'utf-8')
+    try {
+      registerSharedKernel({ homeDir, packageRoot: runtimeDir })
+    } catch {
+      // ignore if offline runtime lacks full bin entries
+    }
     for (const agentId of targetAgents) {
       installedFiles += installSingleOfflineAgentFromAllBundle(agentId, entries, homeDir, runtimeDir)
     }
@@ -1071,9 +1137,7 @@ function resolveOfflineTargetAgents(
   agents?: string[],
   all?: boolean,
 ): string[] {
-  if (kind === 'antigravity-plugin') return ['antigravity']
-  if (kind === 'claude-plugin') return ['claude-code']
-  if (kind === 'zcode-plugin') return ['zcode']
+  if (kind !== 'all-agents') return [offlineKindToPlatformId(kind)]
   const supported = new Set(['antigravity', 'claude-code', 'zcode', 'opencode', 'magpie', 'codex', 'workbuddy', 'codebuddy'])
   return selectTargetGlobalAgents({ all, agents, homeDir })
     .map(item => item.spec.id)
@@ -1081,9 +1145,7 @@ function resolveOfflineTargetAgents(
 }
 
 function resolveStandaloneOfflineDest(kind: Exclude<OfflineArchiveKind, 'all-agents'>, homeDir: string): string {
-  if (kind === 'antigravity-plugin') return join(homeDir, '.gemini', 'config', 'plugins', 'scale-engine')
-  if (kind === 'claude-plugin') return join(homeDir, '.claude', 'plugins', 'scale-engine')
-  return join(homeDir, '.zcode', 'plugins', 'scale-engine')
+  return getPlatformPluginSpec(offlineKindToPlatformId(kind)).defaultInstallDir(homeDir)
 }
 
 function buildUpdateFailureResult(params: {
@@ -1247,12 +1309,18 @@ export async function applyScaleEngineUpdate(options: {
   try {
     runExec(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['install', '-g', `${NPM_PACKAGE_NAME}@${targetVersion}`])
     const syncReport = syncGlobalStandards({ homeDir })
+    let pluginUpdate: PluginUpdateResult | undefined
+    try {
+      pluginUpdate = updatePlatformPlugins({ homeDir, packageRoot, apply: true })
+    } catch {
+      // 保留标准同步成功结果，避免单个插件更新失败阻断主升级流程
+    }
     savePolicyInternal(homeDir, { ...readUpdatePolicy(homeDir), lastAppliedAt: new Date().toISOString(), latestVersion: targetVersion })
     appendLifecycleAudit(homeDir, {
       action: 'update',
       target: `${check.currentVersion} -> ${targetVersion}`,
       outcome: 'ok',
-      detail: `source=npm, synced=${syncReport.syncedCount}/${syncReport.totalSelected}`,
+      detail: `source=npm, synced=${syncReport.syncedCount}/${syncReport.totalSelected}${pluginUpdate ? `, pluginsUpdated=${pluginUpdate.updatedCount}` : ''}`,
     })
     return {
       ok: true,
@@ -1266,6 +1334,7 @@ export async function applyScaleEngineUpdate(options: {
       installMode,
       command,
       syncReport,
+      ...(pluginUpdate ? { pluginUpdate } : {}),
     }
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err)
@@ -1412,4 +1481,12 @@ export function readLifecycleAuditLog(homeDir: string = homedir()): LifecycleAud
     })
     .filter((entry): entry is LifecycleAuditEntry => entry !== null)
     .reverse()
+}
+
+/** 查询 10 大平台共享内核插件矩阵与漂移状态。 */
+export function inspectGlobalPluginFleet(options: {
+  homeDir?: string
+  packageRoot?: string
+} = {}): PluginFleetStatus {
+  return inspectAllPlatformPlugins(options)
 }

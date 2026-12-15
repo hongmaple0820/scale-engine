@@ -90,6 +90,7 @@ import {
 import type { CustomPromptScope } from '../prompts/CustomPromptStore.js'
 import type { PromptDomain } from '../prompts/PhasePromptRegistry.js'
 import {
+  appendLifecycleAudit,
   checkScaleEngineUpdate,
   detectScaleInstallMode,
   executeGlobalAgentUninstall,
@@ -107,6 +108,16 @@ import {
   type ScaleUpdatePolicy,
   type ScaleUpdateSource,
 } from '../standards/GlobalLifecycleManager.js'
+import {
+  inspectAllPlatformPlugins,
+  installDetectedOrAllPlugins,
+  installPlatformPlugin,
+  uninstallPlatformPlugin,
+  updatePlatformPlugins,
+  type PluginFleetStatus,
+  type PluginRuntimeMode,
+} from '../plugins/PluginLifecycleManager.js'
+import { normalizePluginPlatform } from '../plugins/PluginRegistry.js'
 import {
   addOrUpdateCustomRule,
   deleteCustomRule,
@@ -245,6 +256,7 @@ export interface ScaleAppLiveState {
     audits: EvolutionAuditEntry[]
   }
   agents: GlobalAgentLiveStatus[]
+  pluginFleet: PluginFleetStatus
   update: {
     policy: ScaleUpdatePolicy
     recentAudits: LifecycleAuditEntry[]
@@ -585,6 +597,7 @@ export function collectScaleAppState(options: {
     standards: buildStandardsSnapshot(bundle, pendingCount),
     evolution: { candidates, audits: readEvolutionAuditLog(homeDir).slice(0, 20) },
     agents: inspectAllGlobalAgents({ homeDir }),
+    pluginFleet: inspectAllPlatformPlugins({ homeDir, packageRoot: bundle.packageRoot }),
     update: { policy: readUpdatePolicy(homeDir), recentAudits: readLifecycleAuditLog(homeDir).slice(0, 15) },
     commandCenter,
     workflow,
@@ -775,6 +788,99 @@ async function handleLifecycleAppAction(
       dryRun: action === 'offline_preview',
     })
     return { ok: offlineResult.ok, action, offlineResult, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'plugin_install') {
+    const mode: PluginRuntimeMode = optionalTrimmedString(args.mode) === 'portable' ? 'portable' : 'shared'
+    const apply = args.dryRun !== true
+    const connectHost = args.connectHost !== false
+    const fromZip = optionalTrimmedString(args.fromZip)
+    const platformRaw = optionalTrimmedString(args.platform)
+    if (platformRaw) {
+      const platform = normalizePluginPlatform(platformRaw)
+      const pluginResult = installPlatformPlugin(platform, {
+        homeDir: ctx.homeDir,
+        mode,
+        connectHost,
+        fromZip,
+        apply,
+      })
+      if (apply) {
+        appendLifecycleAudit(ctx.homeDir, {
+          action: 'install',
+          target: `plugin:${platform}`,
+          outcome: 'ok',
+          detail: `mode=${mode}, source=${pluginResult.source}`,
+        })
+      }
+      return { ok: true, action, pluginResult, state: collectScaleAppState(ctx) }
+    }
+    const rawPlatforms = Array.isArray(args.platforms)
+      ? args.platforms.map(s => normalizePluginPlatform(String(s)))
+      : undefined
+    const pluginResult = installDetectedOrAllPlugins({
+      homeDir: ctx.homeDir,
+      all: args.all === true,
+      platforms: rawPlatforms,
+      mode,
+      connectHost,
+      apply,
+    })
+    if (apply) {
+      appendLifecycleAudit(ctx.homeDir, {
+        action: 'install',
+        target: `plugins:${pluginResult.targets.join(',') || 'none'}`,
+        outcome: 'ok',
+        detail: `mode=${mode}, count=${pluginResult.results.length}`,
+      })
+    }
+    return { ok: true, action, pluginResult, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'plugin_update') {
+    const modeRaw = optionalTrimmedString(args.mode)
+    const mode: PluginRuntimeMode | undefined =
+      modeRaw === 'portable' ? 'portable' : modeRaw === 'shared' ? 'shared' : undefined
+    const rawPlatforms = Array.isArray(args.platforms)
+      ? args.platforms.map(s => normalizePluginPlatform(String(s)))
+      : undefined
+    const apply = args.dryRun !== true
+    const pluginUpdate = updatePlatformPlugins({
+      homeDir: ctx.homeDir,
+      platforms: rawPlatforms,
+      mode,
+      force: args.force === true,
+      apply,
+    })
+    if (apply) {
+      appendLifecycleAudit(ctx.homeDir, {
+        action: 'update',
+        target: `plugins:${rawPlatforms?.join(',') ?? 'all'}`,
+        outcome: 'ok',
+        detail: `updated=${pluginUpdate.updatedCount}, kernel=${pluginUpdate.kernelVersion}`,
+      })
+    }
+    return { ok: true, action, pluginUpdate, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'plugin_uninstall_preview' || action === 'plugin_uninstall_apply') {
+    const platformRaw = optionalTrimmedString(args.platform)
+    if (!platformRaw) throw new Error('platform is required')
+    const platform = normalizePluginPlatform(platformRaw)
+    const apply = action === 'plugin_uninstall_apply'
+    const pluginUninstall = uninstallPlatformPlugin(platform, {
+      homeDir: ctx.homeDir,
+      keepConfig: args.keepConfig === true,
+      purgeKernel: args.purgeKernel === true,
+      apply,
+    })
+    if (apply) {
+      appendLifecycleAudit(ctx.homeDir, {
+        action: 'uninstall',
+        target: `plugin:${platform}`,
+        outcome: 'ok',
+        detail: `removed=${pluginUninstall.removed}, hostDisconnected=${pluginUninstall.hostDisconnected}`,
+      })
+      return { ok: true, action, pluginUninstall, state: collectScaleAppState(ctx) }
+    }
+    return { ok: true, action, pluginUninstall }
   }
   return null
 }

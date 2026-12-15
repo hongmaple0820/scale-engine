@@ -80,6 +80,7 @@
     "release:verify-manifest": "node scripts/release/verify-release-manifest.mjs",
     "release:bundles": "node scripts/release/build-release-bundles.mjs",
     "build:plugins": "node scripts/release/build-platform-plugins.mjs",
+    "build:subpackages": "npm run build --prefix packages/dsh-scale && npm run build --prefix packages/opencode-scale && npm run build --prefix packages/magpie-scale",
     "release:plugins": "node scripts/release/build-platform-plugins.mjs --zip",
     "release:local": "node scripts/release/local-release.mjs",
     "release:sync-gitee": "node scripts/release/sync-gitee-releases.mjs",

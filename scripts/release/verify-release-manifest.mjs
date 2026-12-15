@@ -37,6 +37,8 @@ const manifestPath = resolve(root, opts.manifest)
 const cliPath = resolve(root, opts.cli)
 const packageJson = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
 const dshPackage = JSON.parse(readFileSync(resolve(root, 'packages/dsh-scale/package.json'), 'utf8'))
+const opencodePackage = JSON.parse(readFileSync(resolve(root, 'packages/opencode-scale/package.json'), 'utf8'))
+const magpiePackage = JSON.parse(readFileSync(resolve(root, 'packages/magpie-scale/package.json'), 'utf8'))
 
 const expectedVersion = (opts.expectedVersion || String(packageJson.version ?? '')).trim()
 const envSha = process.env.GITHUB_SHA?.trim() ?? ''
@@ -70,6 +72,14 @@ if (manifest.plugins?.dshScale?.name !== dshPackage.name
   || manifest.plugins?.dshScale?.version !== dshPackage.version) {
   throw new Error('Manifest plugins.dshScale metadata does not match packages/dsh-scale/package.json')
 }
+if (manifest.plugins?.opencodeScale?.name !== opencodePackage.name
+  || manifest.plugins?.opencodeScale?.version !== opencodePackage.version) {
+  throw new Error('Manifest plugins.opencodeScale metadata does not match packages/opencode-scale/package.json')
+}
+if (manifest.plugins?.magpieScale?.name !== magpiePackage.name
+  || manifest.plugins?.magpieScale?.version !== magpiePackage.version) {
+  throw new Error('Manifest plugins.magpieScale metadata does not match packages/magpie-scale/package.json')
+}
 
 if (opts.requireSha || expectedSha) {
   const actualSha = manifest.source?.commit
@@ -101,7 +111,9 @@ const summary = {
   commit: manifest.source?.commit ?? null,
   dirty: manifest.source?.dirty ?? null,
   dshScaleVersion: manifest.plugins.dshScale.version,
+  opencodeScaleVersion: manifest.plugins.opencodeScale.version,
+  magpieScaleVersion: manifest.plugins.magpieScale.version,
 }
 
 if (opts.json) console.log(JSON.stringify(summary, null, 2))
-else console.log(`[release-manifest] verified ${summary.version} (commit=${summary.commit ?? 'none'}, dsh-scale=${summary.dshScaleVersion})`)
+else console.log(`[release-manifest] verified ${summary.version} (commit=${summary.commit ?? 'none'}, dsh-scale=${summary.dshScaleVersion}, opencode-scale=${summary.opencodeScaleVersion}, magpie-scale=${summary.magpieScaleVersion})`)

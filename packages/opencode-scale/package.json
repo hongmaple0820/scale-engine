@@ -1,0 +1,49 @@
+{
+  "name": "@hongmaple0820/opencode-scale",
+  "version": "0.1.0",
+  "description": "SCALE Engine Shield & workflow governance plugin for OpenCode (shared core kernel with automatic offline fallback)",
+  "type": "module",
+  "main": "./dist/index.mjs",
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./shield": "./dist/scale-shield.mjs",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "typecheck": "node --check scripts/build.mjs",
+    "build": "node scripts/build.mjs"
+  },
+  "peerDependencies": {
+    "@hongmaple0820/scale-engine": ">=0.59.0"
+  },
+  "peerDependenciesMeta": {
+    "@hongmaple0820/scale-engine": {
+      "optional": true
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hongmaple0820/scale-engine.git",
+    "directory": "packages/opencode-scale"
+  },
+  "author": "鸿枫 (hongmaple) <2496155694@qq.com>",
+  "license": "MIT",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "scale-engine",
+    "shield",
+    "governance"
+  ]
+}

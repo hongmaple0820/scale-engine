@@ -7,6 +7,8 @@ const readJson = path => JSON.parse(readFileSync(resolve(root, path), 'utf8'))
 const readText = path => readFileSync(resolve(root, path), 'utf8')
 const packageJson = readJson('package.json')
 const pluginPackage = readJson('packages/dsh-scale/package.json')
+const opencodePackage = readJson('packages/opencode-scale/package.json')
+const magpiePackage = readJson('packages/magpie-scale/package.json')
 const version = String(packageJson.version ?? '')
 const semver = version.split(/[+-]/, 1)[0].split('.')
 
@@ -70,16 +72,22 @@ function compareVersion(left, right) {
   return 0
 }
 
-const peerRange = pluginPackage.peerDependencies?.[packageJson.name]
-const minimumPeer = String(peerRange ?? '').startsWith('>=')
-  ? String(peerRange).slice(2).trim().split('.')
-  : null
-if (!minimumPeer || minimumPeer.length < 3 || minimumPeer.slice(0, 3).some(part => !isNumericPart(part))) {
-  throw new Error(`dsh-scale peer dependency must use a supported >=x.y.z range; received: ${peerRange ?? 'missing'}`)
+function assertValidPeerDependency(companionPkg, label) {
+  const peerRange = companionPkg.peerDependencies?.[packageJson.name]
+  const minimumPeer = String(peerRange ?? '').startsWith('>=')
+    ? String(peerRange).slice(2).trim().split('.')
+    : null
+  if (!minimumPeer || minimumPeer.length < 3 || minimumPeer.slice(0, 3).some(part => !isNumericPart(part))) {
+    throw new Error(`${label} peer dependency must use a supported >=x.y.z range; received: ${peerRange ?? 'missing'}`)
+  }
+  if (compareVersion(semver, minimumPeer.slice(0, 3)) < 0) {
+    throw new Error(`${label} requires SCALE Engine ${peerRange}, but package version is ${version}`)
+  }
 }
-if (compareVersion(semver, minimumPeer.slice(0, 3)) < 0) {
-  throw new Error(`dsh-scale requires SCALE Engine ${peerRange}, but package version is ${version}`)
-}
+
+assertValidPeerDependency(pluginPackage, 'dsh-scale')
+assertValidPeerDependency(opencodePackage, 'opencode-scale')
+assertValidPeerDependency(magpiePackage, 'magpie-scale')
 
 // shields.io 徽章中的连字符需转义为 `--`（如 1.0.0-beta.1 -> 1.0.0--beta.1）
 const badgeVersion = version.replace(/-/g, '--')
@@ -123,6 +131,16 @@ const manifest = {
       name: pluginPackage.name,
       version: pluginPackage.version,
       peerDependencies: pluginPackage.peerDependencies ?? {},
+    },
+    opencodeScale: {
+      name: opencodePackage.name,
+      version: opencodePackage.version,
+      peerDependencies: opencodePackage.peerDependencies ?? {},
+    },
+    magpieScale: {
+      name: magpiePackage.name,
+      version: magpiePackage.version,
+      peerDependencies: magpiePackage.peerDependencies ?? {},
     },
   },
 }

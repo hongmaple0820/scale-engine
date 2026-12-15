@@ -214,6 +214,7 @@ export function requiredDashboardScope(method: string, path: string): DashboardS
     || path.startsWith('/api/dashboard/service/actions/')
     || path === '/api/v1/capabilities/map'
     || path === '/api/standards/agents/uninstall'
+    || path === '/api/standards/plugins/uninstall'
     || path === '/api/standards/update/apply') return 'dashboard:admin'
   if (/^\/api\/v1\/cron\/[^/]+\/exec$/.test(path)) return 'tasks:admin'
   if (/^\/api\/v1\/projects\/[^/]+\/model$/.test(path)) return 'agent-control:admin'
@@ -278,6 +279,7 @@ export function isDashboardCriticalMutation(method: string, path: string): boole
     || path.startsWith('/api/dashboard/service/actions/')
     || path.startsWith('/api/v1/governance/config/')
     || path === '/api/standards/agents/uninstall'
+    || path === '/api/standards/plugins/uninstall'
     || path === '/api/standards/update/apply'
     || /^\/api\/agent-control\/sessions\/[^/]+\/enable-local-executor$/.test(path)
     || /^\/api\/lessons\/[^/]+\/(approve|reject)$/.test(path)

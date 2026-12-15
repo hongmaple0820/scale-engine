@@ -1,6 +1,13 @@
 import { useState } from 'preact/hooks'
 import { Drawer } from '../components/Drawer'
-import type { AgentLiveStatus, AppActionResponse, StudioAppState } from '../types'
+import type {
+  AgentLiveStatus,
+  AppActionResponse,
+  PluginFleetStatusSnapshot,
+  PluginRuntimeMode,
+  PluginUninstallResultItem,
+  StudioAppState,
+} from '../types'
 
 interface SubViewProps {
   state: StudioAppState
@@ -16,6 +23,171 @@ function capabilityText(agent: AgentLiveStatus): string[] {
   if (agent.capabilities.pluginBundle) tags.push('原生插件')
   if (agent.capabilities.sidecar) tags.push('Sidecar')
   return tags
+}
+
+function PluginFleetCard({
+  fleet,
+  searchQuery,
+  busy,
+  onRunAction,
+}: {
+  fleet: PluginFleetStatusSnapshot
+  searchQuery: string
+  busy: boolean
+  onRunAction: SubViewProps['onRunAction']
+}) {
+  const [runtimeMode, setRuntimeMode] = useState<PluginRuntimeMode>('shared')
+  const [uninstallPreview, setUninstallPreview] = useState<PluginUninstallResultItem | null>(null)
+  const [keepConfig, setKeepConfig] = useState(false)
+
+  const q = searchQuery.trim().toLowerCase()
+  const rows = fleet.platforms.filter((p) => {
+    if (!q) return true
+    return `${p.id} ${p.displayName} ${p.installDir} ${p.npmPackageName ?? ''}`.toLowerCase().includes(q)
+  })
+
+  const openUninstallPreview = async (platformId: string) => {
+    setKeepConfig(false)
+    const res = await onRunAction('plugin_uninstall_preview', { platform: platformId })
+    if (res.pluginUninstall) {
+      setUninstallPreview(res.pluginUninstall)
+    }
+  }
+
+  const confirmPluginUninstall = async () => {
+    if (!uninstallPreview) return
+    const target = uninstallPreview.platform
+    setUninstallPreview(null)
+    await onRunAction('plugin_uninstall_apply', { platform: target, keepConfig }, `${target} 插件已安全卸载`)
+  }
+
+  return (
+    <>
+      <div class="card" data-testid="plugin-fleet-card">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">{`10 平台共享内核插件矩阵 (${fleet.summary.installed}/${fleet.summary.total})`}</h3>
+            <div class="row-sub mono">{fleet.kernel.pointerPath}</div>
+          </div>
+          <div class="row-actions">
+            <span class={`pill pill-${fleet.kernel.healthy ? 'ok' : 'warn'}`}>
+              {fleet.kernel.healthy ? `共享内核 v${fleet.kernel.version ?? fleet.availableVersion}` : '内核未注册'}
+            </span>
+            <select
+              class="select"
+              style={{ width: '165px' }}
+              value={runtimeMode}
+              onChange={e => setRuntimeMode((e.target as HTMLSelectElement).value as PluginRuntimeMode)}
+            >
+              <option value="shared">共享内核薄壳 (shared)</option>
+              <option value="portable">离线单文件 (portable)</option>
+            </select>
+            <button
+              type="button"
+              class="btn btn-primary btn-sm"
+              disabled={busy}
+              onClick={() => void onRunAction('plugin_install', { mode: runtimeMode }, '已完成已检出平台插件安装')}
+            >
+              安装已检出插件
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              disabled={busy}
+              onClick={() => void onRunAction('plugin_update', { mode: runtimeMode }, '已完成共享内核与插件更新')}
+            >
+              增量更新插件
+            </button>
+          </div>
+        </div>
+        <div class="list">
+          {rows.map((p) => {
+            const statusClass = p.drifted ? 'warn' : p.installed ? 'ok' : p.detected ? 'accent' : 'neutral'
+            const statusLabel = p.drifted ? '漂移需修复' : p.installed ? '已安装' : p.detected ? '已检出' : '未检出'
+            return (
+              <div key={p.id} class="row-card" data-testid={`plugin-row-${p.id}`}>
+                <div class="row-main">
+                  <div class="row-title">
+                    <span>{p.displayName}</span>
+                    <span class={`pill pill-${statusClass}`}>{statusLabel}</span>
+                    {p.mode ? <span class="pill pill-accent mono">{p.mode}</span> : null}
+                    {p.npmPackageName ? <span class="pill pill-neutral mono">{p.npmPackageName}</span> : null}
+                  </div>
+                  <div class="row-sub mono">{`${p.installDir} · ${p.connectHint}`}</div>
+                  {p.drifted && p.driftReasons.length > 0 ? (
+                    <div class="row-sub">{`漂移项: ${p.driftReasons.join(', ')}`}</div>
+                  ) : null}
+                </div>
+                <div class="row-actions">
+                  <button
+                    type="button"
+                    class={`btn btn-sm ${p.installed ? 'btn-ghost' : 'btn-primary'}`}
+                    disabled={busy}
+                    onClick={() => void onRunAction('plugin_install', { platform: p.id, mode: runtimeMode }, `${p.displayName} 插件已安装`)}
+                  >
+                    {p.installed ? '重装' : '安装'}
+                  </button>
+                  {p.installed || p.drifted ? (
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm"
+                      disabled={busy}
+                      onClick={() => void onRunAction('plugin_update', { platforms: [p.id], mode: runtimeMode }, `${p.displayName} 插件已更新`)}
+                    >
+                      更新
+                    </button>
+                  ) : null}
+                  {p.installed ? (
+                    <button
+                      type="button"
+                      class="btn btn-danger btn-sm"
+                      disabled={busy}
+                      onClick={() => void openUninstallPreview(p.id)}
+                    >
+                      卸载
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+
+      <Drawer
+        open={Boolean(uninstallPreview)}
+        title={`卸载平台插件预览 · ${uninstallPreview?.platform ?? ''}`}
+        onClose={() => setUninstallPreview(null)}
+        footer={(
+          <>
+            <button type="button" class="btn btn-ghost" onClick={() => setUninstallPreview(null)}>取消</button>
+            <button type="button" class="btn btn-danger" disabled={busy} onClick={() => void confirmPluginUninstall()}>确认卸载</button>
+          </>
+        )}
+      >
+        {uninstallPreview ? (
+          <>
+            <div class="row-card">
+              <div class="row-main">
+                <div class="row-title">插件目录</div>
+                <div class="row-sub mono">{uninstallPreview.pluginDir}</div>
+              </div>
+            </div>
+            <div class="row-card">
+              <div class="row-main">
+                <div class="row-title">受保护保留路径</div>
+                <div class="row-sub mono">{uninstallPreview.preservedPaths.join(' · ')}</div>
+              </div>
+            </div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px' }}>
+              <input type="checkbox" checked={keepConfig} onChange={e => setKeepConfig((e.target as HTMLInputElement).checked)} />
+              <span>保留宿主配置文件中的 MCP 引用（仅删除插件包目录）</span>
+            </label>
+          </>
+        ) : null}
+      </Drawer>
+    </>
+  )
 }
 
 /** 多平台插件子视图：支持无失焦实时搜索、筛选、一键同步及 Drawer 安全卸载预览。 */
@@ -83,6 +255,10 @@ export function AgentsSubView({ state, busy, onRunAction }: SubViewProps) {
           </button>
         </div>
       </div>
+
+      {state.pluginFleet ? (
+        <PluginFleetCard fleet={state.pluginFleet} searchQuery={search} busy={busy} onRunAction={onRunAction} />
+      ) : null}
 
       <div class="card">
         <div class="card-head">

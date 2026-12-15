@@ -32,6 +32,15 @@ import {
   type ScaleUpdateSource,
 } from '../standards/GlobalLifecycleManager.js'
 import {
+  inspectAllPlatformPlugins,
+  installDetectedOrAllPlugins,
+  installPlatformPlugin,
+  uninstallPlatformPlugin,
+  updatePlatformPlugins,
+  type PluginRuntimeMode,
+} from '../plugins/PluginLifecycleManager.js'
+import { normalizePluginPlatform } from '../plugins/PluginRegistry.js'
+import {
   listCandidates,
   proposeStandardCandidate,
   readEvolutionAuditLog,
@@ -1195,6 +1204,155 @@ export function registerStandardsApi(app: Hono, options: StandardsApiOptions): v
       return c.json(result)
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : String(error) }, 400)
+    }
+  })
+
+  app.get('/api/standards/plugins/status', (c) => {
+    return c.json(inspectAllPlatformPlugins({ homeDir }))
+  })
+
+  app.post('/api/standards/plugins/install', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      platform?: string
+      platforms?: string[]
+      all?: boolean
+      mode?: string
+      connectHost?: boolean
+      fromZip?: string
+      apply?: boolean
+    }
+    try {
+      const mode: PluginRuntimeMode = body.mode === 'portable' ? 'portable' : 'shared'
+      const apply = body.apply !== false
+      const connectHost = body.connectHost !== false
+      if (typeof body.platform === 'string' && body.platform.trim()) {
+        const platform = normalizePluginPlatform(body.platform)
+        const result = installPlatformPlugin(platform, {
+          homeDir,
+          mode,
+          connectHost,
+          fromZip: typeof body.fromZip === 'string' && body.fromZip.trim() ? body.fromZip.trim() : undefined,
+          apply,
+        })
+        if (apply) {
+          appendLifecycleAudit(homeDir, {
+            action: 'install',
+            target: `plugin:${platform}`,
+            outcome: 'ok',
+            detail: `mode=${mode}, source=${result.source}`,
+          })
+        }
+        return c.json({ ok: true, result, fleet: inspectAllPlatformPlugins({ homeDir }) })
+      }
+      const platforms = Array.isArray(body.platforms) && body.platforms.length > 0
+        ? body.platforms.map(s => normalizePluginPlatform(String(s)))
+        : undefined
+      const result = installDetectedOrAllPlugins({
+        homeDir,
+        all: Boolean(body.all),
+        platforms,
+        mode,
+        connectHost,
+        apply,
+      })
+      if (apply) {
+        appendLifecycleAudit(homeDir, {
+          action: 'install',
+          target: `plugins:${result.targets.join(',') || 'none'}`,
+          outcome: 'ok',
+          detail: `mode=${mode}, count=${result.results.length}`,
+        })
+      }
+      return c.json({ ok: true, result, fleet: inspectAllPlatformPlugins({ homeDir }) })
+    } catch (error) {
+      return c.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400)
+    }
+  })
+
+  app.post('/api/standards/plugins/update', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      platforms?: string[]
+      mode?: string
+      force?: boolean
+      apply?: boolean
+    }
+    try {
+      const mode: PluginRuntimeMode | undefined =
+        body.mode === 'portable' ? 'portable' : body.mode === 'shared' ? 'shared' : undefined
+      const platforms = Array.isArray(body.platforms) && body.platforms.length > 0
+        ? body.platforms.map(s => normalizePluginPlatform(String(s)))
+        : undefined
+      const apply = body.apply !== false
+      const result = updatePlatformPlugins({
+        homeDir,
+        platforms,
+        mode,
+        force: Boolean(body.force),
+        apply,
+      })
+      if (apply) {
+        appendLifecycleAudit(homeDir, {
+          action: 'update',
+          target: `plugins:${platforms?.join(',') ?? 'all'}`,
+          outcome: 'ok',
+          detail: `updated=${result.updatedCount}, kernel=${result.kernelVersion}`,
+        })
+      }
+      return c.json({ ok: true, result, fleet: inspectAllPlatformPlugins({ homeDir }) })
+    } catch (error) {
+      return c.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400)
+    }
+  })
+
+  app.post('/api/standards/plugins/uninstall-preview', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      platform?: string
+      keepConfig?: boolean
+      purgeKernel?: boolean
+    }
+    if (typeof body.platform !== 'string' || !body.platform.trim()) {
+      return c.json({ ok: false, error: 'platform is required' }, 400)
+    }
+    try {
+      const platform = normalizePluginPlatform(body.platform)
+      const result = uninstallPlatformPlugin(platform, {
+        homeDir,
+        keepConfig: Boolean(body.keepConfig),
+        purgeKernel: Boolean(body.purgeKernel),
+        apply: false,
+      })
+      return c.json(result)
+    } catch (error) {
+      return c.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400)
+    }
+  })
+
+  app.post('/api/standards/plugins/uninstall', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      platform?: string
+      keepConfig?: boolean
+      purgeKernel?: boolean
+    }
+    if (typeof body.platform !== 'string' || !body.platform.trim()) {
+      return c.json({ ok: false, error: 'platform is required' }, 400)
+    }
+    try {
+      const platform = normalizePluginPlatform(body.platform)
+      const result = uninstallPlatformPlugin(platform, {
+        homeDir,
+        keepConfig: Boolean(body.keepConfig),
+        purgeKernel: Boolean(body.purgeKernel),
+        apply: true,
+      })
+      appendLifecycleAudit(homeDir, {
+        action: 'uninstall',
+        target: `plugin:${platform}`,
+        outcome: 'ok',
+        detail: `removed=${result.removed}, hostDisconnected=${result.hostDisconnected}`,
+      })
+      return c.json({ ok: true, result, fleet: inspectAllPlatformPlugins({ homeDir }) })
+    } catch (error) {
+      return c.json({ ok: false, error: error instanceof Error ? error.message : String(error) }, 400)
     }
   })
 

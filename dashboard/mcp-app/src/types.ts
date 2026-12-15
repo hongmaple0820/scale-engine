@@ -184,6 +184,59 @@ export interface AgentLiveStatus {
   }
 }
 
+export type PluginRuntimeMode = 'shared' | 'portable'
+
+export interface SharedKernelHealthSnapshot {
+  healthy: boolean
+  pointerPath: string
+  version: string | null
+  packageRoot: string | null
+  issues: string[]
+}
+
+export interface PlatformPluginStatusItem {
+  id: string
+  displayName: string
+  distributionKind: 'directory-zip' | 'npm-and-zip'
+  npmPackageName?: string
+  detected: boolean
+  installed: boolean
+  drifted: boolean
+  driftReasons: string[]
+  installedVersion: string | null
+  availableVersion: string
+  mode: PluginRuntimeMode | null
+  installDir: string
+  restartRequired: boolean
+  connectHint: string
+}
+
+export interface PluginFleetStatusSnapshot {
+  checkedAt: string
+  availableVersion: string
+  kernel: SharedKernelHealthSnapshot
+  platforms: PlatformPluginStatusItem[]
+  summary: {
+    total: number
+    detected: number
+    installed: number
+    drifted: number
+  }
+}
+
+export interface PluginUninstallResultItem {
+  mode: 'dry-run' | 'apply'
+  platform: string
+  pluginDir: string
+  wasInstalled: boolean
+  removed: boolean
+  hostDisconnected: boolean
+  kernelPurged: boolean
+  userDataPreserved: boolean
+  preservedPaths: string[]
+  message: string
+}
+
 export interface UpdatePolicy {
   version: 1
   autoCheck: boolean
@@ -569,6 +622,7 @@ export interface StudioAppState {
     audits: EvolutionAuditEntry[]
   }
   agents: AgentLiveStatus[]
+  pluginFleet?: PluginFleetStatusSnapshot
   update: {
     policy: UpdatePolicy
     recentAudits: LifecycleAuditItem[]
@@ -901,6 +955,14 @@ export interface AppActionResponse {
     targetAgents: string[]
     installedFiles: number
   }
+  pluginResult?: unknown
+  pluginUpdate?: {
+    mode: 'dry-run' | 'apply'
+    kernelRefreshed: boolean
+    kernelVersion: string
+    updatedCount: number
+  }
+  pluginUninstall?: PluginUninstallResultItem
   findingsCount?: number
   [key: string]: unknown
 }

@@ -1,0 +1,54 @@
+{
+  "name": "@hongmaple0820/magpie-scale",
+  "version": "0.1.0",
+  "description": "SCALE Engine governance, Shield hooks & MCP App Studio plugin for Magpie (shared core kernel with automatic offline fallback)",
+  "type": "module",
+  "main": "./dist/bin/scale-mcp.mjs",
+  "bin": {
+    "magpie-scale-mcp": "./dist/bin/scale-mcp.mjs"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "typecheck": "node --check scripts/build.mjs",
+    "build": "node scripts/build.mjs"
+  },
+  "magpie": {
+    "name": "SCALE Engine",
+    "pluginDir": "./dist",
+    "options": {
+      "scaleDir": ".scale"
+    }
+  },
+  "peerDependencies": {
+    "@hongmaple0820/scale-engine": ">=0.59.0"
+  },
+  "peerDependenciesMeta": {
+    "@hongmaple0820/scale-engine": {
+      "optional": true
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hongmaple0820/scale-engine.git",
+    "directory": "packages/magpie-scale"
+  },
+  "author": "鸿枫 (hongmaple) <2496155694@qq.com>",
+  "license": "MIT",
+  "keywords": [
+    "magpie",
+    "magpie-plugin",
+    "scale-engine",
+    "governance",
+    "mcp-app"
+  ]
+}

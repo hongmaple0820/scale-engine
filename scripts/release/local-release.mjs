@@ -2,7 +2,7 @@
 // 本地一键打包、质检、双包发版、打 Tag、推送并创建 GitHub/Gitee Release 的幂等脚本
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
@@ -11,6 +11,11 @@ import { fileURLToPath } from 'node:url'
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const REPO_ROOT = resolve(__dirname, '../..')
 const PLUGIN_DIR = join(REPO_ROOT, 'packages', 'dsh-scale')
+const COMPANION_PLUGINS = [
+  { id: 'dsh-scale', dir: PLUGIN_DIR },
+  { id: 'opencode-scale', dir: join(REPO_ROOT, 'packages', 'opencode-scale') },
+  { id: 'magpie-scale', dir: join(REPO_ROOT, 'packages', 'magpie-scale') },
+]
 const IS_WIN = process.platform === 'win32'
 const DEFAULT_REGISTRY = 'https://registry.npmjs.org'
 
@@ -179,6 +184,15 @@ function extractChangelogNotes(changelogPath, version) {
   return trimmed
 }
 
+function collectReleaseBundleAssets(version) {
+  const bundleDir = join(REPO_ROOT, 'dist', 'release-bundles')
+  if (!existsSync(bundleDir)) return []
+  return readdirSync(bundleDir)
+    .filter(name => (name.startsWith('scale-engine-') && name.endsWith(`-v${version}.zip`)) || name === 'SHA256SUMS.txt')
+    .sort()
+    .map(name => join(bundleDir, name))
+}
+
 function queryPublishedVersion(pkgName, version, registry) {
   const res = runNpmCapture(['view', `${pkgName}@${version}`, 'version', '--registry', registry], REPO_ROOT)
   if (res.status === 0 && res.stdout === version) return version
@@ -224,9 +238,18 @@ function main() {
   }
 
   const rootPkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'))
-  const pluginPkg = JSON.parse(readFileSync(join(PLUGIN_DIR, 'package.json'), 'utf8'))
+  const companionMeta = COMPANION_PLUGINS.map((item) => {
+    const pkg = JSON.parse(readFileSync(join(item.dir, 'package.json'), 'utf8'))
+    return {
+      id: item.id,
+      dir: item.dir,
+      name: String(pkg.name ?? ''),
+      version: String(pkg.version ?? '').trim(),
+    }
+  })
+  const pluginPkg = companionMeta[0]
   const version = String(rootPkg.version ?? '').trim()
-  const pluginVersion = String(pluginPkg.version ?? '').trim()
+  const pluginVersion = pluginPkg.version
   const tagName = `v${version}`
 
   const changelogNotes = extractChangelogNotes(join(REPO_ROOT, 'CHANGELOG.md'), version)
@@ -236,7 +259,9 @@ function main() {
   const giteeUrl = hasRemote('gitee') ? runGit(['remote', 'get-url', 'gitee']) : ''
 
   logInfo(`主包: ${rootPkg.name}@${version}`)
-  logInfo(`伴生插件: ${pluginPkg.name}@${pluginVersion}`)
+  for (const companion of companionMeta) {
+    logInfo(`伴生插件: ${companion.name}@${companion.version}`)
+  }
   logInfo(`当前分支: ${sourceBranch} (${headSha.slice(0, 8)}) -> 目标分支: ${opts.mergeMaster ? opts.targetBranch : sourceBranch}`)
   logInfo(`目标 Tag: ${tagName} | Registry: ${opts.registry}`)
   logInfo(`CHANGELOG 章节已就绪（${changelogNotes.split(/\r?\n/).length} 行）`)
@@ -293,6 +318,8 @@ function main() {
       repoRoot: REPO_ROOT,
       mainPackage: { name: rootPkg.name, version },
       pluginPackage: { name: pluginPkg.name, version: pluginVersion },
+      companionPackages: companionMeta.map(({ id, name, version: pkgVer }) => ({ id, name, version: pkgVer })),
+      platformPluginBundles: { count: 10, dir: 'dist/release-bundles' },
       tag: tagName,
       registry: opts.registry,
       sourceBranch,
@@ -310,11 +337,11 @@ function main() {
       },
       steps: [
         willMergeToTarget ? `合入 ${sourceBranch} -> ${opts.targetBranch}` : `留在分支 ${sourceBranch}`,
-        '运行 health / typecheck / lint / build / release:verify-manifest --require-sha / eval:golden / test / E2E / smoke / pack / dsh-scale',
+        '运行 health / typecheck / lint / build / release:verify-manifest --require-sha / release:plugins / eval:golden / test / E2E / smoke / pack / companion subpackages',
         opts.skipAudit ? '跳过 npm audit' : '运行 npm audit --omit=dev',
-        `幂等发布 ${rootPkg.name}@${version} 与 ${pluginPkg.name}@${pluginVersion}`,
+        `幂等发布 ${rootPkg.name}@${version} 与 ${companionMeta.map(c => `${c.name}@${c.version}`).join(', ')}`,
         `创建并推送 ${tagName}、推送 ${opts.mergeMaster ? opts.targetBranch : sourceBranch} 到 origin` + (giteeUrl && !opts.skipGitee ? ' 与 gitee' : ''),
-        ghInstalled && !opts.skipGithubRelease ? `创建 GitHub Release ${tagName}` : '跳过 GitHub Release',
+        ghInstalled && !opts.skipGithubRelease ? `创建 GitHub Release ${tagName}（附带 10 平台插件 ZIP 与 SHA256SUMS.txt）` : '跳过 GitHub Release',
         opts.skipPostSmoke ? '跳过发布后 Registry 实装回测' : '运行发布后 post-publish-smoke --mode registry',
       ],
     }
@@ -369,6 +396,7 @@ function main() {
     ['scripts/release/verify-release-manifest.mjs', '--expected-version', version, '--expected-sha', releaseSha, '--require-sha'],
     { cwd: REPO_ROOT, shell: false },
   )
+  runNpmInherit(['run', 'release:plugins'], REPO_ROOT)
 
   runNpmInherit(['run', 'eval:golden'], REPO_ROOT)
   if (opts.fullTests) {
@@ -389,9 +417,12 @@ function main() {
   runNpmInherit(['run', 'smoke:tarball'], REPO_ROOT)
   runNpmInherit(['pack', '--dry-run'], REPO_ROOT)
 
-  runNpmInherit(['run', 'typecheck'], PLUGIN_DIR)
-  runNpmInherit(['run', 'build'], PLUGIN_DIR)
-  runNpmInherit(['pack', '--dry-run'], PLUGIN_DIR)
+  for (const companion of companionMeta) {
+    logInfo(`校验并构建伴生子包: ${companion.name}@${companion.version} (${companion.id})`)
+    runNpmInherit(['run', 'typecheck'], companion.dir)
+    runNpmInherit(['run', 'build'], companion.dir)
+    runNpmInherit(['pack', '--dry-run'], companion.dir)
+  }
 
   if (!opts.skipAudit) {
     runNpmInherit(['audit', '--omit=dev', '--registry', opts.registry], REPO_ROOT)
@@ -401,7 +432,6 @@ function main() {
 
   logPhase('Phase 4: 幂等发布主包与伴生插件到 npm')
   const existingMain = queryPublishedVersion(rootPkg.name, version, opts.registry)
-  const existingPlugin = queryPublishedVersion(pluginPkg.name, pluginVersion, opts.registry)
   const otpArgs = opts.otp ? ['--otp', opts.otp] : []
 
   if (existingMain) {
@@ -413,20 +443,24 @@ function main() {
     runNpmInherit(['publish', '--access', 'public', '--registry', opts.registry, ...otpArgs], REPO_ROOT)
   }
 
-  if (existingPlugin) {
-    logInfo(`${pluginPkg.name}@${pluginVersion} 已存在于 Registry，跳过发布`)
-  } else if (opts.dryRun) {
-    logInfo(`[dry-run] 将执行: npm publish --access public --registry ${opts.registry} (${pluginPkg.name}@${pluginVersion} in packages/dsh-scale)`)
-  } else {
-    logInfo(`发布伴生插件 ${pluginPkg.name}@${pluginVersion}...`)
-    runNpmInherit(['publish', '--access', 'public', '--registry', opts.registry, ...otpArgs], PLUGIN_DIR)
+  for (const companion of companionMeta) {
+    const existingCompanion = queryPublishedVersion(companion.name, companion.version, opts.registry)
+    if (existingCompanion) {
+      logInfo(`${companion.name}@${companion.version} 已存在于 Registry，跳过发布`)
+    } else if (opts.dryRun) {
+      logInfo(`[dry-run] 将执行: npm publish --access public --registry ${opts.registry} (${companion.name}@${companion.version} in packages/${companion.id})`)
+    } else {
+      logInfo(`发布伴生插件 ${companion.name}@${companion.version}...`)
+      runNpmInherit(['publish', '--access', 'public', '--registry', opts.registry, ...otpArgs], companion.dir)
+    }
   }
 
   logPhase('Phase 5: 创建 Tag、推送远端与同步 GitHub / Gitee Release')
+  const releaseAssets = collectReleaseBundleAssets(version)
   if (opts.dryRun) {
     logInfo(`[dry-run] 将创建/复核 Tag ${tagName} 并推送 ${releaseBranch} 与 ${tagName} 到 origin`)
     if (ghInstalled && !opts.skipGithubRelease) {
-      logInfo(`[dry-run] 将通过 gh release create ${tagName} 创建 GitHub Release`)
+      logInfo(`[dry-run] 将通过 gh release create ${tagName} 创建 GitHub Release 并附带 ${releaseAssets.length} 个平台插件资产`)
     }
     if (giteeUrl && !opts.skipGitee) {
       logInfo(`[dry-run] 将推送 ${releaseBranch} 与 ${tagName} 到 gitee 远端并同步 Release`)
@@ -459,7 +493,11 @@ function main() {
         const notesFile = join(tmpDir, 'notes.md')
         try {
           writeFileSync(notesFile, `${changelogNotes}\n`, 'utf8')
-          runInherit('gh', ['release', 'create', tagName, '--title', tagName, '--notes-file', notesFile], { cwd: REPO_ROOT, shell: false })
+          runInherit(
+            'gh',
+            ['release', 'create', tagName, '--title', tagName, '--notes-file', notesFile, ...releaseAssets],
+            { cwd: REPO_ROOT, shell: false },
+          )
         } finally {
           rmSync(tmpDir, { recursive: true, force: true })
         }
@@ -507,7 +545,9 @@ function main() {
 
   logPhase(opts.dryRun ? '预演完成（未改动分支/Tag/Registry）' : '本地发版推送全流程完成')
   logInfo(`主包: https://www.npmjs.com/package/${rootPkg.name}/v/${version}`)
-  logInfo(`插件: https://www.npmjs.com/package/${pluginPkg.name}/v/${pluginVersion}`)
+  for (const companion of companionMeta) {
+    logInfo(`伴生插件 (${companion.id}): https://www.npmjs.com/package/${companion.name}/v/${companion.version}`)
+  }
   logInfo(`Release: https://github.com/hongmaple0820/scale-engine/releases/tag/${tagName}`)
   logInfo(`Commit: ${releaseSha}`)
 }
