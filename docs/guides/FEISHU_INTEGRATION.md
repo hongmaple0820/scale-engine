@@ -50,7 +50,7 @@ The dashboard writes project routing metadata to `.scale/integrations/feishu-cha
 
 The route panel shows live command previews while editing. Outbound messages remain dry-run by default, and live write-capable commands stay blocked unless an explicit approval path is added.
 
-For daily agent work, prefer the resident dashboard daemon over a one-off `scale serve`. The daemon keeps Agent Control, Feishu/Lark route editing, queue APIs, and health checks online while local or remote agents run in the background. See [Dashboard Daemon and Watchdog](DASHBOARD_DAEMON.md).
+For daily agent work, prefer the resident dashboard daemon over a one-off foreground server (`node dist/api/http.js`); the CLI has no `scale serve` subcommand. The daemon keeps Agent Control, Feishu/Lark route editing, queue APIs, and health checks online while local or remote agents run in the background. See [Dashboard Daemon and Watchdog](DASHBOARD_DAEMON.md).
 
 The same Integrations page now includes **Agent Connect workflow**, a cc-connect-style control layer for Bridge, Management API, Webhook, Cron, Heartbeat, channel matrix, Provider presets, Skill presets, and daemon hooks. Configure it before claiming mobile remote-control readiness. See [Agent Connect Workflow](AGENT_CONNECT_WORKFLOW.md).
 

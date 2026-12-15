@@ -8,7 +8,7 @@
 
 **目标**: 跑通第一个 gate，理解 SCALE 是什么
 **耗时**: 15 分钟
-**前置**: 已安装 Node.js 22+
+**前置**: 已安装 Node.js 22.12+（与 `package.json` 的 `engines.node` 一致）
 
 ### 步骤
 
@@ -47,13 +47,13 @@ npx -y @hongmaple0820/scale-engine@latest preflight --preflight-profile quick --
 
 ```bash
 # 1. 创建第一个任务
-scale create "fix: typo in README" --level S
+scale task create "fix: typo in README" --level S
 
 # 2. 使用 fast-lane 提交 S 级改动
 make gate-fast-lane
 
 # 3. 创建 M 级任务，体验完整流程
-scale create "feat: add user auth" --level M
+scale task create "feat: add user auth" --level M
 
 # 4. 运行完整验证
 make gate-workflow
@@ -85,7 +85,7 @@ make gate-quality
 scale config show
 
 # 2. 切换 profile
-scale config profile standard
+scale config profile --set standard
 
 # 3. 配置验证命令
 # 编辑 .scale/verification.json
@@ -127,10 +127,10 @@ scale gates status
 scale governance mode --task "governance setup" --files ".scale/*"
 
 # 3. 运行 Cortex 进化
-scale cortex evolve --project .
+scale cortex evolve --dir .
 
 # 4. 查看 evolution 报告
-scale evolution stats
+scale stats
 
 # 5. 配置 resource policy
 # 编辑 .scale/resource-policy.json

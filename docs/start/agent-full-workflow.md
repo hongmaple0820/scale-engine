@@ -26,7 +26,7 @@
 5. `npx -y @hongmaple0820/scale-engine@latest codegraph status --dir . --json`
 6. 如果存在 UI/web 任务，再检查浏览器/E2E 环境。
 7. 如果需要消息通知或远程控制，再检查飞书 CLI 和飞书消息发送 dry-run 能力。
-8. 如果项目允许启动本地面板，优先运行产品入口 `scale open --dir .`，再运行 `scale smoke --dir .` 验收面板健康和消息闭环。没有守护能力时才临时运行 `scale serve` 或 `npx -y @hongmaple0820/scale-engine@latest serve --dir .`。优先在 Agent Control 页面配置 agent 平台、模型、消息通道、会话队列和飞书 route；不要让用户手写 JSON。Agent runtime 使用 `scale agent-control inbox --session <session> --claim-first --agent-id <agent> --json` 认领任务，再用 `scale agent-control reply --session <session> --message <message> --text "<result>" --agent-id <agent> --json` 回写结果。
+8. 如果项目允许启动本地面板，优先运行产品入口 `scale open --dir .`，再运行 `scale smoke --dir .` 验收面板健康和消息闭环。需要前台排障时用 `npm run serve`（仓库内）或 `node dist/api/http.js`（发布包）；CLI 不提供独立的 serve 子命令。优先在 Agent Control 页面配置 agent 平台、模型、消息通道、会话队列和飞书 route；不要让用户手写 JSON。Agent runtime 使用 `scale agent-control inbox --session <session> --claim-first --agent-id <agent> --json` 认领任务，再用 `scale agent-control reply --session <session> --message <message-id> --text "<result>" --agent-id <agent> --json` 回写结果。
 
 如果 SCALE 或第三方能力缺失，先给出安装计划，不要直接修改项目。计划里必须包含：
 - 会安装/验证哪些能力。

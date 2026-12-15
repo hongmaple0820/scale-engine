@@ -2,9 +2,14 @@
 
 目标：在客户项目里用一条主命令安装 SCALE 工作流，然后再按需启用记忆、知识图谱、UI skills 等第三方能力。
 
+![SCALE Engine 治理闭环](../assets/workflow-loop.svg)
+
+> 上图是安装后要跑通的六阶段闭环。安装只是入口；真正产生可信交付的是 `verify` 阶段的门禁与证据，
+> 以及 `ship` 之后回流到下一次 `define` 的经验。
+
 ## 前置条件
 
-- Node.js 20+
+- Node.js 22.12+（与 `package.json` 的 `engines.node` 一致）
 - npm
 - Git
 

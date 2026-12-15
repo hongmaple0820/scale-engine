@@ -25,7 +25,7 @@ npx -y @hongmaple0820/scale-engine@latest --version
 npx -y @hongmaple0820/scale-engine@latest install --dir .
 ```
 
-要求 Node.js 22+。Agent 本体仍按各自官方方式安装，SCALE 负责把项目接入该 Agent 的治理入口。长期高频使用时再执行 `npm install -g @hongmaple0820/scale-engine`，之后在目标项目目录运行 `scale install --dir .`。
+要求 Node.js 22.12+（与 `package.json` 的 `engines.node` 一致）。Agent 本体仍按各自官方方式安装，SCALE 负责把项目接入该 Agent 的治理入口。长期高频使用时再执行 `npm install -g @hongmaple0820/scale-engine`，之后在目标项目目录运行 `scale install --dir .`。
 
 ## 1. 新项目 3 分钟接入
 
@@ -223,7 +223,7 @@ scale dashboard daemon restart --dir . --port 3210
 scale dashboard daemon logs --dir . --lines 120
 ```
 
-如果只是临时预览，也可以继续使用 `scale serve`。服务会打印 URL，通常是 `http://localhost:3210/`。如果端口被占用，`SCALE_DASHBOARD_PORT=auto` 会自动寻找后续可用端口。
+如果只是临时前台预览，可以运行 `npm run serve`（仓库内）或 `node dist/api/http.js`（发布包）；CLI 没有 `scale serve` 子命令。服务会打印 URL，通常是 `http://localhost:3210/`。如果端口被占用，`SCALE_DASHBOARD_PORT=auto` 会自动寻找后续可用端口。
 
 使用全局 npm 包时，可以直接运行包里的 HTTP 入口：
 

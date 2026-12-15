@@ -11,7 +11,7 @@ This tutorial walks through a **complete Artifact lifecycle**: Need → Spec →
 ## Prerequisites
 
 - SCALE Engine installed (`npm install -g @hongmaple0820/scale-engine`)
-- Node.js 22+
+- Node.js 22.12+（与 `package.json` 的 `engines.node` 一致）
 - A project directory initialized with `scale init`
 
 ## The Scenario
@@ -179,15 +179,15 @@ scale transition ART-task-20260519-0004 complete --reason "Done"
   "blockedBy": [
     {
       "guard": "build_passed",
-      "message": "Task must pass build verification before completion. Run: scale verify-task <id>"
+      "message": "Task must pass build verification before completion. Run: scale verifyTask <id>"
     },
     {
       "guard": "lint_passed",
-      "message": "Task must pass lint before completion. Run: scale verify-task <id>"
+      "message": "Task must pass lint before completion. Run: scale verifyTask <id>"
     },
     {
       "guard": "tests_passed",
-      "message": "Task must pass tests before completion. Run: scale verify-task <id>"
+      "message": "Task must pass tests before completion. Run: scale verifyTask <id>"
     }
   ]
 }
