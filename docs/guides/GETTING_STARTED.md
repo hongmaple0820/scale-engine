@@ -90,6 +90,12 @@ scale cortex inject --minimal
 - `scripts/gates/*` 和 `scripts/workflow/*` 不是说明文档，而是可执行入口。
 - `.planning/tasks/<date>-<task>/` 用于任务级证据，不再把临时过程写进 `docs/`。
 
+## 官网与品牌资产
+
+- 官网顶部 logo 与 favicon 必须使用 `assets/brand/scale-engine-icon.svg` 的官方品牌图标（盾牌 + S 执行路径 + 轨道验证点），不要用占位横线或自行改色、拉伸。
+- 静态官网只发布 `docs/`，所以 `docs/assets/scale-engine-icon.svg` 是品牌源文件的同步副本；更新品牌图标后两份文件保持一致，`docs:health` 的 `site-release-sync` 会比对两者并在缺失、过时或页面未引用时失败。
+- 完整字标 `assets/brand/scale-engine-logo.svg` 用于 README / 文档封面；96px 以下只用图标，不带字标。
+
 ## 常见误区
 
 - `make gate-workflow` 通过，不代表代码质量通过。

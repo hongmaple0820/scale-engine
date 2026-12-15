@@ -283,6 +283,17 @@ export function checkSiteSync(rootInput = process.cwd()) {
   if (!html.includes('data-version')) {
     fail('docs/index.html must bind the version via [data-version]', 'docs/index.html')
   }
+  // 官网 logo 必须使用 assets/brand 的官方品牌图标，不能退回占位横线或旧版本。
+  const brandIcon = 'assets/brand/scale-engine-icon.svg'
+  const siteBrandIcon = 'docs/assets/scale-engine-icon.svg'
+  if (!existsSync(join(root, siteBrandIcon))) {
+    fail(`official brand icon is missing from the site: ${siteBrandIcon}`, siteBrandIcon)
+  } else if (existsSync(join(root, brandIcon)) && read(siteBrandIcon) !== read(brandIcon)) {
+    fail(`website brand icon is stale relative to ${brandIcon}`, siteBrandIcon)
+  }
+  if (!html.includes('./assets/scale-engine-icon.svg')) {
+    fail('docs/index.html must use the official brand icon (./assets/scale-engine-icon.svg) for its logo and favicon', 'docs/index.html')
+  }
   for (const src of collectQuotedStrings(html, /<img[^>]+src\s*=\s*["'](\.\/assets\/[^"']+)["']/g)) {
     detail.assets += 1
     if (!existsSync(join(root, 'docs', src.replace(/^\.\//, '')))) {

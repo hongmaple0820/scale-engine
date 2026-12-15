@@ -139,6 +139,7 @@ function makeSiteProject(): string {
     'README.en.md',
     'docs/guides/GETTING_STARTED.md',
     'docs/guides/LEARNING_PATH.md',
+    'assets/brand/scale-engine-icon.svg',
   ]
   for (const file of files) {
     write(dir, file, readFileSync(join(REPO_ROOT, file), 'utf8'))
@@ -158,6 +159,7 @@ function makeSiteProject(): string {
   for (const asset of ['wxPay.jpg', 'zfb.jpg', 'wechat-public.jpg']) {
     write(dir, `docs/assets/${asset}`, '')
   }
+  write(dir, 'docs/assets/scale-engine-icon.svg', readFileSync(join(REPO_ROOT, 'docs/assets/scale-engine-icon.svg'), 'utf8'))
   return dir
 }
 
@@ -337,5 +339,28 @@ describe('site release sync and command contract gates', () => {
 
     expect(report.ok).toBe(false)
     expect(report.failures.some(failure => failure.message.includes('must offer a guestbook repository selector'))).toBe(true)
+  })
+
+  it('官网仍用占位 logo 或未引用官方品牌图标时阻断', async () => {
+    const dir = makeSiteProject()
+    const html = readFileSync(join(dir, 'docs/index.html'), 'utf8')
+    write(dir, 'docs/index.html', html.replaceAll('./assets/scale-engine-icon.svg', './assets/placeholder-mark.svg'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('must use the official brand icon'))).toBe(true)
+  })
+
+  it('官网品牌图标与 assets/brand 源文件不一致时阻断', async () => {
+    const dir = makeSiteProject()
+    write(dir, 'docs/assets/scale-engine-icon.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"></svg>\n')
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('website brand icon is stale relative to assets/brand/scale-engine-icon.svg'))).toBe(true)
   })
 })

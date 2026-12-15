@@ -59,9 +59,7 @@ a { color: inherit; }
 .site-header { position: sticky; top: 0; z-index: 50; background: color-mix(in srgb, var(--paper) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 .header-inner { display: flex; align-items: center; gap: 14px; min-height: 62px; }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 700; letter-spacing: -0.02em; flex: 0 0 auto; white-space: nowrap; }
-.brand-mark { width: 28px; height: 28px; border-radius: 7px; background: var(--accent); display: grid; place-items: center; }
-.brand-mark svg { width: 20px; height: 20px; }
-.brand-mark svg path { stroke: var(--accent-ink); stroke-width: 2.6; stroke-linecap: round; fill: none; }
+.brand-mark { width: 32px; height: 32px; display: block; flex: 0 0 auto; border-radius: 8px; }
 .brand-name { font-family: var(--serif); font-size: 1.12rem; }
 .version-pill { font-family: var(--mono); font-size: 0.72rem; padding: 2px 7px; border: 1px solid var(--line); border-radius: 20px; color: var(--ink-soft); }
 .nav-links { display: flex; gap: 12px; margin-left: auto; font-size: 0.84rem; min-width: 0; }
