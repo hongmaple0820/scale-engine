@@ -24,6 +24,8 @@
   },
   "files": [
     "dist",
+    "!dist/release-bundles",
+    "!dist/platform-plugins",
     "assets/brand",
     "standards",
     "docs/README.md",
@@ -77,6 +79,8 @@
     "smoke:graphify": "node scripts/workflow/provider-rehearsal.mjs --skip-gbrain --require-graphify",
     "release:verify-manifest": "node scripts/release/verify-release-manifest.mjs",
     "release:bundles": "node scripts/release/build-release-bundles.mjs",
+    "build:plugins": "node scripts/release/build-platform-plugins.mjs",
+    "release:plugins": "node scripts/release/build-platform-plugins.mjs --zip",
     "release:local": "node scripts/release/local-release.mjs",
     "release:sync-gitee": "node scripts/release/sync-gitee-releases.mjs",
     "release:check": "npm run learning:health && npm run docs:health && npm run typecheck && npm run lint && npm test && npm run smoke:setup && npm run smoke:install && npm run smoke:agent-install && npm run smoke:providers -- --write-report --large-project examples/demo-projects/agent-governance-demo && npm run build && npm run release:verify-manifest && npm run eval:golden && npm run smoke:workbuddy && npm run smoke:package && npm run smoke:tarball && npm audit --omit=dev --registry=https://registry.npmjs.org && git diff --check && npm pack --dry-run && npm ci --prefix packages/dsh-scale && npm run typecheck --prefix packages/dsh-scale && npm run build --prefix packages/dsh-scale && npm pack --dry-run --prefix packages/dsh-scale",

@@ -148,6 +148,7 @@ const main = defineCommand({
     media: lazy(() => import('../cli/mediaCommands.js'), 'mediaCommand'),
     compact: lazy(() => import('../cli/compactCommands.js'), 'compactCommand'),
     env: lazy(() => import('../cli/envCommands.js'), 'envCommand'),
+    plugin: lazy(() => import('../cli/pluginCommands.js'), 'pluginCommand'),
   },
 })
 

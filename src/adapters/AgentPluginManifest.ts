@@ -13,6 +13,7 @@ import {
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { buildAntigravityHooksPayload } from './AntigravityAdapter.js'
+import { buildThinKernelBridgeScript, buildThinShieldModuleScript } from '../plugins/SharedKernel.js'
 
 /** SCALE MCP stdio 服务配置项，全宿主统一指向 dist/api/mcpStdio.js。 */
 export interface ScaleMcpServerEntry {
@@ -43,6 +44,7 @@ export interface PluginBundleScaffoldOptions {
   scaleDir?: string
   skillsSourceDir?: string
   portable?: boolean
+  runtimeMode?: 'shared' | 'portable'
   includeMarketplace?: boolean
   ruleContent?: string
   localRuleContent?: string
@@ -155,9 +157,86 @@ function syncRuntimeBinary(srcPath: string, destPath: string, isBundled: boolean
 }
 
 /**
- * 将独立运行时、宪法文本与 SVG 图标拷贝到目标插件目录，确保脱离源码仓库也可完整运行。
+ * 安装双模运行时入口：
+ * - `shared` 模式：写入薄壳桥接（优先加载 ~/.scale/kernel/runtime.json 共享内核，自动 fallback 到 bin/offline/*）
+ * - `portable` 模式：在薄壳桥接基础上同时拷贝离线自包含 bundle 到 `bin/offline/` 与 `ui/dashboard.html`
  */
-export function copyBundledRuntimeIntoPlugin(packageRoot: string, targetDir: string): {
+export function installPluginRuntimeEntries(
+  packageRoot: string,
+  targetDir: string,
+  mode: 'shared' | 'portable' = 'shared',
+): {
+  mcpPath: string
+  gatePath: string
+  shieldPath: string
+  mode: 'shared' | 'portable'
+} {
+  const runtime = resolveBundledRuntimeFiles(packageRoot)
+  const binDir = join(targetDir, 'bin')
+  mkdirSync(binDir, { recursive: true })
+
+  const mcpDest = join(binDir, 'scale-mcp.mjs')
+  const gateDest = join(binDir, 'scale-gate.mjs')
+  const shieldLoaderDest = join(binDir, 'scale-shield-loader.mjs')
+
+  writeFileSync(
+    mcpDest,
+    buildThinKernelBridgeScript('mcpStdio', {
+      offlineFallbackRelPath: './offline/scale-mcp.mjs',
+      hardcodedFallbackPath: runtime.mcpFile,
+      isGate: false,
+    }),
+    'utf-8',
+  )
+  writeFileSync(
+    gateDest,
+    buildThinKernelBridgeScript('antigravityGate', {
+      offlineFallbackRelPath: './offline/scale-gate.mjs',
+      hardcodedFallbackPath: runtime.gateFile,
+      isGate: true,
+    }),
+    'utf-8',
+  )
+  writeFileSync(
+    shieldLoaderDest,
+    buildThinShieldModuleScript({
+      offlineFallbackRelPath: './offline/scale-shield.mjs',
+      hardcodedFallbackPath: runtime.shieldFile,
+    }),
+    'utf-8',
+  )
+
+  if (mode === 'portable') {
+    const offlineDir = join(binDir, 'offline')
+    mkdirSync(offlineDir, { recursive: true })
+    if (runtime.hasBundledMcp && resolve(runtime.mcpFile) !== resolve(join(offlineDir, 'scale-mcp.mjs'))) {
+      copyFileSync(runtime.mcpFile, join(offlineDir, 'scale-mcp.mjs'))
+    }
+    if (runtime.hasBundledGate && resolve(runtime.gateFile) !== resolve(join(offlineDir, 'scale-gate.mjs'))) {
+      copyFileSync(runtime.gateFile, join(offlineDir, 'scale-gate.mjs'))
+    }
+    if (runtime.hasBundledShield && resolve(runtime.shieldFile) !== resolve(join(offlineDir, 'scale-shield.mjs'))) {
+      copyFileSync(runtime.shieldFile, join(offlineDir, 'scale-shield.mjs'))
+    }
+  }
+
+  return {
+    mcpPath: mcpDest,
+    gatePath: gateDest,
+    shieldPath: shieldLoaderDest,
+    mode,
+  }
+}
+
+/**
+ * 将独立运行时、宪法文本与 SVG 图标拷贝到目标插件目录，确保脱离源码仓库也可完整运行。
+ * 当 `runtimeMode === 'shared'` 时仅写入薄壳共用内核桥接（自动 fallback 离线包）。
+ */
+export function copyBundledRuntimeIntoPlugin(
+  packageRoot: string,
+  targetDir: string,
+  runtimeMode?: 'shared' | 'portable',
+): {
   mcpPath: string
   gatePath: string
   logoPath?: string
@@ -167,10 +246,22 @@ export function copyBundledRuntimeIntoPlugin(packageRoot: string, targetDir: str
   const binDir = join(targetDir, 'bin')
   mkdirSync(binDir, { recursive: true })
 
-  const mcpDest = join(binDir, 'scale-mcp.mjs')
-  const gateDest = join(binDir, 'scale-gate.mjs')
-  syncRuntimeBinary(runtime.mcpFile, mcpDest, runtime.hasBundledMcp, false)
-  syncRuntimeBinary(runtime.gateFile, gateDest, runtime.hasBundledGate, true)
+  let mcpDest = join(binDir, 'scale-mcp.mjs')
+  let gateDest = join(binDir, 'scale-gate.mjs')
+  let standalone = runtime.hasBundledMcp && runtime.hasBundledGate
+
+  if (runtimeMode === 'shared') {
+    const installed = installPluginRuntimeEntries(packageRoot, targetDir, 'shared')
+    mcpDest = installed.mcpPath
+    gateDest = installed.gatePath
+    standalone = false
+  } else {
+    syncRuntimeBinary(runtime.mcpFile, mcpDest, runtime.hasBundledMcp, false)
+    syncRuntimeBinary(runtime.gateFile, gateDest, runtime.hasBundledGate, true)
+    if (runtimeMode === 'portable') {
+      installPluginRuntimeEntries(packageRoot, targetDir, 'portable')
+    }
+  }
 
   const constitutionSrc = join(packageRoot, 'standards', 'constitution.md')
   if (existsSync(constitutionSrc)) {
@@ -211,7 +302,7 @@ export function copyBundledRuntimeIntoPlugin(packageRoot: string, targetDir: str
     mcpPath: mcpDest,
     gatePath: gateDest,
     logoPath,
-    standalone: runtime.hasBundledMcp && runtime.hasBundledGate,
+    standalone,
   }
 }
 
@@ -358,7 +449,7 @@ function copySkillsIntoBundle(skillsSourceDir: string | undefined, targetSkillsD
 /** 在目标目录装配 Antigravity 原生插件包（含 plugin.json、mcp_config.json、hooks.json、bin/、skills/ 与 assets/logo.svg）。 */
 export function scaffoldAntigravityPluginBundle(targetDir: string, options: PluginBundleScaffoldOptions): void {
   const scaleDir = options.scaleDir ?? '.scale'
-  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir)
+  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir, options.runtimeMode)
 
   const manifest: Record<string, unknown> = {
     name: 'scale-engine',
@@ -420,7 +511,7 @@ export function scaffoldClaudePluginBundle(targetDir: string, options: PluginBun
   mkdirSync(pluginMetaDir, { recursive: true })
   mkdirSync(hooksDir, { recursive: true })
 
-  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir)
+  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir, options.runtimeMode)
   const version = options.version ?? '0.58.0'
   const manifest = buildClaudePluginManifest({ packageRoot: options.packageRoot, version, scaleDir })
   writeFileSync(join(pluginMetaDir, 'plugin.json'), JSON.stringify(manifest, null, 2), 'utf-8')
@@ -474,7 +565,7 @@ export function scaffoldZCodePluginBundle(targetDir: string, options: PluginBund
   const pluginMetaDir = join(targetDir, '.zcode-plugin')
   mkdirSync(pluginMetaDir, { recursive: true })
 
-  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir)
+  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir, options.runtimeMode)
   const mcpRef = options.portable ? './bin/scale-mcp.mjs' : forwardSlashPath(copied.mcpPath)
   const mcpPayload = buildMcpJsonPayload(options.packageRoot, scaleDir, mcpRef)
 
@@ -494,6 +585,197 @@ export function scaffoldZCodePluginBundle(targetDir: string, options: PluginBund
   }
   writeFileSync(join(pluginMetaDir, 'plugin.json'), JSON.stringify(manifest, null, 2), 'utf-8')
   writeFileSync(join(targetDir, '.mcp.json'), JSON.stringify(mcpPayload, null, 2), 'utf-8')
+  copySkillsIntoBundle(options.skillsSourceDir, join(targetDir, 'skills'))
+  copyScaleBrandAssets(options.packageRoot, targetDir)
+}
+
+/** 在目标目录装配 Codex 原生插件包（`plugin.json` + `.codex-plugin/plugin.json` + `mcp.json` + `bin/` + `skills/`）。 */
+export function scaffoldCodexPluginBundle(targetDir: string, options: PluginBundleScaffoldOptions): void {
+  const scaleDir = options.scaleDir ?? '.scale'
+  const pluginMetaDir = join(targetDir, '.codex-plugin')
+  mkdirSync(pluginMetaDir, { recursive: true })
+
+  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir, options.runtimeMode)
+  const mcpRef = options.portable ? './bin/scale-mcp.mjs' : forwardSlashPath(copied.mcpPath)
+  const mcpPayload = buildMcpJsonPayload(options.packageRoot, scaleDir, mcpRef)
+
+  const manifest = {
+    name: 'scale-engine',
+    version: options.version ?? '0.59.0',
+    description: 'Executable engineering standards, Shield gates, Cortex instincts, and MCP governance for Codex.',
+    skills: 'skills',
+    mcp: 'mcp.json',
+    extensions: {
+      'com.openai': {
+        displayName: 'SCALE Engine',
+        category: 'governance',
+      },
+    },
+  }
+  writeFileSync(join(targetDir, 'plugin.json'), JSON.stringify(manifest, null, 2), 'utf-8')
+  writeFileSync(join(pluginMetaDir, 'plugin.json'), JSON.stringify(manifest, null, 2), 'utf-8')
+  writeFileSync(join(targetDir, 'mcp.json'), JSON.stringify(mcpPayload, null, 2), 'utf-8')
+  copySkillsIntoBundle(options.skillsSourceDir, join(targetDir, 'skills'))
+  copyScaleBrandAssets(options.packageRoot, targetDir)
+}
+
+/** 在目标目录装配 CodeBuddy / WorkBuddy 原生插件包（`.codebuddy-plugin/plugin.json` + `.mcp.json` + `hooks/hooks.json`）。 */
+export function scaffoldCodeBuddyPluginBundle(targetDir: string, options: PluginBundleScaffoldOptions): void {
+  const scaleDir = options.scaleDir ?? '.scale'
+  const pluginMetaDir = join(targetDir, '.codebuddy-plugin')
+  const hooksDir = join(targetDir, 'hooks')
+  mkdirSync(pluginMetaDir, { recursive: true })
+  mkdirSync(hooksDir, { recursive: true })
+
+  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir, options.runtimeMode)
+  const mcpRef = options.portable ? './bin/scale-mcp.mjs' : forwardSlashPath(copied.mcpPath)
+  const gateRef = options.portable ? './bin/scale-gate.mjs' : forwardSlashPath(copied.gatePath)
+  const mcpPayload = buildMcpJsonPayload(options.packageRoot, scaleDir, mcpRef)
+
+  const manifest = {
+    name: 'scale-engine',
+    version: options.version ?? '0.59.0',
+    description: 'Executable engineering standards, Shield gates, Cortex instincts, and MCP App dashboard launcher.',
+    skills: './skills',
+    hooks: './hooks/hooks.json',
+    mcpServers: './.mcp.json',
+  }
+  writeFileSync(join(pluginMetaDir, 'plugin.json'), JSON.stringify(manifest, null, 2), 'utf-8')
+  writeFileSync(join(targetDir, '.mcp.json'), JSON.stringify(mcpPayload, null, 2), 'utf-8')
+  writeFileSync(
+    join(hooksDir, 'hooks.json'),
+    JSON.stringify({
+      hooks: {
+        SessionStart: [
+          { matcher: 'startup|resume', hooks: [{ type: 'command', command: `node "${gateRef}" --event SessionStart --claude`, timeout: 15 }] },
+        ],
+        PreToolUse: [
+          { matcher: 'Bash|PowerShell|Edit|Write', hooks: [{ type: 'command', command: `node "${gateRef}" --event PreToolUse --claude`, timeout: 15 }] },
+        ],
+        Stop: [
+          { matcher: '', hooks: [{ type: 'command', command: `node "${gateRef}" --event Stop --claude`, timeout: 20 }] },
+        ],
+      },
+    }, null, 2),
+    'utf-8',
+  )
+  copySkillsIntoBundle(options.skillsSourceDir, join(targetDir, 'skills'))
+  copyScaleBrandAssets(options.packageRoot, targetDir)
+}
+
+/**
+ * 在目标目录装配 Orca (`stablyai/orca`) 原生插件包：
+ * `orca-plugin.json` (manifestVersion 2 + trusted-worker + terminal.send fail-closed guard) + `src/worker.ts` + `bin/` + `skills/`。
+ */
+export function scaffoldOrcaPluginBundle(targetDir: string, options: PluginBundleScaffoldOptions): void {
+  const srcDir = join(targetDir, 'src')
+  mkdirSync(srcDir, { recursive: true })
+  const version = options.version ?? '0.59.0'
+  copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir, options.runtimeMode ?? 'shared')
+
+  const manifest = {
+    manifestVersion: 2,
+    id: 'scale-engine',
+    name: 'SCALE Engine Shield',
+    version,
+    description: 'Shared-kernel SCALE Shield terminal guard, workflow governance, and token-hygiene skills for Orca.',
+    engines: { orca: '>=0.1.0' },
+    execution: 'trusted-worker',
+    pluginApi: 1,
+    main: 'src/worker.ts',
+    contributes: {
+      hooks: [{ event: 'terminal.send', onError: 'deny' }],
+    },
+  }
+  writeFileSync(join(targetDir, 'orca-plugin.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf-8')
+
+  const workerTs = `// SCALE Engine — Orca Trusted-Worker Terminal Guard (Fail-Closed + Shared Kernel)
+import { existsSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+interface TerminalSendEvent {
+  terminalId: string
+  text: string
+  enter: boolean
+  inputKind: string
+}
+
+interface OrcaWorkerApi {
+  log(message: string): void
+  hooks: {
+    on(event: 'terminal.send', handler: (event: TerminalSendEvent) => { deny: string } | undefined): void
+  }
+}
+
+type CheckCommandFn = (cmd: string) => { decision: 'allow' | 'warn' | 'block'; reason: string }
+
+const FALLBACK_BLOCKED: Array<{ pattern: RegExp; reason: string }> = [
+  { pattern: /\\brm\\s+-rf\\s+(?:\\/|~|\\*)(?:\\s|$)/, reason: 'Recursive force delete blocked by SCALE Shield' },
+  { pattern: /\\bremove-item\\b(?=[^|]*\\s-recurse\\b)(?=[^|]*\\s-force\\b)/i, reason: 'PowerShell recursive force delete blocked by SCALE Shield' },
+  { pattern: /\\bgit\\s+push\\s+(?:--force|-f)\\b/, reason: 'Git force push blocked by SCALE Shield' },
+  { pattern: /\\bgit\\s+reset\\s+--hard\\b/, reason: 'Git hard reset blocked by SCALE Shield' },
+  { pattern: /\\b(?:DROP\\s+TABLE|DROP\\s+DATABASE|TRUNCATE\\s+TABLE)\\b/i, reason: 'Destructive SQL DDL blocked by SCALE Shield' },
+  { pattern: /--no-verify\\b|SKIP_HOOKS|allowDangerously/i, reason: 'Governance hook bypass blocked by SCALE Shield' },
+]
+
+let cachedCheckCommand: CheckCommandFn | null = null
+
+function resolveShieldCorePath(baseDir: string): string | null {
+  const pointer = process.env.SCALE_KERNEL_POINTER || join(homedir(), '.scale', 'kernel', 'runtime.json')
+  if (existsSync(pointer)) {
+    try {
+      const parsed = JSON.parse(readFileSync(pointer, 'utf-8')) as { entries?: { shieldCore?: string } }
+      const entry = parsed?.entries?.shieldCore
+      if (typeof entry === 'string' && existsSync(entry)) return entry
+    } catch {
+      // ignore malformed kernel pointer
+    }
+  }
+  const offline = resolve(baseDir, '..', 'bin', 'offline', 'scale-shield.mjs')
+  return existsSync(offline) ? offline : null
+}
+
+async function warmSharedShield(): Promise<void> {
+  const baseDir = dirname(fileURLToPath(import.meta.url))
+  const target = resolveShieldCorePath(baseDir)
+  if (!target) return
+  try {
+    const mod = await import(pathToFileURL(target).href) as { checkCommand?: CheckCommandFn }
+    if (typeof mod.checkCommand === 'function') cachedCheckCommand = mod.checkCommand
+  } catch {
+    // keep deterministic fallback rules active
+  }
+}
+
+export default function activate(orca: OrcaWorkerApi): void {
+  void warmSharedShield()
+  orca.hooks.on('terminal.send', (event) => {
+    const cmd = event.text ?? ''
+    if (cachedCheckCommand) {
+      const res = cachedCheckCommand(cmd)
+      if (res.decision === 'block') {
+        orca.log(\`[SCALE Shield] blocked in \${event.terminalId}: \${res.reason}\`)
+        return { deny: res.reason }
+      }
+      return undefined
+    }
+    const hit = FALLBACK_BLOCKED.find((rule) => rule.pattern.test(cmd))
+    if (hit) {
+      orca.log(\`[SCALE Shield] blocked in \${event.terminalId}: \${hit.reason}\`)
+      return { deny: hit.reason }
+    }
+    return undefined
+  })
+}
+`
+  writeFileSync(join(srcDir, 'worker.ts'), workerTs, 'utf-8')
+  writeFileSync(
+    join(targetDir, 'README.md'),
+    `# SCALE Engine Orca Plugin (v${version})\n\nShared-kernel SCALE Shield \`terminal.send\` guard for [Orca](https://github.com/stablyai/orca).\n\nInstall locally:\n\n\`\`\`sh\norca plugin install . --approve\n\`\`\`\n`,
+    'utf-8',
+  )
   copySkillsIntoBundle(options.skillsSourceDir, join(targetDir, 'skills'))
   copyScaleBrandAssets(options.packageRoot, targetDir)
 }
@@ -635,13 +917,29 @@ export function mergeOpenCodeMcpConfig(
  */
 export function buildOpenCodeShieldPluginScript(packageRoot: string): string {
   const shieldPath = forwardSlashPath(resolve(packageRoot, 'dist', 'shield', 'ProtectedPaths.js'))
-  return `// SCALE Engine — OpenCode Native Shield Plugin
-import { existsSync } from 'node:fs'
+  return `// SCALE Engine — OpenCode Native Shield Plugin (Shared Kernel + Offline Fallback)
+import { existsSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const LOCAL_SHIELD = join(dirname(fileURLToPath(import.meta.url)), 'scale-shield-core.mjs')
 const FALLBACK_SHIELD = ${JSON.stringify(shieldPath)}
+
+function resolveSharedShieldTarget() {
+  const pointer = process.env.SCALE_KERNEL_POINTER || join(homedir(), '.scale', 'kernel', 'runtime.json')
+  if (existsSync(pointer)) {
+    try {
+      const runtime = JSON.parse(readFileSync(pointer, 'utf-8'))
+      const entry = runtime && runtime.entries && runtime.entries.shieldCore
+      if (typeof entry === 'string' && existsSync(entry)) return entry
+    } catch {
+      // ignore malformed kernel pointer
+    }
+  }
+  if (existsSync(LOCAL_SHIELD)) return LOCAL_SHIELD
+  return existsSync(FALLBACK_SHIELD) ? FALLBACK_SHIELD : null
+}
 
 function mapOpenCodeToolName(rawName) {
   const name = String(rawName || '').toLowerCase()
@@ -664,8 +962,8 @@ export const ScaleShieldPlugin = async (ctx = {}) => {
   const projectDir = ctx.directory || ctx.worktree || process.cwd()
   return {
     'tool.execute.before': async (input = {}, output = {}) => {
-      const targetModule = existsSync(LOCAL_SHIELD) ? LOCAL_SHIELD : FALLBACK_SHIELD
-      if (!existsSync(targetModule)) return
+      const targetModule = resolveSharedShieldTarget()
+      if (!targetModule) return
       const mod = await import(pathToFileURL(targetModule).href)
       if (typeof mod.checkToolInput !== 'function') return
 

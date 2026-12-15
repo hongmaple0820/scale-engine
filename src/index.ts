@@ -297,10 +297,14 @@ export {
   buildCodexMcpTomlBlock,
   mergeCodexMcpToml,
   resolveBundledRuntimeFiles,
+  installPluginRuntimeEntries,
   copyBundledRuntimeIntoPlugin,
   scaffoldAntigravityPluginBundle,
   scaffoldClaudePluginBundle,
   scaffoldZCodePluginBundle,
+  scaffoldCodexPluginBundle,
+  scaffoldCodeBuddyPluginBundle,
+  scaffoldOrcaPluginBundle,
   buildOpenCodeMcpServerEntry,
   stripJsoncComments,
   mergeOpenCodeMcpConfig,
@@ -700,3 +704,8 @@ export * from './workflow/DiagnosticForensics.js'
 export * from './runtime/SessionTokenAuditor.js'
 export * from './orchestrator/StableHashPrecheck.js'
 export * from './env/EnvBridge.js'
+
+// Shared-Kernel Multi-Agent Plugin Architecture
+export * from './plugins/SharedKernel.js'
+export * from './plugins/PluginRegistry.js'
+export * from './plugins/PluginLifecycleManager.js'

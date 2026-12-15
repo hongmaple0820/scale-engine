@@ -133,6 +133,7 @@ Wave 4 completes Tier 2/3A/3C convergence: shared `GenericProjectAgentAdapter` +
 - `scale token audit`: Zero-config privacy-safe multi-harness token and `>=200k` context snowball audit across Claude Code, Codex, and `.scale/model-usage/usage.jsonl` (`SessionTokenAuditor`).
 - `scale orch precheck`: Volatile-field-normalized SHA-256 precheck gate (`exit 10` unchanged/cooldown skip, `exit 0` wake/remind, `exit 1` new error) (`StableHashPrecheck`).
 - `scale env clean-run | parity | doctor`: Isolated command execution stripping `PG*`/`DATABASE_URL`/`KUBECONFIG`/`*_SECRET` (plus `GOWORK=off` when `go.work` exists) and zero-plaintext `env.contract.json` parity checks including `raw`/`base64`/`double_base64` drift detection (`EnvBridge`).
+- `scale plugin status | install | update | uninstall`: Shared-kernel multi-agent plugin lifecycle across 10 platforms (`antigravity`, `zcode`, `orca`, `claude-code`, `codex`, `codebuddy`, `workbuddy`, `dsh`, `opencode`, `magpie`). Plugins default to a thin-shell bridge pointing at `~/.scale/kernel/runtime.json` (`SharedKernel`) with automatic fallback to bundled offline binaries (`--mode portable`), SHA-256 drift detection, and user-data-preserving uninstall; `npm run build:plugins` / `npm run release:plugins` generate all 10 standardized bundles and offline ZIPs.
 
 ## 模板与示例
 
