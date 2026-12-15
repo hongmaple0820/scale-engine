@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { logger } from '../core/logger.js'
 
@@ -53,13 +53,14 @@ export class ScanCache {
       const age = (Date.now() - new Date(entry.createdAt).getTime()) / 1000
       if (age > entry.ttl) {
         // Expired -- clean up
-        try { unlinkSync(entryPath) } catch {}
+        try { unlinkSync(entryPath) } catch (err) { logger.warn({ err, entryPath }, 'Failed to remove expired scan cache entry') }
         this.missCount++
         return null
       }
       this.hitCount++
       return entry
-    } catch {
+    } catch (err) {
+      logger.warn({ err, entryPath }, 'Failed to read scan cache entry')
       this.missCount++
       return null
     }
@@ -87,7 +88,8 @@ export class ScanCache {
     const entries = existsSync(this.cacheDir) ? this.listEntries() : []
     let bytesUsed = 0
     for (const e of entries) {
-      try { bytesUsed += readFileSync(join(this.cacheDir, e), 'utf-8').length } catch {}
+      const fp = join(this.cacheDir, e)
+      try { bytesUsed += statSync(fp).size } catch (err) { logger.warn({ err, fp }, 'Failed to stat scan cache entry') }
     }
     return {
       totalEntries: entries.length,
@@ -100,15 +102,24 @@ export class ScanCache {
 
   clear(): number {
     const entries = this.listEntries()
+    let removed = 0
     for (const e of entries) {
-      try { unlinkSync(join(this.cacheDir, e)) } catch {}
+      const fp = join(this.cacheDir, e)
+      try {
+        unlinkSync(fp)
+        removed++
+      } catch (err) {
+        logger.warn({ err, fp }, 'Failed to unlink scan cache entry')
+      }
     }
-    return entries.length
+    return removed
   }
 
   private listEntries(): string[] {
-    const { readdirSync } = require('node:fs')
-    try { return readdirSync(this.cacheDir) as string[] } catch { return [] }
+    try { return readdirSync(this.cacheDir) } catch (err) {
+      logger.warn({ err, cacheDir: this.cacheDir }, 'Failed to list scan cache entries')
+      return []
+    }
   }
 
   /** Compute the hash of file contents for changed-file detection */

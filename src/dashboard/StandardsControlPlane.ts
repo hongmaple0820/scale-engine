@@ -1,9 +1,10 @@
 // SCALE Engine — Standards & Evolution Dashboard Control Plane
 // 提供三层规范总览、23 种 Agent 全局同步状态、自定义规则 CRUD / 开关、进化候选审核与一键回滚 API。
 
-import type { Hono } from 'hono'
-import { readFileSync, writeFileSync } from 'node:fs'
+import type { Context, Hono } from 'hono'
+import { writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
+import { logger } from '../core/logger.js'
 import { selectTargetGlobalAgents } from '../adapters/GlobalAgentRegistry.js'
 import { SCALE_ENGINE_VERSION } from '../version.js'
 import {
@@ -795,6 +796,19 @@ function registerImHubRoutes(app: Hono, options: StandardsApiOptions, homeDir: s
   })
 }
 
+async function readJsonBody<T>(c: Context): Promise<{ ok: true; data: T } | { ok: false }> {
+  try {
+    return { ok: true, data: (await c.req.json()) as T }
+  } catch {
+    return { ok: false }
+  }
+}
+
+function isNotFoundError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return /not found|does not exist|unknown/i.test(message)
+}
+
 /**
  * 在 Dashboard Hono 实例上挂载 /api/standards/* 路由。
  */
@@ -856,7 +870,7 @@ export function registerStandardsApi(app: Hono, options: StandardsApiOptions): v
   })
 
   app.get('/api/standards/custom', (c) => {
-    const bundle = loadStandardsBundle({ projectDir: options.projectDir })
+    const bundle = loadStandardsBundle({ projectDir: options.projectDir, homeDir })
     return c.json({
       localMarkdownPath: bundle.localMarkdownPath,
       localMarkdown: bundle.localMarkdown,
@@ -865,18 +879,20 @@ export function registerStandardsApi(app: Hono, options: StandardsApiOptions): v
   })
 
   app.post('/api/standards/custom/markdown', async (c) => {
-    const body = (await c.req.json()) as { content?: string }
+    const parsed = await readJsonBody<{ content?: string }>(c)
+    if (!parsed.ok) return c.json({ error: 'Invalid JSON request body' }, 400)
+    const body = parsed.data
     if (typeof body.content !== 'string') {
       return c.json({ error: 'content must be a string' }, 400)
     }
-    const bundle = loadStandardsBundle({ projectDir: options.projectDir })
+    const bundle = loadStandardsBundle({ projectDir: options.projectDir, homeDir })
     writeFileSync(bundle.localMarkdownPath, body.content, 'utf-8')
-    const syncReport = syncGlobalStandards()
+    const syncReport = syncGlobalStandards({ homeDir })
     return c.json({ ok: true, syncReport })
   })
 
   app.post('/api/standards/custom', async (c) => {
-    const body = (await c.req.json()) as {
+    const parsed = await readJsonBody<{
       id?: string
       title?: string
       category?: string
@@ -884,7 +900,9 @@ export function registerStandardsApi(app: Hono, options: StandardsApiOptions): v
       guidance?: string
       pattern?: string
       enabled?: boolean
-    }
+    }>(c)
+    if (!parsed.ok) return c.json({ error: 'Invalid JSON request body' }, 400)
+    const body = parsed.data
     if (!body.id?.trim() || !body.title?.trim() || !body.guidance?.trim()) {
       return c.json({ error: 'id, title, and guidance are required' }, 400)
     }
@@ -898,21 +916,23 @@ export function registerStandardsApi(app: Hono, options: StandardsApiOptions): v
       guidance: body.guidance.trim(),
       pattern: body.pattern?.trim() || undefined,
       enabled: body.enabled ?? true,
-    })
+    }, { homeDir })
     return c.json({ ok: true, ...result })
   })
 
   app.patch('/api/standards/custom/:id', async (c) => {
     const ruleId = c.req.param('id')
-    const body = (await c.req.json()) as {
+    const parsed = await readJsonBody<{
       title?: string
       category?: string
       severity?: RuleSeverity
       guidance?: string
       pattern?: string
       enabled?: boolean
-    }
-    const bundle = loadStandardsBundle()
+    }>(c)
+    if (!parsed.ok) return c.json({ error: 'Invalid JSON request body' }, 400)
+    const body = parsed.data
+    const bundle = loadStandardsBundle({ projectDir: options.projectDir, homeDir })
     const existing = bundle.overrides.customRules.find(r => r.id === ruleId)
     if (!existing) return c.json({ error: `Rule "${ruleId}" not found` }, 404)
 
@@ -924,23 +944,25 @@ export function registerStandardsApi(app: Hono, options: StandardsApiOptions): v
       guidance: body.guidance?.trim() || existing.guidance,
       pattern: typeof body.pattern === 'string' ? (body.pattern.trim() || undefined) : existing.pattern,
       enabled: typeof body.enabled === 'boolean' ? body.enabled : existing.enabled,
-    })
+    }, { homeDir })
     return c.json({ ok: true, ...result })
   })
 
   app.delete('/api/standards/custom/:id', (c) => {
     const ruleId = c.req.param('id')
-    const result = deleteCustomRule(ruleId)
+    const result = deleteCustomRule(ruleId, { homeDir })
     if (!result.removed) return c.json({ error: `Rule "${ruleId}" not found` }, 404)
     return c.json({ ok: true, ...result })
   })
 
   app.post('/api/standards/toggle', async (c) => {
-    const body = (await c.req.json()) as { id?: string; enabled?: boolean }
+    const parsed = await readJsonBody<{ id?: string; enabled?: boolean }>(c)
+    if (!parsed.ok) return c.json({ error: 'Invalid JSON request body' }, 400)
+    const body = parsed.data
     if (!body.id || typeof body.enabled !== 'boolean') {
       return c.json({ error: 'id and boolean enabled are required' }, 400)
     }
-    const result = setRuleEnabled(body.id, body.enabled)
+    const result = setRuleEnabled(body.id, body.enabled, { homeDir })
     return c.json({ ok: true, ...result })
   })
 
@@ -952,6 +974,7 @@ export function registerStandardsApi(app: Hono, options: StandardsApiOptions): v
       body = {}
     }
     const report = syncGlobalStandards({
+      homeDir,
       all: Boolean(body.all),
       agents: Array.isArray(body.agents) && body.agents.length > 0 ? body.agents : undefined,
     })
@@ -960,19 +983,21 @@ export function registerStandardsApi(app: Hono, options: StandardsApiOptions): v
 
   app.get('/api/standards/candidates', (c) => {
     const status = c.req.query('status')
-    const items = listCandidates({ status: status ? (status as never) : undefined })
-    return c.json({ candidates: items, audits: readEvolutionAuditLog().slice(0, 20) })
+    const items = listCandidates({ homeDir, status: status ? (status as never) : undefined })
+    return c.json({ candidates: items, audits: readEvolutionAuditLog(homeDir).slice(0, 20) })
   })
 
   app.post('/api/standards/candidates/propose', async (c) => {
-    const body = (await c.req.json()) as {
+    const parsed = await readJsonBody<{
       title?: string
       category?: string
       severity?: RuleSeverity
       proposedRuleText?: string
       pattern?: string
       evidence?: string[]
-    }
+    }>(c)
+    if (!parsed.ok) return c.json({ error: 'Invalid JSON request body' }, 400)
+    const body = parsed.data
     if (!body.title?.trim() || !body.proposedRuleText?.trim()) {
       return c.json({ error: 'title and proposedRuleText are required' }, 400)
     }
@@ -983,18 +1008,20 @@ export function registerStandardsApi(app: Hono, options: StandardsApiOptions): v
       proposedRuleText: body.proposedRuleText.trim(),
       pattern: body.pattern?.trim() || undefined,
       evidence: Array.isArray(body.evidence) ? body.evidence : [],
-    })
+    }, { homeDir })
     return c.json({ ok: true, candidate })
   })
 
   app.post('/api/standards/candidates/:id/review', async (c) => {
     const id = c.req.param('id')
-    const body = (await c.req.json()) as {
+    const parsed = await readJsonBody<{
       decision?: ReviewDecision
       editedText?: string
       rationale?: string
       reviewer?: string
-    }
+    }>(c)
+    if (!parsed.ok) return c.json({ error: 'Invalid JSON request body' }, 400)
+    const body = parsed.data
     if (!body.decision || !['approve', 'edit-approve', 'shadow', 'reject'].includes(body.decision)) {
       return c.json({ error: 'Valid decision (approve|edit-approve|shadow|reject) is required' }, 400)
     }
@@ -1004,20 +1031,26 @@ export function registerStandardsApi(app: Hono, options: StandardsApiOptions): v
         editedText: body.editedText,
         rationale: body.rationale?.trim() || 'Dashboard review',
         reviewer: body.reviewer?.trim() || 'dashboard-user',
-      })
+      }, { homeDir })
       return c.json({ ok: true, ...result })
     } catch (error) {
-      return c.json({ error: error instanceof Error ? error.message : String(error) }, 404)
+      const message = error instanceof Error ? error.message : String(error)
+      if (isNotFoundError(error)) return c.json({ error: message }, 404)
+      logger.error({ error, id }, 'Failed to review standards evolution candidate')
+      return c.json({ error: message }, 500)
     }
   })
 
   app.post('/api/standards/rollback/:auditId', (c) => {
     const auditId = c.req.param('auditId')
     try {
-      const result = rollbackStandardsByAuditId(auditId, { reviewer: 'dashboard-user' })
+      const result = rollbackStandardsByAuditId(auditId, { homeDir, reviewer: 'dashboard-user' })
       return c.json({ ok: true, ...result })
     } catch (error) {
-      return c.json({ error: error instanceof Error ? error.message : String(error) }, 404)
+      const message = error instanceof Error ? error.message : String(error)
+      if (isNotFoundError(error)) return c.json({ error: message }, 404)
+      logger.error({ error, auditId }, 'Failed to rollback standards audit snapshot')
+      return c.json({ error: message }, 500)
     }
   })
 
@@ -1507,7 +1540,4 @@ export function registerStandardsApi(app: Hono, options: StandardsApiOptions): v
       return c.json({ error: error instanceof Error ? error.message : String(error) }, 400)
     }
   })
-
-  // Keep readFileSync referenced cleanly if needed by future endpoints
-  void readFileSync
 }

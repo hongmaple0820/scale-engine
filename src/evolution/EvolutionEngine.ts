@@ -10,6 +10,7 @@ import { logger } from '../core/logger.js'
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { approveRuleMaturity, createShadowRuleMaturity, type RuleMaturityRecord } from './RuleMaturity.js'
+import { proposeShieldPromotion } from '../cortex/InstinctStore.js'
 
 // ============================================================================
 // Types
@@ -187,10 +188,27 @@ export class RuleProposer implements IRuleProposer {
     }
 
     const ruleId = `RULE-${Date.now()}-${(++this.seq).toString().padStart(3, '0')}`
+    const shieldProposal = lesson.verified && lesson.relevance >= 0.85
+      ? proposeShieldPromotion({
+          id: lessonId,
+          trigger: lesson.tags[0] ?? lesson.title,
+          confidence: lesson.relevance,
+          domain: lesson.tags[0] ?? 'evolution',
+          source: lesson.sourceArtifact ?? 'evolution',
+          scope: 'project',
+          action: lesson.title,
+          evidence: [lessonId],
+          observations: lesson.accessCount,
+          appliedCount: lesson.accessCount,
+          hitRate: 1,
+          createdAt: new Date(lesson.createdAt).toISOString(),
+          updatedAt: new Date(lesson.createdAt).toISOString(),
+        })
+      : null
     const rule: ProposedRule = {
       id: ruleId,
       title: `Rule: ${lesson.title}`,
-      description: `Auto-proposed from lesson ${lessonId}. Tags: ${lesson.tags.join(', ')}`,
+      description: `Auto-proposed from lesson ${lessonId}. Tags: ${lesson.tags.join(', ')}${shieldProposal ? ` [Shield:${shieldProposal.id}]` : ''}`,
       sourceLesson: lessonId,
       pattern: lesson.tags[0] ?? 'general',
       enforcement: lesson.accessCount >= 5 ? 'hook' : 'prompt',

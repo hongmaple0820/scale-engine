@@ -2,7 +2,7 @@ import { defineCommand } from 'citty'
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { InstinctExtractor } from '../cortex/InstinctExtractor.js'
-import { InstinctStore } from '../cortex/InstinctStore.js'
+import { InstinctStore, proposeShieldPromotion } from '../cortex/InstinctStore.js'
 import { ReflexionEngine } from '../cortex/ReflexionEngine.js'
 import { SessionInjector } from '../cortex/SessionInjector.js'
 import { GovernanceMetricsCalculator } from '../cortex/GovernanceMetrics.js'
@@ -208,18 +208,29 @@ export const cortexEvolveCommand = defineCommand({
     const patterns = extractor.detectPatterns(observations)
     console.log(`  3. Patterns:     ${patterns.length}`)
 
-    // 4. Extract instincts
-    const instincts = extractor.extract(patterns)
+    // 4. Extract instincts (merge ReflexionEngine instincts with pattern extractor)
+    const patternInstincts = extractor.extract(patterns)
+    const reflexionInstincts = reflections
+      .map(r => r.instinct)
+      .filter((inst): inst is NonNullable<typeof inst> => Boolean(inst))
+    const mergedById = new Map(patternInstincts.map(i => [i.id, i]))
+    for (const ri of reflexionInstincts) {
+      if (!mergedById.has(ri.id)) mergedById.set(ri.id, ri)
+    }
+    const instincts = Array.from(mergedById.values())
     console.log(`  4. Instincts:    ${instincts.length}`)
 
-    // 5. Save high-confidence (0.7+) instincts
-    const reviewed = reviewInstinctCandidates(instincts, patterns, observations)
+    // 5. Save high-confidence (0.7+) instincts (preserving resolved lessons with documented fixes)
+    const reviewed = reviewInstinctCandidates(instincts, patterns, observations, { preserveResolvedLessons: true })
     const selection = selectReviewedInstinctCandidates(reviewed, 0.7, includeStale)
     const { saveableReviews, summary: reviewSummary } = selection
     let saved = 0
     for (const review of saveableReviews) {
       if (store.save(review.instinct)) saved++
     }
+    const shieldPromotions = instincts
+      .map(i => proposeShieldPromotion(i))
+      .filter((p): p is NonNullable<typeof p> => Boolean(p))
     console.log(`  5. Candidate review: accepted=${reviewSummary.accepted}, stale=${reviewSummary.stale}, needs-review=${reviewSummary['needs-review']}`)
     console.log(`  5. Saved:        ${saved} (confidence ≥ 0.7)\n`)
 
@@ -245,6 +256,7 @@ export const cortexEvolveCommand = defineCommand({
         instincts: instincts.length,
         saved,
         review: reviewSummary,
+        shieldPromotions,
         stats,
       }, null, 2))
     }

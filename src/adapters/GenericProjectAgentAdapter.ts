@@ -8,7 +8,7 @@ import type { AgentPlatform } from '../artifact/types.js'
 import type { AdapterConfig, HookEntry, IAgentAdapter, InitResult, SettingsJson } from './ClaudeCodeAdapter.js'
 import { renderAgentFullWorkflowGuidance } from './AgentKnowledgeDoc.js'
 
-export type SettingsShape = 'scale-hooks' | 'qoder-hooks'
+export type SettingsShape = 'scale-hooks' | 'qoder-hooks' | 'legacy-lowercase-hooks'
 
 export interface GenericProjectAgentOptions {
   agentType: AgentPlatform
@@ -20,11 +20,46 @@ export interface GenericProjectAgentOptions {
   extraDirs?: string[]
   settingsShape?: SettingsShape
   notes?: string[]
+  settingsPathResolver?: (projectDir: string) => string
+  skillsDirResolver?: (projectDir: string) => string
 }
 
-function hasScaleCommand(entry: HookEntry): boolean {
-  if (entry.command?.includes('scale ')) return true
-  return entry.hooks?.some(hasScaleCommand) ?? false
+function hookEntrySignature(entry: HookEntry): string {
+  const nested = entry.hooks?.map(h => `${h.matcher ?? ''}:${h.type}:${h.command}`).join('|') ?? ''
+  return `${entry.matcher ?? ''}\0${entry.command ?? ''}\0${nested}`
+}
+
+export function mergeSettingsEntries(existing: SettingsJson, generated: SettingsJson): SettingsJson {
+  const merged: SettingsJson = { ...existing }
+  const mergedHooks: Record<string, HookEntry[]> = { ...(existing.hooks ?? {}) }
+
+  for (const [hookType, entries] of Object.entries(generated.hooks ?? {})) {
+    const current = Array.isArray(mergedHooks[hookType]) ? [...mergedHooks[hookType]] : []
+    const seen = new Set(current.map(hookEntrySignature))
+    for (const entry of entries) {
+      const sig = hookEntrySignature(entry)
+      if (!seen.has(sig)) {
+        seen.add(sig)
+        current.push(entry)
+      }
+    }
+    mergedHooks[hookType] = current
+  }
+  merged.hooks = mergedHooks
+
+  if (generated.permissions?.allow?.length) {
+    merged.permissions = { ...(merged.permissions ?? {}) }
+    merged.permissions.allow = Array.isArray(merged.permissions.allow)
+      ? [...merged.permissions.allow]
+      : []
+    for (const permission of generated.permissions.allow) {
+      if (!merged.permissions.allow.includes(permission)) {
+        merged.permissions.allow.push(permission)
+      }
+    }
+  }
+
+  return merged
 }
 
 export class GenericProjectAgentAdapter implements IAgentAdapter {
@@ -39,7 +74,9 @@ export class GenericProjectAgentAdapter implements IAgentAdapter {
   }
 
   getSettingsPath(): string {
-    return join(this.projectDir, this.options.settingsPath)
+    return this.options.settingsPathResolver
+      ? this.options.settingsPathResolver(this.projectDir)
+      : join(this.projectDir, this.options.settingsPath)
   }
 
   getKnowledgeDocPath(): string {
@@ -47,7 +84,9 @@ export class GenericProjectAgentAdapter implements IAgentAdapter {
   }
 
   getSkillsDir(): string {
-    return join(this.projectDir, this.options.skillsDir)
+    return this.options.skillsDirResolver
+      ? this.options.skillsDirResolver(this.projectDir)
+      : join(this.projectDir, this.options.skillsDir)
   }
 
   isInstalled(): boolean {
@@ -95,15 +134,18 @@ export class GenericProjectAgentAdapter implements IAgentAdapter {
       }
     }
 
+    const bashMatcher = this.options.settingsShape === 'legacy-lowercase-hooks' ? '' : 'Bash'
+    const editMatcher = this.options.settingsShape === 'legacy-lowercase-hooks' ? 'edit|write' : 'Edit|Write'
+
     return {
       hooks: {
         'pre-exec': [
-          { matcher: 'Bash', command: 'scale gate pre-tool Bash --args-json "$ARGS" --session-id "$SESSION_ID"' },
-          { matcher: 'Edit|Write', command: 'scale gate pre-tool Edit --args-json "$ARGS" --session-id "$SESSION_ID"' },
+          { matcher: bashMatcher, command: 'scale gate pre-tool Bash --args-json "$ARGS" --session-id "$SESSION_ID"' },
+          { matcher: editMatcher, command: 'scale gate pre-tool Edit --args-json "$ARGS" --session-id "$SESSION_ID"' },
         ],
         'post-exec': [
-          { matcher: 'Edit|Write', command: 'scale gate post-tool Edit --args-json "$ARGS" --exit-code "$EXIT_CODE" --session-id "$SESSION_ID"' },
-          { matcher: 'Bash', command: 'scale gate post-tool Bash --args-json "$ARGS" --exit-code "$EXIT_CODE" --session-id "$SESSION_ID"' },
+          { matcher: editMatcher, command: 'scale gate post-tool Edit --args-json "$ARGS" --exit-code "$EXIT_CODE" --session-id "$SESSION_ID"' },
+          { matcher: bashMatcher, command: 'scale gate post-tool Bash --args-json "$ARGS" --exit-code "$EXIT_CODE" --session-id "$SESSION_ID"' },
         ],
         'before-stop': [
           { matcher: '', command: 'scale gate before-stop --session-id "$SESSION_ID" --hook-safe' },
@@ -114,23 +156,7 @@ export class GenericProjectAgentAdapter implements IAgentAdapter {
   }
 
   mergeSettings(existing: SettingsJson): SettingsJson {
-    const generated = this.generateSettings()
-    const merged: SettingsJson = { ...existing }
-
-    if (!merged.hooks) merged.hooks = {}
-    for (const [hookType, entries] of Object.entries(generated.hooks ?? {})) {
-      if (!merged.hooks[hookType]) merged.hooks[hookType] = []
-      const alreadyExists = merged.hooks[hookType].some(hasScaleCommand)
-      if (!alreadyExists) merged.hooks[hookType].push(...entries)
-    }
-
-    if (!merged.permissions) merged.permissions = {}
-    if (!merged.permissions.allow) merged.permissions.allow = []
-    for (const permission of generated.permissions?.allow ?? []) {
-      if (!merged.permissions.allow.includes(permission)) merged.permissions.allow.push(permission)
-    }
-
-    return merged
+    return mergeSettingsEntries(existing, this.generateSettings())
   }
 
   generateKnowledgeDoc(projectName: string, techStack: string[] = []): string {

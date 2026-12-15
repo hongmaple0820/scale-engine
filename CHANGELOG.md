@@ -1,3 +1,15 @@
+## 0.59.0 - 2026-12-15
+
+### Added
+- **Unified SCALE Studio v6 & SEP-1865 MCP App**: 交付单文件 Preact Studio v6（`dashboard/mcp-app`）与多宿主原生插件包（`build-mcp-app.mjs` / `build-plugin-bundles.mjs`）、6 步引导与多 IM 扫码接入、多工作区隔离、Command Center 自愈接口（`StandardsControlPlane`）、四轨内容创作提示词套件（`content-*`）与无 Mock E2E（`npm run test:e2e`）。
+- **pstack Prompt Engine & CLI 原语**: 新增 `PromptCatalog`、`PromptAlignmentEngine`、`DomainReframer`、`PromptSharpener`、`CrossSessionBrief`、`ArenaWorkflow` 与 `RulesAuditor`；提供 `scale prompt align|reframe|sharpen|bro|arena` 及 `scale rules audit` 命令，并通过仓库常驻规则瘦身压缩常驻上下文 Token。
+- **模块化 Dashboard 后端与本地一键发版流水线**: 拆分 `src/dashboard/routes/*` 模块化 Hono 路由，新增跨平台一键发版脚本 [scripts/release/local-release.mjs](scripts/release/local-release.mjs)（`npm run release:local`）与 [scripts/release/local-release.ps1](scripts/release/local-release.ps1)。
+
+### Performance & Architecture
+- **SQLite FTS5/BM25 与 CJK 双字索引**: `SQLiteKnowledgeBase` 启用 `knowledge_fts` FTS5 + BM25 + CJK bigrams 与缓存预编译语句，`TfidfIndex` 升级为倒排索引。
+- **核心算法复杂度优化**: `MemoryBrain.detectContradictions()` 升级为 O(N) 极性位掩码 + 实体倒排索引，`refine()` 升级为单趟分桶扫描；`ContextCompiler` 引入价值密度 0-1 背包启发式；`InstinctStore` 迁移至 SQLite `instincts.db` 并实现单事务 `saveMany()` 批处理（同时保留单条 `.yaml` 镜像）；`PolicyCompiler` 接入 `js-yaml`；`TaskDependencyGraph` 与 `CodeIntelligence` 改用 O(1) 索引结构；`scale ai-os plan --json --compact` 支持 < 3 KB 精简输出。
+- **Tier 2/3A/3C 瘦身与 SCALE 2.0 收敛**: 统一 14 个 Agent Adapter 至 `GenericProjectAgentAdapter` 并修复 `mergeSettingsEntries()` 丢弃次要钩子的缺陷；`DangerousCommandDetector` 复用 `ProtectedPaths` 核心规则；移除旧版 `src/dashboard/views/*.html` 与 `/legacy/:view` 路由、孤岛模块（`SelfImproveEngine.ts`、`SessionStateTracker.ts`）与重复根锁文件（`pnpm-lock.yaml`、`bun.lock`），`src/media/` 与公共导出全量兼容保留。
+
 ## Unreleased
 
 ### P0 第一公里修复 — 安装可信度（v0.59 阶段）

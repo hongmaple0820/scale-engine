@@ -6,6 +6,7 @@ import type { IDetector, DetectorContext } from './Gateway.js'
 import type { ToolUseInput, DetectorResult } from '../artifact/types.js'
 import { GUARDRAILS_DETECTOR_VERSIONS, GUARDRAILS_POLICY_VERSION } from './versions.js'
 import { extractShellCommand, normalizeShellToolName } from './verificationCommands.js'
+import { getSharedGuardrailCommandPatterns } from '../shield/ProtectedPaths.js'
 import {
   loadSecretLeakConfig,
   resolveSecretLeakRuleSeverity,
@@ -26,16 +27,14 @@ export class DangerousCommandDetector implements IDetector {
     { pattern: /\b(?:rmdir|rd)\b(?=.*\/s)(?=.*\/q).*?\s+[a-z]:\\/i, description: 'cmd recursive quiet delete on rooted path' },
     { pattern: /\bformat(?:\.com)?\s+[a-z]:/i, description: 'format drive' },
     { pattern: /rm\s+-rf\s+\*/, description: 'rm -rf wildcard' },
-    { pattern: /DROP\s+(TABLE|DATABASE|SCHEMA)/i, description: 'SQL DROP' },
-    { pattern: /TRUNCATE\s+TABLE/i, description: 'SQL TRUNCATE' },
-    { pattern: /DELETE\s+FROM\s+\w+\s*;/i, description: 'SQL DELETE without WHERE' },
+    { pattern: /DROP\s+SCHEMA/i, description: 'SQL DROP' },
     { pattern: /ALTER\s+TABLE\s+\w+\s+DROP/i, description: 'SQL ALTER DROP column' },
-    { pattern: /curl\s+.*\|\s*(bash|sh)/i, description: 'curl pipe to shell' },
-    { pattern: /chmod\s+777/, description: 'chmod 777' },
+    { pattern: /curl\s+.*\|\s*sh\b/i, description: 'curl pipe to shell' },
     { pattern: />\s*\/dev\/sda/, description: 'write to device' },
     { pattern: /mkfs\./, description: 'format filesystem' },
     { pattern: /:\(\)\{\s*:\|\s*:&\s*\};:/, description: 'fork bomb' },
     { pattern: /dd\s+if=.*of=\/dev\//, description: 'dd to device' },
+    ...getSharedGuardrailCommandPatterns(),
   ]
 
   async check(input: ToolUseInput, ctx: DetectorContext): Promise<DetectorResult> {

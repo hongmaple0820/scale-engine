@@ -5,6 +5,7 @@ import { DEFAULT_MODELS, LOCAL_MODELS, type ModelConfig } from '../routing/Model
 import { buildSpawnInvocation } from '../core/ExternalCommand.js'
 import { buildFeishuSendMessageCommand, type FeishuCommandPlan } from '../communication/FeishuChannelProvider.js'
 import type { EventBus } from '../core/eventBus.js'
+import { logger } from '../core/logger.js'
 import type { AiOsRunReport } from '../runtime/AiOsRuntime.js'
 
 export type AgentControlStatus = 'ready' | 'partial' | 'missing' | 'blocked'
@@ -242,13 +243,52 @@ export interface AgentControlTranscriptQueryInput {
   limit?: unknown
 }
 
+export interface AgentRunStreamEvent {
+  type: 'status' | 'stdout' | 'stderr' | 'metrics' | 'done'
+  sessionId: string
+  messageId?: string
+  timestamp: number
+  text?: string
+  status?: string
+  durationMs?: number
+  exitCode?: number
+}
+
 export class AgentControlPlane {
   constructor(
-    private readonly project: AgentControlProject,
-    private readonly platformTargets: AgentControlPlatformTarget[],
-    private readonly feishuRoutes: AgentControlFeishuRoute | AgentControlFeishuRoute[],
+    private project: AgentControlProject,
+    private platformTargets: AgentControlPlatformTarget[],
+    private feishuRoutes: AgentControlFeishuRoute | AgentControlFeishuRoute[],
     private readonly bus?: EventBus,
   ) {}
+
+  /**
+   * Refresh dynamic project/platform/route context on a long-lived instance
+   * without discarding the active `runningAgentCliChildren` concurrency map.
+   */
+  updateContext(
+    project: AgentControlProject,
+    platformTargets: AgentControlPlatformTarget[],
+    feishuRoutes: AgentControlFeishuRoute | AgentControlFeishuRoute[],
+  ): void {
+    this.project = project
+    this.platformTargets = platformTargets
+    this.feishuRoutes = feishuRoutes
+  }
+
+  /**
+   * Terminate any running child CLI processes when the owning DashboardServer stops.
+   */
+  dispose(): void {
+    for (const [sessionId, child] of this.runningAgentCliChildren) {
+      try {
+        child.kill()
+      } catch (error) {
+        logger.warn({ error, sessionId }, 'Failed to kill active agent-cli child during dispose')
+      }
+    }
+    this.runningAgentCliChildren.clear()
+  }
 
   getReport(): AgentControlReport {
     const modelOptions = getAgentControlModelOptions()
@@ -492,6 +532,106 @@ export class AgentControlPlane {
   private static readonly AGENT_CLI_TIMEOUT_MS = 600_000
 
   private readonly runningAgentCliChildren = new Map<string, ChildProcess>()
+  private readonly runningMeta = new Map<string, { messageId: string; startedAt: number; command: string; mode: 'plan-only' | 'agent-cli' }>()
+  private readonly runSubscribers = new Map<string, Set<(event: AgentRunStreamEvent) => void>>()
+  private readonly runLogBuffer = new Map<string, AgentRunStreamEvent[]>()
+
+  private emitRunEvent(sessionId: string, event: AgentRunStreamEvent): void {
+    const buf = this.runLogBuffer.get(sessionId) ?? []
+    buf.push(event)
+    if (buf.length > 200) buf.splice(0, buf.length - 200)
+    this.runLogBuffer.set(sessionId, buf)
+    const subs = this.runSubscribers.get(sessionId)
+    if (!subs) return
+    for (const listener of subs) {
+      try {
+        listener(event)
+      } catch {
+        // ignore broken SSE client
+      }
+    }
+  }
+
+  subscribeRunStream(sessionId: string, listener: (event: AgentRunStreamEvent) => void): () => void {
+    const existing = this.runLogBuffer.get(sessionId) ?? []
+    for (const evt of existing.slice(-50)) {
+      try {
+        listener(evt)
+      } catch {
+        break
+      }
+    }
+    let set = this.runSubscribers.get(sessionId)
+    if (!set) {
+      set = new Set()
+      this.runSubscribers.set(sessionId, set)
+    }
+    set.add(listener)
+    return () => {
+      set?.delete(listener)
+      if (set?.size === 0) this.runSubscribers.delete(sessionId)
+    }
+  }
+
+  getActiveRunStatus(sessionId: string): { running: boolean; messageId?: string; startedAt?: number; elapsedMs?: number; command?: string; mode?: 'plan-only' | 'agent-cli' } {
+    const meta = this.runningMeta.get(sessionId)
+    if (!meta || !this.runningAgentCliChildren.has(sessionId)) {
+      return { running: false }
+    }
+    return {
+      running: true,
+      messageId: meta.messageId,
+      startedAt: meta.startedAt,
+      elapsedMs: Date.now() - meta.startedAt,
+      command: meta.command,
+      mode: meta.mode,
+    }
+  }
+
+  cancelRun(sessionId: string): { cancelled: boolean; messageId?: string } {
+    const child = this.runningAgentCliChildren.get(sessionId)
+    const meta = this.runningMeta.get(sessionId)
+    if (!child) return { cancelled: false }
+    this.emitRunEvent(sessionId, {
+      type: 'status',
+      sessionId,
+      timestamp: Date.now(),
+      messageId: meta?.messageId,
+      text: 'Cancellation requested (SIGTERM)...',
+    })
+    try {
+      child.kill('SIGTERM')
+    } catch {
+      // ignore
+    }
+    const forceTimer = setTimeout(() => {
+      if (this.runningAgentCliChildren.get(sessionId) === child) {
+        try { child.kill('SIGKILL') } catch { /* ignore */ }
+      }
+    }, 2000)
+    forceTimer.unref?.()
+    if (meta?.messageId) {
+      try {
+        this.completeMessage(sessionId, meta.messageId, {
+          status: 'cancelled',
+          text: '[agent-cli] Run cancelled by operator.',
+          agentId: AgentControlPlane.AGENT_CLI_AGENT_ID,
+        })
+      } catch {
+        // ignore if already settled
+      }
+    }
+    this.runningAgentCliChildren.delete(sessionId)
+    this.runningMeta.delete(sessionId)
+    this.emitRunEvent(sessionId, {
+      type: 'done',
+      sessionId,
+      timestamp: Date.now(),
+      messageId: meta?.messageId,
+      status: 'cancelled',
+    })
+    return { cancelled: true, messageId: meta?.messageId }
+  }
 
   /**
    * Windows 上 claude CLI 需要 git-bash（CLAUDE_CODE_GIT_BASH_PATH），否则直接报错退出。
@@ -589,11 +729,51 @@ export class AgentControlPlane {
       }).message
     }
     this.runningAgentCliChildren.set(sessionId, child)
-    child.stdout?.on('data', chunk => { if (stdout.length < 24000) stdout += chunk.toString('utf8') })
-    child.stderr?.on('data', chunk => { if (stderr.length < 8000) stderr += chunk.toString('utf8') })
+    const commandLabel = [resolved.executable, ...resolved.args.slice(0, -1)].join(' ')
+    this.runningMeta.set(sessionId, { messageId, startedAt, command: commandLabel, mode: 'agent-cli' })
+    this.emitRunEvent(sessionId, {
+      type: 'status',
+      sessionId,
+      messageId,
+      timestamp: startedAt,
+      status: 'running',
+      text: `Started: ${commandLabel}`,
+    })
+    child.stdout?.on('data', chunk => {
+      const piece = chunk.toString('utf8')
+      if (stdout.length < 24000) stdout += piece
+      this.emitRunEvent(sessionId, { type: 'stdout', sessionId, messageId, timestamp: Date.now(), text: piece })
+    })
+    child.stderr?.on('data', chunk => {
+      const piece = chunk.toString('utf8')
+      if (stderr.length < 8000) stderr += piece
+      this.emitRunEvent(sessionId, { type: 'stderr', sessionId, messageId, timestamp: Date.now(), text: piece })
+    })
+
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
 
     const finish = (status: 'completed' | 'failed') => {
-      this.runningAgentCliChildren.delete(sessionId)
+      if (settled) return
+      settled = true
+      if (timer) {
+        clearTimeout(timer)
+        timer = undefined
+      }
+      if (this.runningAgentCliChildren.get(sessionId) === child) {
+        this.runningAgentCliChildren.delete(sessionId)
+        this.runningMeta.delete(sessionId)
+      }
+      const durationMs = Date.now() - startedAt
+      this.emitRunEvent(sessionId, {
+        type: 'done',
+        sessionId,
+        messageId,
+        timestamp: Date.now(),
+        status,
+        durationMs,
+        exitCode: child.exitCode ?? undefined,
+      })
       const durationS = Math.max(1, Math.round((Date.now() - startedAt) / 1000))
       const tail = (text: string, limit: number) => text.length > limit ? `…${text.slice(-limit)}` : text
       const body = status === 'completed'
@@ -603,14 +783,16 @@ export class AgentControlPlane {
       const ran = [resolved.executable, ...resolved.args.slice(0, -1)].join(' ')
       const text = `[agent-cli] ${status === 'completed' ? '已完成' : '执行失败'}（exit ${child.exitCode ?? 'n/a'}，${durationS}s · ${ran}）\n${body || '（无输出）'}`
       // 完成回调是 fire-and-forget（子进程 close 可能在消息存储被清理后才到达），
-      // 必须吞掉异常：否则会变成未处理拒绝，在生产里可能打挂面板进程。
+      // 记录告警但不向外抛出未处理拒绝。
       void Promise.resolve()
         .then(() => this.completeMessage(sessionId, messageId, {
           status,
           text,
           agentId: AgentControlPlane.AGENT_CLI_AGENT_ID,
         }))
-        .catch(() => { /* 消息已被清理或会话已结束：忽略 */ })
+        .catch((error) => {
+          logger.warn({ error, sessionId, messageId }, 'Failed to persist agent-cli completion message')
+        })
     }
 
     child.on('error', error => {
@@ -618,8 +800,8 @@ export class AgentControlPlane {
       finish('failed')
     })
     child.on('close', code => finish(code === 0 ? 'completed' : 'failed'))
-    const timer = setTimeout(() => {
-      if (this.runningAgentCliChildren.has(sessionId)) {
+    timer = setTimeout(() => {
+      if (!settled && this.runningAgentCliChildren.get(sessionId) === child) {
         // 先写入原因再 kill：kill 会同步触发 close → finish，顺序反了提示就丢了
         stderr += `\n[agent-cli] 超时（${AgentControlPlane.AGENT_CLI_TIMEOUT_MS / 1000}s）被终止`
         child.kill()

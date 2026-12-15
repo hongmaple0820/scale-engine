@@ -1,6 +1,6 @@
 {
   "name": "@hongmaple0820/scale-engine",
-  "version": "0.58.0",
+  "version": "0.59.0",
   "description": "Executable AI agent governance with workflow gates, evidence, skill/tool orchestration, and traceable HTML artifacts",
   "repository": {
     "type": "git",
@@ -77,6 +77,7 @@
     "smoke:graphify": "node scripts/workflow/provider-rehearsal.mjs --skip-gbrain --require-graphify",
     "release:verify-manifest": "node scripts/release/verify-release-manifest.mjs",
     "release:bundles": "node scripts/release/build-release-bundles.mjs",
+    "release:local": "node scripts/release/local-release.mjs",
     "release:sync-gitee": "node scripts/release/sync-gitee-releases.mjs",
     "release:check": "npm run learning:health && npm run docs:health && npm run typecheck && npm run lint && npm test && npm run smoke:setup && npm run smoke:install && npm run smoke:agent-install && npm run smoke:providers -- --write-report --large-project examples/demo-projects/agent-governance-demo && npm run build && npm run release:verify-manifest && npm run eval:golden && npm run smoke:workbuddy && npm run smoke:package && npm run smoke:tarball && npm audit --omit=dev --registry=https://registry.npmjs.org && git diff --check && npm pack --dry-run && npm ci --prefix packages/dsh-scale && npm run typecheck --prefix packages/dsh-scale && npm run build --prefix packages/dsh-scale && npm pack --dry-run --prefix packages/dsh-scale",
     "mcp": "node dist/api/mcp.js",
@@ -91,18 +92,14 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "@typescript-eslint/typescript-estree": "^8.59.3",
     "better-sqlite3": "^13.0.3",
-    "chokidar": "^3.6.0",
     "citty": "^0.1.6",
     "content-type": "1.0.5",
-    "echarts": "^6.1.0",
     "execa": "^9.3.0",
     "hono": "^4.13.14",
     "js-yaml": "^4.3.2",
-    "naive-ui": "^2.44.1",
     "pino": "^9.3.0",
     "pino-pretty": "^11.2.0",
-    "type-is": "2.1.0",
-    "vue": "^3.5.44"
+    "type-is": "2.1.0"
   },
   "overrides": {
     "content-type": "1.0.5",
@@ -129,12 +126,14 @@
     "@typescript-eslint/parser": "^8.59.3",
     "@vitejs/plugin-vue": "^6.0.10",
     "@vitest/coverage-v8": "5.0.5",
+    "echarts": "^6.1.0",
     "eslint": "^9.0.0",
     "preact": "^11.2.0",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "vite": "^8.3.5",
-    "vitest": "^5.0.5"
+    "vitest": "^5.0.5",
+    "vue": "^3.5.44"
   },
   "engines": {
     "node": ">=22.12.0"

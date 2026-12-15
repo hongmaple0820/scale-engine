@@ -114,6 +114,9 @@ jobs:
           name: dist-${{ github.sha }}
           path: dist/
 
+      - name: Dashboard real-browser E2E
+        run: npm run test:e2e:dashboard
+
       - name: Test
         run: npm test
 
@@ -196,6 +199,9 @@ jobs:
         with:
           name: dist-${{ github.sha }}
           path: dist/
+
+      - name: Dashboard real-browser E2E
+        run: npm run test:e2e:dashboard
 
       - name: SCALE source fast-lane preflight
         id: gate-fast-lane

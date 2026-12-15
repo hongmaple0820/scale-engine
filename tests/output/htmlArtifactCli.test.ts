@@ -3,6 +3,10 @@ import { execa } from 'execa'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { pathToFileURL } from 'node:url'
+
+const TSX_LOADER = pathToFileURL(join(process.cwd(), 'node_modules/tsx/dist/loader.mjs')).href
+const CLI_ENTRY = join(process.cwd(), 'src/api/cli.ts')
 
 let dirs: string[] = []
 
@@ -24,7 +28,7 @@ function write(projectDir: string, relativePath: string, content: string): void 
 }
 
 function runScale(args: string[], scaleDir: string, projectDir: string) {
-  return execa('node', ['--import', 'tsx', 'src/api/cli.ts', ...args], {
+  return execa('node', ['--import', TSX_LOADER, CLI_ENTRY, ...args], {
     env: {
       ...process.env,
       SCALE_DIR: scaleDir,
@@ -36,7 +40,7 @@ function runScale(args: string[], scaleDir: string, projectDir: string) {
 }
 
 function runScaleWithoutScaleEnv(args: string[]) {
-  return execa('node', ['--import', 'tsx', 'src/api/cli.ts', ...args], {
+  return execa('node', ['--import', TSX_LOADER, CLI_ENTRY, ...args], {
     env: {
       ...process.env,
       SCALE_DIR: undefined,

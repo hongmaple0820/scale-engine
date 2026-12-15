@@ -172,9 +172,36 @@ export class SkillExecutor implements ISkillExecutor {
   }
 
   private registerDefaultBuiltinFunctions(): void {
-    this.registerBuiltinFunction("tdd_check", async (_input) => ({ checked: true, hasTest: true }))
+    this.registerBuiltinFunction("tdd_check", async (input) => {
+      const { existsSync, readdirSync } = await import('node:fs')
+      const { join } = await import('node:path')
+      const root = typeof input?.projectDir === 'string' && input.projectDir ? input.projectDir : process.cwd()
+      const testsDir = join(root, 'tests')
+      const hasTestsDir = existsSync(testsDir)
+      let testFileCount = 0
+      if (hasTestsDir) {
+        const stack = [testsDir]
+        while (stack.length > 0 && testFileCount < 200) {
+          const current = stack.pop()!
+          for (const entry of readdirSync(current, { withFileTypes: true })) {
+            if (entry.isDirectory()) stack.push(join(current, entry.name))
+            else if (/\.(test|spec)\.(ts|tsx|js|mjs)$/i.test(entry.name)) testFileCount += 1
+          }
+        }
+      }
+      return { checked: true, hasTest: testFileCount > 0, testFileCount }
+    })
     this.registerBuiltinFunction("debug_suggest", async (_input) => ({ suggestions: ["Check error message"] }))
-    this.registerBuiltinFunction("verify_status", async (_input) => ({ verified: true }))
+    this.registerBuiltinFunction("verify_status", async (input) => {
+      const { existsSync, readdirSync } = await import('node:fs')
+      const { join } = await import('node:path')
+      const root = typeof input?.projectDir === 'string' && input.projectDir ? input.projectDir : process.cwd()
+      const evidenceDir = join(root, '.scale', 'evidence')
+      const verificationConfig = join(root, '.scale', 'verification.json')
+      const evidenceCount = existsSync(evidenceDir) ? readdirSync(evidenceDir).length : 0
+      const configured = existsSync(verificationConfig)
+      return { verified: configured && evidenceCount > 0, configured, evidenceCount }
+    })
     // ========== 真正调用已安装的外部技能 ==========
     // web-access CDP browser automation
     this.registerBuiltinFunction("web_access_targets", async () => skillsInvoker.webAccessTargets())

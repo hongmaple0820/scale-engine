@@ -11,18 +11,55 @@ const nodeRequire = createRequire(import.meta.url)
 let playwrightPkg: {
   chromium?: {
     executablePath?: () => string
-    launch: (opts: { headless: boolean }) => Promise<{
+    launch: (opts: { headless: boolean; executablePath?: string }) => Promise<{
       newPage: (opts?: { viewport?: { width: number; height: number } }) => Promise<import('playwright').Page>
       close: () => Promise<void>
     }>
   }
 } | null = null
+let chromiumExecutablePath: string | undefined
 let chromiumReady = false
+
+function resolveStudioChromiumExecutable(chromium?: { executablePath?: () => string }): { ready: boolean; executablePath?: string } {
+  const envPath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim()
+  if (envPath && existsSync(envPath)) return { ready: true, executablePath: envPath }
+
+  try {
+    const bundled = chromium?.executablePath?.()
+    if (bundled && existsSync(bundled)) return { ready: true }
+  } catch {
+    // ignore missing playwright executable
+  }
+
+  const candidates = process.platform === 'win32'
+    ? [
+        'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+        'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+        join(process.env.LOCALAPPDATA ?? '', 'Google/Chrome/Application/chrome.exe'),
+        'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+        'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+      ]
+    : process.platform === 'darwin'
+      ? [
+          '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+          '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+        ]
+      : [
+          '/usr/bin/google-chrome',
+          '/usr/bin/chromium',
+          '/usr/bin/chromium-browser',
+          '/usr/bin/microsoft-edge',
+        ]
+
+  const found = candidates.find(candidate => Boolean(candidate) && existsSync(candidate))
+  return found ? { ready: true, executablePath: found } : { ready: false }
+}
 
 try {
   playwrightPkg = nodeRequire('playwright') as typeof playwrightPkg
-  const executable = playwrightPkg?.chromium?.executablePath?.()
-  chromiumReady = Boolean(executable && existsSync(executable))
+  const resolved = resolveStudioChromiumExecutable(playwrightPkg?.chromium)
+  chromiumReady = resolved.ready
+  chromiumExecutablePath = resolved.executablePath
 } catch {
   chromiumReady = false
 }
@@ -153,7 +190,10 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
   const cleanupRoots: string[] = []
 
   beforeAll(async () => {
-    browser = await playwrightPkg!.chromium!.launch({ headless: true })
+    browser = await playwrightPkg!.chromium!.launch({
+      headless: true,
+      ...(chromiumExecutablePath ? { executablePath: chromiumExecutablePath } : {}),
+    })
   })
 
   afterAll(async () => {

@@ -162,6 +162,26 @@ export function getCommandRules(): readonly CommandBlockRule[] {
   return COMMAND_BLOCKLIST
 }
 
+const GUARDRAIL_SHARED_REASONS = new Set([
+  'World-writable permissions (chmod 777)',
+  'Recursive world-writable (chmod -R 777)',
+  'SQL DROP TABLE — data loss',
+  'SQL DROP DATABASE — catastrophic data loss',
+  'SQL TRUNCATE TABLE — data loss',
+  'SQL DELETE without WHERE — full table deletion',
+  'curl-pipe-bash — remote code execution risk',
+])
+
+/**
+ * Shared command block rules reused by DangerousCommandDetector so Shield and
+ * Guardrails enforce identical core SQL/permission/RCE patterns without drift.
+ */
+export function getSharedGuardrailCommandPatterns(): Array<{ pattern: RegExp; description: string }> {
+  return COMMAND_BLOCKLIST
+    .filter(rule => GUARDRAIL_SHARED_REASONS.has(rule.reason))
+    .map(rule => ({ pattern: rule.pattern, description: rule.reason }))
+}
+
 /** Plain-object form of a rule for embedding into generated hook scripts. */
 export interface SerializableCommandRule {
   re: string
@@ -249,8 +269,31 @@ export function verifyScaleIntegrity(cwd: string): { intact: boolean; missing: s
 }
 
 // ---------------------------------------------------------------------------
-// Simple glob matching (handles **, *, explicit paths)
+// Simple glob matching (handles **, *, explicit paths) with cached RegExps
 // ---------------------------------------------------------------------------
+
+const GLOB_REGEX_CACHE = new Map<string, RegExp | null>()
+
+function compileGlobRegex(normalizedGlob: string): RegExp | null {
+  const cached = GLOB_REGEX_CACHE.get(normalizedGlob)
+  if (cached !== undefined) return cached
+
+  const regexStr = normalizedGlob
+    .replace(/\./g, '\\.')
+    .replace(/\*\*/g, '<<<GLOBSTAR>>>')
+    .replace(/\*/g, '[^/]*')
+    .replace(/<<<GLOBSTAR>>>/g, '.*')
+
+  try {
+    const re = new RegExp(`^${regexStr}$|/${regexStr}$|^${regexStr}/`)
+    GLOB_REGEX_CACHE.set(normalizedGlob, re)
+    return re
+  } catch (err) {
+    logger.debug({ err, glob: normalizedGlob }, 'Unable to compile protected path glob')
+    GLOB_REGEX_CACHE.set(normalizedGlob, null)
+    return null
+  }
+}
 
 function matchGlob(target: string, glob: string): boolean {
   // Normalize separators
@@ -260,18 +303,6 @@ function matchGlob(target: string, glob: string): boolean {
   // Exact match
   if (t === g || t.endsWith('/' + g) || t === g.replace(/^\*\*\//, '')) return true
 
-  // Convert glob to regex
-  const regexStr = g
-    .replace(/\./g, '\\.')
-    .replace(/\*\*/g, '<<<GLOBSTAR>>>')
-    .replace(/\*/g, '[^/]*')
-    .replace(/<<<GLOBSTAR>>>/g, '.*')
-
-  try {
-    const re = new RegExp(`^${regexStr}$|/${regexStr}$|^${regexStr}/`)
-    return re.test(t)
-  } catch (err) {
-    logger.debug({ err, glob }, 'Unable to compile protected path glob')
-    return false
-  }
+  const re = compileGlobRegex(g)
+  return re ? re.test(t) : false
 }

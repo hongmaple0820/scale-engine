@@ -343,9 +343,14 @@ export function selectTemplate(input: WorkflowTemplateInput): WorkflowTemplate {
   const { profile, task, level, riskFactors } = input
 
   // Check for security keywords → force critical template
+  // Avoid false-escalating LLM token-budget/optimization tasks as auth-token security work
   const securityKeywords = ['auth', 'security', 'crypto', 'password', 'token', 'secret', 'credential', 'oauth', 'jwt']
   const taskLower = task.toLowerCase()
-  if (securityKeywords.some(kw => taskLower.includes(kw))) {
+  const taskForSecurityCheck = taskLower.replace(
+    /\b(?:(?:context|prompt)[\s-]+tokens?|tokens?[\s-]*(?:budget|optimi[sz]\w*|usage|cost|count|limit|savings?|window|bloat|prun\w*))\b/g,
+    ' ',
+  )
+  if (securityKeywords.some(kw => taskForSecurityCheck.includes(kw))) {
     return WORKFLOW_TEMPLATES['critical-security']
   }
 

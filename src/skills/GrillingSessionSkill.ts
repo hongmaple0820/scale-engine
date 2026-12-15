@@ -3,7 +3,7 @@
 
 import type { IEventBus } from "../core/eventBus.js"
 import type { Timestamp } from "../artifact/types.js"
-import { getGrillingTemplate, type GrillingTopic } from "./GrillingTemplates.js"
+import { GRILLING_TEMPLATES, getGrillingTemplate, type GrillingTopic } from "./GrillingTemplates.js"
 import { logger } from "../core/logger.js"
 
 export interface GrillingOption {
@@ -58,7 +58,7 @@ export class GrillingSessionManager implements IGrillingSessionManager {
 
   constructor(eventBus?: IEventBus) {
     this.eventBus = eventBus ?? null
-    this.templates = getGrillingTemplate as unknown as Record<GrillingTopic, GrillingQuestion[]>
+    this.templates = GRILLING_TEMPLATES
   }
 
   startSession(topic: GrillingTopic): GrillingSession {
@@ -84,6 +84,7 @@ export class GrillingSessionManager implements IGrillingSessionManager {
 
     session.currentNodeId = nextNodeId
     const nextQuestion = this.getCurrentQuestion(session)
+    if (!nextQuestion) return this.concludeSession(session)
     return { type: "question", question: nextQuestion }
   }
 
@@ -99,14 +100,14 @@ export class GrillingSessionManager implements IGrillingSessionManager {
   }
 
   private getCurrentQuestion(session: GrillingSession): GrillingQuestion | undefined {
-    const template = this.templates[session.topic]
+    const template = this.templates[session.topic] ?? getGrillingTemplate(session.topic)
     return template?.find(q => q.id === session.currentNodeId)
   }
 
   private concludeSession(session: GrillingSession): GrillingResponse {
     session.concluded = true
     const decisions = this.extractDecisions(session.history)
-    const risks = this.extractRisks(session.history)
+    const risks = this.extractRisks(session.topic, session.history)
     session.conclusion = {
       summary: this.generateSummary(decisions),
       decisions,
@@ -123,22 +124,19 @@ export class GrillingSessionManager implements IGrillingSessionManager {
     return history.map(h => h.selectedOption)
   }
 
-  private extractRisks(history: GrillingSession["history"]): string[] {
+  private extractRisks(topic: GrillingTopic, history: GrillingSession["history"]): string[] {
     const risks: string[] = []
     for (const h of history) {
-      const question = this.findQuestion(h.questionId)
+      const question = this.findQuestion(topic, h.questionId)
       const option = question?.options.find(o => o.id === h.selectedOption)
       if (option?.risk) risks.push(option.risk)
     }
     return risks
   }
 
-  private findQuestion(id: string): GrillingQuestion | undefined {
-    for (const template of Object.values(this.templates)) {
-      const q = template.find(t => t.id === id)
-      if (q) return q
-    }
-    return undefined
+  private findQuestion(topic: GrillingTopic, id: string): GrillingQuestion | undefined {
+    const template = this.templates[topic] ?? getGrillingTemplate(topic)
+    return template?.find(t => t.id === id)
   }
 
   private generateSummary(decisions: string[]): string {

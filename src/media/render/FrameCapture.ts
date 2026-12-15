@@ -4,7 +4,7 @@
 // frames. Playwright is an optional dependency: absence surfaces as
 // MEDIA_BIN_MISSING with install guidance instead of a crash.
 
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { MediaError } from '../errors.js'
@@ -47,7 +47,42 @@ interface PlaywrightBrowser {
   close(): Promise<void>
 }
 interface PlaywrightChromium {
-  launch(options: { headless: boolean }): Promise<PlaywrightBrowser>
+  executablePath?: () => string
+  launch(options: { headless: boolean; executablePath?: string }): Promise<PlaywrightBrowser>
+}
+
+function resolveChromiumExecutable(chromium: PlaywrightChromium): string | undefined {
+  const envPath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?.trim()
+  if (envPath && existsSync(envPath)) return envPath
+
+  try {
+    const bundled = chromium.executablePath?.()
+    if (bundled && existsSync(bundled)) return undefined
+  } catch {
+    // ignore missing playwright executable path
+  }
+
+  const candidates = process.platform === 'win32'
+    ? [
+        'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+        'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+        join(process.env.LOCALAPPDATA ?? '', 'Google/Chrome/Application/chrome.exe'),
+        'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+        'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+      ]
+    : process.platform === 'darwin'
+      ? [
+          '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+          '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+        ]
+      : [
+          '/usr/bin/google-chrome',
+          '/usr/bin/chromium',
+          '/usr/bin/chromium-browser',
+          '/usr/bin/microsoft-edge',
+        ]
+
+  return candidates.find(candidate => Boolean(candidate) && existsSync(candidate))
 }
 
 function loadChromium(): PlaywrightChromium {
@@ -63,7 +98,8 @@ export async function captureFrames(options: CaptureOptions): Promise<CaptureRes
   const chromium = loadChromium()
   mkdirSync(options.framesDir, { recursive: true })
 
-  const browser = await chromium.launch({ headless: true })
+  const executablePath = resolveChromiumExecutable(chromium)
+  const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) })
   const started = Date.now()
   let completed = 0
   const timeOffsetMs = options.timeOffsetMs ?? 0
@@ -104,7 +140,8 @@ export interface StillCaptureOptions {
 export async function captureStill(options: StillCaptureOptions): Promise<{ captureMs: number }> {
   const chromium = loadChromium()
   const started = Date.now()
-  const browser = await chromium.launch({ headless: true })
+  const executablePath = resolveChromiumExecutable(chromium)
+  const browser = await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) })
   try {
     const page = await browser.newPage({
       viewport: { width: options.width, height: options.height },

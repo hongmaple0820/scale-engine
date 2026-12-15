@@ -115,8 +115,10 @@ function skillEvidenceIncompleteReason(content: string, requiredSkills: string[]
   if (/\bTBD\b|skill-id/i.test(content)) return 'contains template placeholders'
   const missingSkills = requiredSkills.filter(skill => !content.includes(skill))
   if (missingSkills.length > 0) return `missing evidence for required skills: ${missingSkills.join(', ')}`
-  if (!/\b(executed|used|verified|passed|skipped|fallback|manual)\b/i.test(content)) {
-    return 'does not state executed/skipped/fallback evidence status'
+  const hasRealExecution = /\b(executed|used|verified|passed)\b/i.test(content)
+  const hasDocumentedWaiver = /\b(waived|fallback|skipped|manual)\b\s*[:\-]\s*\S{4,}/i.test(content)
+  if (!hasRealExecution && !hasDocumentedWaiver) {
+    return 'requires executed/verified/passed proof or explicit waived/fallback reason'
   }
   return null
 }

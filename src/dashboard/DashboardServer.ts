@@ -64,6 +64,13 @@ import {
 } from './AgentControlPlane.js'
 import { registerMediaApi } from './MediaControlPlane.js'
 import { registerStandardsApi } from './StandardsControlPlane.js'
+import { registerPromptRoutes } from './routes/prompts.js'
+import { registerCortexRoutes } from './routes/cortex.js'
+import { registerAgentRuntimeRoutes } from './routes/agents.js'
+import { registerEvidenceRoutes } from './routes/evidence.js'
+import { registerTaskReviewRoutes } from './routes/tasks.js'
+import { registerSystemRoutes, DASHBOARD_AUTH_COOKIE } from './routes/system.js'
+import type { ReconciliationLoop } from '../orchestrator/ReconciliationLoop.js'
 import {
   appendDashboardAuditEvent,
   assertDashboardSecurityConfig,
@@ -950,6 +957,7 @@ export interface DashboardOptions {
   requireHighRiskConfirmation?: boolean
   confirmationTtlMs?: number
   homeDir?: string
+  orchestrator?: ReconciliationLoop
 }
 
 // ── Dashboard Server ─────────────────────────────────────────────────────
@@ -978,6 +986,8 @@ export class DashboardServer {
   private currentProject: DashboardProjectSummary
   private projects: DashboardProjectSummary[]
   private server: ServerType | null = null
+  private agentControlPlane: AgentControlPlane | null = null
+  private orchestrator: ReconciliationLoop | null = null
   private dashboardServiceStatusCache: DashboardCacheEntry<DashboardServiceStatus> | null = null
   private agentControlReportCache: DashboardCacheEntry<AgentControlReport> | null = null
   private integrationsReportCache: DashboardCacheEntry<DashboardIntegrationsReport> | null = null
@@ -1000,6 +1010,7 @@ export class DashboardServer {
     this.allowedOrigins = normalizeDashboardAllowedOrigins(options.allowedOrigins ?? process.env.SCALE_DASHBOARD_ALLOWED_ORIGINS)
     this.projectDir = resolve(options.projectDir ?? process.cwd())
     this.homeDir = options.homeDir
+    this.orchestrator = options.orchestrator ?? null
     this.auditPath = resolve(options.auditPath ?? join(options.scaleDir ?? join(this.projectDir, '.scale'), 'audit', 'dashboard-security.jsonl'))
     this.requireHighRiskConfirmation = options.requireHighRiskConfirmation
       ?? (process.env.SCALE_DASHBOARD_REQUIRE_CONFIRMATION === '1' ? true : undefined)
@@ -1062,9 +1073,26 @@ export class DashboardServer {
         return c.json({ error: 'Dashboard request origin is not allowed.' }, 403)
       }
 
+      const isPublicShellRoute = method === 'GET' && (
+        c.req.path === '/'
+        || c.req.path === '/favicon.ico'
+        || c.req.path === '/spa'
+        || c.req.path.startsWith('/spa/')
+        || c.req.path === '/vue'
+        || c.req.path.startsWith('/vue/')
+        || c.req.path.startsWith('/assets/')
+      )
+      const isAuthEndpoint = method === 'POST' && (c.req.path === '/api/auth/login' || c.req.path === '/api/auth/logout')
       const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)
       const requiresAuth = Boolean(this.authToken) || this.scopedTokens.length > 0 || !isDashboardLoopbackHost(this.host) || this.allowedHosts.some(host => !isDashboardLoopbackHost(host))
-      const authorization = c.req.header('Authorization')
+      let authorization = c.req.header('Authorization')
+      if (!authorization) {
+        const cookieHeader = c.req.header('Cookie') ?? ''
+        const cookieMatch = cookieHeader.match(new RegExp(`(?:^|;\\s*)${DASHBOARD_AUTH_COOKIE}=([^;]+)`))
+        if (cookieMatch?.[1]) {
+          authorization = `Bearer ${decodeURIComponent(cookieMatch[1])}`
+        }
+      }
       const dashboardAuthorization = resolveDashboardAuthorization(authorization, this.authToken, this.scopedTokens)
       const tokenValid = dashboardAuthorization !== null
       const principal = resolveDashboardPrincipal(dashboardAuthorization, hostHeader, origin)
@@ -1072,7 +1100,7 @@ export class DashboardServer {
         : dashboardAuthorization ? 'bearer-token' as const
           : requiresAuth ? 'unauthenticated' as const : 'loopback' as const
 
-      if (method !== 'OPTIONS') {
+      if (method !== 'OPTIONS' && !isPublicShellRoute && !isAuthEndpoint) {
         const authFailure = requiresAuth && !tokenValid
         const limit = authFailure ? 10 : isMutation ? 60 : 300
         const rateWindowMs = 60_000
@@ -1091,14 +1119,14 @@ export class DashboardServer {
         }
       }
 
-      if (requiresAuth && method !== 'OPTIONS' && !tokenValid) {
+      if (requiresAuth && method !== 'OPTIONS' && !isPublicShellRoute && !isAuthEndpoint && !tokenValid) {
         this.recordAuditBestEffort({
           event: 'request.denied', requestId, timestamp: Date.now(), method,
           path: c.req.path, origin: origin ?? null, actor: 'unauthenticated', status: 401, reason: 'authentication_required',
         })
         return c.json({ error: 'Dashboard authentication is required.' }, 401)
       }
-      if (requiresAuth && method !== 'OPTIONS' && dashboardAuthorization
+      if (requiresAuth && method !== 'OPTIONS' && !isPublicShellRoute && !isAuthEndpoint && dashboardAuthorization
         && c.req.path !== DASHBOARD_CONFIRMATION_ENDPOINT
         && !dashboardAuthorizationAllows(dashboardAuthorization, requiredDashboardScope(method, c.req.path))) {
         this.recordAuditBestEffort({
@@ -1224,11 +1252,20 @@ export class DashboardServer {
     }
 
     const serveStatic = (c: Context, prefix: string, dir: string, fallbackToIndex = false) => {
-      const path = c.req.path.replace(prefix, '') || 'index.html'
-      const filePath = join(dir, path)
+      const stripped = c.req.path.startsWith(prefix) ? c.req.path.slice(prefix.length) : c.req.path
+      const relPath = (stripped || 'index.html').replace(/^\/+/, '')
+      if (relPath.includes('\0') || relPath.includes('\\')) {
+        return c.json({ error: 'Invalid static asset path.' }, 400)
+      }
+      const resolvedDir = resolve(dir)
+      const filePath = resolve(resolvedDir, relPath)
+      const rel = relative(resolvedDir, filePath)
+      if (rel === '..' || rel.startsWith('../') || rel.startsWith('..\\') || isAbsolute(rel)) {
+        return c.json({ error: 'Invalid static asset path.' }, 400)
+      }
       if (!existsSync(filePath) || !statSync(filePath).isFile()) {
         if (!fallbackToIndex) return c.notFound()
-        const indexPath = join(dir, 'index.html')
+        const indexPath = join(resolvedDir, 'index.html')
         if (!existsSync(indexPath)) return c.notFound()
         return new Response(readFileSync(indexPath), {
           headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' },
@@ -1237,17 +1274,28 @@ export class DashboardServer {
       const ext = extname(filePath)
       const contentType = mimeTypes[ext] ?? 'application/octet-stream'
       const content = readFileSync(filePath)
+      const isHashedAsset = (prefix.startsWith('/assets') || c.req.path.startsWith('/assets/')) && ext !== '.html'
       return new Response(content, {
-        headers: { 'Content-Type': contentType, 'Cache-Control': 'no-cache' },
+        headers: {
+          'Content-Type': contentType,
+          'Cache-Control': isHashedAsset ? 'public, max-age=31536000, immutable' : 'no-cache',
+        },
       })
     }
 
     const serveVueSpa = async (c: Context) => {
-      if (existsSync(vueSpaDir)) return this.serveVueSpaIndex(vueSpaDir)
+      if (existsSync(vueSpaDir)) {
+        const requiresAuth = Boolean(this.authToken) || this.scopedTokens.length > 0 || !isDashboardLoopbackHost(this.host) || this.allowedHosts.some(host => !isDashboardLoopbackHost(host))
+        const cookieHeader = c.req.header('Cookie') ?? ''
+        const cookieMatch = cookieHeader.match(new RegExp(`(?:^|;\\s*)${DASHBOARD_AUTH_COOKIE}=([^;]+)`))
+        const authHeader = c.req.header('Authorization') ?? (cookieMatch?.[1] ? `Bearer ${decodeURIComponent(cookieMatch[1])}` : undefined)
+        const authorized = !requiresAuth || resolveDashboardAuthorization(authHeader, this.authToken, this.scopedTokens) !== null
+        return this.serveVueSpaIndex(vueSpaDir, requiresAuth && !authorized)
+      }
       return c.html('<!doctype html><html><head><title>SCALE Engine Dashboard</title></head><body><main id="app">Run npm run build to generate the Vue dashboard.</main></body></html>', 503)
     }
 
-    this.app.get('/assets/*', (c) => existsSync(vueSpaDir) ? serveStatic(c, '/', vueSpaDir) : c.notFound())
+    this.app.get('/assets/*', (c) => existsSync(join(vueSpaDir, 'assets')) ? serveStatic(c, '/assets/', join(vueSpaDir, 'assets')) : c.notFound())
 
     // Backward-compatible preview URLs from the migration period.
     this.app.get('/spa', (c) => c.redirect('/'))
@@ -1263,41 +1311,19 @@ export class DashboardServer {
       headers: { 'Cache-Control': 'public, max-age=86400' },
     }))
 
-    // Legacy views (backward compat)
-    const distViews = join(__dirname, 'views')
-    const srcViews = join(__dirname, '..', '..', 'src', 'dashboard', 'views')
-    const viewsDir = existsSync(distViews) ? distViews : srcViews
-
-    this.app.get('/legacy/:view', (c) => {
-      const view = c.req.param('view')
-      const viewMap: Record<string, string> = {
-        'artifacts': 'artifact-flow.html',
-        'sessions': 'session-timeline.html',
-        'knowledge': 'knowledge-graph.html',
-        'evolution': 'evolution-metrics.html',
-        'topology': 'topology.html',
-      }
-      const viewFile = viewMap[view]
-      if (!viewFile) return c.notFound()
-      try {
-        const content = readFileSync(join(viewsDir, viewFile), 'utf-8')
-        return c.html(content)
-      } catch {
-        return c.notFound()
-      }
-    })
-
     // Health check
     this.app.get('/health', (c) => c.json({ status: 'ok', timestamp: Date.now(), version: '2.0.0' }))
   }
 
   // ── API Routes ───────────────────────────────────────────────────────
 
-  private async serveVueSpaIndex(vueSpaDir: string): Promise<Response> {
+  private async serveVueSpaIndex(vueSpaDir: string, authLocked = false): Promise<Response> {
     const indexPath = join(vueSpaDir, 'index.html')
     if (!existsSync(indexPath)) return new Response(null, { status: 404 })
     const html = readFileSync(indexPath, 'utf-8')
-    const bootstrap = await this.getDashboardBootstrapSnapshot()
+    const bootstrap = authLocked
+      ? { generatedAt: Date.now(), authRequired: true, endpoints: {}, failures: {} }
+      : await this.getDashboardBootstrapSnapshot()
     const script = `<script>window.__SCALE_DASHBOARD_BOOTSTRAP__=${escapeJsonForHtml(bootstrap)};</script>`
     const content = html.includes('</body>')
       ? html.replace('</body>', `    ${script}\n  </body>`)
@@ -1318,31 +1344,24 @@ export class DashboardServer {
       }
     }
 
-    const topology = await read('topology', () => this.getTopology(), null)
+    // Light parallel shell bootstrap (heavy topology/knowledge/documents load on demand per view)
+    const [capabilities, dashboardService, integrations, agentControl] = await Promise.all([
+      read('capabilities', () => this.getDashboardCapabilityReport(), null),
+      read('dashboardService', () => this.getDashboardServiceStatus(), null),
+      read('integrations', () => this.getIntegrationsReport(), null),
+      read('agentControl', () => this.getAgentControlReport(), null),
+    ])
 
     return {
       generatedAt: Date.now(),
+      authRequired: false,
       endpoints: {
-        '/api/projects': await read('projects', () => this.projects, []),
-        '/api/dashboard/service': await read('dashboardService', () => this.getDashboardServiceStatus(), null),
-        '/api/integrations': await read('integrations', () => this.getIntegrationsReport(), null),
-        '/api/agent-control': await read('agentControl', () => this.getAgentControlReport(), null),
-        '/api/dashboard/capabilities': await read('capabilities', () => this.getDashboardCapabilityReport(), null),
-        '/api/capabilities': await read('capabilities-alias', () => this.getDashboardCapabilityReport(), null),
-        // The agent-os workbench is deliberately absent from the synchronous snapshot:
-        // building it probes every tool catalog entry (`where.exe` + `--version` each),
-        // which delayed first paint by tens of seconds. The SPA fetches it on demand
-        // when the Agent OS page opens.
-        '/api/metrics': await read('metrics', () => aggregateGovernanceMetrics({
-          projectDir: this.projectDir,
-          scaleDir: this.scaleDir,
-          sinceDays: 7,
-        }), null),
-        '/api/state': await read('state', () => this.getDashboardState(), null),
-        '/api/topology': topology,
-        '/api/topology/domains': topology ? await read('domains', () => mapDomains(topology), null) : null,
-        '/api/documents': await read('documents', () => this.listDocuments(), []),
-        '/api/knowledge-base': await read('knowledge-base', () => this.getKnowledgeBaseReport(), null),
+        '/api/projects': this.projects,
+        '/api/dashboard/service': dashboardService,
+        '/api/integrations': integrations,
+        '/api/agent-control': agentControl,
+        '/api/dashboard/capabilities': capabilities,
+        '/api/capabilities': capabilities,
       },
       failures,
     }
@@ -2152,6 +2171,22 @@ export class DashboardServer {
       store: this.store ?? undefined,
       fsm: this.fsm ?? undefined,
     })
+    const routeCtx = {
+      app: this.app,
+      getProjectDir: () => this.projectDir,
+      getScaleDir: () => this.scaleDir,
+      getCurrentProject: () => this.currentProject,
+      getAgentControlPlane: () => this.getAgentControlPlane(),
+      getOrchestrator: () => this.orchestrator,
+      invalidateCaches: () => this.invalidateDashboardReportCaches(),
+      authToken: this.authToken,
+    }
+    registerPromptRoutes(routeCtx)
+    registerCortexRoutes(routeCtx)
+    registerAgentRuntimeRoutes(routeCtx)
+    registerEvidenceRoutes(routeCtx)
+    registerTaskReviewRoutes(routeCtx)
+    registerSystemRoutes(routeCtx)
     this.app.get('/api/agent-control/transcripts', (c) => c.json(
       this.getAgentControlPlane().searchTranscripts({
         query: c.req.query('query'),
@@ -3250,28 +3285,35 @@ export class DashboardServer {
   }
 
   private getAgentControlPlane(): AgentControlPlane {
-    const routes = this.getFeishuRouteSummaries()
-    return new AgentControlPlane(
-      {
-        id: this.currentProject.id,
-        name: this.currentProject.name,
-        projectDir: this.projectDir,
-        scaleDir: this.scaleDir,
-      },
-      this.getAgentPlatformTargets(),
-      routes.map(route => ({
-        enabled: route.enabled,
-        configured: route.configured,
-        routeId: route.routeId,
-        agentPlatformId: route.agentPlatformId,
-        agentSessionId: route.agentSessionId,
-        targetType: route.targetType,
-        targetId: route.targetId,
-        targetLabel: route.targetLabel,
-        commandPrefix: route.commandPrefix,
-      })),
-      this.agentControlBus,
-    )
+    const routes = this.getFeishuRouteSummaries().map(route => ({
+      enabled: route.enabled,
+      configured: route.configured,
+      routeId: route.routeId,
+      agentPlatformId: route.agentPlatformId,
+      agentSessionId: route.agentSessionId,
+      targetType: route.targetType,
+      targetId: route.targetId,
+      targetLabel: route.targetLabel,
+      commandPrefix: route.commandPrefix,
+    }))
+    const projectContext = {
+      id: this.currentProject.id,
+      name: this.currentProject.name,
+      projectDir: this.projectDir,
+      scaleDir: this.scaleDir,
+    }
+    const platformTargets = this.getAgentPlatformTargets()
+    if (!this.agentControlPlane) {
+      this.agentControlPlane = new AgentControlPlane(
+        projectContext,
+        platformTargets,
+        routes,
+        this.agentControlBus,
+      )
+    } else {
+      this.agentControlPlane.updateContext(projectContext, platformTargets, routes)
+    }
+    return this.agentControlPlane
   }
 
   private getAgentControlReport(): AgentControlReport {
@@ -5672,6 +5714,8 @@ export class DashboardServer {
   }
 
   stop(): void {
+    this.agentControlPlane?.dispose()
+    this.agentControlPlane = null
     this.server?.close()
     this.server = null
     logger.info('Dashboard 2.0 stopped')

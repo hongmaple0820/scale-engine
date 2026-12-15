@@ -420,10 +420,10 @@ export class MemoryBrain {
     return { ok: warnings.length === 0, imported, skipped, warnings }
   }
 
-  list(filter: { status?: MemoryNodeStatus; scope?: MemoryNodeScope; layer?: MemoryNodeLayer } = {}): MemoryNode[] {
+  list(filter: { status?: MemoryNodeStatus; scope?: MemoryNodeScope; layer?: MemoryNodeLayer; limit?: number } = {}): MemoryNode[] {
     let sql = 'SELECT * FROM memory_nodes'
     const where: string[] = []
-    const params: Record<string, string> = {}
+    const params: Record<string, string | number> = {}
     if (filter.status) {
       where.push('status = @status')
       params.status = filter.status
@@ -438,6 +438,10 @@ export class MemoryBrain {
     }
     if (where.length) sql += ` WHERE ${where.join(' AND ')}`
     sql += ' ORDER BY updated_at DESC'
+    if (filter.limit && filter.limit > 0) {
+      sql += ' LIMIT @limit'
+      params.limit = Math.floor(filter.limit)
+    }
     return this.db.prepare(sql).all(params).map(rowToNode)
   }
 
@@ -458,16 +462,34 @@ export class MemoryBrain {
     const created: MemoryNode[] = []
     const now = this.now().toISOString()
 
+    // Single-pass load and layer bucketing (eliminates O(K*N) repeated scans)
+    const allNodes = this.list({ limit: 5000 })
+    const l1Traces: MemoryNode[] = []
+    const l2ActivePolicies: MemoryNode[] = []
+    const l3ActiveModels: MemoryNode[] = []
+    const existingL2Entities = new Set<string>()
+    const existingL3Entities = new Set<string>()
+    const existingCrystalEntities = new Set<string>()
+
+    for (const node of allNodes) {
+      if (node.layer === 'L1-trace' && node.status === 'active') l1Traces.push(node)
+      if (node.layer === 'L2-policy') {
+        for (const e of node.entities) existingL2Entities.add(e)
+        if (node.status === 'active') l2ActivePolicies.push(node)
+      } else if (node.layer === 'L3-world-model') {
+        for (const e of node.entities) existingL3Entities.add(e)
+        if (node.status === 'active') l3ActiveModels.push(node)
+      } else if (node.layer === 'crystallized') {
+        for (const e of node.entities) existingCrystalEntities.add(e)
+      }
+    }
+
     // L1→L2: Extract policies from active L1 traces that share entities
-    const l1Traces = this.list({ status: 'active', layer: 'L1-trace' })
     const l1ByEntity = groupByEntity(l1Traces)
     for (const [entity, traces] of l1ByEntity) {
       if (traces.length < minL1ForL2) continue
       if (created.length >= limit) break
-      // Check if L2 policy already exists for this entity
-      const existingL2 = this.list({ layer: 'L2-policy' })
-        .some(n => n.entities.includes(entity))
-      if (existingL2) continue
+      if (existingL2Entities.has(entity)) continue
 
       const patterns = traces.map(t => t.summary).slice(0, 5)
       const confidence = clampConfidence(Math.min(0.85, 0.5 + traces.length * 0.05))
@@ -488,18 +510,16 @@ export class MemoryBrain {
           refinedAt: now,
         },
       })
+      existingL2Entities.add(entity)
       created.push(node)
     }
 
     // L2→L3: Extract world models from L2 policies that share entities
-    const l2Policies = this.list({ status: 'active', layer: 'L2-policy' })
-    const l2ByEntity = groupByEntity(l2Policies)
+    const l2ByEntity = groupByEntity(l2ActivePolicies)
     for (const [entity, policies] of l2ByEntity) {
       if (policies.length < minL2ForL3) continue
       if (created.length >= limit) break
-      const existingL3 = this.list({ layer: 'L3-world-model' })
-        .some(n => n.entities.includes(entity))
-      if (existingL3) continue
+      if (existingL3Entities.has(entity)) continue
 
       const policyTitles = policies.map(p => p.title).slice(0, 5)
       const confidence = clampConfidence(Math.min(0.9, 0.6 + policies.length * 0.05))
@@ -520,17 +540,15 @@ export class MemoryBrain {
           refinedAt: now,
         },
       })
+      existingL3Entities.add(entity)
       created.push(node)
     }
 
     // Crystallize: high-confidence L3 world models with long evidence chains
-    const l3Models = this.list({ status: 'active', layer: 'L3-world-model' })
-    for (const model of l3Models) {
+    for (const model of l3ActiveModels) {
       if (created.length >= limit) break
       if (model.confidence < 0.85) continue
-      const existingCrystal = this.list({ layer: 'crystallized' })
-        .some(n => n.entities.some(e => model.entities.includes(e)))
-      if (existingCrystal) continue
+      if (model.entities.some(e => existingCrystalEntities.has(e))) continue
 
       const node = this.addNode({
         type: model.type,
@@ -549,6 +567,7 @@ export class MemoryBrain {
           refinedAt: now,
         },
       })
+      for (const e of model.entities) existingCrystalEntities.add(e)
       created.push(node)
     }
 
@@ -557,7 +576,7 @@ export class MemoryBrain {
     const crystalCount = created.filter(n => n.layer === 'crystallized').length
 
     if (l1Traces.length < minL1ForL2) warnings.push(`Only ${l1Traces.length} active L1 traces (need ${minL1ForL2}+ for L2 extraction)`)
-    if (l2Policies.length < minL2ForL3) warnings.push(`Only ${l2Policies.length} active L2 policies (need ${minL2ForL3}+ for L3 extraction)`)
+    if (l2ActivePolicies.length < minL2ForL3) warnings.push(`Only ${l2ActivePolicies.length} active L2 policies (need ${minL2ForL3}+ for L3 extraction)`)
 
     return {
       ok: created.length > 0,
@@ -578,19 +597,22 @@ export class MemoryBrain {
     const warnings: string[] = []
     const nodes: MemoryNode[] = []
     let skipped = 0
-    for (const record of records) {
-      if (record.status === 'skipped') {
-        skipped += 1
-        continue
+    const batchWrite = this.db.transaction(() => {
+      for (const record of records) {
+        if (record.status === 'skipped') {
+          skipped += 1
+          continue
+        }
+        const node = this.addNode(nodeFromEvidence(record, {
+          projectDir: this.projectDir,
+          scaleRoot: this.scaleRoot,
+          type: options.type,
+          scope: options.scope,
+        }))
+        nodes.push(node)
       }
-      const node = this.addNode(nodeFromEvidence(record, {
-        projectDir: this.projectDir,
-        scaleRoot: this.scaleRoot,
-        type: options.type,
-        scope: options.scope,
-      }))
-      nodes.push(node)
-    }
+    })
+    batchWrite()
     if (records.length === 0) warnings.push('No runtime evidence matched the requested task/session scope.')
     return {
       ok: nodes.length > 0,
@@ -641,19 +663,22 @@ export class MemoryBrain {
     const warnings: string[] = []
     const nodes: MemoryNode[] = []
     let skipped = 0
-    for (const failure of failures) {
-      if (failure.status === 'closed' || failure.status === 'accepted-risk') {
-        skipped += 1
-        continue
+    const batchWrite = this.db.transaction(() => {
+      for (const failure of failures) {
+        if (failure.status === 'closed' || failure.status === 'accepted-risk') {
+          skipped += 1
+          continue
+        }
+        const node = this.addNode(nodeFromFailureReplay(failure, {
+          projectDir: this.projectDir,
+          scaleRoot: this.scaleRoot,
+          type: options.type,
+          scope: options.scope,
+        }))
+        nodes.push(node)
       }
-      const node = this.addNode(nodeFromFailureReplay(failure, {
-        projectDir: this.projectDir,
-        scaleRoot: this.scaleRoot,
-        type: options.type,
-        scope: options.scope,
-      }))
-      nodes.push(node)
-    }
+    })
+    batchWrite()
     if (failures.length === 0) warnings.push(`Failure replay not found: ${options.failureId ?? options.taskId ?? '<latest>'}`)
     return {
       ok: nodes.length > 0,
@@ -835,55 +860,82 @@ function nodeFromFailureReplay(failure: FailureReplayRecord, input: {
   }
 }
 
-function detectContradictions(nodes: MemoryNode[]): MemoryContradiction[] {
-  const contradictions: MemoryContradiction[] = []
-  const pairs = new Set<string>()
-  for (let i = 0; i < nodes.length; i += 1) {
-    for (let j = i + 1; j < nodes.length; j += 1) {
-      const left = nodes[i]
-      const right = nodes[j]
-      const shared = left.entities.filter(entity => right.entities.includes(entity))
-      if (shared.length === 0) continue
-      if (!polaritiesConflict(left, right)) continue
-      const key = [left.id, right.id].sort().join(':')
-      if (pairs.has(key)) continue
-      pairs.add(key)
-      contradictions.push({
-        id: `CON-${hash(key).slice(0, 10)}`,
-        title: `Contradiction around ${shared.slice(0, 3).join(', ')}`,
-        summary: `${left.title} conflicts with ${right.title}.`,
-        nodeIds: [left.id, right.id],
-        entities: shared,
-        evidencePaths: unique([...left.evidencePaths, ...right.evidencePaths]),
-        confidence: Math.min(0.9, Math.max(left.confidence, right.confidence)),
-      })
-    }
-  }
-  return contradictions
+const POLARITY_ENABLED = 1 << 0
+const POLARITY_DISABLED = 1 << 1
+const POLARITY_EXISTS = 1 << 2
+const POLARITY_MISSING = 1 << 3
+const POLARITY_ALLOWED = 1 << 4
+const POLARITY_BLOCKED = 1 << 5
+
+function polarityMask(text: string): number {
+  const lower = text.toLowerCase()
+  let mask = 0
+  if (/\b(enabled|enable|available|works|passed|active|on)\b/.test(lower)) mask |= POLARITY_ENABLED
+  if (/\b(disabled|disable|unavailable|not available|failed|inactive|off)\b/.test(lower)) mask |= POLARITY_DISABLED
+  if (/\b(exists|present|configured|found)\b/.test(lower)) mask |= POLARITY_EXISTS
+  if (/\b(missing|absent|not configured|not found)\b/.test(lower)) mask |= POLARITY_MISSING
+  if (/\b(allowed|permitted|safe)\b/.test(lower)) mask |= POLARITY_ALLOWED
+  if (/\b(blocked|forbidden|unsafe|denied)\b/.test(lower)) mask |= POLARITY_BLOCKED
+  return mask
 }
 
-function polaritiesConflict(left: MemoryNode, right: MemoryNode): boolean {
-  const l = polarity(`${left.title}\n${left.summary}`)
-  const r = polarity(`${right.title}\n${right.summary}`)
-  if (l.enabled && r.disabled) return true
-  if (l.disabled && r.enabled) return true
-  if (l.exists && r.missing) return true
-  if (l.missing && r.exists) return true
-  if (l.allowed && r.blocked) return true
-  if (l.blocked && r.allowed) return true
+function masksConflict(a: number, b: number): boolean {
+  if (((a & POLARITY_ENABLED) && (b & POLARITY_DISABLED)) || ((a & POLARITY_DISABLED) && (b & POLARITY_ENABLED))) return true
+  if (((a & POLARITY_EXISTS) && (b & POLARITY_MISSING)) || ((a & POLARITY_MISSING) && (b & POLARITY_EXISTS))) return true
+  if (((a & POLARITY_ALLOWED) && (b & POLARITY_BLOCKED)) || ((a & POLARITY_BLOCKED) && (b & POLARITY_ALLOWED))) return true
   return false
 }
 
-function polarity(text: string): Record<string, boolean> {
-  const lower = text.toLowerCase()
-  return {
-    enabled: /\b(enabled|enable|available|works|passed|active|on)\b/.test(lower),
-    disabled: /\b(disabled|disable|unavailable|not available|failed|inactive|off)\b/.test(lower),
-    exists: /\b(exists|present|configured|found)\b/.test(lower),
-    missing: /\b(missing|absent|not configured|not found)\b/.test(lower),
-    allowed: /\b(allowed|permitted|safe)\b/.test(lower),
-    blocked: /\b(blocked|forbidden|unsafe|denied)\b/.test(lower),
+export function detectContradictions(nodes: MemoryNode[]): MemoryContradiction[] {
+  const contradictions: MemoryContradiction[] = []
+  const pairs = new Set<string>()
+
+  // Precompute polarity bitmasks in O(N)
+  const masks = new Int32Array(nodes.length)
+  // Build entity inverted index in O(N * E_avg)
+  const entityBuckets = new Map<string, number[]>()
+  for (let i = 0; i < nodes.length; i += 1) {
+    const node = nodes[i]!
+    masks[i] = polarityMask(`${node.title}\n${node.summary}`)
+    if (masks[i] === 0) continue
+    for (const entity of node.entities) {
+      let bucket = entityBuckets.get(entity)
+      if (!bucket) {
+        bucket = []
+        entityBuckets.set(entity, bucket)
+      }
+      bucket.push(i)
+    }
   }
+
+  for (const bucket of entityBuckets.values()) {
+    if (bucket.length < 2) continue
+    for (let bi = 0; bi < bucket.length; bi += 1) {
+      const i = bucket[bi]!
+      const left = nodes[i]!
+      const leftMask = masks[i]!
+      for (let bj = bi + 1; bj < bucket.length; bj += 1) {
+        const j = bucket[bj]!
+        if (!masksConflict(leftMask, masks[j]!)) continue
+        const right = nodes[j]!
+        const key = left.id < right.id ? `${left.id}:${right.id}` : `${right.id}:${left.id}`
+        if (pairs.has(key)) continue
+        pairs.add(key)
+        const rightEntities = new Set(right.entities)
+        const shared = left.entities.filter(e => rightEntities.has(e))
+        contradictions.push({
+          id: `CON-${hash(key).slice(0, 10)}`,
+          title: `Contradiction around ${shared.slice(0, 3).join(', ')}`,
+          summary: `${left.title} conflicts with ${right.title}.`,
+          nodeIds: [left.id, right.id],
+          entities: shared,
+          evidencePaths: unique([...left.evidencePaths, ...right.evidencePaths]),
+          confidence: Math.min(0.9, Math.max(left.confidence, right.confidence)),
+        })
+      }
+    }
+  }
+  return contradictions
 }
 
 function duplicateGroupsFor(nodes: MemoryNode[]): Array<{ fingerprint: string; nodeIds: string[]; title: string }> {

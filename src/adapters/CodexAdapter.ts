@@ -5,6 +5,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import type { IAgentAdapter, AdapterConfig, InitResult, SettingsJson } from './ClaudeCodeAdapter.js'
+import { mergeSettingsEntries } from './GenericProjectAgentAdapter.js'
 import { renderAgentFullWorkflowGuidance } from './AgentKnowledgeDoc.js'
 import { buildCodexMcpTomlBlock } from './AgentPluginManifest.js'
 
@@ -70,20 +71,7 @@ SCALE_AGENT = "codex"
   }
 
   mergeSettings(existing: SettingsJson): SettingsJson {
-    const generated = this.generateSettings()
-    const merged: SettingsJson = { ...existing }
-    if (!merged.hooks) merged.hooks = {}
-
-    for (const [hookType, entries] of Object.entries(generated.hooks!)) {
-      if (!merged.hooks[hookType]) merged.hooks[hookType] = []
-      for (const entry of entries) {
-        const alreadyExists = merged.hooks[hookType].some((e) => e.command?.includes('scale ') ?? false)
-        if (!alreadyExists) {
-          merged.hooks[hookType].push(entry)
-        }
-      }
-    }
-    return merged
+    return mergeSettingsEntries(existing, this.generateSettings())
   }
 
   generateKnowledgeDoc(projectName: string, techStack: string[] = []): string {

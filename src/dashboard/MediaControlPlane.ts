@@ -4,7 +4,8 @@
 // schema, task ids) and long renders run detached with 202 semantics.
 
 import type { Context, Hono } from 'hono'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { Readable } from 'node:stream'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { timingSafeEqual } from 'node:crypto'
@@ -537,9 +538,46 @@ export function registerMediaApi(app: Hono, options: MediaApiOptions): void {
       if (!existsSync(absolute) || !statSync(absolute).isFile()) {
         throw new MediaError('MEDIA_JOB_NOT_FOUND', `asset not found: ${relativePath}`)
       }
-      return c.newResponse(readFileSync(absolute), 200, {
-        'content-type': contentType,
-        'x-content-type-options': 'nosniff',
+      const stat = statSync(absolute)
+      const fileSize = stat.size
+      const rangeHeader = c.req.header('range')
+      if (rangeHeader) {
+        const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim())
+        if (!match) {
+          return c.newResponse(null, 416, {
+            'content-range': `bytes */${fileSize}`,
+            'accept-ranges': 'bytes',
+          })
+        }
+        const start = match[1] ? Number.parseInt(match[1], 10) : 0
+        const end = match[2] ? Math.min(Number.parseInt(match[2], 10), fileSize - 1) : fileSize - 1
+        if (Number.isNaN(start) || Number.isNaN(end) || start < 0 || start > end || start >= fileSize) {
+          return c.newResponse(null, 416, {
+            'content-range': `bytes */${fileSize}`,
+            'accept-ranges': 'bytes',
+          })
+        }
+        const chunkStream = Readable.toWeb(createReadStream(absolute, { start, end })) as ReadableStream
+        return new Response(chunkStream, {
+          status: 206,
+          headers: {
+            'content-type': contentType,
+            'content-length': String(end - start + 1),
+            'content-range': `bytes ${start}-${end}/${fileSize}`,
+            'accept-ranges': 'bytes',
+            'x-content-type-options': 'nosniff',
+          },
+        })
+      }
+      const fullStream = Readable.toWeb(createReadStream(absolute)) as ReadableStream
+      return new Response(fullStream, {
+        status: 200,
+        headers: {
+          'content-type': contentType,
+          'content-length': String(fileSize),
+          'accept-ranges': 'bytes',
+          'x-content-type-options': 'nosniff',
+        },
       })
     } catch (error) {
       return failResponse(c, error)

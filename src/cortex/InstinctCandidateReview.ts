@@ -14,6 +14,7 @@ export interface ReviewedInstinctCandidate {
 export interface InstinctCandidateReviewOptions {
   maxAgeDays?: number
   now?: Date
+  preserveResolvedLessons?: boolean
 }
 
 export interface ReviewedInstinctSelection {
@@ -115,6 +116,15 @@ function reviewCandidate(
   const staleReasons: string[] = []
   const laterPass = findLaterPassingGate(pattern, observations, latestFailureMs)
   if (laterPass) {
+    if (options.preserveResolvedLessons && (pattern.resolutions.length > 0 || pattern.rootCauses.length > 0)) {
+      return {
+        instinct,
+        status: 'accepted',
+        reasons: [`resolved failure lesson verified by ${laterPass.gateName} at ${laterPass.timestamp}`],
+        latestFailureAt,
+        laterPassingGateAt: laterPass.timestamp,
+      }
+    }
     staleReasons.push(`later passing ${laterPass.gateName} gate at ${laterPass.timestamp}`)
   }
 

@@ -10,6 +10,14 @@ SCALE Engine 不以“代码已写完”作为发版标准。发版前必须确�
 npm run release:check
 ```
 
+若走本地一键发版推送（自动完成登录/2FA 拉起、合入 `master`、构建校验、主包与 `dsh-scale` 幂等发布、打 Tag、推送 `origin`/`gitee`、创建 GitHub Release 及线上回测），请直接使用：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/release/local-release.ps1
+```
+
+详细操作与参数说明见 [guides/RELEASE_DEPLOYMENT.md](guides/RELEASE_DEPLOYMENT.md)。
+
 `release:check` 是本地发版唯一门禁。它会依次执行学习/记忆健康检查、文档健康检查、
 typecheck、lint、全量测试、安装烟测、provider 回放、build、生产依赖审计、
 `git diff --check` 和 `npm pack --dry-run`。
