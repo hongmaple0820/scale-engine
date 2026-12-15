@@ -14,13 +14,24 @@
 
 # SCALE Engine v0.59.0
 
+> **License:** [SCALE Engine Community License v2.0](LICENSE) (published artifacts free including commercial use; commercial use of the source requires a paid license)
+> **Author:** 鸿枫 / hongmaple · **Author website:** <https://scale-os.hongmaple.top/> · **Commercial licensing:** [2496155694@qq.com](mailto:2496155694@qq.com)
+
+> \[ ✅ **Artifacts free (commercial use included, no application needed)** \] · 💼 \[ **Paid license for commercial use of the source code** \] · 📌 \[ **Attribution required in both cases** \] · [Full license](LICENSE)
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Community%20v2.0%20(artifacts%20free)-10b981.svg" alt="License"/></a>
+  <a href="https://hongmaple0820.github.io/scale-engine/"><img src="https://img.shields.io/badge/Website-GitHub%20Pages-6366f1.svg" alt="Docs Website"/></a>
+</p>
+
 SCALE Engine turns AI-agent engineering discipline into executable commands, gates, and evidence files instead of relying on prompt discipline alone. It helps humans see what the agent explored, planned, verified, skipped, and why a task is or is not ready to ship.
 
 Source: https://github.com/hongmaple0820/scale-engine
 Mirror: https://gitee.com/hongmaple/scale-engine
 npm: https://www.npmjs.com/package/@hongmaple0820/scale-engine
 Language: [Chinese](README.md) | [English](README.en.md)
-Changelog: [CHANGELOG.md](CHANGELOG.md)
+Changelog: [CHANGELOG.md](CHANGELOG.md) · [Roadmap (ROADMAP.md)](ROADMAP.md)
+Website: [Changelog](https://hongmaple0820.github.io/scale-engine/#changelog) · [Roadmap](https://hongmaple0820.github.io/scale-engine/#roadmap)
 
 ## Shortest Agent-First Setup
 
@@ -209,4 +220,12 @@ If SCALE Engine saves engineering governance time for your team, or helps move A
 
 ## License
 
-[MIT](LICENSE)
+This project uses the [SCALE Engine Community License v2.0](LICENSE) (PolyForm Perimeter 1.0.1 + Additional Terms; the English text prevails). It splits two kinds of subject matter:
+
+- ✅ **Free — use the artifacts, no authorization needed**: the npm packages (`@hongmaple0820/scale-engine`, `@hongmaple0820/dsh-scale`, `@hongmaple0820/opencode-scale`, `@hongmaple0820/magpie-scale`), GitHub Release bundles, `dist/` output and the static website. Any purpose, including commercial use, is free with no application and no fee.
+- 💼 **Paid — commercial use of the source code**: forking, modifying, redistributing the source for a commercial purpose, shipping a closed-source derivative, or offering a paid hosted or white-labelled service built on the source requires a written commercial source license from the author ([2496155694@qq.com](mailto:2496155694@qq.com)).
+- 📌 **Applies to both (attribution required)**: anyone distributing an artifact or derivative must keep the LICENSE and copyright notices, visibly credit the original author and upstream repository, avoid implying endorsement, and may not sell a product whose main purpose is to replace this project. See [LICENSE](LICENSE) for the full terms.
+
+## ⭐ Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=hongmaple0820/scale-engine&type=Date)](https://star-history.com/#hongmaple0820/scale-engine&Date)

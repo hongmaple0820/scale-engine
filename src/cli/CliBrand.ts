@@ -15,7 +15,7 @@ export const SCALE_BRAND = {
   repoUrl: 'https://github.com/hongmaple0820/scale-engine',
   changelogUrl: 'https://hongmaple0820.github.io/scale-engine/#changelog',
   roadmapUrl: 'https://hongmaple0820.github.io/scale-engine/#roadmap',
-  license: 'MIT License',
+  license: 'Community License v2.0 (artifacts free, commercial use included)',
   email: '2496155694@qq.com',
   wechat: 'mapleCx330',
   qq: '2496155694',

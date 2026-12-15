@@ -53,7 +53,7 @@
     "cortex",
     "evidence"
   ],
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "dependencies": {
     "schemastery": "^3.18.0"
   }

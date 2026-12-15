@@ -1,15 +1,493 @@
-MIT License
+# SCALE Engine Community License v2.0
+# SCALE Engine 社区许可协议 v2.0
 
-Copyright (c) 2026 SCALE Engine Contributors
+**Project / 项目:** SCALE Engine（`@hongmaple0820/scale-engine`）
+**Upstream / 上游仓库:** https://github.com/hongmaple0820/scale-engine
+**Mirror / 镜像仓库:** https://gitee.com/hongmaple/scale-engine
+**Docs Website / 项目官网:** https://hongmaple0820.github.io/scale-engine/
+**Author / 作者:** 鸿枫 / hongmaple
+**Author Website / 作者官网:** https://scale-os.hongmaple.top/
+**Email / 邮箱:** 2496155694@qq.com
+**WeChat / 微信:** mapleCx330
+**QQ / QQ 号:** 2496155694
+**QQ Group / QQ 群:** 628043364 (technical discussion only / 仅限技术交流)
+**Version / 版本:** 2.0
+**Effective Date / 生效日期:** 2026-12-15
+**Supersedes / 取代版本:** MIT License (2026-12-15 and earlier)
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+> **This license is drafted in English. A simplified Chinese translation is provided for reference and convenience only.**
+> **If there is any conflict or inconsistency between the English text and the Chinese translation, the English text prevails.**
+>
+> 本许可正文以英文撰写，中文译文仅供参考与便利，如与英文正文存在冲突或不一致，以英文正文为准。
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+---
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+## The one-paragraph version
+
+**Use our published artifacts — the npm packages, the GitHub Release bundles, the offline ZIPs, the `dist/` output, the documentation site — for anything, commercially or not, at no cost and without asking us.** A company may run these plugins in production, build internal tooling with them, deliver paid client projects with them, and ship commercial products on top of them. No application, no fee, no license to request.
+
+**Commercial use of the source code is what requires a paid license** — forking or modifying the source for a commercial purpose, redistributing a modified source, shipping a closed-source fork as your own product, or selling a hosted, packaged or white-labelled service built on the source.
+
+Attribution is required either way, and you may not sell a product whose main purpose is to replace SCALE Engine.
+
+---
+
+This license consists of two inseparable parts:
+
+- **Part I — PolyForm Perimeter License 1.0.1** (the "Base License"), granting permission for any purpose except providing others a competing product.
+- **Part II — SCALE Engine Additional Terms** (the "Additional Terms"), splitting the free **Artifact** grant from the paid **Source Code** commercial license, and adding mandatory attribution, prohibited uses, competing-product limits, disclaimer and limitation of liability, trademarks, and third-party component notices.
+
+Where Part I and Part II conflict, Part II governs the conflicting matter. Matters not addressed in Part II are governed by Part I.
+
+---
+
+## Part I — PolyForm Perimeter License 1.0.1
+
+Copyright (c) 2026 鸿枫 (hongmaple)
+
+### Acceptance
+
+In order to get any license under these terms, you must agree to them as both strict obligations and conditions to all your licenses.
+
+### Copyright License
+
+The licensor grants you a copyright license for the software to do everything you might do with the software that would otherwise infringe the licensor's copyright in it for any permitted purpose. However, you may only distribute the software according to [Distribution License](#distribution-license) and make changes or new works based on the software according to [Changes and New Works License](#changes-and-new-works-license).
+
+### Distribution License
+
+The licensor grants you an additional copyright license to distribute copies of the software. Your license to distribute covers distributing the software with changes and new works permitted by [Changes and New Works License](#changes-and-new-works-license).
+
+### Notices
+
+You must ensure that anyone who gets a copy of any part of the software from you also gets a copy of these terms or the URL for them above, as well as copies of any plain-text lines beginning with `Required Notice:` that the licensor provided with the software. For example:
+
+> Required Notice: Copyright 2026 鸿枫 (hongmaple) — SCALE Engine, https://github.com/hongmaple0820/scale-engine
+
+### Changes and New Works License
+
+The licensor grants you an additional copyright license to make changes and new works based on the software for any permitted purpose.
+
+### Patent License
+
+The licensor grants you a patent license for the software that covers patent claims the licensor can license, or becomes able to license, that you would infringe by using the software.
+
+### Noncompete
+
+Any purpose is a permitted purpose, except for providing to others any product that competes with the software.
+
+### Competition
+
+If you use this software to market a product as a substitute for the functionality or value of the software, it competes with the software. A product may compete regardless how it is designed or deployed. For example, a product may compete even if it provides its functionality via any kind of interface (including services, libraries or plug-ins), even if it is ported to a different platform or programming language, and even if it is provided free of charge.
+
+### Fair Use
+
+You may have "fair use" rights for the software under the law. These terms do not limit them.
+
+### No Other Rights
+
+These terms do not allow you to sublicense or transfer any of your licenses to anyone else, or prevent the licensor from granting licenses to anyone else. These terms do not imply any other licenses.
+
+### Patent Defense
+
+If you make any written claim that the software infringes or contributes to infringement of any patent, your patent license for the software granted under these terms ends immediately. If your company makes such a claim, your patent license ends immediately for work on behalf of your company.
+
+### Violations
+
+The first time you are notified in writing that you have violated any of these terms, or done anything with the software not covered by your licenses, your licenses can nonetheless continue if you come into full compliance with these terms, and take practical steps to correct past violations, within 32 days of receiving notice. Otherwise, all your licenses end immediately.
+
+### No Liability
+
+*As far as the law allows, the software comes as is, without any warranty or condition, and the licensor will not be liable to you for any damages arising out of these terms or the use or nature of the software, under any kind of legal claim.*
+
+### Definitions
+
+The **licensor** is the individual or entity offering these terms, and the **software** is the software the licensor makes available under these terms.
+
+A **product** can be a good or service, or a combination of them.
+
+**You** refers to the individual or entity agreeing to these terms.
+
+**Your company** is any legal entity, sole proprietorship, or other kind of organization that you work for, plus all organizations that have control over, are under the control of, or are under common control with that organization. **Control** means ownership of substantially all the assets of an entity, or the power to direct its management and policies by vote, contract, or otherwise. Control can be direct or indirect.
+
+**Your licenses** are all the licenses granted to you for the software under these terms.
+
+**Use** means anything you do with the software requiring one of your licenses.
+
+---
+
+## Part II — SCALE Engine Additional Terms
+
+### 1. Definitions That Decide Everything
+
+**"Artifact"** means a build of this project that the author publishes for consumption as-is. It includes, without limitation:
+
+1. the npm packages published for this project — `@hongmaple0820/scale-engine`, `@hongmaple0820/dsh-scale`, `@hongmaple0820/opencode-scale`, `@hongmaple0820/magpie-scale` — and any future package published under this project;
+2. the prebuilt bundles attached to GitHub Releases, including the offline release ZIP / TGZ archives, the compiled dashboard and plugin bundles, and any installer or archive attached to a release;
+3. the generated `dist/` output, the packaged platform plugin bundles, and the static documentation website published at `https://hongmaple0820.github.io/scale-engine/`;
+4. any documentation, translation, example, template, screenshot or asset shipped inside those artifacts.
+
+**"Source Code"** means the human-readable source from which the Artifacts are built — including the contents of `src/`, `scripts/`, `tests/`, `docs/` (the site source `index.html` / `site.css` / `site.js` / `releases.js` as well as the design notes), `dashboard/`, `packages/`, `evals/`, `examples/`, `standards/`, `rules/`, `skills-pack/`, `integrations/`, `sandbox/`, `package.json`, the manifests and build configuration, and any modification, derivative work, fork or partial copy of them.
+
+**"Commercial Purpose"** means any use directed toward commercial advantage or monetary compensation — including internal use by a for-profit entity in its business operations, delivery of paid client work, and sale of a product or service.
+
+### 2. Free Grant for Artifacts (Commercial Use Included)
+
+**You may use the Artifacts for any purpose, including a Commercial Purpose, free of charge and without obtaining any further license from the author.**
+
+This grant explicitly includes, and requires no application, notification, fee or approval for:
+
+1. **internal use by any company, enterprise or other organization**, in development and in production, at any scale, with any number of seats and machines;
+2. **deployment as part of your own commercial product or service**, whether sold, subscribed, metered, ad-supported, or given away — the Artifact is a dependency, and your product remains entirely yours;
+3. **delivery of paid client projects, consulting engagements, agency work and contract development** — you may install and configure these plugins for a paying client, and you may charge for that work;
+4. **paid training, paid courses and paid support** that you provide around the Artifacts, provided you do not misrepresent yourself as the author or an official channel;
+5. **redistribution of unmodified Artifacts** as a dependency of your own work, and inclusion of unmodified Artifacts in your own distributed product, including the offline packages bundled into an air-gapped deployment;
+6. **internal evaluation, benchmarking, security review and procurement** by any organization, including competitive analysis of the product's capabilities.
+
+**No copyleft. No source disclosure. No royalty.** Using an Artifact does not make your product, your source, or your data subject to this license, and does not require you to publish anything. Nothing in this license grants the author any right in your product, your code, or your data.
+
+The only limits on the Artifact grant are Section 5 (Prohibited Uses) and Section 6 (Competing Products).
+
+### 3. Commercial Source License (Paid)
+
+**A paid, written commercial source license from the author is required for any Commercial Purpose that involves the Source Code.** This is the paid tier, and it is the only paid tier.
+
+It applies when you:
+
+1. **modify, patch, extend or fork the Source Code for a Commercial Purpose**, including private internal forks used in a commercial product or commercial service;
+2. **distribute a modified Source Code or a work built from it**, whether publicly or privately, commercially or not-for-profit, in source or binary form;
+3. **ship a closed-source derivative as your own product**, including a rebranded, re-skinned or renamed build;
+4. **offer a paid hosted, managed, packaged or white-labelled service built on the Source Code**, including a commercial relay pool or a resold login-as-a-service funnel built on the channel implementations;
+5. **incorporate a substantial portion of the Source Code into another product** rather than consuming it as a dependency;
+6. **use the Source Code to develop a product that competes with SCALE Engine** — this is never permitted, licensed or not, per Section 6.
+
+It does **not** apply when you:
+
+1. use an unmodified Artifact, in any way described in Section 2;
+2. read the Source Code to understand behavior, evaluate it, audit its security, or write documentation and reviews about it;
+3. build an integration, adapter, channel, theme, importer or exporter that runs against the published interfaces without modifying the Source Code;
+4. make a private, non-distributed modification for your own personal, academic or non-commercial experimentation;
+5. submit a contribution upstream under the terms of CONTRIBUTING.md.
+
+**Terms.** The scope, term, territory, fees, support level and any exception are set only by a separate written commercial source license signed by the author. This license is not an offer or a promise of one. Contact `2496155694@qq.com` (WeChat `mapleCx330`, QQ `2496155694`, author website `https://scale-os.hongmaple.top/`) with: the legal entity, the intended commercial use, the deployment model, the expected revenue scale, and the requested term.
+
+### 4. Mandatory Attribution
+
+Anyone who distributes an Artifact or a derivative work, **whether commercially or not**, must satisfy all of the following:
+
+1. **Keep the notices.** Do not delete, rewrite or hide this `LICENSE` file, and do not remove existing copyright notices from the source code or from any bundled third-party notice file.
+2. **Credit visibly.** Credit the original author and the upstream repository in at least **two** prominent places, chosen from: the top of your README or equivalent documentation; your product's about page, splash screen or footer; your release notes; or your package metadata.
+3. **Use this text.**
+
+   ```
+   This project is a derivative of SCALE Engine (`@hongmaple0820/scale-engine`)
+   Original author: 鸿枫 / hongmaple
+   Upstream repository: https://github.com/hongmaple0820/scale-engine
+   Licensed under the SCALE Engine Community License v2.0 — see the LICENSE file
+   ```
+
+   Chinese projects may use this equivalent:
+
+   ```
+   本项目基于 SCALE Engine (`@hongmaple0820/scale-engine`) 二次开发
+   原作者：鸿枫 / hongmaple
+   上游仓库：https://github.com/hongmaple0820/scale-engine
+   本项目遵循《SCALE Engine 社区许可协议 v2.0》：见 LICENSE 文件
+   ```
+
+4. **Do not imply endorsement.** Do not suggest that the author endorses, sponsors, warrants, partners with, or supports you or your work.
+
+**Using an unmodified Artifact as a dependency does not create an attribution obligation beyond this section**, and in that case a single credit — in your dependency list, your notices file, or your documentation — is sufficient.
+
+### 5. Prohibited Uses
+
+Whether commercial or not, you may not use this project or any derivative work for:
+
+1. any activity that violates any applicable law, regulation, rule, judicial interpretation, or mandatory standard;
+2. endangering national security, disclosing state secrets, undermining national unity, or promoting terrorism or extremism;
+3. producing or disseminating pornography, violent or gory content, gambling, fraud, pyramid schemes, drug-related content, or any other illegal or harmful content;
+4. infringing any third party's intellectual property, portrait rights, reputation, privacy, trade secrets, or other lawful rights;
+5. collecting, storing, or transmitting another person's personal information without authorization, or violating obligations under the Personal Information Protection Law, the Data Security Law, the Cybersecurity Law, or similar data protection laws;
+6. spreading computer viruses, trojans, or ransomware, or conducting cyberattacks, unauthorized penetration testing, DDoS, phishing, or any activity that damages the security of networks and information systems;
+7. circumventing, disabling, or abusing the built-in governance gates, Shield policy compiler, confirmation boundaries or audit-evidence protections;
+8. any other conduct contrary to public order and good morals or that harms the lawful rights of third parties.
+
+**You bear sole responsibility** for any legal liability, administrative penalty, civil damages, or criminal liability arising from your use. The author bears none.
+
+### 6. Competing Products
+
+You may not use this project, its Source Code or any Artifact to build, market or operate a product whose primary purpose is to substitute for the functionality or value of SCALE Engine — for example a competing AI-agent governance runtime, workflow-gate engine or agent-orchestration CLI offered as a replacement for SCALE Engine as a whole. A product competes even if it is delivered over a different interface, ported to another platform or language, renamed, bundled, or given away free of charge.
+
+Building a product that *uses* SCALE Engine to do something else is not competition, and is expressly permitted under Section 2. Adding your own adapter, workflow or integration that runs on top of SCALE Engine is not competition either.
+
+### 7. Disclaimer & Limitation of Liability
+
+1. **AS IS.** This project is provided "AS IS", without any express or implied warranty or condition, including but not limited to warranties of merchantability, fitness for a particular purpose, non-infringement, absence of defects, uninterrupted operation, error-free operation, security, or absence of harmful components.
+2. **Assumption of risk.** You understand and agree that **all risk** of using, modifying, deploying, or distributing this project rests with you — including upstream web-protocol changes, rate limits, quota resets, or third-party account restrictions. The author is **not liable** for device damage, account suspension, data loss, business interruption, lost profits, loss of goodwill, or any other direct, indirect, incidental, special, or punitive damages arising from its use.
+3. **No support obligation.** The author has no obligation to provide updates, maintenance, bug fixes, answers, or any form of technical support. Replies in issues and discussions are voluntary and constitute no commitment.
+4. **Liability cap.** To the maximum extent permitted by applicable law, the author's total aggregate liability for any claim arising from any cause shall not exceed the amount you actually paid to obtain this project under this license; where the Artifact was obtained free of charge, that cap is zero.
+5. **Non-excludable liability.** Nothing in this section excludes or limits any liability that cannot be excluded or limited under applicable law.
+
+### 8. Third-Party Components
+
+Bundled or referenced third-party open-source components — including the runtime dependencies declared in `package.json` (such as `citty`, `hono`, `@hono/node-server`, `@modelcontextprotocol/sdk`, `better-sqlite3`, `execa`, `js-yaml`, `pino` and `@typescript-eslint/typescript-estree`) and the optional `playwright` dependency — remain under their own respective licenses and are **not subject to** the commercial source-license terms in Section 3 of this Part II. Their own license terms prevail, and you must retain their license notices when redistributing those packages.
+
+### 9. Trademarks
+
+This license grants you no right to use "SCALE Engine", "SCALE", "鸿枫", "hongmaple", or the author's marks or domains as a trademark, trade name, or product name. You may state factually that your work "is a derivative of SCALE Engine", but you may not cause others to mistake your derivative for an official release.
+
+### 10. Termination
+
+1. If you breach any term of this license and fail to come into full compliance within 32 days of receiving written notice, **all rights granted to you under this license terminate immediately**. Upon termination you must stop using the project and delete all copies and derivative works.
+2. A commercial source license obtained under Section 3 does not automatically terminate with this license; its effect is governed by that commercial license agreement.
+3. Sections 5, 6, and 9 survive termination.
+
+### 11. Miscellaneous
+
+1. **Severability.** If any provision of this license is held invalid or unenforceable, the remaining provisions remain in full force.
+2. **No waiver.** The author's failure or delay in exercising any right under this license is not a waiver of that right.
+3. **Entire agreement.** This license constitutes the entire agreement between the parties with respect to this project and supersedes all prior oral or written statements relating to it.
+4. **Language.** This license is drafted in English and prevails over any translation.
+5. **Versions.** The author may publish new versions of this license. A new version applies only to recipients who obtain the project after it is published; licenses already granted under an earlier version remain in effect. **Copies obtained under v1.0 continue to be licensed under v1.0**, including every permission and every commercial-use restriction of that version.
+
+---
+
+**In short:** using what we ship is free — for your company, for your client work, for the product you sell. Changing our source and turning that into money is what needs a license. Say where upstream is, don't resell a clone, don't do illegal things, and if it breaks, that's on you.
+
+---
+
+*SCALE Engine Community License v2.0 — Part I is the PolyForm Perimeter License 1.0.1 © PolyForm Project. Part II © 2026 鸿枫 (hongmaple).*
+
+---
+---
+
+# 中文译文（仅供参考）
+
+> **本节为英文正文的中文参考译文。若与英文正文存在冲突，以英文正文为准。**
+
+## 简言之
+
+**使用我们发布的成品（npm 包、GitHub Release 离线包、`.tgz` 归档、`dist/` 输出、文档站点）做任何事都免费，商业使用也一样，无需付费、无需申请。** 公司可以把它部署到生产环境、用它交付客户项目、在它之上构建并销售自己的商业产品 —— 不需要授权、不需要联系我们。
+
+**需要付费商业授权的是「源码级商业使用」** —— 为商业目的 fork 或改造源码、再分发改造后的源码、把闭源改造版当作自有产品发布、或基于源码提供收费托管、打包与白标服务。
+
+无论哪种情形都需要署名，且不得售卖以「替代 SCALE Engine」为主要目的的竞品。
+
+---
+
+本许可由两个不可分割的部分组成：
+
+- **第一部分 —— PolyForm Perimeter License 1.0.1**（基础许可）：除「向他人提供与本软件竞争的产品」外，任何用途均被允许。
+- **第二部分 —— SCALE Engine 附加条款**：区分**【制品】免费授权**与**【源码】付费商业授权**，并规定署名义务、禁止用途、竞品限制、免责与责任限制、商标及第三方组件声明。
+
+第一部分与第二部分冲突的，以第二部分为准；第二部分未涵盖的事项，适用第一部分。
+
+---
+
+## 第一部分 · PolyForm Perimeter License 1.0.1
+
+版权所有 (c) 2026 鸿枫 (hongmaple)
+
+### 接受条款
+
+欲依本协议取得任何授权，你必须同意全部条款，并将其作为你所有授权的严格义务与条件。
+
+### 版权许可
+
+许可人授予你一项版权许可，允许你为本协议允许的任何目的，对该软件实施一切否则会侵犯许可人版权的行为。但你只能依[分发许可](#distribution-license)分发该软件，并只能依[修改与新作品许可](#changes-and-new-works-license)对其进行修改或创作新作品。
+
+### 分发许可
+
+许可人额外授予你分发该软件副本的版权许可。你的分发授权覆盖分发依[修改与新作品许可](#changes-and-new-works-license)所允许的修改版与新作品。
+
+### 声明
+
+你必须确保从你处获得软件任何部分副本的人，同时获得本协议条款或其上述 URL，以及许可人随软件提供的任何以 `Required Notice:` 开头的纯文本行。例如：
+
+> Required Notice: Copyright 2026 鸿枫 (hongmaple) — SCALE Engine, https://github.com/hongmaple0820/scale-engine
+
+### 修改与新作品许可
+
+许可人额外授予你为本协议允许的任何目的，对该软件进行修改或创作新作品的版权许可。
+
+### 专利许可
+
+许可人授予你一项专利许可，覆盖许可人能够授权、或此后能够授权、且你会因使用该软件而侵犯的专利权利要求。
+
+### 不竞争
+
+任何目的均为允许目的，但向他人提供与本软件竞争的产品除外。
+
+### 竞争
+
+如果你使用该软件推广一款替代本软件功能或价值的产品，即构成竞争。产品是否竞争与其设计或部署方式无关。例如，即使产品通过任何界面（包括服务、库或插件）提供功能，即使移植到其他平台或编程语言，即使免费提供，仍可能构成竞争。
+
+### 合理使用
+
+法律可能赋予你对该软件的「合理使用」权利。本协议不限制这些权利。
+
+### 无其他权利
+
+本协议不允许你再许可或转让你的任何授权给他人，也不阻止许可人向他人授权。本协议不隐含任何其他许可。
+
+### 专利防御
+
+如果你以书面形式主张本软件侵犯或促成侵犯任何专利，你依本协议取得的专利许可立即终止。如果你的公司提出此类主张，你代表该公司从事工作的专利许可立即终止。
+
+### 违约
+
+你首次被书面通知违反本协议任何条款、或实施了你的授权未涵盖的行为时，若在收到通知后 32 天内完全遵守本协议并采取实际措施纠正过往违约，你的授权仍可继续；否则你的所有授权立即终止。
+
+### 无责任
+
+*在法律允许的范围内，软件按「现状」提供，不附带任何担保或条件，许可人对因本协议或因软件的使用或性质引起的任何法律索赔下的任何损害，不向你承担责任。*
+
+### 定义
+
+**许可人**是提供本协议的个人或实体，**软件**是许可人依本协议提供的软件。
+
+**产品**可以是商品、服务或二者的组合。
+
+**你**指同意本协议的个人或实体。
+
+**你的公司**是你任职的任何法律实体、独资经营者或其他组织，以及控制该组织、受其控制或与其受共同控制的所有组织。**控制**指对某一实体绝大部分资产的所有权，或通过表决、合同或其他方式指导其管理与政策的权力。控制可以是直接或间接的。
+
+**你的授权**是你依本协议就软件取得的全部授权。
+
+**使用**指你对软件实施的、需要你的某项授权的任何行为。
+
+---
+
+## 第二部分 · SCALE Engine 附加条款
+
+### 1. 关键定义
+
+**「制品」（Artifact）** 指作者以「拿来即用」形式发布的构建产物，包括但不限于：
+
+1. 本项目发布的 npm 包 —— `scale-engine` 与 `scale-engine`，以及今后以同一项目名发布的包；
+2. GitHub Release 中附带的预构建包，包括四平台离线整包（`scale-engine-v<ver>-win32-x64.zip`、`-darwin-arm64.tar.gz`、`-darwin-x64.tar.gz`、`-linux-x64.tar.gz`）、离线 `.tgz` 归档、编译好的 Rust / Go 桌面二进制，以及任何随 Release 附带的安装包或归档；
+3. 生成的 `dist/` 输出、打包好的各平台插件包，以及发布于 `https://hongmaple0820.github.io/scale-engine/` 的静态文档站点；
+4. 上述制品中随附的文档、译文、示例、模板、截图与素材。
+
+**「源码」（Source Code）** 指用于构建制品的可读源代码 —— 包括 `src/`、`scripts/`、`tests/`、`docs/`（站点源文件 `index.html` / `site.css` / `site.js` / `releases.js` 与设计文档）、`dashboard/`、`packages/`、`evals/`、`examples/`、`standards/`、`rules/`、`skills-pack/`、`integrations/`、`sandbox/`、`package.json`、各清单与构建配置的内容，以及它们的任何修改、衍生作品、fork 或部分拷贝。
+
+**「商业目的」（Commercial Purpose）** 指任何以商业利益或金钱报酬为目的的使用 —— 包括营利性主体在其业务运营中的内部使用、收费的项目交付、以及产品或服务的销售。
+
+### 2. 制品免费授权（含商业使用）
+
+**你可以将制品用于任何目的，包括商业目的，全部免费，且无需向作者取得任何进一步授权。**
+
+本授权明确包含以下情形，且**无需申请、无需报备、无需付费、无需审批**：
+
+1. **任何公司、企业或其他组织的内部使用** —— 开发与生产环境、任意规模、任意席位与机器数量；
+2. **作为你自有商业产品或服务的一部分部署** —— 无论销售、订阅、按量计费、广告变现或免费赠送；制品只是一个依赖，你的产品完全属于你；
+3. **交付收费客户项目、咨询、代理与合同开发** —— 你可以为付费客户安装与配置这些插件，并就此收费；
+4. **你围绕制品提供的收费培训、收费课程与收费支持** —— 前提是你不将自己伪装成作者或官方渠道；
+5. **将未修改的制品作为自有作品的依赖再分发**，以及将未修改的制品打包进你分发出去的产品，包括打进内网隔离部署的离线整包；
+6. **任何组织的内部评估、基准测试、安全审查与采购**，包括对其能力的竞争性分析。
+
+**没有传染性、不要求开源、不收版税。** 使用制品不会让你的产品、源码或数据受本协议约束，也不会要求你公开任何东西。本协议不授予作者对你产品、代码或数据的任何权利。
+
+对制品授权的唯一限制，只有第 5 条（禁止用途）与第 6 条（竞争性产品）。
+
+### 3. 源码商业授权（付费）
+
+**凡涉及源码的商业目的，均须事先取得作者书面签署的付费商业源码授权。这是唯一的付费层级。**
+
+以下情形适用：
+
+1. **为商业目的修改、打补丁、扩展或 fork 源码**，包括用于商业产品或商业服务的私有内部 fork；
+2. **再分发修改后的源码或基于其构建的作品**，无论公开或私下、商业或非营利、源码或二进制形式；
+3. **把闭源衍生品当作自有产品发布**，包括换品牌、换皮或改名版本；
+4. **基于源码提供收费托管、代管、打包或白标服务**，包括基于渠道实现搭建的商用中转号池或转售登录态的服务漏斗；
+5. **将源码的实质性部分并入另一款产品**，而非仅将其作为依赖使用；
+6. **用源码开发与 SCALE Engine 竞争的产品** —— 这一项无论是否获得授权都永久禁止，见第 6 条。
+
+以下情形**不**适用：
+
+1. 以第 2 条所述任何方式使用未修改的制品；
+2. 阅读源码以理解行为、评估、审计安全性，或撰写相关文档与评测；
+3. 构建针对已公开接口运行的集成、适配器、渠道、主题、导入器或导出器，且不修改源码；
+4. 为你个人的、学术的或非商业的实验，做不对外分发的私有修改；
+5. 依 CONTRIBUTING.md 向上游提交贡献。
+
+**条款。** 授权范围、期限、地域、费用、支持等级与任何例外，仅由双方另行签署的书面商业源码授权协议确定。本协议不构成任何商业授权的要约或承诺。请联系 `2496155694@qq.com`（微信 `mapleCx330`、QQ `2496155694`、作者官网 `https://scale-os.hongmaple.top/`），并说明：法律主体、预期商业用途、部署形态、预期营收规模、期望期限。
+
+### 4. 强制署名
+
+任何分发制品或衍生作品的人，**无论是否商业化**，必须同时满足：
+
+1. **保留声明**：不得删除、改写或隐藏本 `LICENSE` 文件，不得移除源码或任何随附第三方声明文件中的既有版权声明。
+2. **显著署名**：在以下至少两处显著位置注明原作者与上游仓库：README 或等效说明文档首部；产品的关于页、启动页或页脚；发行说明；或软件包元数据。
+3. **使用如下文本**：
+
+   ```
+   本项目基于 SCALE Engine (`@hongmaple0820/scale-engine`) 二次开发
+   原作者：鸿枫 / hongmaple
+   上游仓库：https://github.com/hongmaple0820/scale-engine
+   本项目遵循《SCALE Engine 社区许可协议 v2.0》：见 LICENSE 文件
+   ```
+
+   英文项目可使用上一节第 3 条的英文署名块。
+
+4. **不得暗示背书**：不得暗示作者为你或你的作品背书、赞助、担保、合作或提供支持。
+
+**把未修改的制品当作依赖使用，不产生本条之外的额外署名义务**；此种情形下，在你的依赖清单、声明文件或文档中署名一处即可。
+
+### 5. 禁止用途
+
+无论商业与否，你不得将本项目或其衍生品用于：
+
+1. 任何违反适用法律、法规、规章、司法解释或强制性标准的行为；
+2. 危害国家安全、泄露国家秘密、破坏国家统一、宣扬恐怖主义或极端主义；
+3. 制作或传播色情、暴力血腥、赌博、诈骗、传销、毒品等违法或有害内容；
+4. 侵犯他人知识产权、肖像权、名誉权、隐私权、商业秘密或其他合法权益；
+5. 未经授权采集、存储、传输他人个人信息，或违反《个人信息保护法》《数据安全法》《网络安全法》等数据处理义务；
+6. 传播计算机病毒、木马、勒索软件，实施网络攻击、未授权渗透、DDoS、钓鱼或任何破坏网络与信息系统安全的行为；
+7. 绕过、破坏或滥用内置的治理门禁、Shield 策略编译器、确认边界或审计证据保护机制；
+8. 任何违背公序良俗或侵害他人合法权益的行为。
+
+因你的使用行为引发的一切法律责任、行政处罚、民事赔偿或刑事责任**全部由你自行承担**，与作者无关。
+
+### 6. 竞争性产品
+
+你不得使用本项目、其源码或任何制品，去构建、推广或运营一款以「替代 SCALE Engine 的功能或价值」为主要目的的产品 —— 例如以整体替代 SCALE Engine 为目标的 AI Agent 治理运行时、工作流门禁引擎或 Agent 编排 CLI。即使换用不同的交付接口、移植到其它平台或语言、改名、打包或免费赠送，仍构成竞争。
+
+用 SCALE Engine 去**做别的事情**的产品不构成竞争，且按第 2 条明确允许；在你自己的产品里构建运行于 SCALE Engine 之上的适配器、工作流或集成，也不构成竞争。
+
+### 7. 免责声明与责任限制
+
+1. **按「现状」提供**：本项目不附带任何明示或默示担保或条件，包括但不限于适销性、特定用途适用性、不侵权、无缺陷、不间断运行、无错误运行、安全性或无有害组件。
+2. **风险自担**：你理解并同意，使用、修改、部署或分发本项目的**全部风险由你承担** —— 包括上游网页协议变更、限流、额度重置或第三方账号封禁。作者对设备损坏、账号封禁、数据丢失、业务中断、利润损失、商誉损失，或任何直接或间接、附带、特殊、惩罚性损害不承担责任。
+3. **无支持义务**：作者无义务提供更新、维护、缺陷修复、答复或任何形式的技术支持。Issues 与讨论中的回复属自愿行为，不构成承诺。
+4. **责任上限**：在适用法律允许的最大范围内，作者对任何原因引起的索赔所承担的责任总额，以你依本协议为获取本项目实际支付的金额为上限；免费取得制品的，该上限为零。
+5. **不可排除的责任**：本协议不排除或限制任何依法律不可排除或限制的责任。
+
+### 8. 第三方组件
+
+内置或引用的第三方开源组件 —— 包括 `package.json` 声明的运行时依赖（如 `citty`、`hono`、`@hono/node-server`、`@modelcontextprotocol/sdk`、`better-sqlite3`、`execa`、`js-yaml`、`pino`、`@typescript-eslint/typescript-estree`）与可选依赖 `playwright` —— 各自适用其原始许可，**不受**本第二部分第 3 条商业源码授权的约束；其自身许可条款优先适用。再分发这些包时必须保留其原始许可声明。
+
+### 9. 商标
+
+本协议不授予你使用「SCALE Engine」「SCALE」「鸿枫」「hongmaple」或作者标识与域名作为商标、商号或产品名称的权利。你可以如实说明你的作品「是基于 SCALE Engine 的衍生作品」，但不得使他人误认为你的衍生作品是官方版本。
+
+### 10. 协议终止
+
+1. 如果你违反本协议任何条款，并在收到书面通知后 32 天内未完全遵守，**你依本协议取得的所有权利立即终止**。终止后你必须停止使用本项目并删除所有副本与衍生作品。
+2. 依第 3 条取得的商业源码授权不因本协议终止而自动失效，其效力以该商业授权协议为准。
+3. 第 5、6、9 条在终止后继续有效。
+
+### 11. 其他
+
+1. **可分割性**：任何条款被认定无效或不可执行时，其余条款仍完全有效。
+2. **不弃权**：作者未行使或迟延行使任何权利，不构成对该权利的放弃。
+3. **完整协议**：本协议构成双方就本项目达成的完整协议，并取代此前所有口头或书面的相关陈述。
+4. **语言**：本协议以英文撰写，英文文本优先于任何译文。
+5. **版本**：作者有权发布本协议的新版本。新版仅适用于发布之后取得本项目副本的使用者；已按旧版取得的授权继续有效。**按 v1.0 取得的副本，继续依 v1.0 授权**，包括该版本的全部许可与全部商业使用限制。
+
+---
+
+**简言之：** 用我们发的东西是免费的 —— 你公司内部用、拿去交付客户、做进你要卖的产品，都免费。**改我们的源码并以此赚钱，才需要授权。** 写上上游在哪、别转卖一个克隆、别做违法的事，出了问题自己担着。
+
+---
+
+*SCALE Engine Community License v2.0 — 第一部分为 PolyForm Perimeter License 1.0.1 © PolyForm Project。第二部分 © 2026 鸿枫 (hongmaple)。*

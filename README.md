@@ -14,6 +14,16 @@
 
 # SCALE Engine v0.59.0
 
+> **许可证：** [SCALE Engine 社区许可协议 v2.0](LICENSE)（使用发布的制品免费，含商业使用；源码商用需付费授权）
+> **作者：** 鸿枫 / hongmaple · **作者官网：** <https://scale-os.hongmaple.top/> · **商业授权：** [2496155694@qq.com](mailto:2496155694@qq.com)
+
+> \[ ✅ **制品免费（含商业使用，无需申请）** \] · 💼 \[ **源码商用需付费书面授权** \] · 📌 \[ **两种情形都必须署名与上游链接** \] · [完整协议](LICENSE)
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Community%20v2.0%20(%E5%88%B6%E5%93%81%E5%85%8D%E8%B4%B9)-10b981.svg" alt="License"/></a>
+  <a href="https://hongmaple0820.github.io/scale-engine/"><img src="https://img.shields.io/badge/Website-GitHub%20Pages-6366f1.svg" alt="Docs Website"/></a>
+</p>
+
 ## 客户安装入口
 
 首次接入项目时，优先使用一条主命令：
@@ -61,7 +71,8 @@ dsh --profile <your-profile> --dump-config   # 确认 scale-governance 层未被
 国内镜像：https://gitee.com/hongmaple/scale-engine
 npm：https://www.npmjs.com/package/@hongmaple0820/scale-engine
 语言：[中文](README.md) | [English](README.en.md)
-更新记录：[CHANGELOG.md](CHANGELOG.md)
+更新记录：[CHANGELOG.md](CHANGELOG.md) · [更新路线图 ROADMAP.md](ROADMAP.md)
+官网：[更新日志](https://hongmaple0820.github.io/scale-engine/#changelog) · [更新路线图](https://hongmaple0820.github.io/scale-engine/#roadmap)
 
 ## 给 Agent 的最短用法
 
@@ -313,6 +324,14 @@ make verify PROFILE=default
   <img src="image/zfb.jpg" alt="支付宝赞赏" width="220" />
 </p>
 
-## License
+## 开源协议 / License
 
-[MIT](LICENSE)
+本项目采用 [SCALE Engine 社区许可协议 v2.0](LICENSE)（PolyForm Perimeter 1.0.1 + 附加条款；英文正文为准）。协议区分两类标的：
+
+- ✅ **免费 —— 使用制品，无需任何授权**：npm 包（`@hongmaple0820/scale-engine`、`@hongmaple0820/dsh-scale`、`@hongmaple0820/opencode-scale`、`@hongmaple0820/magpie-scale`）、GitHub Release 离线整包、`dist/` 输出、静态官网。任何用途免费含商业使用、无需申请、无需付费。
+- 💼 **付费 —— 使用源码进行商业活动**：为商业目的 fork / 改造 / 再分发源码、发布闭源衍生品、基于源码提供收费托管或白标服务，须先取得作者书面商业源码授权（[2496155694@qq.com](mailto:2496155694@qq.com)）。
+- 📌 **两种情形都适用（署名义务）**：分发制品或衍生作品须保留 LICENSE 与版权声明、显著署名原作者与上游仓库，不得暗示背书，不得售卖以替代本项目为主要目的的竞品。完整条款见 [LICENSE](LICENSE)。
+
+## ⭐ Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=hongmaple0820/scale-engine&type=Date)](https://star-history.com/#hongmaple0820/scale-engine&Date)

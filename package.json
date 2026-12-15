@@ -51,6 +51,7 @@
     "scripts/workflow/provider-rehearsal.mjs",
     "scripts/dashboard-service.ps1"
   ],
+  "license": "SEE LICENSE IN LICENSE",
   "publishConfig": {
     "access": "public"
   },
