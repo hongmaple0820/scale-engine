@@ -18,11 +18,13 @@ import { recordSurfaceFromInit } from '../surface/ScaleSurface.js'
 import {
   askCliConfirm,
   askCliSelect,
+  CliCancelledError,
   createCliPromptSession,
   type CliChoice,
   type CliProgressEvent,
   type CliPromptSession,
 } from '../cli/CliUx.js'
+import { createCliStyler, renderStepHeading } from '../cli/CliBrand.js'
 import {
   ensureDir,
   governanceModeFromScenario,
@@ -124,6 +126,8 @@ export async function runCustomerInstall(options: CustomerInstallOptions = {}): 
   const totalSteps = 8
   let stepIndex = 0
   let promptSession: CliPromptSession | undefined
+  const output = options.output ?? process.stdout
+  const styler = createCliStyler(output)
 
   const emit = (status: CliProgressEvent['status'], label: string, detail?: string) => {
     if (status === 'run' || status === 'skip') stepIndex += 1
@@ -160,6 +164,9 @@ export async function runCustomerInstall(options: CustomerInstallOptions = {}): 
     emit('ok', lang === 'zh' ? '项目检测完成' : 'Project detected', projectSummary(classification, detectedAgent, defaultGovernancePack))
 
     emit('run', lang === 'zh' ? '选择安装配置' : 'Resolve install choices')
+    if (promptSession) {
+      output.write(`${renderStepHeading(3, totalSteps, lang === 'zh' ? '选择安装配置（每项直接回车使用默认值）' : 'Resolve install choices (Enter accepts the default)', styler)}\n`)
+    }
     const agentChoice = promptSession && !options.agent
       ? await askCliSelect(promptSession, {
         title: lang === 'zh' ? '选择 Agent 平台' : 'Agent platform',
@@ -227,6 +234,39 @@ export async function runCustomerInstall(options: CustomerInstallOptions = {}): 
       })
     }
     emit('ok', lang === 'zh' ? '安装配置已确认' : 'Install choices resolved', `${formatAgents(agents)}, ${profile}, ${governancePack}, deps=${dependencyPackLabel}`)
+
+    if (promptSession) {
+      // R7：执行前必须给出计划摘要（宿主、存储作用域、Hooks、是否打开 Studio），避免黑盒写入。
+      output.write(`${renderStepHeading(3, totalSteps, lang === 'zh' ? '安装计划摘要' : 'Install plan summary', styler)}\n`)
+      const summaryLines = lang === 'zh'
+        ? [
+            `  安装语言 / 存储作用域: ${lang} · ${scaleDir}`,
+            `  宿主平台: ${formatAgents(agents)}`,
+            `  治理强度: ${profile}`,
+            `  项目模板: ${governancePack}`,
+            `  第三方能力: ${dependencyPackLabel}${applyDependencies ? '（安装）' : '（仅规划）'}`,
+            `  Hooks / Shield: ${options.noShield ? '跳过 (--no-shield)' : '编译策略并注册 hooks'}`,
+            `  Git: ${options.noGit ? '跳过 (--no-git)' : '检查/准备仓库，仅提交生成的配置文件'}`,
+            `  打开 Studio: 否（安装后运行 scale open --dir .）`,
+          ]
+        : [
+            `  Language / Storage scope: ${lang} · ${scaleDir}`,
+            `  Hosts: ${formatAgents(agents)}`,
+            `  Profile: ${profile}`,
+            `  Template: ${governancePack}`,
+            `  Capabilities: ${dependencyPackLabel}${applyDependencies ? ' (install)' : ' (plan only)'}`,
+            `  Hooks / Shield: ${options.noShield ? 'skipped (--no-shield)' : 'compile policy and register hooks'}`,
+            `  Git: ${options.noGit ? 'skipped (--no-git)' : 'inspect/prepare repo and commit generated configs only'}`,
+            `  Open Studio: no (run scale open --dir . after install)`,
+          ]
+      for (const line of summaryLines) output.write(`${line}\n`)
+      const proceed = await askCliConfirm(promptSession, {
+        title: lang === 'zh' ? '开始执行安装？' : 'Proceed with installation?',
+        defaultValue: true,
+        lang,
+      })
+      if (!proceed) throw new CliCancelledError()
+    }
 
     // Git comes before installation writes, but the first commit comes after them.
     // Existing repositories (including a parent's repository) are never staged.

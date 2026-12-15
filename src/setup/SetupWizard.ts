@@ -18,6 +18,7 @@ import {
   type CliChoice,
   type CliPromptSession,
 } from '../cli/CliUx.js'
+import { createCliStyler, renderStepHeading } from '../cli/CliBrand.js'
 
 export interface SetupWizardOptions {
   projectDir?: string
@@ -72,6 +73,12 @@ export async function runSetupWizard(options: SetupWizardOptions = {}): Promise<
   const interactiveChoices: SetupWizardInteractiveChoices = {}
   let shouldApply = Boolean(options.apply || options.yes)
   const interactive = Boolean(options.interactive)
+  const output = options.output ?? process.stdout
+  const styler = createCliStyler(output)
+  const totalPromptSteps = 5
+  const heading = (step: number, title: string) => {
+    if (promptSession) output.write(`${renderStepHeading(step, totalPromptSteps, title, styler)}\n`)
+  }
   let memoryProvider = options.memoryProvider
   let memoryMode = options.memoryMode
   let packIds = options.packIds
@@ -83,6 +90,7 @@ export async function runSetupWizard(options: SetupWizardOptions = {}): Promise<
     if (interactive) promptSession = createCliPromptSession(options.input, options.output)
 
     if (promptSession && options.promptLanguage) {
+      heading(1, lang === 'zh' ? '选择安装语言' : 'Choose setup language')
       lang = await askCliSelect(promptSession, {
         title: lang === 'zh' ? '安装语言' : 'Setup language',
         message: lang === 'zh' ? '选择安装过程的显示语言。' : 'Choose the display language for setup.',
@@ -97,6 +105,7 @@ export async function runSetupWizard(options: SetupWizardOptions = {}): Promise<
     }
 
     if (promptSession && options.promptPacks) {
+      heading(2, lang === 'zh' ? '选择能力包（直接回车使用默认值）' : 'Choose capability pack (Enter accepts default)')
       const packChoice = await askCliSelect(promptSession, {
         title: lang === 'zh' ? '安装能力包' : 'Capability pack',
         message: lang === 'zh'
@@ -120,6 +129,7 @@ export async function runSetupWizard(options: SetupWizardOptions = {}): Promise<
     plan = await bootstrap(planOptions)
 
     if (promptSession && !memoryProvider && shouldPromptMemoryProvider(plan)) {
+      heading(3, lang === 'zh' ? '选择记忆供应商' : 'Choose memory provider')
       memoryProvider = await askCliSelect(promptSession, {
         title: lang === 'zh' ? '记忆供应商' : 'Memory provider',
         message: lang === 'zh'
@@ -137,6 +147,7 @@ export async function runSetupWizard(options: SetupWizardOptions = {}): Promise<
     }
 
     if (promptSession && memoryProvider && memoryProvider !== 'skip' && !memoryMode) {
+      heading(4, lang === 'zh' ? '选择记忆路由模式' : 'Choose memory routing mode')
       memoryMode = await askCliSelect<MemoryProviderRoutingConfig['mode']>(promptSession, {
         title: lang === 'zh' ? 'gbrain 路由模式' : 'gbrain routing mode',
         message: lang === 'zh'
@@ -154,7 +165,25 @@ export async function runSetupWizard(options: SetupWizardOptions = {}): Promise<
     }
 
     const readyIds = plan.items.filter(item => item.status === 'ready').map(item => item.id)
-    if (!shouldApply && promptSession && readyIds.length > 0) {
+    if (promptSession && !shouldApply && readyIds.length > 0) {
+      // R7：执行前给出计划摘要，列出能力包、可安装项、记忆路由与存储作用域。
+      output.write(`${renderStepHeading(5, totalPromptSteps, lang === 'zh' ? '安装计划摘要' : 'Setup plan summary', styler)}\n`)
+      const summaryLines = lang === 'zh'
+        ? [
+            `  能力包: ${plan.packIds.join(', ') || 'core'}`,
+            `  可安装项 (${readyIds.length}): ${readyIds.join(', ')}`,
+            `  记忆供应商: ${memoryProvider ?? '不修改'}${memoryMode ? ` · 路由模式 ${memoryMode}` : ''}`,
+            `  存储作用域: ${plan.scaleDir}`,
+            `  执行安装: 待确认（回车跳过，仅保留计划）`,
+          ]
+        : [
+            `  Packs: ${plan.packIds.join(', ') || 'core'}`,
+            `  Ready items (${readyIds.length}): ${readyIds.join(', ')}`,
+            `  Memory provider: ${memoryProvider ?? 'unchanged'}${memoryMode ? ` · routing ${memoryMode}` : ''}`,
+            `  Storage scope: ${plan.scaleDir}`,
+            `  Apply: pending confirmation (Enter skips and keeps plan only)`,
+          ]
+      for (const line of summaryLines) output.write(`${line}\n`)
       const installChoice = await askCliMultiSelect(promptSession, {
         title: lang === 'zh' ? '执行安装' : 'Run installation',
         message: lang === 'zh'

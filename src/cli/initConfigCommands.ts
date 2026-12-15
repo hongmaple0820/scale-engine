@@ -31,6 +31,14 @@ import {
   listProfiles as listConfigProfiles,
 } from '../config/profiles.js'
 import { writeGovernanceTemplates, type GovernanceMode } from '../workflow/GovernanceTemplates.js'
+import { isCliCancelledError } from './CliUx.js'
+import {
+  cancellationMessage,
+  createCliStyler,
+  isInteractiveTty,
+  renderBrandBanner,
+  renderBrandFooter,
+} from './CliBrand.js'
 
 // ============================================================================
 // Helper utilities
@@ -543,6 +551,9 @@ export const setupCommand = defineCommand({
   async run({ args }) {
     const projectDir = resolve(String(args.dir ?? PROJECT_DIR))
     const lang = resolveCliLanguage({ lang: args.lang, projectDir, scaleDir: SCALE_DIR })
+    // R7 非交互契约：非 TTY、--yes、--json 不输出横幅/提示，stdout 必须是纯 JSON。
+    const machineOutput = isTruthyFlag(args.json) || isTruthyFlag(args.yes) || !isInteractiveTty()
+    const interactive = isTruthyFlag(args.interactive) && !machineOutput && isInteractiveTty()
     const { explicitPacks, recommendedPacks } = resolveSetupPacks(args)
     if (isTruthyFlag(args.verify)) {
       const verification = await verifySetup({
@@ -552,7 +563,7 @@ export const setupCommand = defineCommand({
         includeIds: parseCommaList(args.include),
         onlyIds: parseCommaList(args.only),
       })
-      if (args.json) {
+      if (machineOutput) {
         console.log(JSON.stringify(verification, null, 2))
       } else {
         renderSetupVerifyReport(verification, lang)
@@ -560,71 +571,71 @@ export const setupCommand = defineCommand({
       if (!verification.ok) process.exitCode = 1
       return
     }
+    const styler = createCliStyler(process.stdout)
+    if (interactive) {
+      for (const line of renderBrandBanner({
+        lang,
+        styler,
+        subtitle: lang === 'zh' ? '交互式能力安装向导' : 'Interactive capability setup wizard',
+      })) console.log(line)
+    }
     const applyGit = isTruthyFlag(args.git) && (isTruthyFlag(args.apply) || isTruthyFlag(args.yes))
     const git = applyGit ? ensureGitInitialized(projectDir, {
       commit: false, nestedStrategy: isTruthyFlag(args['git-init-nested']) ? 'init' : 'reuse',
     }) : undefined
     const gitPreview = isTruthyFlag(args.git) && !applyGit ? inspectGitGuardian(projectDir) : undefined
     if (git && !git.ok) {
-      if (args.json) console.log(JSON.stringify({ ok: false, git }, null, 2))
+      if (machineOutput) console.log(JSON.stringify({ ok: false, git }, null, 2))
       else console.error(git.warnings.join('\n') || git.message)
       process.exitCode = 1
       return
     }
-    const report = { ...await runSetupWizard({
-      projectDir,
-      scaleDir: SCALE_DIR,
-      packIds: explicitPacks.length > 0 ? uniqueStrings([...recommendedPacks, ...explicitPacks]) : recommendedPacks,
-      includeIds: parseCommaList(args.include),
-      onlyIds: parseCommaList(args.only),
-      promptPacks: explicitPacks.length === 0 && recommendedPacks.length === 0 && !args.include && !args.only,
-      apply: isTruthyFlag(args.apply),
-      yes: isTruthyFlag(args.yes),
-      interactive: isTruthyFlag(args.interactive) && !isTruthyFlag(args.json),
-      lang,
-      memoryProvider: args['memory-provider'] ? String(args['memory-provider']) : undefined,
-      memoryMode: normalizeMemoryModeArg(args['memory-mode']),
-      memoryEndpoint: args['memory-endpoint'] ? String(args['memory-endpoint']) : undefined,
-      memoryWriteMode: normalizeMemoryWriteModeArg(args['memory-write-mode']),
-      allowExternalWrite: isTruthyFlag(args['allow-external-write']) ? true : undefined,
-      promptLanguage: isTruthyFlag(args.interactive) && !args.lang,
-    }), git: git ? finalizeGitInitialization(projectDir, git, []) : gitPreview }
-    if (!args.json) {
-      if (report.git) {
-        if ('initialized' in report.git) {
-          console.log(`Git: ${report.git.message}`)
-          for (const warning of report.git.warnings) console.log(`  ! ${warning}`)
-        } else console.log(`Git (read-only): ${report.git.repository.message}`)
-      }
-      renderSetupWizardSummary(report, lang)
-      console.log(renderDependencyBootstrapReport(report.final, lang))
-      if (!report.ok) process.exitCode = 1
-      return
+    let report: Awaited<ReturnType<typeof runSetupWizard>> & {
+      git?: ReturnType<typeof finalizeGitInitialization> | typeof gitPreview
     }
-    if (!args.json) {
-      console.log(lang === 'zh' ? '\nSCALE 交互式安装' : '\nSCALE Interactive Setup')
-      console.log(lang === 'zh'
-        ? `  已执行安装: ${report.applied ? '是' : '否'}`
-        : `  Applied: ${report.applied}`)
-      if (report.memoryProviderSwitch) {
-        const switched = report.memoryProviderSwitch!
-        console.log(lang === 'zh' ? '  记忆供应商:' : '  Memory provider:')
-        console.log(`    provider=${switched.provider}; mode=${switched.mode}; config=${switched.path}`)
-        console.log(`    order=${switched.previousOrder.join(' -> ')} => ${switched.nextOrder.join(' -> ')}`)
-        if (switched.providerStatus) {
-          console.log(`    status=${switched.providerStatus!.available ? 'available' : 'not-ready'}; reason=${switched.providerStatus!.reason}`)
-        }
-        for (const warning of switched.warnings) console.log(lang === 'zh' ? `    [警告] ${warning}` : `    [WARN] ${warning}`)
+    try {
+      report = { ...await runSetupWizard({
+        projectDir,
+        scaleDir: SCALE_DIR,
+        packIds: explicitPacks.length > 0 ? uniqueStrings([...recommendedPacks, ...explicitPacks]) : recommendedPacks,
+        includeIds: parseCommaList(args.include),
+        onlyIds: parseCommaList(args.only),
+        promptPacks: explicitPacks.length === 0 && recommendedPacks.length === 0 && !args.include && !args.only,
+        apply: isTruthyFlag(args.apply),
+        yes: isTruthyFlag(args.yes),
+        interactive,
+        lang,
+        memoryProvider: args['memory-provider'] ? String(args['memory-provider']) : undefined,
+        memoryMode: normalizeMemoryModeArg(args['memory-mode']),
+        memoryEndpoint: args['memory-endpoint'] ? String(args['memory-endpoint']) : undefined,
+        memoryWriteMode: normalizeMemoryWriteModeArg(args['memory-write-mode']),
+        allowExternalWrite: isTruthyFlag(args['allow-external-write']) ? true : undefined,
+        promptLanguage: interactive && !args.lang,
+      }), git: git ? finalizeGitInitialization(projectDir, git, []) : gitPreview }
+    } catch (error) {
+      if (isCliCancelledError(error)) {
+        if (machineOutput) console.log(JSON.stringify({ ok: false, cancelled: true, error: 'cancelled' }))
+        else console.error(cancellationMessage(lang))
+        process.exitCode = 130
+        return
       }
-      console.log(renderDependencyBootstrapReport(report.final, lang))
-      if (!report.ok) process.exitCode = 1
-      return
+      throw error
     }
-    if (args.json) {
+    if (machineOutput) {
       console.log(JSON.stringify(report, null, 2))
       if (!report.ok) process.exitCode = 1
       return
     }
+    if (report.git) {
+      if ('initialized' in report.git) {
+        console.log(`Git: ${report.git.message}`)
+        for (const warning of report.git.warnings) console.log(`  ! ${warning}`)
+      } else console.log(`Git (read-only): ${report.git.repository.message}`)
+    }
+    renderSetupWizardSummary(report, lang)
+    console.log(renderDependencyBootstrapReport(report.final, lang))
+    for (const line of renderBrandFooter(lang, styler)) console.log(line)
+    if (!report.ok) process.exitCode = 1
   },
 })
 

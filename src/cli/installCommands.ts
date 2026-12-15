@@ -1,6 +1,15 @@
 import { defineCommand } from 'citty'
 import { PROJECT_DIR, isTruthyFlag } from './engineBootstrap.js'
-import { renderCliError, renderProgressLine } from './CliUx.js'
+import { isCliCancelledError, renderCliError, renderProgressLine } from './CliUx.js'
+import {
+  cancellationMessage,
+  createCliStyler,
+  isInteractiveTty,
+  renderBrandBanner,
+  renderBrandFooter,
+  renderStepHeading,
+  SCALE_BRAND,
+} from './CliBrand.js'
 import { normalizeLanguage, resolveCliLanguage } from '../i18n/Language.js'
 import {
   runCustomerInstall,
@@ -48,6 +57,8 @@ export const installCommand = defineCommand({
   async run({ args }) {
     const explicitLang = optionalString(args.lang)
     const lang = resolveCliLanguage({ lang: explicitLang, projectDir: String(args.dir ?? PROJECT_DIR) })
+    // R7 非交互契约：非 TTY、--yes、--json 一律不输出横幅/进度，stdout 保持可直接 JSON.parse。
+    const machineOutput = isTruthyFlag(args.json) || isTruthyFlag(args.yes) || !isInteractiveTty()
     if (isTruthyFlag(args.global)) {
       const agents = parseCommaList(args.agents)
       const dryRun = isTruthyFlag(args['dry-run'])
@@ -60,7 +71,7 @@ export const installCommand = defineCommand({
           all: isTruthyFlag(args.all),
           dryRun,
         })
-        if (args.json) {
+        if (machineOutput) {
           console.log(JSON.stringify(offlineRes, null, 2))
         } else {
           console.log(`SCALE Offline Install (${offlineRes.archiveKind}, sha256=${offlineRes.sha256.slice(0, 12)}...)`)
@@ -74,7 +85,7 @@ export const installCommand = defineCommand({
         agents: agents.length > 0 ? agents : undefined,
         dryRun,
       })
-      if (args.json) {
+      if (machineOutput) {
         console.log(JSON.stringify(syncReport, null, 2))
       } else {
         console.log(`SCALE Global Standards Sync (${syncReport.syncedCount}/${syncReport.totalSelected} agents)`)
@@ -85,9 +96,18 @@ export const installCommand = defineCommand({
       }
       return
     }
+    const output = process.stdout
+    const styler = createCliStyler(output)
+    const interactive = isTruthyFlag(args.interactive) && !machineOutput && isInteractiveTty()
     try {
       const pack = parseInstallPack(args.pack)
-      if (!isTruthyFlag(args.json)) console.log(renderInstallBanner(lang))
+      if (!machineOutput) {
+        for (const line of renderBrandBanner({
+          lang,
+          styler,
+          subtitle: lang === 'zh' ? 'AI 工作流 + Agent OS 治理安装器' : 'AI workflow + Agent OS governance installer',
+        })) console.log(line)
+      }
       const report = await runCustomerInstall({
         projectDir: String(args.dir ?? PROJECT_DIR),
         agent: optionalString(args.agent),
@@ -98,7 +118,7 @@ export const installCommand = defineCommand({
         includeIds: parseCommaList(args.include),
         apply: isTruthyFlag(args.apply),
         yes: isTruthyFlag(args.yes),
-        interactive: isTruthyFlag(args.interactive) && !isTruthyFlag(args.json) && Boolean(process.stdin.isTTY),
+        interactive,
         skipDeps: isTruthyFlag(args['no-deps']),
         skipVerify: isTruthyFlag(args['skip-verify']),
         noGit: !isTruthyFlag(args.git),
@@ -110,16 +130,22 @@ export const installCommand = defineCommand({
         memoryEndpoint: optionalString(args['memory-endpoint']),
         memoryWriteMode: normalizeMemoryWriteModeArg(args['memory-write-mode']),
         allowExternalWrite: isTruthyFlag(args['allow-external-write']) ? true : undefined,
-        onProgress: isTruthyFlag(args.json) ? undefined : event => console.log(renderProgressLine(event)),
+        onProgress: machineOutput ? undefined : event => console.log(renderProgressLine(event)),
       })
-      if (args.json) {
+      if (machineOutput) {
         console.log(JSON.stringify(report, null, 2))
       } else {
         renderInstallReport(report)
       }
       if (!report.ok) process.exitCode = 1
     } catch (error) {
-      if (args.json) {
+      if (isCliCancelledError(error)) {
+        if (!machineOutput) console.error(cancellationMessage(lang))
+        else console.log(JSON.stringify({ ok: false, cancelled: true, error: 'cancelled' }))
+        process.exitCode = 130
+        return
+      }
+      if (machineOutput) {
         console.log(JSON.stringify({
           ok: false,
           error: error instanceof Error ? error.message : String(error),
@@ -135,85 +161,91 @@ export const installCommand = defineCommand({
   },
 })
 
-function renderInstallReport(report: CustomerInstallReport): void {
+export function renderInstallReport(report: CustomerInstallReport, write: (line: string) => void = console.log): void {
   const lang = report.lang
+  const styler = createCliStyler(process.stdout)
+  const okSteps = report.steps.filter(step => step.status === 'ok')
+  const skippedSteps = report.steps.filter(step => step.status === 'skip')
+  const failedSteps = report.steps.filter(step => step.status === 'warn' || step.status === 'fail')
+  write(`${renderStepHeading(4, 4, lang === 'zh' ? '安装结果总结' : 'Install summary', styler)}`)
   if (lang === 'zh') {
-    console.log('\nSCALE 安装结果')
-    console.log(`  项目: ${report.projectDir}`)
-    console.log(`  语言: ${report.selection.language}`)
-    console.log(`  Agent: ${report.selection.agent}`)
-    console.log(`  Agent 明细: ${report.selection.agents.join(', ')}`)
-    console.log(`  Profile: ${report.selection.profile}`)
-    console.log(`  模板: ${report.selection.governancePack}`)
-    console.log(`  第三方能力: ${report.selection.dependencyPackLabel}`)
-    console.log(`  能力阶梯: ${report.capabilityTier.label}`)
-    console.log(`    ${report.capabilityTier.summary}`)
-    console.log(`    升级: ${report.capabilityTier.upgradeCommand}`)
-    console.log(`  结果: ${report.ok ? '完成' : '需要处理'}`)
-    console.log(`  配置: ${report.init.configPath}`)
-    console.log(`  规则: ${report.init.knowledgeDocPath}`)
-    console.log(`  语言规范: ${report.init.languagePolicyPath}`)
-    console.log(`  数据目录: ${report.init.scaleDir}`)
-    console.log(`  Git: ${report.git ? `${report.git.message}${report.git.commit ? ` (${report.git.commit})` : ''}` : '已跳过 (--no-git)'}`)
-    console.log(`  Shield: ${report.shield ? report.shield.message : '已跳过 (--no-shield)'}`)
+    write(`  项目: ${report.projectDir}`)
+    write(`  语言: ${report.selection.language}`)
+    write(`  Agent: ${report.selection.agent}`)
+    write(`  Agent 明细: ${report.selection.agents.join(', ')}`)
+    write(`  Profile: ${report.selection.profile}`)
+    write(`  模板: ${report.selection.governancePack}`)
+    write(`  第三方能力: ${report.selection.dependencyPackLabel}`)
+    write(`  能力阶梯: ${report.capabilityTier.label}`)
+    write(`    ${report.capabilityTier.summary}`)
+    write(`    升级: ${report.capabilityTier.upgradeCommand}`)
+    write(`  结果: ${report.ok ? '完成' : '需要处理'}`)
+    write(`  配置: ${report.init.configPath}`)
+    write(`  规则: ${report.init.knowledgeDocPath}`)
+    write(`  语言规范: ${report.init.languagePolicyPath}`)
+    write(`  数据目录: ${report.init.scaleDir}`)
+    write(`  Git: ${report.git ? `${report.git.message}${report.git.commit ? ` (${report.git.commit})` : ''}` : '已跳过 (--no-git)'}`)
+    write(`  Shield: ${report.shield ? report.shield.message : '已跳过 (--no-shield)'}`)
+    write(`\n成功项 (${okSteps.length}):`)
+    for (const step of okSteps) write(`  ✓ [${step.index}/${step.total}] ${step.label}${step.detail ? ` · ${step.detail}` : ''}`)
+    write(`\n跳过项 (${skippedSteps.length}):`)
+    if (skippedSteps.length === 0) write('  - 无')
+    for (const step of skippedSteps) write(`  - [${step.index}/${step.total}] ${step.label}${step.detail ? ` · ${step.detail}` : ''}`)
+    if (failedSteps.length > 0) {
+      write(`\n需关注步骤 (${failedSteps.length}):`)
+      for (const step of failedSteps) write(`  ! [${step.index}/${step.total}] ${step.label}${step.detail ? ` · ${step.detail}` : ''}`)
+    }
     if (report.warnings.length > 0) {
-      console.log(`\n需要关注 (${Math.min(report.warnings.length, 8)}/${report.warnings.length}):`)
-      for (const warning of report.warnings.slice(0, 8)) console.log(`  - ${warning}`)
+      write(`\n警告 (${Math.min(report.warnings.length, 8)}/${report.warnings.length}):`)
+      for (const warning of report.warnings.slice(0, 8)) write(`  - ${warning}`)
     }
-    console.log('\n下一步:')
+    write('\n下一步命令:')
     for (const step of report.nextSteps) {
-      console.log(`  ${step}`)
-      console.log(`    ${explainNextStep(step, lang)}`)
+      write(`  ${step}`)
+      write(`    ${explainNextStep(step, lang)}`)
     }
+    write(`\n项目官网: ${SCALE_BRAND.siteUrl} · 更新日志: ${SCALE_BRAND.changelogUrl}`)
+    for (const line of renderBrandFooter(lang, styler)) write(line)
     return
   }
 
-  console.log('\nSCALE Install Result')
-  console.log(`  Project: ${report.projectDir}`)
-  console.log(`  Language: ${report.selection.language}`)
-  console.log(`  Agent: ${report.selection.agent}`)
-  console.log(`  Agents: ${report.selection.agents.join(', ')}`)
-  console.log(`  Profile: ${report.selection.profile}`)
-  console.log(`  Template: ${report.selection.governancePack}`)
-  console.log(`  Capabilities: ${report.selection.dependencyPackLabel}`)
-  console.log(`  Capability tier: ${report.capabilityTier.label}`)
-  console.log(`    ${report.capabilityTier.summary}`)
-  console.log(`    Upgrade: ${report.capabilityTier.upgradeCommand}`)
-  console.log(`  Result: ${report.ok ? 'complete' : 'needs attention'}`)
-  console.log(`  Config: ${report.init.configPath}`)
-  console.log(`  Rules: ${report.init.knowledgeDocPath}`)
-  console.log(`  Language policy: ${report.init.languagePolicyPath}`)
-  console.log(`  Data dir: ${report.init.scaleDir}`)
-  console.log(`  Git: ${report.git ? `${report.git.message}${report.git.commit ? ` (${report.git.commit})` : ''}` : 'skipped (--no-git)'}`)
-  console.log(`  Shield: ${report.shield ? report.shield.message : 'skipped (--no-shield)'}`)
+  write(`  Project: ${report.projectDir}`)
+  write(`  Language: ${report.selection.language}`)
+  write(`  Agent: ${report.selection.agent}`)
+  write(`  Agents: ${report.selection.agents.join(', ')}`)
+  write(`  Profile: ${report.selection.profile}`)
+  write(`  Template: ${report.selection.governancePack}`)
+  write(`  Capabilities: ${report.selection.dependencyPackLabel}`)
+  write(`  Capability tier: ${report.capabilityTier.label}`)
+  write(`    ${report.capabilityTier.summary}`)
+  write(`    Upgrade: ${report.capabilityTier.upgradeCommand}`)
+  write(`  Result: ${report.ok ? 'complete' : 'needs attention'}`)
+  write(`  Config: ${report.init.configPath}`)
+  write(`  Rules: ${report.init.knowledgeDocPath}`)
+  write(`  Language policy: ${report.init.languagePolicyPath}`)
+  write(`  Data dir: ${report.init.scaleDir}`)
+  write(`  Git: ${report.git ? `${report.git.message}${report.git.commit ? ` (${report.git.commit})` : ''}` : 'skipped (--no-git)'}`)
+  write(`  Shield: ${report.shield ? report.shield.message : 'skipped (--no-shield)'}`)
+  write(`\nSucceeded (${okSteps.length}):`)
+  for (const step of okSteps) write(`  ✓ [${step.index}/${step.total}] ${step.label}${step.detail ? ` · ${step.detail}` : ''}`)
+  write(`\nSkipped (${skippedSteps.length}):`)
+  if (skippedSteps.length === 0) write('  - none')
+  for (const step of skippedSteps) write(`  - [${step.index}/${step.total}] ${step.label}${step.detail ? ` · ${step.detail}` : ''}`)
+  if (failedSteps.length > 0) {
+    write(`\nNeeds attention (${failedSteps.length}):`)
+    for (const step of failedSteps) write(`  ! [${step.index}/${step.total}] ${step.label}${step.detail ? ` · ${step.detail}` : ''}`)
+  }
   if (report.warnings.length > 0) {
-    console.log(`\nAttention (${Math.min(report.warnings.length, 8)}/${report.warnings.length}):`)
-    for (const warning of report.warnings.slice(0, 8)) console.log(`  - ${warning}`)
+    write(`\nWarnings (${Math.min(report.warnings.length, 8)}/${report.warnings.length}):`)
+    for (const warning of report.warnings.slice(0, 8)) write(`  - ${warning}`)
   }
-  console.log('\nNext:')
+  write('\nNext commands:')
   for (const step of report.nextSteps) {
-    console.log(`  ${step}`)
-    console.log(`    ${explainNextStep(step, lang)}`)
+    write(`  ${step}`)
+    write(`    ${explainNextStep(step, lang)}`)
   }
-}
-
-function renderInstallBanner(lang: 'zh' | 'en'): string {
-  const subtitle = lang === 'zh'
-    ? 'AI 工作流 + Agent OS 治理安装器'
-    : 'AI Workflow + Agent OS governance installer'
-  return [
-    '+------------------------------------------------------------+',
-    '| SCALE Engine                                               |',
-    `| ${padRight(subtitle, 58)} |`,
-    '| Author: hongmaple0820                                      |',
-    '| Source: https://github.com/hongmaple0820/scale-engine       |',
-    '+------------------------------------------------------------+',
-  ].join('\n')
-}
-
-function padRight(value: string, width: number): string {
-  const text = value.length > width ? value.slice(0, width) : value
-  return `${text}${' '.repeat(Math.max(0, width - text.length))}`
+  write(`\nProject site: ${SCALE_BRAND.siteUrl} · Changelog: ${SCALE_BRAND.changelogUrl}`)
+  for (const line of renderBrandFooter(lang, styler)) write(line)
 }
 
 function explainNextStep(step: string, lang: 'zh' | 'en'): string {

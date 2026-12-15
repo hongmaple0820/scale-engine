@@ -13,6 +13,7 @@ export interface CliPromptSession {
   output: NodeJS.WritableStream
   iterator: AsyncIterator<string>
   prompts: string[]
+  cancelled: boolean
 }
 
 export interface CliSelectOptions<T extends string = string> {
@@ -47,17 +48,35 @@ export interface CliProgressEvent {
   detail?: string
 }
 
+/** 输入流结束或用户按 Ctrl+C 时抛出，由命令层输出明确取消提示并返回可判断退出码。 */
+export class CliCancelledError extends Error {
+  constructor(message = 'CLI prompt cancelled') {
+    super(message)
+    this.name = 'CliCancelledError'
+  }
+}
+
+export function isCliCancelledError(error: unknown): error is CliCancelledError {
+  return error instanceof CliCancelledError || (error instanceof Error && error.name === 'CliCancelledError')
+}
+
 export function createCliPromptSession(
   input: NodeJS.ReadableStream = defaultInput,
   output: NodeJS.WritableStream = defaultOutput,
 ): CliPromptSession {
   const rl = createInterface({ input, crlfDelay: Infinity })
-  return {
+  const session: CliPromptSession = {
     rl,
     output,
     iterator: rl[Symbol.asyncIterator](),
     prompts: [],
+    cancelled: false,
   }
+  rl.on('SIGINT', () => {
+    session.cancelled = true
+    rl.close()
+  })
+  return session
 }
 
 export async function askCliSelect<T extends string>(
@@ -71,6 +90,7 @@ export async function askCliSelect<T extends string>(
   for (;;) {
     session.output.write(title)
     const answer = await readLine(session)
+    if (answer === null) throw new CliCancelledError()
     const selected = resolveChoice(answer, options.choices, defaultIndex)
     if (selected) return selected.value
     session.output.write(invalidChoiceMessage(options.lang ?? 'zh', options.choices.length))
@@ -92,12 +112,29 @@ export async function askCliConfirm(
   session.prompts.push(prompt)
   for (;;) {
     session.output.write(prompt)
-    const answer = (await readLine(session)).trim().toLowerCase()
-    if (!answer) return Boolean(options.defaultValue)
-    if (['y', 'yes', '1', 'true', '是', '好', '确认'].includes(answer)) return true
-    if (['n', 'no', '0', 'false', '否', '不', '跳过'].includes(answer)) return false
+    const answer = await readLine(session)
+    if (answer === null) throw new CliCancelledError()
+    const normalized = answer.trim().toLowerCase()
+    if (!normalized) return Boolean(options.defaultValue)
+    if (['y', 'yes', '1', 'true', '是', '好', '确认'].includes(normalized)) return true
+    if (['n', 'no', '0', 'false', '否', '不', '跳过'].includes(normalized)) return false
     session.output.write(lang === 'zh' ? '  输入无效，请输入 y 或 n。\n' : '  Invalid input. Enter y or n.\n')
   }
+}
+
+export async function askCliText(
+  session: CliPromptSession,
+  options: { title: string; message?: string; placeholder?: string; lang?: ScaleLanguage },
+): Promise<string> {
+  const lines = ['', options.title]
+  if (options.message) lines.push(`  ${options.message}`)
+  if (options.placeholder) lines.push(`  ${options.placeholder}`)
+  const prompt = `${lines.join('\n')}\n> `
+  session.prompts.push(prompt)
+  session.output.write(prompt)
+  const answer = await readLine(session)
+  if (answer === null) throw new CliCancelledError()
+  return answer.trim()
 }
 
 export async function askCliMultiSelect<T extends string>(
@@ -110,7 +147,9 @@ export async function askCliMultiSelect<T extends string>(
   session.prompts.push(prompt)
   for (;;) {
     session.output.write(prompt)
-    const raw = (await readLine(session)).trim().toLowerCase()
+    const rawAnswer = await readLine(session)
+    if (rawAnswer === null) throw new CliCancelledError()
+    const raw = rawAnswer.trim().toLowerCase()
     if (!raw) return { all: false, values: [] }
     if (options.allowAll !== false && ['all', 'a', 'yes', 'y', '全部', '全选'].includes(raw)) {
       return { all: true, values: [] }
@@ -130,19 +169,15 @@ export async function askCliMultiSelect<T extends string>(
 }
 
 export function renderProgressLine(event: CliProgressEvent): string {
-  const width = 24
-  const done = event.total <= 0 ? width : Math.max(0, Math.min(width, Math.round((event.index / event.total) * width)))
-  const bar = `${'#'.repeat(done)}${'-'.repeat(width - done)}`
-  const percent = event.total <= 0 ? 100 : Math.max(0, Math.min(100, Math.round((event.index / event.total) * 100)))
-  const status = {
-    run: 'RUN',
-    ok: 'OK',
-    warn: 'WARN',
-    fail: 'FAIL',
-    skip: 'SKIP',
+  const symbol = {
+    run: '>',
+    ok: '✓',
+    warn: '!',
+    fail: 'x',
+    skip: '-',
   }[event.status]
-  const detail = event.detail ? ` - ${event.detail}` : ''
-  return `[${bar}] ${String(percent).padStart(3, ' ')}% ${event.index}/${event.total} ${status} ${event.label}${detail}`
+  const detail = event.detail ? ` · ${event.detail}` : ''
+  return `  [${symbol}] [${event.index}/${event.total}] ${event.label}${detail}`
 }
 
 export function renderCliError(error: unknown, lang: ScaleLanguage, context?: {
@@ -188,16 +223,18 @@ export function renderCliError(error: unknown, lang: ScaleLanguage, context?: {
   return lines.filter(Boolean).join('\n')
 }
 
-async function readLine(session: CliPromptSession): Promise<string> {
+async function readLine(session: CliPromptSession): Promise<string | null> {
+  if (session.cancelled) return null
   const answer = await session.iterator.next()
-  return answer.done ? '' : String(answer.value)
+  if (answer.done) return null
+  return String(answer.value)
 }
 
 function formatSelectPrompt<T extends string>(options: CliSelectOptions<T>, defaultIndex: number): string {
   const lines = ['', options.title]
   if (options.message) lines.push(`  ${options.message}`)
   options.choices.forEach((choice, index) => {
-    const recommended = index === defaultIndex ? (options.lang === 'en' ? ' (recommended)' : '（推荐）') : ''
+    const recommended = index === defaultIndex ? (options.lang === 'en' ? ' (default)' : '（默认）') : ''
     lines.push(`  ${index + 1}. ${choice.label}${recommended}`)
     if (choice.hint) lines.push(`     ${choice.hint}`)
   })
@@ -214,7 +251,7 @@ function formatMultiSelectPrompt<T extends string>(options: CliMultiSelectOption
     if (choice.hint) lines.push(`     ${choice.hint}`)
   })
   const all = options.allowAll === false ? '' : (lang === 'zh' ? 'all=全部，' : 'all=all, ')
-  const none = options.allowNone === false ? '' : (lang === 'zh' ? '回车=跳过' : 'Enter=skip')
+  const none = options.allowNone === false ? '' : (lang === 'zh' ? '回车=跳过（默认）' : 'Enter=skip (default)')
   lines.push(`> ${lang === 'zh' ? '输入编号/ID，逗号分隔；' : 'Enter numbers/IDs separated by comma; '}${all}${none}: `)
   return lines.join('\n')
 }
