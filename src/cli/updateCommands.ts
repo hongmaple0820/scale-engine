@@ -23,6 +23,7 @@ import {
   askCliConfirm,
   createCliPromptSession,
   isCliCancelledError,
+  type CliPromptSession,
 } from './CliUx.js'
 import {
   cancellationMessage,
@@ -76,6 +77,8 @@ export interface InteractiveUpdateOptions {
   source?: ScaleUpdateSource
   fetchImpl?: typeof fetch
   execImpl?: ExecUpdateRunner
+  /** 复用外层交互中心创建的会话（例如无参数 hub）。 */
+  session?: CliPromptSession
 }
 
 export interface InteractiveUpdateResult {
@@ -94,7 +97,8 @@ export async function runInteractiveUpdateFlow(options: InteractiveUpdateOptions
   const zh = lang === 'zh'
   const styler = createCliStyler(output)
   const write = (line = '') => output.write(`${line}\n`)
-  const session = createCliPromptSession(input, output)
+  const ownsSession = !options.session
+  const session = options.session ?? createCliPromptSession(input, output)
 
   try {
     for (const line of renderBrandBanner({
@@ -184,7 +188,7 @@ export async function runInteractiveUpdateFlow(options: InteractiveUpdateOptions
     }
     throw error
   } finally {
-    session.rl.close()
+    if (ownsSession) session.rl.close()
   }
 }
 

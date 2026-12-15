@@ -1,0 +1,135 @@
+import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { Readable, Writable } from 'node:stream'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+import {
+  createCliStyler,
+  renderBrandBanner,
+  renderBrandFooter,
+  renderCliStep,
+  renderStepHeading,
+  SCALE_BRAND,
+} from '../../src/cli/CliBrand.js'
+import { createCliPromptSession, askCliConfirm } from '../../src/cli/CliUx.js'
+import { runInteractiveUninstallFlow } from '../../src/cli/uninstallCommands.js'
+
+function noColorStyler() {
+  return createCliStyler(new Writable({ write(_c, _e, cb) { cb() } }))
+}
+
+function collectOutput(): { stream: Writable; text: () => string } {
+  const chunks: string[] = []
+  const stream = new Writable({
+    write(chunk, _encoding, callback) {
+      chunks.push(String(chunk))
+      callback()
+    },
+  })
+  return { stream, text: () => chunks.join('') }
+}
+
+describe('interactive CLI branding (R7)', () => {
+  it('banner carries author, author site, project site, version and license in both languages', () => {
+    const styler = noColorStyler()
+    const zh = renderBrandBanner({ lang: 'zh', styler }).join('\n')
+    const en = renderBrandBanner({ lang: 'en', styler }).join('\n')
+    for (const text of [zh, en]) {
+      expect(text).toContain(SCALE_BRAND.name)
+      expect(text).toContain('鸿枫 / hongmaple')
+      expect(text).toContain(SCALE_BRAND.authorUrl)
+      expect(text).toContain(SCALE_BRAND.siteUrl)
+      expect(text).toContain('Community License v2.0')
+    }
+    expect(zh).toContain('作者')
+    expect(en).toContain('Author')
+  })
+
+  it('footer exposes changelog and roadmap links', () => {
+    const footer = renderBrandFooter('zh', noColorStyler()).join('\n')
+    expect(footer).toContain('#changelog')
+    expect(footer).toContain('#roadmap')
+    expect(footer).toContain('2496155694@qq.com')
+  })
+
+  it('steps are numbered with a total, and status markers do not depend on color', () => {
+    const styler = noColorStyler()
+    expect(renderStepHeading(2, 4, '选择宿主', styler)).toContain('[2/4]')
+    expect(renderCliStep(1, 3, 'ok item', 'done', undefined, styler)).toContain('✓')
+    expect(renderCliStep(2, 3, 'warn item', 'warn', undefined, styler)).toContain('!')
+    expect(renderCliStep(3, 3, 'skip item', 'skip', undefined, styler)).toContain('-')
+    expect(renderCliStep(3, 3, 'fail item', 'fail', undefined, styler)).toContain('x')
+  })
+
+  it('NO_COLOR produces no ANSI escape sequences', () => {
+    const previous = process.env.NO_COLOR
+    process.env.NO_COLOR = '1'
+    try {
+      const styler = createCliStyler(new Writable({ write(_c, _e, cb) { cb() } }))
+      expect(styler.enabled).toBe(false)
+      expect(renderBrandBanner({ lang: 'zh', styler }).join('\n')).not.toContain('\x1b[')
+    } finally {
+      if (previous === undefined) delete process.env.NO_COLOR
+      else process.env.NO_COLOR = previous
+    }
+  })
+})
+
+describe('CLI prompt session', () => {
+  it('Ctrl+C / closed input is cancellable and distinguishable', async () => {
+    const out = collectOutput()
+    const session = createCliPromptSession(Readable.from([]), out.stream)
+    await expect(askCliConfirm(session, { title: 'Proceed?', defaultValue: false, lang: 'en' }))
+      .rejects.toMatchObject({ name: 'CliCancelledError' })
+    session.rl.close()
+  })
+
+  it('accepts y/n and the default on empty answer', async () => {
+    const out = collectOutput()
+    const yesSession = createCliPromptSession(Readable.from(['y\n']), out.stream)
+    expect(await askCliConfirm(yesSession, { title: 'Proceed?', defaultValue: false, lang: 'en' })).toBe(true)
+    yesSession.rl.close()
+    const defaultSession = createCliPromptSession(Readable.from(['\n']), out.stream)
+    expect(await askCliConfirm(defaultSession, { title: 'Proceed?', defaultValue: true, lang: 'en' })).toBe(true)
+    defaultSession.rl.close()
+  })
+})
+
+describe('website roadmap data source (R6)', () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
+
+  it('binds releases.js current version to package.json and keeps both anchors in the nav', () => {
+    const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
+    const releases = readFileSync(resolve(root, 'docs/releases.js'), 'utf8')
+    const current = releases.match(/current:\s*'([^']+)'/)?.[1]
+    expect(current).toBe(pkg.version)
+    const html = readFileSync(resolve(root, 'docs/index.html'), 'utf8')
+    for (const anchor of ['roadmap', 'changelog']) {
+      expect(html).toContain(`id="${anchor}"`)
+      expect(html).toContain(`href="#${anchor}"`)
+    }
+  })
+
+  it('keeps ROADMAP.md present and linked from CHANGELOG.md', () => {
+    const roadmap = readFileSync(resolve(root, 'ROADMAP.md'), 'utf8')
+    expect(roadmap).toContain('Now')
+    expect(roadmap).toContain('Next')
+    expect(readFileSync(resolve(root, 'CHANGELOG.md'), 'utf8')).toContain('ROADMAP.md')
+  })
+})
+
+describe('interactive uninstall (R7)', () => {
+  it('surfaces personal data paths and keeps data when the user declines purge', async () => {
+    const out = collectOutput()
+    const result = await runInteractiveUninstallFlow({
+      lang: 'zh',
+      projectDir: process.cwd(),
+      input: Readable.from(['n\n']),
+      output: out.stream,
+    })
+    const text = out.text()
+    expect(text).toContain('鸿枫 / hongmaple')
+    expect(text).toContain('卸载预览')
+    expect(result.cancelled).toBe(true)
+  })
+})

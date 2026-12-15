@@ -39,6 +39,8 @@ export interface SetupWizardOptions {
   promptLanguage?: boolean
   input?: NodeJS.ReadableStream
   output?: NodeJS.WritableStream
+  /** 复用外层交互中心创建的会话（例如无参数 hub）。 */
+  promptSession?: CliPromptSession
   bootstrap?: (options: DependencyBootstrapOptions) => Promise<DependencyBootstrapReport>
   switchMemoryProvider?: typeof useMemoryProvider
 }
@@ -86,8 +88,12 @@ export async function runSetupWizard(options: SetupWizardOptions = {}): Promise<
   let plan: DependencyBootstrapReport
 
   let promptSession: CliPromptSession | undefined
+  let ownsPromptSession = false
   try {
-    if (interactive) promptSession = createCliPromptSession(options.input, options.output)
+    if (interactive) {
+      promptSession = options.promptSession ?? createCliPromptSession(options.input, options.output)
+      ownsPromptSession = !options.promptSession
+    }
 
     if (promptSession && options.promptLanguage) {
       heading(1, lang === 'zh' ? '选择安装语言' : 'Choose setup language')
@@ -199,7 +205,7 @@ export async function runSetupWizard(options: SetupWizardOptions = {}): Promise<
     }
   } finally {
     if (promptSession) prompts.push(...promptSession.prompts.map(prompt => prompt.trim()))
-    promptSession?.rl.close()
+    if (ownsPromptSession) promptSession?.rl.close()
   }
 
   const final = shouldApply

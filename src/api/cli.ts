@@ -152,8 +152,31 @@ const main = defineCommand({
   },
 })
 
-normalizeUpgradeRootOptionValues(process.argv)
-runMain(main)
+async function bootstrap(): Promise<void> {
+  const rawArgs = process.argv.slice(2)
+  if (rawArgs.length === 0) {
+    const { isInteractiveTty } = await import('../cli/CliBrand.js')
+    if (isInteractiveTty()) {
+      const { runInteractiveHub } = await import('../cli/interactiveHub.js')
+      const result = await runInteractiveHub()
+      if (result.interrupted) process.exitCode = 130
+      return
+    }
+    // 非 TTY 无参数：保持纯 JSON 契约，不输出横幅或提问。
+    console.log(JSON.stringify({
+      name: '@hongmaple0820/scale-engine',
+      version: SCALE_ENGINE_VERSION,
+      usage: 'scale <command> [options]',
+      commands: ['install', 'setup', 'update', 'uninstall', 'open', 'smoke', 'doctor'],
+      site: 'https://hongmaple0820.github.io/scale-engine/',
+    }, null, 2))
+    return
+  }
+  normalizeUpgradeRootOptionValues(process.argv)
+  runMain(main)
+}
+
+void bootstrap()
 
 function normalizeUpgradeRootOptionValues(argv: string[]): void {
   const upgradeIndex = argv.findIndex((value, index) => index > 1 && value === 'upgrade')

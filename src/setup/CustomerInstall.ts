@@ -59,6 +59,8 @@ export interface CustomerInstallOptions {
   allowExternalWrite?: boolean
   input?: NodeJS.ReadableStream
   output?: NodeJS.WritableStream
+  /** 复用外层交互中心创建的会话（例如无参数 hub），避免重复创建 readline。 */
+  promptSession?: CliPromptSession
   onProgress?: (event: CliProgressEvent) => void
 }
 
@@ -126,6 +128,7 @@ export async function runCustomerInstall(options: CustomerInstallOptions = {}): 
   const totalSteps = 8
   let stepIndex = 0
   let promptSession: CliPromptSession | undefined
+  let ownsPromptSession = false
   const output = options.output ?? process.stdout
   const styler = createCliStyler(output)
 
@@ -137,7 +140,10 @@ export async function runCustomerInstall(options: CustomerInstallOptions = {}): 
   }
 
   try {
-    if (interactive) promptSession = createCliPromptSession(options.input, options.output)
+    if (interactive) {
+      promptSession = options.promptSession ?? createCliPromptSession(options.input, options.output)
+      ownsPromptSession = !options.promptSession
+    }
 
     emit('run', lang === 'zh' ? '选择安装语言' : 'Choose install language')
     if (promptSession && !options.lang) {
@@ -389,7 +395,7 @@ export async function runCustomerInstall(options: CustomerInstallOptions = {}): 
       nextSteps: uniqueStrings([...(git?.nextSteps ?? []), ...buildCustomerNextSteps(selection)]),
     }
   } finally {
-    promptSession?.rl.close()
+    if (ownsPromptSession) promptSession?.rl.close()
   }
 }
 
