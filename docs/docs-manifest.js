@@ -49,14 +49,14 @@ window.SCALE_DOC_MANIFEST = {
       "file": "ROADMAP.md",
       "group": "project",
       "title": "更新路线图 / Roadmap",
-      "hash": "7a099d6c9a"
+      "hash": "85f811ca92"
     },
     {
       "slug": "changelog",
       "file": "CHANGELOG.md",
       "group": "project",
       "title": "更新日志 / Changelog",
-      "hash": "c9e88eda6c"
+      "hash": "1c91029ca8"
     },
     {
       "slug": "license",

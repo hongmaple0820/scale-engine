@@ -19,7 +19,7 @@
 
 - `[WIP]` **交互式安装 / 更新 / 卸载体验升级**：无参数入口与 `install` / `update` / `uninstall` 统一品牌横幅（版本、一句话价值、作者、作者官网、项目官网、协议）、编号步骤与默认项标记、执行前计划摘要、执行后结果总结；非 TTY / `--yes` / `--json` 保持可直接 `JSON.parse` 的纯 JSON。
 - `[WIP]` **官网路线图与更新日志**：官网新增 `#roadmap` 与 `#changelog` 章节并进入顶部导航；版本、路线图与日志数据集中在 `docs/releases.js`，当前版本通过 `[data-version]` 与 `package.json` 绑定；中英双语与深浅主题一致。
-- `[DONE]` **Unified Studio v6 与三引擎闭环**：单文件 Preact Studio、多宿主原生插件包、Shield / Orchestrator / Cortex 三引擎与可验证交付门禁已随 v0.59.0 发布，详见 [`CHANGELOG.md`](./CHANGELOG.md#0590---2026-12-15)。
+- `[DONE]` **Unified Studio v6 与三引擎闭环**：单文件 Preact Studio、多宿主原生插件包、Shield / Orchestrator / Cortex 三引擎与可验证交付门禁已随 v0.59.0 发布，详见 [`CHANGELOG.md`](./CHANGELOG.md#0590---2026-12-16)。
 
 ## 下一步 / Next
 

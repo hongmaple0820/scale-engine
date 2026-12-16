@@ -116,11 +116,14 @@ window.SCALE_RELEASES = {
   },
   changelog: [
     {
-      version: 'Unreleased',
-      date: '2026-12-15',
+      version: '0.59.0',
+      date: '2026-12-16',
       zh: {
-        tag: '进行中',
+        tag: '当前版本',
         added: [
+          '交付 Unified SCALE Studio v6 与 SEP-1865 MCP App：单文件 Preact Studio、多宿主原生插件包、6 步引导与多 IM 扫码接入、多工作区隔离、Command Center 自愈接口与无 Mock E2E。',
+          '新增 pstack Prompt Engine 与 CLI 原语（align / reframe / sharpen / bro / arena、rules audit），压缩常驻上下文 Token。',
+          '新增 10 平台共享内核插件架构、跨平台一键发版脚本，以及确定性的 Token、差量审查、取证诊断与 Git 卫生引擎套件。',
           '官网新增站内文档中心（#doc/<slug>）：教程、指南、README、ROADMAP、CHANGELOG 与 LICENSE 由零依赖渲染器预渲染为静态页，支持侧栏目录、代码复制、图片放大与深链直达，不再跳转 GitHub 阅读。',
           '官网新增真实在线留言板（#guestbook）：同时聚合 GitHub 与 Gitee 两个仓库的 [Guestbook] Issues，合并倒序并标注来源与查看 issue 链接；GitHub 列表接口 403 限流时自动回退 Search API，单源失败时另一源照常展示并单独提示；表单可选发布到 GitHub（预填 new-issue）或 Gitee（说明需登录并先复制正文再打开新建页）。',
           '官网顶部 logo 与 favicon 改用官方品牌图标 assets/brand/scale-engine-icon.svg（盾牌 + S 路径 + 轨道点），不再用占位三横线；site-release-sync 校验 docs 副本与品牌源一致且页面引用官方图标。',
@@ -132,17 +135,23 @@ window.SCALE_RELEASES = {
           '官网路线图新增 GitHub Milestones 只读同步（#milestoneSync）：页面打开时 GET GitHub 公开 REST API 拉取仓库里程碑，展示文本状态标记、截止日期、issue 关闭进度与直达链接；加载 / 空 / 失败三态齐全，失败时不影响上方本地路线图并提供 GitHub 直达入口，不携带 token、不写回仓库。',
         ],
         changed: [
+          '模块化 Dashboard 后端路由，拆分 src/dashboard/routes/*；SQLite FTS5/BM25 与 CJK 双字索引提升检索质量。',
+          '采用 SCALE Engine Community License v2.0（发布制品免费含商用，源码商业使用须书面授权），主包、@hongmaple0820/dsh-scale（0.1.3）、opencode-scale、magpie-scale 与 10 平台离线插件 ZIP 统一对齐为 SEE LICENSE IN LICENSE。',
           'docs:health 的 site-release-sync 扩展校验站内文档清单与页面是否过期、#doc/<slug> 与 data-open-doc 是否指向合法 slug、留言板章节与 DOM / i18n 契约、浏览量计数节点与 Vercount 主备端点、GitHub / Gitee 留言端点与仓库选择器；新增 docs:pages 并接入 build 链。',
           'site-release-sync 新增强校验：package.json、docs/releases.js current 与 CHANGELOG.md 最新版本段（含日期）三方一致；路线图 zh/en 键树一致、状态枚举合法、ID 唯一且中英标题同步出现在 ROADMAP.md；官网筛选控件与 GitHub Milestones 只读镜像的端点、DOM、i18n 键与加载函数缺失即失败。',
           '非 TTY / --yes / --json 下 stdout 保持可直接 JSON.parse 的纯 JSON，交互提示只走 TTY 分支；支持 NO_COLOR 与文本状态符号，Ctrl+C 取消返回可判断退出码。',
         ],
         fixed: [
+          '统一 14 个 Agent Adapter 并修复合并钩子丢弃次要条目的问题；移除废弃的 legacy dashboard 视图与重复根锁文件。',
           '修复官网缺少路线图 / 更新日志入口、CHANGELOG.md 指向的 ROADMAP.md 不存在的问题。',
         ],
       },
       en: {
-        tag: 'In progress',
+        tag: 'Current',
         added: [
+          'Delivered Unified SCALE Studio v6 and the SEP-1865 MCP App: single-file Preact Studio, multi-host native plugin bundles, six-step onboarding, multi-IM QR enrollment, workspace isolation, a self-healing Command Center and mock-free E2E.',
+          'Added the pstack Prompt Engine and CLI primitives (align / reframe / sharpen / bro / arena, rules audit) to shrink always-on context tokens.',
+          'Added a 10-platform shared-kernel plugin architecture, cross-platform one-click release scripts, and deterministic token, delta-review, forensic-diagnosis and Git-hygiene engines.',
           'Added an in-site documentation center (#doc/<slug>): tutorials, guides, README, ROADMAP, CHANGELOG and LICENSE are pre-rendered by a zero-dependency renderer into static pages with a sidebar, code copy, image zoom and deep links — no more bouncing out to GitHub to read.',
           'Added a real guestbook (#guestbook) that aggregates [Guestbook] issues from both GitHub and Gitee, merges them newest-first with a source badge and issue link; GitHub list rate limits fall back to the Search API, and a single failing source shows the other with its own notice; the form targets GitHub (pre-filled composer) or Gitee (explains sign-in, copies the body and opens the new-issue page).',
           'The website header logo and favicon now use the official brand icon assets/brand/scale-engine-icon.svg (shield + S path + orbit dot) instead of a placeholder three-line mark; site-release-sync checks the docs copy matches the brand source and is actually referenced.',
@@ -154,44 +163,15 @@ window.SCALE_RELEASES = {
           'Added a read-only GitHub Milestones mirror (#milestoneSync) to the website roadmap: on page load it GETs the public GitHub REST API and shows text state markers, due dates, issue progress and direct links; loading, empty and failure states are all handled, failures never affect the local roadmap above and keep a direct GitHub link, with no token and no writes back to the repository.',
         ],
         changed: [
+          'Modularized the Dashboard backend into src/dashboard/routes/*; SQLite FTS5/BM25 with CJK bigram indexing improves retrieval quality.',
+          'Adopted SCALE Engine Community License v2.0 (distributed artifacts free including commercial use; written authorization required for commercial source use), and aligned the root package, @hongmaple0820/dsh-scale (0.1.3), opencode-scale, magpie-scale, and the 10-platform offline plugin ZIPs to SEE LICENSE IN LICENSE.',
           'docs:health site-release-sync now also blocks stale in-site doc manifests/pages, unknown #doc/<slug> and data-open-doc slugs, missing guestbook anchors or DOM/i18n contracts, missing traffic counter ids and Vercount primary/fallback endpoints, missing GitHub / Gitee guestbook endpoints or the repository selector, and a website logo that is not the official brand icon or has drifted from assets/brand; docs:pages is wired into the build chain.',
           'site-release-sync now requires package.json version, docs/releases.js current and the latest CHANGELOG.md version section (including date) to agree, rejects roadmap zh/en key-tree, status-enum, duplicate-ID or ROADMAP.md bilingual title drift, and fails when website roadmap filter controls or the read-only GitHub Milestones mirror (endpoints, DOM, i18n keys, load functions) are missing.',
           'On non-TTY / --yes / --json, stdout stays pure parseable JSON with prompts only on the TTY branch; NO_COLOR and text status markers are respected and Ctrl+C returns a distinguishable exit code.',
         ],
         fixed: [
-          'Fixed the missing roadmap / changelog entry points on the website and the dangling ROADMAP.md link in CHANGELOG.md.',
-        ],
-      },
-    },
-    {
-      version: '0.59.0',
-      date: '2026-12-15',
-      zh: {
-        tag: '当前版本',
-        added: [
-          '交付 Unified SCALE Studio v6 与 SEP-1865 MCP App：单文件 Preact Studio、多宿主原生插件包、6 步引导与多 IM 扫码接入、多工作区隔离、Command Center 自愈接口与无 Mock E2E。',
-          '新增 pstack Prompt Engine 与 CLI 原语（align / reframe / sharpen / bro / arena、rules audit），压缩常驻上下文 Token。',
-          '新增 10 平台共享内核插件架构、跨平台一键发版脚本，以及确定性的 Token、差量审查、取证诊断与 Git 卫生引擎套件。',
-        ],
-        changed: [
-          '模块化 Dashboard 后端路由，拆分 src/dashboard/routes/*；SQLite FTS5/BM25 与 CJK 双字索引提升检索质量。',
-        ],
-        fixed: [
-          '统一 14 个 Agent Adapter 并修复合并钩子丢弃次要条目的问题；移除废弃的 legacy dashboard 视图与重复根锁文件。',
-        ],
-      },
-      en: {
-        tag: 'Current',
-        added: [
-          'Delivered Unified SCALE Studio v6 and the SEP-1865 MCP App: single-file Preact Studio, multi-host native plugin bundles, six-step onboarding, multi-IM QR enrollment, workspace isolation, a self-healing Command Center and mock-free E2E.',
-          'Added the pstack Prompt Engine and CLI primitives (align / reframe / sharpen / bro / arena, rules audit) to shrink always-on context tokens.',
-          'Added a 10-platform shared-kernel plugin architecture, cross-platform one-click release scripts, and deterministic token, delta-review, forensic-diagnosis and Git-hygiene engines.',
-        ],
-        changed: [
-          'Modularized the Dashboard backend into src/dashboard/routes/*; SQLite FTS5/BM25 with CJK bigram indexing improves retrieval quality.',
-        ],
-        fixed: [
           'Unified 14 agent adapters and fixed secondary-hook loss during merge; removed the retired legacy dashboard views and duplicate root lockfiles.',
+          'Fixed the missing roadmap / changelog entry points on the website and the dangling ROADMAP.md link in CHANGELOG.md.',
         ],
       },
     },

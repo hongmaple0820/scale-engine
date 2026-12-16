@@ -109,7 +109,7 @@ function scaffoldOnePlatform(spec, destDir, opts) {
           description: 'SCALE Engine governance & MCP App tools plugin for Magpie (shared core kernel).',
           type: 'module',
           main: './bin/scale-mcp.mjs',
-          license: 'MIT',
+          license: 'SEE LICENSE IN LICENSE',
           keywords: ['magpie', 'magpie-plugin', 'scale-engine', 'governance'],
           magpie: {
             name: 'SCALE Engine',
@@ -137,7 +137,7 @@ function scaffoldOnePlatform(spec, destDir, opts) {
           main: './index.mjs',
           exports: { '.': './index.mjs', './package.json': './package.json' },
           files: ['index.mjs', 'scale-shield.mjs', 'scale-shield-core.mjs', 'skills', 'README.md', 'LICENSE'],
-          license: 'MIT',
+          license: 'SEE LICENSE IN LICENSE',
           keywords: ['opencode', 'opencode-plugin', 'scale-engine', 'shield'],
         }, null, 2) + '\n',
         'utf-8',

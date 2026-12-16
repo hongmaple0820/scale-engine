@@ -370,7 +370,10 @@ describe('site release sync and command contract gates', () => {
     const text = readFileSync(path, 'utf8')
     const current = /current: '([^']+)'/.exec(readFileSync(join(dir, 'docs/releases.js'), 'utf8'))?.[1]
     expect(current).toBeTruthy()
-    write(dir, 'CHANGELOG.md', text.replaceAll(`## ${current} - 2026-12-15`, `## 0.0.1 - 2026-12-15`))
+    const escapedCurrent = current!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const currentDate = new RegExp(`^## ${escapedCurrent} - (\\d{4}-\\d{2}-\\d{2})`, 'm').exec(text)?.[1]
+    expect(currentDate).toBeTruthy()
+    write(dir, 'CHANGELOG.md', text.replaceAll(`## ${current} - ${currentDate}`, `## 0.0.1 - ${currentDate}`))
     const { runDocsHealth } = await docsHealth()
 
     const report = runDocsHealth({ root: dir, checks })
@@ -386,13 +389,16 @@ describe('site release sync and command contract gates', () => {
     const text = readFileSync(path, 'utf8')
     const current = /current: '([^']+)'/.exec(readFileSync(join(dir, 'docs/releases.js'), 'utf8'))?.[1]
     expect(current).toBeTruthy()
-    write(dir, 'CHANGELOG.md', text.replaceAll(`## ${current} - 2026-12-15`, `## ${current} - 2026-12-14`))
+    const escapedCurrent = current!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const currentDate = new RegExp(`^## ${escapedCurrent} - (\\d{4}-\\d{2}-\\d{2})`, 'm').exec(text)?.[1]
+    expect(currentDate).toBeTruthy()
+    write(dir, 'CHANGELOG.md', text.replaceAll(`## ${current} - ${currentDate}`, `## ${current} - 2000-01-01`))
     const { runDocsHealth } = await docsHealth()
 
     const report = runDocsHealth({ root: dir, checks })
 
     expect(report.ok).toBe(false)
-    expect(report.failures.some(failure => failure.message.includes(`CHANGELOG.md date for ${current} (2026-12-14) does not match docs/releases.js (2026-12-15)`))).toBe(true)
+    expect(report.failures.some(failure => failure.message.includes(`CHANGELOG.md date for ${current} (2000-01-01) does not match docs/releases.js (${currentDate})`))).toBe(true)
   })
 
   it('路线图条目 zh/en 键不一致时阻断', async () => {

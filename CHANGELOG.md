@@ -6,48 +6,6 @@
 
 ## [Unreleased]
 
-### GitHub Milestones 只读同步（2026-12-16）
-
-- **路线图只读镜像（`#milestoneSync`）**：官网 `#roadmap` 章节新增 GitHub Milestones 区块，页面打开时只 GET GitHub 公开 REST API（`/repos/hongmaple0820/scale-engine/milestones?state=all&per_page=100&sort=due_on&direction=asc`），不携带 token、不写回仓库、不伪造数据；展示 `[OPEN]` / `[CLOSED]` 文本状态标记、里程碑编号、截止日期、issue 关闭进度条（`role="progressbar"`）与 GitHub 直达链接。
-- **三态与失败隔离**：加载 / 空（仓库尚无公开 Milestone）/ 失败（离线、限流或被拦截）三态齐全，状态区使用 `aria-live="polite"`；同步失败或为空时上方本地路线图照常渲染，并提供 GitHub 里程碑页直达入口；`#milestoneRefresh` 可手动重新同步。
-- **门禁与测试**：`site-release-sync` 新增校验 `#milestoneSync` 区块、`#milestoneStatus` / `#milestoneList` / `#milestoneRefresh` / `#milestoneLink` 节点、状态区 `aria-live="polite"`、GitHub REST 端点与里程碑页链接、`renderMilestones` / `loadMilestones` / `bindMilestones` 加载链路，以及 15 个 `milestone*` i18n 键中英两侧齐全；补缺失区块、端点被删、i18n 键缺失等负向测试，并用 Playwright 路由拦截实测成功 / 空 / 失败三态与 390px 无溢出。
-- **路线图回写**：`visual-roadmap` 条目从 `ROADMAP.md` 与 `docs/releases.js` 的 Later 阶段移除（已完成项一律回写本更新日志），`lastUpdated` 更新为 2026-12-16。
-
-### 路线图筛选、版本三方门禁与 doctor 静态诊断（2026-12-16）
-
-- **官网路线图状态筛选**：`#roadmap` 新增「全部 / 进行中 / 已发布 / 计划中」按钮组（`aria-pressed` + 状态计数 `aria-live`），按 `docs/releases.js` 的 `status` 过滤并隐藏空阶段，无匹配时展示空态；中英双语与深浅主题一致，顶部新增筛选控件缺失门禁。
-- **版本三方一致性门禁**：`docs:health` / `site-release-sync` 要求 `package.json`、`docs/releases.js` 的 `current`、`CHANGELOG.md` 最新版本段（含日期）三方一致，缺失、倒序或日期漂移即失败。
-- **路线图双语一致性加固**：校验每条路线图条目的 zh/en 键树一致、标题与描述非空、`status` 仅允许 `active/released/planned`、ID 唯一，且中英标题都同步出现在 `ROADMAP.md`。
-- **doctor 本地静态检查**：`scale doctor` 的 Node 版本检查改为读取 `package.json` 的 `engines.node` 最低版本（`>=22.12.0`）并给出升级命令；原生绑定诊断显式输出当前 Node ABI，遇到 `NODE_MODULE_VERSION` 不匹配时给出 `npm rebuild better-sqlite3` 与 C++ 构建工具修复建议。
-- **测试**：docs-health 新增版本段缺失、日期漂移、路线图 zh/en 键不一致、标题未同步 ROADMAP.md、非法状态、筛选控件缺失 6 条负向断言；Doctor 与 EnvironmentDoctor 覆盖 `engines.node` 失败、ABI 不匹配消息，`interactiveBrand` 覆盖筛选控件可访问性标记。
-
-### 站内文档中心、在线留言与访问统计（2026-12-15）
-
-- **站内文档阅读器（`#doc/<slug>`）**：官网不再把 Markdown 与协议甩给 GitHub 页面展示。新增 [`scripts/docs/render-markdown.mjs`](scripts/docs/render-markdown.mjs)（零新增依赖，白名单清洗标签 / 去事件属性与 `javascript:`，改写站内 `#doc/<slug>` 链接、仓库根图片走 `raw.githubusercontent`）与 [`scripts/docs/build-pages.mjs`](scripts/docs/build-pages.mjs)（把教程 3 篇、指南 2 篇、`README.md`、`ROADMAP.md`、`CHANGELOG.md`、`LICENSE` 预渲染成 `docs/docs-manifest.js` + `docs/pages/<slug>.js`，带内容哈希并自动清理过期页面）。
-- **阅读器交互**：`docs/index.html` 新增 `#docViewer` 全屏阅读器（侧栏分组目录 9 篇、标题与源文件路径、GitHub 原文链接、关闭按钮）；`docs/site.js` 支持按需加载清单与页面、`#doc/<slug>` 深链直达、Esc / 点遮罩关闭并恢复原 hash、正文图片复用灯箱放大、代码块复制按钮；教程卡片、协议卡、路线图 / 更新日志按钮与页脚 LICENSE 全部改为站内打开。
-- **真实在线留言板（`#guestbook`）**：新增 `#guestbook` 章节并进顶部导航与页脚；同时聚合 GitHub（`hongmaple0820/scale-engine`）与 Gitee（`hongmaple/scale-engine`）两个仓库中标题前缀为 `[Guestbook]` 的真实 Issues，合并按时间倒序并为每条标注来源徽标与查看 issue 链接；GitHub Issues 列表接口 403 限流时自动回退到独立配额的 GitHub Search API；单源失败时另一源留言照常展示并单独提示失败来源，双源都失败才进入整体失败态并提供两站留言板直达入口；表单提供 GitHub / Gitee 发布仓库选择器——GitHub 打开预填标题与正文的 new-issue 页面，Gitee 如实说明需登录并先复制留言正文再打开新建 issue 页由用户粘贴提交（未登录访问 Gitee `/issues/new` 会被拦截，故不假装预填或已发布）；空内容校验聚焦、输入全部转义，不用 localStorage 伪造留言。
-- **官网品牌 logo 对齐**：顶部 logo 与 favicon 从占位三横线改为官方品牌图标 [`assets/brand/scale-engine-icon.svg`](assets/brand/scale-engine-icon.svg)（治理盾牌 + S 执行路径 + 轨道验证点），按品牌规范只做等比缩放、不改色；副本放在 `docs/assets/scale-engine-icon.svg` 随静态站发布，`site-release-sync` 校验官网副本与品牌源文件一致且页面确实引用官方图标。
-- **官网浏览量统计（Vercount）**：页脚新增「站点脉搏」条，展示本页浏览（`vercount_value_page_pv`）、全站访问（`vercount_value_site_pv`）与访客数（`vercount_value_site_uv`）；`docs/site.js` 异步加载 `events.vercount.one/js`，失败回退 `cn.vercount.one/js`，两端都不可达时保留 `—` 并双语标注不可用、不残留 Loading，不阻塞留言板与文档阅读器。
-- **门禁与测试**：[`scripts/release/check-site-sync.mjs`](scripts/release/check-site-sync.mjs) 新增校验 `#guestbook` 章节、站内文档清单 / 页面与仓库源文件一致（过期或缺失即失败）、残留过期页面、`#doc/<slug>` 与 `data-open-doc` 指向合法 slug、`LEARN_DOCS` 的 slug 在清单中、阅读器 / 留言板 / 浏览量条所需 DOM id、Vercount 主备端点、留言板多仓库端点（GitHub 列表、GitHub Search 回退、Gitee API、Gitee 新建 issue）与仓库选择器 `name="gbTarget"`、官网品牌图标与 `assets/brand` 源文件一致且页面引用，以及 `docs/index.html` 中所有 `data-i18n*` 引用键必须存在（顺手补齐缺失的 `authorTitle`）；`package.json` 新增 `docs:pages` 并接入 `build` 链；`tests/workflow/docsHealth.test.ts` 增至 21 条测试（新增留言板章节缺失、文档页过期、深链指向清单外 slug、清单缺失、浏览量计数节点缺失、Vercount 主备端点缺失、Gitee 留言端点缺失、GitHub Search 回退端点缺失、仓库选择器缺失、占位 logo / 未引用官方图标、品牌图标副本过时 11 条负向断言）；Playwright 实测 44 项（计数成功 / 回退 / 双失败降级 / 留言表单预填 / 语言切换 / 28 组合无溢出）。
-- **开源规范**：`open-source-upgrade-prompt.md` 升 v1.3 并新增 R10「站内文档中心、在线留言与访问统计」（站内预览、白名单清洗、预渲染同源校验、真实留言不造假、三态降级、Vercount 真实计数与失败降级、DOM / i18n 契约）与验收清单。
-
-### 文档准确性与发版同步（2026-12-15）
-
-- **官网成为发版硬门禁**：新增 [`scripts/release/check-site-sync.mjs`](scripts/release/check-site-sync.mjs)，校验 `docs/releases.js` 的版本与 `package.json` 一致、changelog 含当前版本、中英键集合相等、导航锚点与 JS 依赖的 DOM id 齐全、图片资源存在；同时挂到 `docs:health` 与构建期 `generate-release-manifest.mjs`，不只是本地测试断言；补 5 个负向测试守护版本漂移、断链锚点、未注册命令与过时 Node 要求。
-- **文档命令契约校验**：`docs:health` 新增 `cli-command-contract`，从 `src/api/cli.ts` 提取注册命令，检查教程代码块里的 `scale <command>` 与 Node 版本表述是否漂移。修复 `scale evolution stats` / `scale serve` / `scale verify-task` / `scale create --level` / `scale config profile standard` / `cortex evolve --project` 等文档误写，统一 Node 要求为 22.12+。
-- **官网细节校正**：更新日志的「当前版本」标记改为按版本号匹配（原来误标在 Unreleased 上）；导航 Overview 从 `#top` 改为 `#overview`。
-- **图示补充**：新增 [工作闭环图](docs/assets/workflow-loop.svg) 并在快速开始中引用，用随源码走的 SVG 说明 define → plan → build → verify → review → ship 与证据回流。
-- **发版格式修复**：`CHANGELOG.md` 当前版本标题统一为 `## 0.59.0 - 2026-12-15`，与发版脚本的 release notes 提取格式一致；验证 `awk` 能产出非空说明。
-
-### 发布面升级 — 官网路线图与交互式 CLI（2026-12-15）
-
-- **官网新增路线图与更新日志**：仓库根新增 `ROADMAP.md`（Now / Next / Later 中英双语）并修复 `CHANGELOG.md` 指向它的断链；静态官网（零构建 `docs/index.html` + `site.css` + `site.js`）新增 `#roadmap` 与 `#changelog` 章节并进入顶部导航，版本、路线图与日志数据集中在 `docs/releases.js` 单一数据源，当前版本通过 `[data-version]` 与 `package.json` 绑定，支持中英双语与深浅主题。
-- **官网扩充教程 / FAQ / 核心能力**：能力区块从 3 张扩到 9 张，覆盖交付工作流、门禁验证、AI OS、三引擎、记忆上下文、多 Agent 与跨仓库、Studio 插件；新增 `#learn`（3 步快速上手 + 6 个指向真实 `docs/` 的入口卡）与 `#faq`（8 个 `<details>` 折叠双语问答），均进顶部导航、章节编号顺延至 01–07；顶部导航窄屏改为换行横滚，不再隐藏。
-- **交互式安装 / 更新 / 卸载统一品牌体验**：无参数入口新增交互中心（`interactiveHub`），与 `install` / `update` / `uninstall` 共享品牌横幅（版本、一句话价值、作者「鸿枫 / hongmaple」、作者官网、项目官网、协议）、编号步骤与默认项标记；安装给出计划摘要与结果总结，更新先展示「当前版本 → 最新版本」，卸载预览清单、默认保留个人记忆数据且清除需二次确认。
-- **非交互契约与可访问性**：非 TTY / `--yes` / `--json` 下 stdout 保持可直接 `JSON.parse` 的纯 JSON，提示与进度只在 TTY 分支输出；`NO_COLOR` 生效，无颜色时用 `[x]` / `>` / `✓` / `!` 表达状态；Ctrl+C 取消输出明确提示并返回退出码 130。
-- **协议升级为社区许可协议 v2.0**：主 `LICENSE` 与三个子包 `packages/*/LICENSE` 统一为 [SCALE Engine Community License v2.0](LICENSE)（PolyForm Perimeter 1.0.1 + 附加条款，英文正文为准）——发布的制品（npm 包、Release 整包、`dist/`、静态官网）任何用途免费含商用，源码商业使用须书面授权；四份 LICENSE 哈希一致，`package.json` 与三个子包的 `license` 字段改为 `SEE LICENSE IN LICENSE`。两份 README 与官网同步协议三行结构、协议徽章与 Star History；官网二维码/赞赏图新增点击放大灯箱与加载失败兜底。
-- **协议校验**：发版文档对 LICENSE 的校验按社区许可协议 v2.0 执行（原 MIT 说明作废；v2.0 之前取得的副本仍按 MIT 条款执行）。
-
 ### P0 第一公里修复 — 安装可信度（v0.59 阶段）
 
 - **P0-1 install 验收与 doctor env 依赖解析口径不一致**（真实安装烟测复现）：npx 安装时验收层
@@ -226,7 +184,49 @@
 - 相关发现（未处理，建议另开任务）：`src/shield/PolicyCompiler.ts patchClaudeSettings` 也向
   `.claude/settings.json` 写平铺 `{type, command}` hook 条目，Shield 子系统有独立测试面，本次不动。
 
-## 0.59.0 - 2026-12-15
+## 0.59.0 - 2026-12-16
+
+### GitHub Milestones 只读同步（2026-12-16）
+
+- **路线图只读镜像（`#milestoneSync`）**：官网 `#roadmap` 章节新增 GitHub Milestones 区块，页面打开时只 GET GitHub 公开 REST API（`/repos/hongmaple0820/scale-engine/milestones?state=all&per_page=100&sort=due_on&direction=asc`），不携带 token、不写回仓库、不伪造数据；展示 `[OPEN]` / `[CLOSED]` 文本状态标记、里程碑编号、截止日期、issue 关闭进度条（`role="progressbar"`）与 GitHub 直达链接。
+- **三态与失败隔离**：加载 / 空（仓库尚无公开 Milestone）/ 失败（离线、限流或被拦截）三态齐全，状态区使用 `aria-live="polite"`；同步失败或为空时上方本地路线图照常渲染，并提供 GitHub 里程碑页直达入口；`#milestoneRefresh` 可手动重新同步。
+- **门禁与测试**：`site-release-sync` 新增校验 `#milestoneSync` 区块、`#milestoneStatus` / `#milestoneList` / `#milestoneRefresh` / `#milestoneLink` 节点、状态区 `aria-live="polite"`、GitHub REST 端点与里程碑页链接、`renderMilestones` / `loadMilestones` / `bindMilestones` 加载链路，以及 15 个 `milestone*` i18n 键中英两侧齐全；补缺失区块、端点被删、i18n 键缺失等负向测试，并用 Playwright 路由拦截实测成功 / 空 / 失败三态与 390px 无溢出。
+- **路线图回写**：`visual-roadmap` 条目从 `ROADMAP.md` 与 `docs/releases.js` 的 Later 阶段移除（已完成项一律回写本更新日志），`lastUpdated` 更新为 2026-12-16。
+
+### 路线图筛选、版本三方门禁与 doctor 静态诊断（2026-12-16）
+
+- **官网路线图状态筛选**：`#roadmap` 新增「全部 / 进行中 / 已发布 / 计划中」按钮组（`aria-pressed` + 状态计数 `aria-live`），按 `docs/releases.js` 的 `status` 过滤并隐藏空阶段，无匹配时展示空态；中英双语与深浅主题一致，顶部新增筛选控件缺失门禁。
+- **版本三方一致性门禁**：`docs:health` / `site-release-sync` 要求 `package.json`、`docs/releases.js` 的 `current`、`CHANGELOG.md` 最新版本段（含日期）三方一致，缺失、倒序或日期漂移即失败。
+- **路线图双语一致性加固**：校验每条路线图条目的 zh/en 键树一致、标题与描述非空、`status` 仅允许 `active/released/planned`、ID 唯一，且中英标题都同步出现在 `ROADMAP.md`。
+- **doctor 本地静态检查**：`scale doctor` 的 Node 版本检查改为读取 `package.json` 的 `engines.node` 最低版本（`>=22.12.0`）并给出升级命令；原生绑定诊断显式输出当前 Node ABI，遇到 `NODE_MODULE_VERSION` 不匹配时给出 `npm rebuild better-sqlite3` 与 C++ 构建工具修复建议。
+- **测试**：docs-health 新增版本段缺失、日期漂移、路线图 zh/en 键不一致、标题未同步 ROADMAP.md、非法状态、筛选控件缺失 6 条负向断言；Doctor 与 EnvironmentDoctor 覆盖 `engines.node` 失败、ABI 不匹配消息，`interactiveBrand` 覆盖筛选控件可访问性标记。
+
+### 站内文档中心、在线留言与访问统计（2026-12-15）
+
+- **站内文档阅读器（`#doc/<slug>`）**：官网不再把 Markdown 与协议甩给 GitHub 页面展示。新增 [`scripts/docs/render-markdown.mjs`](scripts/docs/render-markdown.mjs)（零新增依赖，白名单清洗标签 / 去事件属性与 `javascript:`，改写站内 `#doc/<slug>` 链接、仓库根图片走 `raw.githubusercontent`）与 [`scripts/docs/build-pages.mjs`](scripts/docs/build-pages.mjs)（把教程 3 篇、指南 2 篇、`README.md`、`ROADMAP.md`、`CHANGELOG.md`、`LICENSE` 预渲染成 `docs/docs-manifest.js` + `docs/pages/<slug>.js`，带内容哈希并自动清理过期页面）。
+- **阅读器交互**：`docs/index.html` 新增 `#docViewer` 全屏阅读器（侧栏分组目录 9 篇、标题与源文件路径、GitHub 原文链接、关闭按钮）；`docs/site.js` 支持按需加载清单与页面、`#doc/<slug>` 深链直达、Esc / 点遮罩关闭并恢复原 hash、正文图片复用灯箱放大、代码块复制按钮；教程卡片、协议卡、路线图 / 更新日志按钮与页脚 LICENSE 全部改为站内打开。
+- **真实在线留言板（`#guestbook`）**：新增 `#guestbook` 章节并进顶部导航与页脚；同时聚合 GitHub（`hongmaple0820/scale-engine`）与 Gitee（`hongmaple/scale-engine`）两个仓库中标题前缀为 `[Guestbook]` 的真实 Issues，合并按时间倒序并为每条标注来源徽标与查看 issue 链接；GitHub Issues 列表接口 403 限流时自动回退到独立配额的 GitHub Search API；单源失败时另一源留言照常展示并单独提示失败来源，双源都失败才进入整体失败态并提供两站留言板直达入口；表单提供 GitHub / Gitee 发布仓库选择器——GitHub 打开预填标题与正文的 new-issue 页面，Gitee 如实说明需登录并先复制留言正文再打开新建 issue 页由用户粘贴提交（未登录访问 Gitee `/issues/new` 会被拦截，故不假装预填或已发布）；空内容校验聚焦、输入全部转义，不用 localStorage 伪造留言。
+- **官网品牌 logo 对齐**：顶部 logo 与 favicon 从占位三横线改为官方品牌图标 [`assets/brand/scale-engine-icon.svg`](assets/brand/scale-engine-icon.svg)（治理盾牌 + S 执行路径 + 轨道验证点），按品牌规范只做等比缩放、不改色；副本放在 `docs/assets/scale-engine-icon.svg` 随静态站发布，`site-release-sync` 校验官网副本与品牌源文件一致且页面确实引用官方图标。
+- **官网浏览量统计（Vercount）**：页脚新增「站点脉搏」条，展示本页浏览（`vercount_value_page_pv`）、全站访问（`vercount_value_site_pv`）与访客数（`vercount_value_site_uv`）；`docs/site.js` 异步加载 `events.vercount.one/js`，失败回退 `cn.vercount.one/js`，两端都不可达时保留 `—` 并双语标注不可用、不残留 Loading，不阻塞留言板与文档阅读器。
+- **门禁与测试**：[`scripts/release/check-site-sync.mjs`](scripts/release/check-site-sync.mjs) 新增校验 `#guestbook` 章节、站内文档清单 / 页面与仓库源文件一致（过期或缺失即失败）、残留过期页面、`#doc/<slug>` 与 `data-open-doc` 指向合法 slug、`LEARN_DOCS` 的 slug 在清单中、阅读器 / 留言板 / 浏览量条所需 DOM id、Vercount 主备端点、留言板多仓库端点（GitHub 列表、GitHub Search 回退、Gitee API、Gitee 新建 issue）与仓库选择器 `name="gbTarget"`、官网品牌图标与 `assets/brand` 源文件一致且页面引用，以及 `docs/index.html` 中所有 `data-i18n*` 引用键必须存在（顺手补齐缺失的 `authorTitle`）；`package.json` 新增 `docs:pages` 并接入 `build` 链；`tests/workflow/docsHealth.test.ts` 增至 21 条测试（新增留言板章节缺失、文档页过期、深链指向清单外 slug、清单缺失、浏览量计数节点缺失、Vercount 主备端点缺失、Gitee 留言端点缺失、GitHub Search 回退端点缺失、仓库选择器缺失、占位 logo / 未引用官方图标、品牌图标副本过时 11 条负向断言）；Playwright 实测 44 项（计数成功 / 回退 / 双失败降级 / 留言表单预填 / 语言切换 / 28 组合无溢出）。
+- **开源规范**：`open-source-upgrade-prompt.md` 升 v1.3 并新增 R10「站内文档中心、在线留言与访问统计」（站内预览、白名单清洗、预渲染同源校验、真实留言不造假、三态降级、Vercount 真实计数与失败降级、DOM / i18n 契约）与验收清单。
+
+### 文档准确性与发版同步（2026-12-15）
+
+- **官网成为发版硬门禁**：新增 [`scripts/release/check-site-sync.mjs`](scripts/release/check-site-sync.mjs)，校验 `docs/releases.js` 的版本与 `package.json` 一致、changelog 含当前版本、中英键集合相等、导航锚点与 JS 依赖的 DOM id 齐全、图片资源存在；同时挂到 `docs:health` 与构建期 `generate-release-manifest.mjs`，不只是本地测试断言；补 5 个负向测试守护版本漂移、断链锚点、未注册命令与过时 Node 要求。
+- **文档命令契约校验**：`docs:health` 新增 `cli-command-contract`，从 `src/api/cli.ts` 提取注册命令，检查教程代码块里的 `scale <command>` 与 Node 版本表述是否漂移。修复 `scale evolution stats` / `scale serve` / `scale verify-task` / `scale create --level` / `scale config profile standard` / `cortex evolve --project` 等文档误写，统一 Node 要求为 22.12+。
+- **官网细节校正**：更新日志的「当前版本」标记改为按版本号匹配（原来误标在 Unreleased 上）；导航 Overview 从 `#top` 改为 `#overview`。
+- **图示补充**：新增 [工作闭环图](docs/assets/workflow-loop.svg) 并在快速开始中引用，用随源码走的 SVG 说明 define → plan → build → verify → review → ship 与证据回流。
+- **发版格式修复**：`CHANGELOG.md` 当前版本标题统一为 `## 0.59.0 - 2026-12-16`（满足 `## 0.59.0 - YYYY-MM-DD` 契约），与发版脚本的 release notes 提取格式一致；验证 `awk` 能产出非空说明。
+
+### 发布面升级 — 官网路线图与交互式 CLI（2026-12-15）
+
+- **官网新增路线图与更新日志**：仓库根新增 `ROADMAP.md`（Now / Next / Later 中英双语）并修复 `CHANGELOG.md` 指向它的断链；静态官网（零构建 `docs/index.html` + `site.css` + `site.js`）新增 `#roadmap` 与 `#changelog` 章节并进入顶部导航，版本、路线图与日志数据集中在 `docs/releases.js` 单一数据源，当前版本通过 `[data-version]` 与 `package.json` 绑定，支持中英双语与深浅主题。
+- **官网扩充教程 / FAQ / 核心能力**：能力区块从 3 张扩到 9 张，覆盖交付工作流、门禁验证、AI OS、三引擎、记忆上下文、多 Agent 与跨仓库、Studio 插件；新增 `#learn`（3 步快速上手 + 6 个指向真实 `docs/` 的入口卡）与 `#faq`（8 个 `<details>` 折叠双语问答），均进顶部导航、章节编号顺延至 01–07；顶部导航窄屏改为换行横滚，不再隐藏。
+- **交互式安装 / 更新 / 卸载统一品牌体验**：无参数入口新增交互中心（`interactiveHub`），与 `install` / `update` / `uninstall` 共享品牌横幅（版本、一句话价值、作者「鸿枫 / hongmaple」、作者官网、项目官网、协议）、编号步骤与默认项标记；安装给出计划摘要与结果总结，更新先展示「当前版本 → 最新版本」，卸载预览清单、默认保留个人记忆数据且清除需二次确认。
+- **非交互契约与可访问性**：非 TTY / `--yes` / `--json` 下 stdout 保持可直接 `JSON.parse` 的纯 JSON，提示与进度只在 TTY 分支输出；`NO_COLOR` 生效，无颜色时用 `[x]` / `>` / `✓` / `!` 表达状态；Ctrl+C 取消输出明确提示并返回退出码 130。
+- **协议升级为社区许可协议 v2.0**：主 `LICENSE` 与三个子包 `packages/*/LICENSE` 统一为 [SCALE Engine Community License v2.0](LICENSE)（PolyForm Perimeter 1.0.1 + 附加条款，英文正文为准）——发布的制品（npm 包、Release 整包、`dist/`、静态官网）任何用途免费含商用，源码商业使用须书面授权；四份 LICENSE 哈希一致，`package.json` 与三个子包的 `license` 字段改为 `SEE LICENSE IN LICENSE`；`@hongmaple0820/dsh-scale` 升至 `0.1.3` 以同步发布 Community License v2.0 元数据，`scripts/release/build-platform-plugins.mjs` 中 10 平台离线插件 ZIP（含 `opencode` / `magpie`）统一对齐 `SEE LICENSE IN LICENSE`。两份 README 与官网同步协议三行结构、协议徽章与 Star History；官网二维码/赞赏图新增点击放大灯箱与加载失败兜底。
+- **协议校验**：发版文档对 LICENSE 的校验按社区许可协议 v2.0 执行（原 MIT 说明作废；v2.0 之前取得的副本仍按 MIT 条款执行）。
 
 ### Added
 - **Unified SCALE Studio v6 & SEP-1865 MCP App**: 交付单文件 Preact Studio v6（`dashboard/mcp-app`）与多宿主原生插件包（`build-mcp-app.mjs` / `build-plugin-bundles.mjs`）、6 步引导与多 IM 扫码接入、多工作区隔离、Command Center 自愈接口（`StandardsControlPlane`）、四轨内容创作提示词套件（`content-*`）与无 Mock E2E（`npm run test:e2e`）。
