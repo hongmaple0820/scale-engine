@@ -81,13 +81,14 @@ describe('registerScaleCommands', () => {
 
   it('handler settles success with command echo and output', async () => {
     const { commands, registered } = makeCommands()
-    registerScaleCommands({ commands }, { projectDir: 'E:/project/scale-engine' })
-    const handler = registered.find(r => r.name === 'scale-doctor-env')!.handler
-    // Runs the real scale CLI (node cold boot ~5–15s) — integration-flavored on purpose
+    registerScaleCommands({ commands }, { projectDir: process.cwd() })
+    const handler = registered.find(r => r.name === 'scale-shield-status')!.handler
+    // Runs the real scale CLI (node cold boot) without probing 14 external CLIs
     const result = await handler()
     expect(['success', 'error']).toContain(result.kind)
+    expect(result.text).toContain('$ scale shield status')
     // even an error result must be inside the contract with non-empty text
-    if (result.kind === 'error') expect(result.text.trim().length).toBeGreaterThan(0)
+    expect(result.text.trim().length).toBeGreaterThan(0)
   }, 60_000)
 })
 

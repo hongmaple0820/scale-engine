@@ -1,19 +1,25 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { SENSITIVE_LOG_PATHS, resolveLogLevel } from '../../src/core/logger.js'
+import { SENSITIVE_LOG_PATHS, resolveLogLevel, shouldUsePrettyTransport } from '../../src/core/logger.js'
 
 const originalLogLevel = process.env.SCALE_LOG_LEVEL
 const originalNodeEnv = process.env.NODE_ENV
 const originalVitest = process.env.VITEST
+const originalCi = process.env.CI
+const originalLogPlain = process.env.SCALE_LOG_PLAIN
+const originalStandaloneBundle = process.env.SCALE_STANDALONE_BUNDLE
+
+function restoreEnvVar(key: string, value: string | undefined): void {
+  if (value === undefined) delete process.env[key]
+  else process.env[key] = value
+}
 
 afterEach(() => {
-  if (originalLogLevel === undefined) delete process.env.SCALE_LOG_LEVEL
-  else process.env.SCALE_LOG_LEVEL = originalLogLevel
-
-  if (originalNodeEnv === undefined) delete process.env.NODE_ENV
-  else process.env.NODE_ENV = originalNodeEnv
-
-  if (originalVitest === undefined) delete process.env.VITEST
-  else process.env.VITEST = originalVitest
+  restoreEnvVar('SCALE_LOG_LEVEL', originalLogLevel)
+  restoreEnvVar('NODE_ENV', originalNodeEnv)
+  restoreEnvVar('VITEST', originalVitest)
+  restoreEnvVar('CI', originalCi)
+  restoreEnvVar('SCALE_LOG_PLAIN', originalLogPlain)
+  restoreEnvVar('SCALE_STANDALONE_BUNDLE', originalStandaloneBundle)
 })
 
 describe('logger', () => {
@@ -47,5 +53,40 @@ describe('logger', () => {
       '*.headers.cookie',
       'privateKey',
     ]))
+  })
+
+  it('disables pino-pretty worker transport in tests, silent mode, CI, production, and plain flags', () => {
+    delete process.env.SCALE_LOG_LEVEL
+    delete process.env.NODE_ENV
+    delete process.env.VITEST
+    delete process.env.CI
+    delete process.env.SCALE_LOG_PLAIN
+    delete process.env.SCALE_STANDALONE_BUNDLE
+
+    expect(shouldUsePrettyTransport('warn')).toBe(true)
+    expect(shouldUsePrettyTransport('silent')).toBe(false)
+
+    process.env.VITEST = 'true'
+    process.env.SCALE_LOG_LEVEL = 'debug'
+    expect(shouldUsePrettyTransport('debug')).toBe(false)
+
+    delete process.env.VITEST
+    process.env.NODE_ENV = 'test'
+    expect(shouldUsePrettyTransport('debug')).toBe(false)
+
+    process.env.NODE_ENV = 'production'
+    expect(shouldUsePrettyTransport('warn')).toBe(false)
+
+    delete process.env.NODE_ENV
+    process.env.CI = 'true'
+    expect(shouldUsePrettyTransport('warn')).toBe(false)
+
+    delete process.env.CI
+    process.env.SCALE_LOG_PLAIN = '1'
+    expect(shouldUsePrettyTransport('warn')).toBe(false)
+
+    delete process.env.SCALE_LOG_PLAIN
+    process.env.SCALE_STANDALONE_BUNDLE = '1'
+    expect(shouldUsePrettyTransport('warn')).toBe(false)
   })
 })

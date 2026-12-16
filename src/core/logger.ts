@@ -35,14 +35,21 @@ export function resolveLogLevel(): string {
   return 'warn'
 }
 
-const usePrettyTransport =
-  process.env.NODE_ENV !== 'production'
-  && process.env.SCALE_STANDALONE_BUNDLE !== '1'
-  && process.env.SCALE_LOG_PLAIN !== '1'
+export function shouldUsePrettyTransport(level: string = resolveLogLevel()): boolean {
+  if (level === 'silent') return false
+  if (process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'test') return false
+  if (process.env.VITEST) return false
+  if (process.env.CI && process.env.CI !== '0' && process.env.CI !== 'false') return false
+  if (process.env.SCALE_STANDALONE_BUNDLE === '1' || process.env.SCALE_LOG_PLAIN === '1') return false
+  return true
+}
+
+const resolvedLogLevel = resolveLogLevel()
+const usePrettyTransport = shouldUsePrettyTransport(resolvedLogLevel)
 
 export const logger = pino(
   {
-    level: resolveLogLevel(),
+    level: resolvedLogLevel,
     redact: {
       paths: SENSITIVE_LOG_PATHS,
       censor: '[REDACTED]',
