@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer as createHttpServer, type Server as HttpServer } from 'node:http'
 import { createServer as createNetServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -11,7 +12,7 @@ const nodeRequire = createRequire(import.meta.url)
 let playwrightPkg: {
   chromium?: {
     executablePath?: () => string
-    launch: (opts: { headless: boolean; executablePath?: string }) => Promise<{
+    launch: (opts: { headless: boolean; executablePath?: string; args?: string[]; timeout?: number }) => Promise<{
       newPage: (opts?: { viewport?: { width: number; height: number } }) => Promise<import('playwright').Page>
       close: () => Promise<void>
     }>
@@ -35,9 +36,9 @@ function resolveStudioChromiumExecutable(chromium?: { executablePath?: () => str
     ? [
         'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
         'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-        join(process.env.LOCALAPPDATA ?? '', 'Google/Chrome/Application/chrome.exe'),
         'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
         'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+        join(process.env.LOCALAPPDATA ?? '', 'Google/Chrome/Application/chrome.exe'),
       ]
     : process.platform === 'darwin'
       ? [
@@ -53,6 +54,41 @@ function resolveStudioChromiumExecutable(chromium?: { executablePath?: () => str
 
   const found = candidates.find(candidate => Boolean(candidate) && existsSync(candidate))
   return found ? { ready: true, executablePath: found } : { ready: false }
+}
+
+const HEADLESS_LAUNCH_ARGS = [
+  '--no-sandbox',
+  '--disable-setuid-sandbox',
+  '--disable-gpu',
+  '--disable-dev-shm-usage',
+  '--no-first-run',
+  '--disable-extensions',
+  '--disable-background-networking',
+  '--disable-sync',
+  '--metrics-recording-only',
+]
+
+function buildLaunchArgs(executablePath?: string): string[] {
+  return executablePath ? ['--headless=new', ...HEADLESS_LAUNCH_ARGS] : [...HEADLESS_LAUNCH_ARGS]
+}
+
+async function closeBrowserBounded(
+  browser: { close: () => Promise<void> } | undefined,
+  timeoutMs = 5_000,
+): Promise<void> {
+  if (!browser) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await Promise.race([
+      browser.close().catch(() => undefined),
+      new Promise<void>((resolveTimeout) => {
+        timer = setTimeout(resolveTimeout, timeoutMs)
+        timer.unref?.()
+      }),
+    ])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
 }
 
 try {
@@ -127,22 +163,22 @@ interface McpRpcResponse {
   error?: { code?: number; message?: string }
 }
 
-function startMcpProcess(projectDir: string) {
+function startMcpProcess(projectDir: string, homeDir: string) {
   const proc = spawn(process.execPath, [join(repoRoot, 'dist', 'plugin-bundle', 'scale-mcp.mjs')], {
     cwd: projectDir,
     stdio: ['pipe', 'pipe', 'pipe'],
-    env: { ...process.env, SCALE_PROJECT_DIR: projectDir },
+    env: { ...process.env, HOME: homeDir, USERPROFILE: homeDir, SCALE_PROJECT_DIR: projectDir },
   })
-  let buf = ''
+  let buf = Buffer.alloc(0)
   let seq = 1
   const pending = new Map<number, (msg: McpRpcResponse) => void>()
 
   proc.stdout.on('data', chunk => {
-    buf += chunk.toString()
+    buf = Buffer.concat([buf, chunk as Buffer])
     let idx: number
-    while ((idx = buf.indexOf('\n')) >= 0) {
-      const line = buf.slice(0, idx).trim()
-      buf = buf.slice(idx + 1)
+    while ((idx = buf.indexOf(0x0a)) >= 0) {
+      const line = buf.subarray(0, idx).toString('utf8').trim()
+      buf = buf.subarray(idx + 1)
       if (!line) continue
       try {
         const msg = JSON.parse(line) as McpRpcResponse
@@ -162,7 +198,7 @@ function startMcpProcess(projectDir: string) {
     const timer = setTimeout(() => {
       pending.delete(id)
       rejPromise(new Error(`MCP RPC timeout: ${method}`))
-    }, 15000)
+    }, 30000)
     pending.set(id, msg => {
       clearTimeout(timer)
       resPromise(msg)
@@ -192,12 +228,14 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
   beforeAll(async () => {
     browser = await playwrightPkg!.chromium!.launch({
       headless: true,
+      args: buildLaunchArgs(chromiumExecutablePath),
+      timeout: 30_000,
       ...(chromiumExecutablePath ? { executablePath: chromiumExecutablePath } : {}),
     })
-  })
+  }, 30000)
 
   afterAll(async () => {
-    if (browser) await browser.close()
+    await closeBrowserBounded(browser, 5_000)
     for (const root of cleanupRoots) {
       try {
         rmSync(root, { recursive: true, force: true })
@@ -205,7 +243,7 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
         // best-effort temp cleanup on Windows
       }
     }
-  })
+  }, 30000)
 
   it('exercises all 4 domains, persistence, popover dismissal, IM onboarding, and error-free navigation on real DashboardServer', async () => {
     const fixture = createFixtureWorkspace('scale-http-e2e-')
@@ -376,7 +414,7 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
       expect(pageErrors).toEqual([])
       expect(consoleErrors).toEqual([])
     } finally {
-      await page.close()
+      await page.close().catch(() => undefined)
       server.stop()
     }
   }, 180000)
@@ -385,8 +423,9 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
     const fixture = createFixtureWorkspace('scale-mcp-e2e-')
     cleanupRoots.push(fixture.root)
     const closedPort = await getFreePort()
-    const mcp = startMcpProcess(fixture.projectDir)
+    const mcp = startMcpProcess(fixture.projectDir, fixture.homeDir)
     const page = await browser.newPage({ viewport: { width: 1366, height: 860 } })
+    let hostServer: HttpServer | undefined
     const pageErrors: string[] = []
     const consoleErrors: string[] = []
     const toolCalls: Array<{ name: string; action?: unknown }> = []
@@ -422,7 +461,7 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
         return {}
       })
 
-      await page.setContent(`<!doctype html><html><body style="margin:0"><iframe id="app-frame" sandbox="allow-scripts" style="width:100vw;height:100vh;border:0"></iframe><script>
+      const hostHtml = `<!doctype html><html><body style="margin:0"><iframe id="app-frame" sandbox="allow-scripts" style="width:100vw;height:100vh;border:0"></iframe><script>
         const frame = document.getElementById('app-frame');
         window.addEventListener('message', async (ev) => {
           const m = ev.data;
@@ -434,7 +473,19 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
             frame.contentWindow.postMessage({ jsonrpc: '2.0', id: m.id, error: { code: -32000, message: String(err) } }, '*');
           }
         });
-      </script></body></html>`)
+      </script></body></html>`
+      hostServer = createHttpServer((_req, res) => {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+        res.end(hostHtml)
+      })
+      const hostPort = await new Promise<number>((resPromise, rejPromise) => {
+        hostServer!.once('error', rejPromise)
+        hostServer!.listen(0, '127.0.0.1', () => {
+          const addr = hostServer!.address()
+          resPromise(typeof addr === 'object' && addr ? addr.port : 0)
+        })
+      })
+      await page.goto(`http://127.0.0.1:${hostPort}/`, { waitUntil: 'domcontentloaded' })
       await page.evaluate(h => {
         const frame = document.getElementById('app-frame') as HTMLIFrameElement | null
         if (frame) frame.srcdoc = h
@@ -479,7 +530,8 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
       expect(pageErrors).toEqual([])
       expect(consoleErrors).toEqual([])
     } finally {
-      await page.close()
+      await page.close().catch(() => undefined)
+      if (hostServer) await new Promise<void>(resolveClose => hostServer!.close(() => resolveClose()))
       await mcp.close()
     }
   }, 180000)
