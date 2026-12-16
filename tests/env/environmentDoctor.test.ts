@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inspectAstGuardrailRuntime, inspectEnvironment, probeNativeModule } from '../../src/env/EnvironmentDoctor.js'
+import { inspectAstGuardrailRuntime, inspectBetterSqlite3Runtime, inspectEnvironment, probeNativeModule } from '../../src/env/EnvironmentDoctor.js'
 
 describe('inspectEnvironment', () => {
   it('treats recall-ready gbrain doctor output as healthy even when optional checks fail', () => {
@@ -256,6 +256,28 @@ describe('inspectEnvironment', () => {
     expect(report.recommendations).toEqual(expect.arrayContaining([
       expect.stringContaining('npm rebuild better-sqlite3'),
     ]))
+  })
+})
+
+describe('inspectBetterSqlite3Runtime', () => {
+  it('reports the current Node ABI and rebuild guidance on NODE_MODULE_VERSION mismatch', () => {
+    const check = inspectBetterSqlite3Runtime({
+      nodeVersion: 'v24.14.0',
+      currentPlatform: 'win32',
+      currentArch: 'x64',
+      nodeAbi: '137',
+      nativeModuleProbe: () => ({
+        ok: false,
+        error: 'The module was compiled against a different Node.js version using NODE_MODULE_VERSION 127.',
+      }),
+    })
+
+    expect(check.status).toBe('fail')
+    expect(check.reason).toContain('ABI mismatch')
+    expect(check.reason).toContain('NODE_MODULE_VERSION 127')
+    expect(check.reason).toContain('ABI 137')
+    expect(check.installHint).toContain('Node 22 LTS')
+    expect(check.installHint).toContain('npm rebuild better-sqlite3')
   })
 })
 

@@ -80,7 +80,7 @@ export interface NativeModuleProbeResult {
 }
 
 const require = createRequire(import.meta.url)
-const ARTIFACT_STORE_RUNTIME_FIX = 'Use a SCALE-verified Node runtime for this release (Node 22 LTS or newer), or install Windows C++ Build Tools and run `npm rebuild better-sqlite3`.'
+const ARTIFACT_STORE_RUNTIME_FIX = 'Use a SCALE-verified Node runtime for this release (Node 22 LTS / >=22.12.0 or newer) so the native binding matches the current ABI, or install C++ Build Tools (Windows: Visual Studio C++ Build Tools; macOS: Xcode Command Line Tools) and run `npm rebuild better-sqlite3`.'
 
 interface CommandCandidate {
   command: string
@@ -405,14 +405,16 @@ export function inspectBetterSqlite3Runtime(input: {
   nodeVersion?: string
   currentPlatform?: NodeJS.Platform
   currentArch?: string
+  nodeAbi?: string
   nativeModuleProbe?: (moduleName: string) => NativeModuleProbeResult
 } = {}): EnvironmentCommandCheck {
   const currentNodeVersion = input.nodeVersion ?? process.version
   const currentPlatform = input.currentPlatform ?? platform()
   const currentArch = input.currentArch ?? arch()
+  const currentAbi = input.nodeAbi ?? process.versions.modules
   const probe = (input.nativeModuleProbe ?? defaultNativeModuleProbe)('better-sqlite3')
   const parsed = parseSemver(currentNodeVersion)
-  const nodeDescription = `Node.js ${currentNodeVersion} on ${currentPlatform}/${currentArch}`
+  const nodeDescription = `Node.js ${currentNodeVersion} (ABI ${currentAbi}) on ${currentPlatform}/${currentArch}`
 
   if (probe.ok) {
     return {
@@ -429,10 +431,15 @@ export function inspectBetterSqlite3Runtime(input: {
     }
   }
 
+  const compiledAbi = /NODE_MODULE_VERSION\s+(\d+)/i.exec(probe.error ?? '')?.[1]
+  const abiMismatch = Boolean(compiledAbi && compiledAbi !== currentAbi)
   const likelyPrebuildGap = currentPlatform === 'win32' && parsed && parsed.major >= 24
-  const reason = likelyPrebuildGap
-    ? `better-sqlite3 native binding cannot load under ${nodeDescription}; current SCALE packages may need a prebuilt binary or local C++ rebuild for this Node ABI. ${summarizeNativeError(probe.error)}`
-    : `better-sqlite3 native binding cannot load under ${nodeDescription}. ${summarizeNativeError(probe.error)}`
+  const mismatchReason = abiMismatch
+    ? `better-sqlite3 native binding ABI mismatch under ${nodeDescription}: the module was compiled for NODE_MODULE_VERSION ${compiledAbi}, while the current Node runtime uses ABI ${currentAbi}. Run \`npm rebuild better-sqlite3\` or reinstall the matching prebuilt binary. ${summarizeNativeError(probe.error)}`
+    : null
+  const reason = mismatchReason ?? (likelyPrebuildGap
+    ? `better-sqlite3 native binding cannot load under ${nodeDescription}; current SCALE packages may need a prebuilt binary or local C++ rebuild for this Node ABI (ABI ${currentAbi}). ${summarizeNativeError(probe.error)}`
+    : `better-sqlite3 native binding cannot load under ${nodeDescription}. ${summarizeNativeError(probe.error)}`)
 
   return {
     id: 'better-sqlite3-native',

@@ -151,12 +151,50 @@ describe('Doctor', () => {
     expect(kdCheck?.message).toContain('>200')
   })
 
-  it('checks Node.js version', async () => {
+  it('checks Node.js version against package engines requirement', async () => {
     const doc = new Doctor(TMP)
     const report = await doc.diagnose()
     const nodeCheck = report.checks.find((c) => c.name === 'Node.js version')
     expect(nodeCheck?.status).toBe('ok')
     expect(nodeCheck?.message).toMatch(/^v\d+/)
+    expect(nodeCheck?.message).toContain('>=22.12.0')
+  })
+
+  it('fails Node.js version below engines.node minimum with an actionable upgrade hint', async () => {
+    const adapter = new ClaudeCodeAdapter()
+    await adapter.init({ projectDir: TMP })
+    const doc = new Doctor(TMP, '.scale', { nodeVersionImpl: () => 'v22.0.0' })
+    const report = await doc.diagnose()
+    const nodeCheck = report.checks.find((c) => c.name === 'Node.js version')
+    expect(nodeCheck).toMatchObject({ status: 'fail' })
+    expect(nodeCheck?.message).toContain('v22.0.0')
+    expect(nodeCheck?.message).toContain('below required >=22.12.0')
+    expect(nodeCheck?.fix).toContain('22.12.0')
+    expect(nodeCheck?.fix).toContain('scale doctor')
+    expect(report.overall).toBe('broken')
+  })
+
+  it('surfaces native binding ABI mismatch with rebuild guidance', async () => {
+    const adapter = new ClaudeCodeAdapter()
+    await adapter.init({ projectDir: TMP })
+    const doc = new Doctor(TMP, '.scale', {
+      inspectBetterSqlite3RuntimeImpl: () => ({
+        id: 'better-sqlite3-native',
+        label: 'better-sqlite3 native binding',
+        category: 'runtime',
+        status: 'fail',
+        required: true,
+        candidates: ['better-sqlite3'],
+        reason: 'better-sqlite3 native binding ABI mismatch under Node.js v24.14.0 (ABI 137): the module was compiled for NODE_MODULE_VERSION 127',
+        installHint: 'Run `npm rebuild better-sqlite3` for the current Node ABI.',
+        requiredFor: ['artifact store'],
+      }),
+    })
+    const report = await doc.diagnose()
+    const nativeCheck = report.checks.find((c) => c.name === 'Artifact store native runtime')
+    expect(nativeCheck).toMatchObject({ status: 'fail' })
+    expect(nativeCheck?.message).toContain('ABI mismatch')
+    expect(nativeCheck?.fix).toContain('npm rebuild better-sqlite3')
   })
 
   it('formatReport produces readable output', async () => {

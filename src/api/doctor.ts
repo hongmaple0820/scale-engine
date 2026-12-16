@@ -4,7 +4,8 @@
 
 import { existsSync, readdirSync, statSync, readFileSync } from 'node:fs'
 import { getBootstrapPlanForProfile, getProfile, type ProfileBootstrapPlan } from '../config/profiles.js'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { execSync } from 'node:child_process'
 import { computeGovernanceDrift } from '../workflow/GovernanceLock.js'
 import { workflowDocsRoot } from '../surface/ScaleSurface.js'
@@ -52,6 +53,41 @@ interface DoctorDeps {
   inspectCodeIntelligenceImpl?: typeof inspectCodeIntelligence
   inspectMemoryProvidersImpl?: typeof inspectMemoryProviders
   inspectToolCapabilitiesImpl?: typeof inspectToolCapabilities
+  inspectBetterSqlite3RuntimeImpl?: typeof inspectBetterSqlite3Runtime
+  nodeVersionImpl?: () => string
+  nodeRequirementImpl?: () => string
+}
+
+const SCALE_PACKAGE_JSON = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'package.json')
+
+function readNodeRequirement(): string {
+  try {
+    const pkg = JSON.parse(readFileSync(SCALE_PACKAGE_JSON, 'utf8')) as { engines?: { node?: string } }
+    const requirement = String(pkg?.engines?.node ?? '').trim()
+    if (requirement) return requirement
+  } catch {
+    // Fall back to the minimum supported release when package metadata is unavailable.
+  }
+  return '>=22.12.0'
+}
+
+function parseMinimumNodeVersion(range: string): [number, number, number] | null {
+  const match = /(?:^|[^\d])(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(range)
+  if (!match) return null
+  return [Number(match[1]), Number(match[2] ?? 0), Number(match[3] ?? 0)]
+}
+
+function parseNodeVersion(value: string): [number, number, number] | null {
+  const match = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(value.trim())
+  if (!match) return null
+  return [Number(match[1]), Number(match[2] ?? 0), Number(match[3] ?? 0)]
+}
+
+function isBelowNodeVersion(current: [number, number, number], minimum: [number, number, number]): boolean {
+  for (let index = 0; index < 3; index += 1) {
+    if (current[index] !== minimum[index]) return current[index] < minimum[index]
+  }
+  return false
 }
 
 export class Doctor {
@@ -348,16 +384,32 @@ export class Doctor {
   }
 
   private checkNodeVersion(): DiagnosticResult {
-    const version = process.version
-    const major = parseInt(version.slice(1).split('.')[0])
-    if (major < 22) {
-      return { name: 'Node.js version', status: 'fail', message: `${version} — requires >=22`, fix: 'Upgrade Node.js to v22+' }
+    const version = this.deps.nodeVersionImpl?.() ?? process.version
+    const requirement = this.deps.nodeRequirementImpl?.() ?? readNodeRequirement()
+    const current = parseNodeVersion(version)
+    const minimum = parseMinimumNodeVersion(requirement)
+    if (!current || !minimum) {
+      return {
+        name: 'Node.js version',
+        status: 'warn',
+        message: `${version} — could not compare with required ${requirement}`,
+        fix: `Use a Node.js version satisfying ${requirement}`,
+      }
     }
-    return { name: 'Node.js version', status: 'ok', message: version }
+    if (isBelowNodeVersion(current, minimum)) {
+      return {
+        name: 'Node.js version',
+        status: 'fail',
+        message: `${version} — below required ${requirement}`,
+        fix: `Upgrade Node.js to ${requirement} (for example: nvm install ${minimum[0]} && nvm use ${minimum[0]}), then rerun: scale doctor`,
+      }
+    }
+    return { name: 'Node.js version', status: 'ok', message: `${version} (satisfies ${requirement})` }
   }
 
   private checkArtifactStoreNativeRuntime(): DiagnosticResult {
-    const check = inspectBetterSqlite3Runtime()
+    const inspect = this.deps.inspectBetterSqlite3RuntimeImpl ?? inspectBetterSqlite3Runtime
+    const check = inspect()
     return {
       name: 'Artifact store native runtime',
       status: check.status === 'fail' || check.status === 'missing'
