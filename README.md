@@ -172,6 +172,8 @@ make setup-smoke
 scale doctor env --json
 ```
 
+`scale doctor --json` 会按 `package.json` 的 `engines.node` 校验 Node 版本最低要求并给出升级命令；原生绑定加载失败时会显式输出当前 Node ABI，遇到 `NODE_MODULE_VERSION` 不匹配时提示 `npm rebuild better-sqlite3` 与构建工具修复路径。官网更新路线图支持按状态（全部 / 进行中 / 已发布 / 计划中）筛选，并通过 GitHub 公开 REST API 只读同步仓库 Milestones（无需 token、不写回，失败时不影响本地路线图）。
+
 ## 适合谁
 
 - 正在用 Codex、Claude Code、Cursor、Gemini CLI、OpenCode、Aider 等 Agent 写真实项目的团队。

@@ -116,6 +116,43 @@ describe('website roadmap data source (R6)', () => {
     expect(roadmap).toContain('Next')
     expect(readFileSync(resolve(root, 'CHANGELOG.md'), 'utf8')).toContain('ROADMAP.md')
   })
+
+  it('exposes accessible roadmap status filters wired to the render pass', () => {
+    const html = readFileSync(resolve(root, 'docs/index.html'), 'utf8')
+    const siteJs = readFileSync(resolve(root, 'docs/site.js'), 'utf8')
+    expect(html).toContain('id="roadmapFilters"')
+    expect(html).toContain('role="group"')
+    expect(html).toContain('id="roadmapFilterStatus"')
+    expect(html).toContain('aria-live="polite"')
+    for (const filter of ['all', 'active', 'released', 'planned']) {
+      expect(html).toContain(`data-rm-filter="${filter}"`)
+    }
+    expect(siteJs).toContain("roadmapFilter = 'all'")
+    expect(siteJs).toContain('bindRoadmapFilter()')
+    expect(siteJs).toContain('syncRoadmapFilterControls()')
+  })
+
+  it('mirrors GitHub Milestones read-only with accessible loading / empty / failure states', () => {
+    const html = readFileSync(resolve(root, 'docs/index.html'), 'utf8')
+    const siteJs = readFileSync(resolve(root, 'docs/site.js'), 'utf8')
+    expect(html).toContain('id="milestoneSync"')
+    expect(html).toContain('id="milestoneStatus"')
+    expect(html).toContain('id="milestoneList"')
+    expect(html).toContain('id="milestoneRefresh"')
+    expect(html).toMatch(/<[a-z][^>]*\bid="milestoneStatus"[^>]*\baria-live="polite"/i)
+    expect(html).toContain('https://github.com/hongmaple0820/scale-engine/milestones')
+    expect(siteJs).toContain('https://api.github.com/repos/hongmaple0820/scale-engine/milestones?state=all&per_page=100&sort=due_on&direction=asc')
+    for (const marker of ['function normalizeMilestone(', 'function renderMilestones(', 'function loadMilestones(', 'function bindMilestones(', 'loadMilestones()', 'renderMilestones()']) {
+      expect(siteJs).toContain(marker)
+    }
+    for (const key of ['milestoneLoading', 'milestoneEmpty', 'milestoneFailed', 'milestoneProgress']) {
+      expect(siteJs).toContain(`${key}:`)
+    }
+    // 只读契约：里程碑代码不得携带写入方法或 token 请求头。
+    const milestoneBlock = siteJs.slice(siteJs.indexOf('var MS_GITHUB_API'), siteJs.indexOf('function renderChangelog('))
+    expect(milestoneBlock).not.toMatch(/method:\s*['"](POST|PUT|PATCH|DELETE)['"]/i)
+    expect(milestoneBlock).not.toMatch(/Authorization/i)
+  })
 })
 
 describe('interactive uninstall (R7)', () => {

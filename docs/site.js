@@ -71,7 +71,24 @@
       roadmapNote: 'Source of truth: ROADMAP.md in the repository · Completed items are always written back to CHANGELOG.md.',
       phaseNow: 'NOW · 正在进行', phaseNext: 'NEXT · 下一步', phaseLater: 'LATER · 远期',
       statusActive: '[WIP] In progress', statusReleased: '[DONE] Shipped', statusPlanned: '[PLAN] Planned',
+      roadmapFilterLabel: 'Filter roadmap by status',
+      roadmapFilterAll: 'All', roadmapFilterActive: 'In progress', roadmapFilterReleased: 'Shipped', roadmapFilterPlanned: 'Planned',
+      roadmapFilterEmpty: 'No roadmap items match this status.',
+      roadmapFilterCount: 'Showing {shown} of {total} roadmap items',
       roadmapEmpty: 'Roadmap data is not loaded. Open docs/releases.js.',
+      milestoneTitle: 'GitHub Milestones · read-only mirror',
+      milestoneDesc: 'Read live from the public GitHub REST API on page load — no token, no writes. If the API is rate-limited or unreachable, the local roadmap above stays authoritative and a direct link is shown.',
+      milestoneLink: 'All milestones on GitHub ↗',
+      milestoneRefresh: 'Refresh',
+      milestoneLoading: 'Syncing milestones from GitHub…',
+      milestoneSynced: 'Synced {count} milestone(s) from GitHub · {time}',
+      milestoneEmpty: 'No public milestones in the repository yet. Create one on GitHub and refresh to mirror it here.',
+      milestoneFailed: 'Could not load GitHub Milestones (offline, rate-limited or blocked). Open them directly on GitHub instead.',
+      milestoneOpen: 'OPEN', milestoneClosed: 'CLOSED',
+      milestoneDue: 'Due {date}', milestoneNoDue: 'No due date',
+      milestoneProgress: '{closed} / {total} issues closed',
+      milestoneView: 'View on GitHub ↗',
+      milestoneNote: 'Read-only mirror: GitHub REST API /repos/hongmaple0820/scale-engine/milestones · never writes to the repository.',
       changelogTitle: 'Changelog',
       changelogDesc: 'Every notable change in reverse chronological order, following Keep a Changelog. Versions align with package.json; full history lives in the repository.',
       changelogRepoBtn: 'Read CHANGELOG.md ↗',
@@ -186,7 +203,24 @@
       roadmapNote: '数据来源：仓库中的 ROADMAP.md · 已完成项一律回写 CHANGELOG.md。',
       phaseNow: 'NOW · 正在进行', phaseNext: 'NEXT · 下一步', phaseLater: 'LATER · 远期',
       statusActive: '[WIP] 进行中', statusReleased: '[DONE] 已发布', statusPlanned: '[PLAN] 计划中',
+      roadmapFilterLabel: '按状态筛选路线图',
+      roadmapFilterAll: '全部', roadmapFilterActive: '进行中', roadmapFilterReleased: '已发布', roadmapFilterPlanned: '计划中',
+      roadmapFilterEmpty: '没有符合该状态的路线图条目。',
+      roadmapFilterCount: '显示 {shown} / {total} 条路线图',
       roadmapEmpty: '路线图数据未加载，请检查 docs/releases.js。',
+      milestoneTitle: 'GitHub Milestones · 只读同步',
+      milestoneDesc: '页面打开时从 GitHub 公开 REST API 实时只读拉取——不需要 token、不写回仓库。API 限流或不可达时，以上方本地路线图为准，并保留 GitHub 直达链接。',
+      milestoneLink: '在 GitHub 查看全部里程碑 ↗',
+      milestoneRefresh: '刷新',
+      milestoneLoading: '正在从 GitHub 只读同步 Milestones…',
+      milestoneSynced: '已从 GitHub 同步 {count} 个里程碑 · {time}',
+      milestoneEmpty: '仓库暂未创建公开 Milestone；在 GitHub 创建后点击刷新即可只读同步显示。',
+      milestoneFailed: '无法读取 GitHub Milestones（离线、限流或被拦截），请直接到 GitHub 查看。',
+      milestoneOpen: '进行中', milestoneClosed: '已关闭',
+      milestoneDue: '截止 {date}', milestoneNoDue: '未设置截止日期',
+      milestoneProgress: '已关闭 {closed} / {total} 个 issue',
+      milestoneView: '在 GitHub 查看 ↗',
+      milestoneNote: '只读同步：GitHub REST API /repos/hongmaple0820/scale-engine/milestones · 不写入仓库。',
       changelogTitle: '更新日志 / Changelog',
       changelogDesc: '按时间倒序记录每次重要变更，遵循 Keep a Changelog。版本号与 package.json 对齐，完整历史见仓库。',
       changelogRepoBtn: 'Read CHANGELOG.md ↗',
@@ -281,10 +315,54 @@
     })
   }
 
+  var roadmapFilter = 'all'
+
   function statusText(status) {
     if (status === 'released') return t.statusReleased
     if (status === 'active') return t.statusActive
     return t.statusPlanned
+  }
+
+  function normalizeRoadmapStatus(status) {
+    if (status === 'released' || status === 'active' || status === 'planned') return status
+    return 'planned'
+  }
+
+  function syncRoadmapFilterControls() {
+    var wrap = document.getElementById('roadmapFilters')
+    if (wrap) {
+      wrap.querySelectorAll('[data-rm-filter]').forEach(function (btn) {
+        var active = (btn.getAttribute('data-rm-filter') || 'all') === roadmapFilter
+        btn.classList.toggle('is-active', active)
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false')
+      })
+    }
+    var statusEl = document.getElementById('roadmapFilterStatus')
+    if (!statusEl) return
+    var phases = (RELEASES.roadmap && typeof RELEASES.roadmap === 'object') ? RELEASES.roadmap : {}
+    var total = 0
+    var shown = 0
+    ;['now', 'next', 'later'].forEach(function (phase) {
+      var items = Array.isArray(phases[phase]) ? phases[phase] : []
+      total += items.length
+      items.forEach(function (item) {
+        if (roadmapFilter === 'all' || normalizeRoadmapStatus(item.status) === roadmapFilter) shown += 1
+      })
+    })
+    statusEl.textContent = total > 0
+      ? t.roadmapFilterCount.replace('{shown}', String(shown)).replace('{total}', String(total))
+      : ''
+  }
+
+  function bindRoadmapFilter() {
+    var wrap = document.getElementById('roadmapFilters')
+    if (!wrap) return
+    wrap.querySelectorAll('[data-rm-filter]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        roadmapFilter = btn.getAttribute('data-rm-filter') || 'all'
+        renderRoadmap()
+      })
+    })
   }
 
   function renderRoadmap() {
@@ -299,12 +377,27 @@
     var hasAny = groups.some(function (g) { return Array.isArray(phases[g.key]) && phases[g.key].length })
     if (!hasAny) {
       root.innerHTML = '<p class="release-empty">' + esc(t.roadmapEmpty) + '</p>'
+      syncRoadmapFilterControls()
       return
     }
-    root.innerHTML = groups.map(function (group) {
+    var visible = groups.map(function (group) {
       var items = Array.isArray(phases[group.key]) ? phases[group.key] : []
-      if (!items.length) return ''
-      var cards = items.map(function (item) {
+      return {
+        group: group,
+        items: items.filter(function (item) {
+          return roadmapFilter === 'all' || normalizeRoadmapStatus(item.status) === roadmapFilter
+        }),
+      }
+    })
+    var shown = visible.reduce(function (count, entry) { return count + entry.items.length }, 0)
+    syncRoadmapFilterControls()
+    if (!shown) {
+      root.innerHTML = '<p class="release-empty">' + esc(t.roadmapFilterEmpty) + '</p>'
+      return
+    }
+    root.innerHTML = visible.map(function (entry) {
+      if (!entry.items.length) return ''
+      var cards = entry.items.map(function (item) {
         var copy = item[lang] || item.en || {}
         return '<article class="rm-card">'
           + '<div class="rm-card-top"><span class="rm-status mono">' + esc(statusText(item.status)) + '</span>'
@@ -313,9 +406,126 @@
           + '<p>' + esc(copy.desc || '') + '</p>'
           + '</article>'
       }).join('')
-      return '<div class="rm-phase"><h3 class="rm-phase-title">' + esc(group.label) + '</h3>'
+      return '<div class="rm-phase"><h3 class="rm-phase-title">' + esc(entry.group.label) + '</h3>'
         + '<div class="rm-phase-grid">' + cards + '</div></div>'
     }).join('')
+  }
+
+  /* ===================== GitHub Milestones 只读同步 =====================
+     只读镜像：只 GET GitHub 公开 REST API，不带 token、不写回仓库、不伪造数据；
+     失败 / 空 / 加载三态独立于本地路线图，API 不可达时不影响 #roadmapList 的本地数据。 */
+  var MS_GITHUB_API = 'https://api.github.com/repos/hongmaple0820/scale-engine/milestones?state=all&per_page=100&sort=due_on&direction=asc'
+  var MS_GITHUB_URL = 'https://github.com/hongmaple0820/scale-engine/milestones'
+
+  var milestoneState = { loading: false, failed: false, items: null, syncedAt: '' }
+
+  function normalizeMilestone(raw) {
+    if (!raw || typeof raw !== 'object') return null
+    var number = Number(raw.number)
+    if (!isFinite(number)) return null
+    var open = Number(raw.open_issues)
+    var closed = Number(raw.closed_issues)
+    return {
+      number: number,
+      title: typeof raw.title === 'string' ? raw.title : '',
+      state: raw.state === 'closed' ? 'closed' : 'open',
+      description: typeof raw.description === 'string' ? raw.description : '',
+      dueOn: typeof raw.due_on === 'string' && raw.due_on ? raw.due_on.slice(0, 10) : '',
+      openIssues: isFinite(open) && open > 0 ? Math.floor(open) : 0,
+      closedIssues: isFinite(closed) && closed > 0 ? Math.floor(closed) : 0,
+      htmlUrl: typeof raw.html_url === 'string' && raw.html_url.indexOf('https://github.com/') === 0
+        ? raw.html_url
+        : MS_GITHUB_URL + '/' + number,
+    }
+  }
+
+  function sortMilestones(items) {
+    return items.slice().sort(function (a, b) {
+      if (a.state !== b.state) return a.state === 'open' ? -1 : 1
+      if (a.dueOn !== b.dueOn) {
+        if (!a.dueOn) return 1
+        if (!b.dueOn) return -1
+        return a.dueOn < b.dueOn ? -1 : 1
+      }
+      return a.number - b.number
+    })
+  }
+
+  function renderMilestones() {
+    var statusEl = document.getElementById('milestoneStatus')
+    var list = document.getElementById('milestoneList')
+    if (!statusEl || !list) return
+    if (milestoneState.loading) {
+      statusEl.textContent = t.milestoneLoading
+      list.innerHTML = ''
+      return
+    }
+    if (milestoneState.failed) {
+      statusEl.textContent = t.milestoneFailed
+      list.innerHTML = '<p class="release-empty"><a class="ms-fallback-link" href="' + esc(MS_GITHUB_URL)
+        + '" target="_blank" rel="noopener">' + esc(t.milestoneLink) + '</a></p>'
+      return
+    }
+    if (!Array.isArray(milestoneState.items)) {
+      statusEl.textContent = ''
+      list.innerHTML = ''
+      return
+    }
+    if (!milestoneState.items.length) {
+      statusEl.textContent = t.milestoneSynced.replace('{count}', '0').replace('{time}', milestoneState.syncedAt)
+      list.innerHTML = '<p class="release-empty">' + esc(t.milestoneEmpty) + '</p>'
+      return
+    }
+    statusEl.textContent = t.milestoneSynced
+      .replace('{count}', String(milestoneState.items.length))
+      .replace('{time}', milestoneState.syncedAt)
+    list.innerHTML = milestoneState.items.map(function (item) {
+      var total = item.openIssues + item.closedIssues
+      var pct = total > 0 ? Math.round((item.closedIssues / total) * 100) : 0
+      var stateLabel = '[' + (item.state === 'closed' ? t.milestoneClosed : t.milestoneOpen) + ']'
+      var progressLabel = t.milestoneProgress
+        .replace('{closed}', String(item.closedIssues))
+        .replace('{total}', String(total))
+      var due = item.dueOn ? t.milestoneDue.replace('{date}', item.dueOn) : t.milestoneNoDue
+      return '<article class="ms-card" data-ms-state="' + esc(item.state) + '">'
+        + '<div class="ms-card-top"><span class="ms-state mono">' + esc(stateLabel) + '</span>'
+        + '<span class="ms-number mono">#' + esc(item.number) + '</span></div>'
+        + '<h4><a href="' + esc(item.htmlUrl) + '" target="_blank" rel="noopener">' + esc(item.title) + '</a></h4>'
+        + (item.description ? '<p class="ms-desc">' + esc(item.description) + '</p>' : '')
+        + '<div class="ms-meta mono"><span>' + esc(due) + '</span><span>' + esc(progressLabel) + '</span></div>'
+        + '<div class="ms-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + esc(total)
+        + '" aria-valuenow="' + esc(item.closedIssues) + '" aria-label="' + esc(progressLabel) + '">'
+        + '<span style="width:' + pct + '%"></span></div>'
+        + '<a class="ms-link mono" href="' + esc(item.htmlUrl) + '" target="_blank" rel="noopener">'
+        + esc(t.milestoneView) + '</a>'
+        + '</article>'
+    }).join('')
+  }
+
+  function loadMilestones() {
+    if (milestoneState.loading) return
+    milestoneState.loading = true
+    milestoneState.failed = false
+    renderMilestones()
+    fetchJson(MS_GITHUB_API, { Accept: 'application/vnd.github+json' })
+      .then(function (data) {
+        if (!Array.isArray(data)) throw new Error('unexpected milestones payload')
+        milestoneState.items = sortMilestones(data.map(normalizeMilestone).filter(Boolean))
+        milestoneState.syncedAt = new Date().toISOString().slice(11, 19) + ' UTC'
+        milestoneState.loading = false
+        milestoneState.failed = false
+        renderMilestones()
+      })
+      .catch(function () {
+        milestoneState.loading = false
+        milestoneState.failed = true
+        renderMilestones()
+      })
+  }
+
+  function bindMilestones() {
+    var btn = document.getElementById('milestoneRefresh')
+    if (btn) btn.addEventListener('click', function () { loadMilestones() })
   }
 
   function renderChangelog() {
@@ -462,6 +672,7 @@
     renderLearnDocs()
     if (openDocSlug && window.SCALE_DOC_MANIFEST) renderDocNav(window.SCALE_DOC_MANIFEST, openDocSlug)
     if (guestbookState.loading || Array.isArray(guestbookState.items)) renderGuestbook()
+    if (milestoneState.loading || milestoneState.failed || Array.isArray(milestoneState.items)) renderMilestones()
     syncGuestbookTarget(true)
   }
 
@@ -1108,6 +1319,8 @@
   }
 
   bindToggles()
+  bindRoadmapFilter()
+  bindMilestones()
   bindLightbox()
   bindDocViewer()
   bindGuestbook()
@@ -1115,4 +1328,5 @@
   renderInstall()
   renderAll()
   loadGuestbook()
+  loadMilestones()
 })()

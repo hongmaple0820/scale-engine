@@ -1,6 +1,6 @@
 # 更新路线图 / Roadmap
 
-> 最后更新 / Last updated: 2026-12-15 · 当前版本 / Current version: `0.59.0`
+> 最后更新 / Last updated: 2026-12-16 · 当前版本 / Current version: `0.59.0`
 > 路线图表达**方向**而非承诺：条目可能随反馈调整优先级；已完成的能力一律回写到 [`CHANGELOG.md`](./CHANGELOG.md) 与官网 `#changelog`，不在这里长期保留「已完成」状态。
 > This roadmap expresses **direction, not a commitment**: priorities may shift with feedback. Anything shipped is written back to [`CHANGELOG.md`](./CHANGELOG.md) and the website `#changelog` instead of lingering here as "done".
 > 官网同步展示 / Website: <https://hongmaple0820.github.io/scale-engine/#roadmap>
@@ -30,7 +30,6 @@
 ## 远期 / Later
 
 - `[PLAN]` **更多 Agent 宿主与渠道适配**：跟随主流 AI 编程宿主的插件规范变化，持续收敛 10+ 平台的共享内核与离线 ZIP 发布链路。
-- `[PLAN]` **可视化路线图与里程碑同步**：官网支持按状态筛选路线图条目，并与 GitHub Milestones 建立只读同步。
 - `[PLAN]` **治理 ROI 度量**：用运行时证据量化门禁、审查与进化引擎拦截的问题与节省的时间，让治理投入可被看见。
 
 ---
@@ -52,5 +51,4 @@
 ### Later
 
 - `[PLAN]` **More agent hosts & channels**: track plugin-spec changes across major AI coding hosts while converging the shared kernel and offline ZIP release pipeline for 10+ platforms.
-- `[PLAN]` **Filterable roadmap & milestone sync**: filter roadmap items by status on the site and mirror GitHub Milestones read-only.
 - `[PLAN]` **Governance ROI metrics**: quantify the issues gates, reviews and evolution engines catch and the time they save from runtime evidence, so governance value becomes visible.

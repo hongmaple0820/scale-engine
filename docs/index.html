@@ -177,7 +177,31 @@
             <a class="btn btn-secondary btn-sm" href="#doc/roadmap" data-open-doc="roadmap" data-i18n="roadmapRepoBtn">ROADMAP.md ↗</a>
           </div>
         </div>
+        <div class="roadmap-toolbar">
+          <div id="roadmapFilters" class="roadmap-filters" role="group" data-i18n-aria-label="roadmapFilterLabel">
+            <button type="button" class="rm-filter is-active" data-rm-filter="all" aria-pressed="true" data-i18n="roadmapFilterAll">All</button>
+            <button type="button" class="rm-filter" data-rm-filter="active" aria-pressed="false" data-i18n="roadmapFilterActive">In progress</button>
+            <button type="button" class="rm-filter" data-rm-filter="released" aria-pressed="false" data-i18n="roadmapFilterReleased">Shipped</button>
+            <button type="button" class="rm-filter" data-rm-filter="planned" aria-pressed="false" data-i18n="roadmapFilterPlanned">Planned</button>
+          </div>
+          <p id="roadmapFilterStatus" class="roadmap-filter-status mono" aria-live="polite"></p>
+        </div>
         <div id="roadmapList" class="roadmap"></div>
+        <div id="milestoneSync" class="milestone-panel" aria-labelledby="milestoneTitle">
+          <div class="milestone-head">
+            <div>
+              <h3 id="milestoneTitle" class="milestone-title"><span class="hash" aria-hidden="true">§</span> <span data-i18n="milestoneTitle">GitHub Milestones · read-only mirror</span></h3>
+              <p class="milestone-desc" data-i18n="milestoneDesc">Read live from the public GitHub REST API on page load — no token, no writes. If the API is rate-limited or unreachable, the local roadmap above stays authoritative and a direct link is shown.</p>
+            </div>
+            <div class="milestone-actions">
+              <a id="milestoneLink" class="btn btn-secondary btn-sm" href="https://github.com/hongmaple0820/scale-engine/milestones" target="_blank" rel="noopener" data-i18n="milestoneLink">All milestones on GitHub ↗</a>
+              <button type="button" id="milestoneRefresh" class="icon-btn" data-i18n="milestoneRefresh">Refresh</button>
+            </div>
+          </div>
+          <p id="milestoneStatus" class="milestone-status mono" aria-live="polite"></p>
+          <div id="milestoneList" class="milestone-list"></div>
+          <p class="milestone-note mono" data-i18n="milestoneNote">Read-only mirror: GitHub REST API /repos/hongmaple0820/scale-engine/milestones · never writes to the repository.</p>
+        </div>
         <p class="roadmap-note" data-i18n="roadmapNote">Source of truth: ROADMAP.md in the repository · Completed items are always written back to CHANGELOG.md.</p>
       </div>
     </section>

@@ -42,21 +42,21 @@ window.SCALE_DOC_MANIFEST = {
       "file": "README.md",
       "group": "project",
       "title": "SCALE Engine v0.59.0",
-      "hash": "a091314bca"
+      "hash": "d75ff7d69d"
     },
     {
       "slug": "roadmap",
       "file": "ROADMAP.md",
       "group": "project",
       "title": "更新路线图 / Roadmap",
-      "hash": "d08294a5b9"
+      "hash": "7a099d6c9a"
     },
     {
       "slug": "changelog",
       "file": "CHANGELOG.md",
       "group": "project",
       "title": "更新日志 / Changelog",
-      "hash": "2d8d182748"
+      "hash": "c9e88eda6c"
     },
     {
       "slug": "license",

@@ -15,7 +15,12 @@ const SITE_FILES = [
   'docs/site.js',
   'docs/releases.js',
   'ROADMAP.md',
+  'CHANGELOG.md',
 ]
+
+const ROADMAP_PHASES = ['now', 'next', 'later']
+const ROADMAP_STATUSES = new Set(['active', 'released', 'planned'])
+const ROADMAP_FILTERS = ['all', 'active', 'released', 'planned']
 
 const REQUIRED_ANCHORS = [
   'overview', 'install', 'capabilities', 'learn',
@@ -42,6 +47,19 @@ const GUESTBOOK_ENDPOINTS = [
   'https://api.github.com/search/issues?q=repo%3Ahongmaple0820%2Fscale-engine+is%3Aissue+in%3Atitle+%22%5BGuestbook%5D%22&per_page=100&sort=created&order=desc',
   'https://gitee.com/api/v5/repos/hongmaple/scale-engine/issues?state=all&per_page=100&sort=created&direction=desc',
   'https://gitee.com/hongmaple/scale-engine/issues/new',
+]
+
+// 路线图 GitHub Milestones 只读镜像：GET 公开 API + 仓库里程碑直达页，不带 token、不写回。
+const MILESTONE_ENDPOINTS = [
+  'https://api.github.com/repos/hongmaple0820/scale-engine/milestones?state=all&per_page=100&sort=due_on&direction=asc',
+  'https://github.com/hongmaple0820/scale-engine/milestones',
+]
+
+const MILESTONE_I18N_KEYS = [
+  'milestoneTitle', 'milestoneDesc', 'milestoneLink', 'milestoneRefresh',
+  'milestoneLoading', 'milestoneSynced', 'milestoneEmpty', 'milestoneFailed',
+  'milestoneOpen', 'milestoneClosed', 'milestoneDue', 'milestoneNoDue',
+  'milestoneProgress', 'milestoneView', 'milestoneNote',
 ]
 
 function readText(root, relPath) {
@@ -87,6 +105,34 @@ function hasSameKeys(left, right) {
   return Boolean(left) && Boolean(right) && keysOf(left) === keysOf(right)
 }
 
+/** 递归比较双语对象的键结构：zh 有嵌套键而 en 没有，同样算 key 不一致。 */
+function keyTreeOf(value) {
+  if (Array.isArray(value)) return `[${value.map(keyTreeOf).join(',')}]`
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map(key => `${key}:${keyTreeOf(value[key])}`).join(',')}}`
+  }
+  return typeof value
+}
+
+function hasSameKeyTree(left, right) {
+  return Boolean(left) && Boolean(right) && typeof left === 'object' && typeof right === 'object'
+    && keyTreeOf(left) === keyTreeOf(right)
+}
+
+function nonEmptyText(value) {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+function parseChangelogVersionSections(text) {
+  const sections = []
+  const pattern = /^##\s+\[?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)\]?\s*(?:-\s*(\d{4}-\d{2}-\d{2}))?[ \t]*$/gm
+  let match
+  while ((match = pattern.exec(text))) {
+    sections.push({ version: match[1], date: match[2] ?? '', index: match.index })
+  }
+  return sections
+}
+
 function collectHtmlIds(html) {
   const ids = new Set()
   const pattern = /\sid\s*=\s*["']([^"']+)["']/g
@@ -114,7 +160,7 @@ function collectQuotedStrings(text, pattern) {
 export function checkSiteSync(rootInput = process.cwd()) {
   const root = resolve(rootInput)
   const failures = []
-  const detail = { files: 0, anchors: 0, assets: 0, i18nKeys: 0, domIds: 0, changelogEntries: 0, docPages: 0 }
+  const detail = { files: 0, anchors: 0, assets: 0, i18nKeys: 0, domIds: 0, roadmapItems: 0, changelogEntries: 0, docPages: 0 }
   const read = relPath => readText(root, relPath)
   const fail = (message, file) => failures.push({ id: 'site-release-sync', ...(file ? { file } : {}), message })
 
@@ -139,6 +185,8 @@ export function checkSiteSync(rootInput = process.cwd()) {
   const html = read('docs/index.html')
   const siteJs = read('docs/site.js')
   const releasesText = read('docs/releases.js')
+  const roadmapMd = existsSync(join(root, 'ROADMAP.md')) ? read('ROADMAP.md') : ''
+  const changelogMd = existsSync(join(root, 'CHANGELOG.md')) ? read('CHANGELOG.md') : ''
 
   let releases = null
   try {
@@ -158,23 +206,42 @@ export function checkSiteSync(rootInput = process.cwd()) {
       fail('docs/releases.js lastUpdated must be YYYY-MM-DD', 'docs/releases.js')
     }
     const roadmap = releases.roadmap && typeof releases.roadmap === 'object' ? releases.roadmap : {}
-    for (const phase of ['now', 'next', 'later']) {
+    const roadmapIds = new Set()
+    for (const phase of ROADMAP_PHASES) {
       if (!Array.isArray(roadmap[phase])) {
         fail(`docs/releases.js roadmap.${phase} must be an array`, 'docs/releases.js')
         continue
       }
-      for (const item of roadmap[phase]) {
-        if (!hasSameKeys(item.zh, item.en)) {
-          fail(`roadmap item ${item.id || '(unnamed)'} has mismatched zh/en keys`, 'docs/releases.js')
+      for (const [index, item] of roadmap[phase].entries()) {
+        detail.roadmapItems += 1
+        const label = nonEmptyText(item?.id) ? item.id : `${phase}[${index}]`
+        if (!nonEmptyText(item?.id)) {
+          fail(`roadmap item ${label} needs a non-empty id`, 'docs/releases.js')
+        } else if (roadmapIds.has(item.id)) {
+          fail(`roadmap item id ${item.id} is duplicated`, 'docs/releases.js')
+        } else {
+          roadmapIds.add(item.id)
         }
-        if (!item.zh?.title || !item.zh?.desc || !item.en?.title || !item.en?.desc) {
-          fail(`roadmap item ${item.id || '(unnamed)'} has empty zh/en title or desc`, 'docs/releases.js')
+        if (!ROADMAP_STATUSES.has(item?.status)) {
+          fail(`roadmap item ${label} has invalid status "${String(item?.status ?? '')}" (expected active, released or planned)`, 'docs/releases.js')
+        }
+        if (!hasSameKeyTree(item?.zh, item?.en)) {
+          fail(`roadmap item ${label} has mismatched zh/en keys`, 'docs/releases.js')
+        }
+        for (const lang of ['zh', 'en']) {
+          const copy = item?.[lang]
+          if (!nonEmptyText(copy?.title) || !nonEmptyText(copy?.desc)) {
+            fail(`roadmap item ${label} ${lang} needs non-empty title and desc`, 'docs/releases.js')
+          } else if (roadmapMd && !roadmapMd.includes(copy.title)) {
+            fail(`ROADMAP.md is missing the ${lang} title for roadmap item ${label}: ${copy.title}`, 'ROADMAP.md')
+          }
         }
       }
     }
     const entries = Array.isArray(releases.changelog) ? releases.changelog : []
     detail.changelogEntries = entries.length
-    if (!entries.some(entry => entry.version === version)) {
+    const currentEntry = entries.find(entry => entry.version === version)
+    if (!currentEntry) {
       fail(`docs/releases.js changelog has no entry for package.json version ${version}`, 'docs/releases.js')
     }
     for (const entry of entries) {
@@ -187,6 +254,23 @@ export function checkSiteSync(rootInput = process.cwd()) {
       const sections = ['added', 'changed', 'fixed']
       if (!sections.some(key => (entry.zh?.[key]?.length || 0) > 0)) {
         fail(`changelog entry ${entry.version || '(unnamed)'} has no zh content`, 'docs/releases.js')
+      }
+    }
+
+    // 版本三方一致：package.json version === docs/releases.js current === CHANGELOG.md 最新版本段。
+    const changelogSections = parseChangelogVersionSections(changelogMd)
+    const latestSection = changelogSections[0]
+    if (latestSection && latestSection.version !== version) {
+      fail(`CHANGELOG.md latest version section is ${latestSection.version}, expected package.json version ${version}`, 'CHANGELOG.md')
+    }
+    const currentSection = changelogSections.find(section => section.version === version)
+    if (!currentSection) {
+      fail(`CHANGELOG.md has no version section for package.json version ${version}`, 'CHANGELOG.md')
+    } else {
+      if (!currentSection.date) {
+        fail(`CHANGELOG.md section for ${version} must use "## ${version} - YYYY-MM-DD"`, 'CHANGELOG.md')
+      } else if (currentEntry && currentEntry.date !== currentSection.date) {
+        fail(`CHANGELOG.md date for ${version} (${currentSection.date}) does not match docs/releases.js (${currentEntry.date})`, 'CHANGELOG.md')
       }
     }
   }
@@ -264,11 +348,35 @@ export function checkSiteSync(rootInput = process.cwd()) {
   for (const id of REQUIRED_VERCOUNT_IDS) {
     if (!htmlIds.has(id)) fail(`traffic counter id #${id} is missing`, 'docs/index.html')
   }
+  for (const id of ['roadmapFilters', 'roadmapFilterStatus']) {
+    if (!htmlIds.has(id)) fail(`roadmap filter element #${id} is missing`, 'docs/index.html')
+  }
+  const roadmapFilterControls = collectQuotedStrings(html, /\bdata-rm-filter\s*=\s*["']([^"']+)["']/g)
+  for (const filter of ROADMAP_FILTERS) {
+    if (!roadmapFilterControls.includes(filter)) {
+      fail(`docs/index.html must provide a roadmap filter control for "${filter}"`, 'docs/index.html')
+    }
+  }
   for (const endpoint of VERCCOUNT_ENDPOINTS) {
     if (!siteJs.includes(endpoint)) fail(`docs/site.js must load Vercount endpoint ${endpoint}`, 'docs/site.js')
   }
   for (const endpoint of GUESTBOOK_ENDPOINTS) {
     if (!siteJs.includes(endpoint)) fail(`docs/site.js must query guestbook source ${endpoint}`, 'docs/site.js')
+  }
+  for (const endpoint of MILESTONE_ENDPOINTS) {
+    if (!siteJs.includes(endpoint)) fail(`docs/site.js must sync GitHub Milestones read-only from ${endpoint}`, 'docs/site.js')
+  }
+  for (const marker of ['function renderMilestones(', 'function loadMilestones(', 'bindMilestones()', 'loadMilestones()']) {
+    if (!siteJs.includes(marker)) fail(`docs/site.js is missing the read-only milestones mirror (${marker})`, 'docs/site.js')
+  }
+  if (!htmlIds.has('milestoneSync')) {
+    fail('docs/index.html must include the GitHub Milestones read-only mirror (#milestoneSync)', 'docs/index.html')
+  }
+  for (const id of ['milestoneStatus', 'milestoneList', 'milestoneRefresh', 'milestoneLink']) {
+    if (!htmlIds.has(id)) fail(`milestone mirror element #${id} is missing`, 'docs/index.html')
+  }
+  if (!/<[a-z][^>]*\bid="milestoneStatus"[^>]*\baria-live="polite"/i.test(html)) {
+    fail('milestone sync status #milestoneStatus must announce updates via aria-live="polite"', 'docs/index.html')
   }
   if (!html.includes('name="gbTarget"')) {
     fail('docs/index.html must offer a guestbook repository selector (name="gbTarget")', 'docs/index.html')
@@ -325,6 +433,13 @@ export function checkSiteSync(rootInput = process.cwd()) {
       const htmlI18nKeys = collectQuotedStrings(html, /\bdata-i18n(?:-[a-z-]+)?\s*=\s*["']([^"']+)["']/g)
       for (const key of htmlI18nKeys) {
         if (!(key in (i18n.en ?? {}))) fail(`docs/index.html uses undefined i18n key: ${key}`, 'docs/index.html')
+      }
+      for (const key of MILESTONE_I18N_KEYS) {
+        for (const side of ['en', 'zh']) {
+          if (!(key in (i18n[side] ?? {}))) {
+            fail(`docs/site.js I18N.${side} is missing milestone mirror key: ${key}`, 'docs/site.js')
+          }
+        }
       }
       for (const marker of ['var CAPS =', 'var LEARN_DOCS =']) {
         const literal = extractBalanced(siteJs, marker, '[', ']')

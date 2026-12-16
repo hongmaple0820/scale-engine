@@ -363,4 +363,144 @@ describe('site release sync and command contract gates', () => {
     expect(report.ok).toBe(false)
     expect(report.failures.some(failure => failure.message.includes('website brand icon is stale relative to assets/brand/scale-engine-icon.svg'))).toBe(true)
   })
+
+  it('CHANGELOG.md 缺少当前版本段时阻断版本三方一致', async () => {
+    const dir = makeSiteProject()
+    const path = join(dir, 'CHANGELOG.md')
+    const text = readFileSync(path, 'utf8')
+    const current = /current: '([^']+)'/.exec(readFileSync(join(dir, 'docs/releases.js'), 'utf8'))?.[1]
+    expect(current).toBeTruthy()
+    write(dir, 'CHANGELOG.md', text.replaceAll(`## ${current} - 2026-12-15`, `## 0.0.1 - 2026-12-15`))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes(`CHANGELOG.md has no version section for package.json version ${current}`))).toBe(true)
+    expect(report.failures.some(failure => failure.message.includes('CHANGELOG.md latest version section is 0.0.1'))).toBe(true)
+  })
+
+  it('CHANGELOG.md 当前版本日期与官网数据不一致时阻断', async () => {
+    const dir = makeSiteProject()
+    const path = join(dir, 'CHANGELOG.md')
+    const text = readFileSync(path, 'utf8')
+    const current = /current: '([^']+)'/.exec(readFileSync(join(dir, 'docs/releases.js'), 'utf8'))?.[1]
+    expect(current).toBeTruthy()
+    write(dir, 'CHANGELOG.md', text.replaceAll(`## ${current} - 2026-12-15`, `## ${current} - 2026-12-14`))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes(`CHANGELOG.md date for ${current} (2026-12-14) does not match docs/releases.js (2026-12-15)`))).toBe(true)
+  })
+
+  it('路线图条目 zh/en 键不一致时阻断', async () => {
+    const dir = makeSiteProject()
+    const path = join(dir, 'docs/releases.js')
+    const text = readFileSync(path, 'utf8')
+    const mutated = text.replace(/(en:\s*\{\s*)title:( 'Interactive install)/, '$1headline:$2')
+    expect(mutated).not.toBe(text)
+    write(dir, 'docs/releases.js', mutated)
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('roadmap item install-first-mile has mismatched zh/en keys'))).toBe(true)
+  })
+
+  it('路线图标题未同步到 ROADMAP.md 时阻断', async () => {
+    const dir = makeSiteProject()
+    const path = join(dir, 'ROADMAP.md')
+    const text = readFileSync(path, 'utf8')
+    expect(text).toContain('官网路线图与更新日志')
+    write(dir, 'ROADMAP.md', text.replaceAll('官网路线图与更新日志', '旧版路线图标题'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('ROADMAP.md is missing the zh title for roadmap item site-roadmap'))).toBe(true)
+  })
+
+  it('路线图状态枚举非法时阻断', async () => {
+    const dir = makeSiteProject()
+    const path = join(dir, 'docs/releases.js')
+    const text = readFileSync(path, 'utf8')
+    write(dir, 'docs/releases.js', text.replace("status: 'active'", "status: 'doing'"))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('has invalid status "doing"'))).toBe(true)
+  })
+
+  it('路线图筛选控件缺失时阻断', async () => {
+    const dir = makeSiteProject()
+    const path = join(dir, 'docs/index.html')
+    const html = readFileSync(path, 'utf8')
+    write(dir, 'docs/index.html', html.replace('data-rm-filter="planned"', 'data-rm-filter="planned-missing"'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('must provide a roadmap filter control for "planned"'))).toBe(true)
+  })
+
+  it('GitHub Milestones 只读镜像区块缺失时阻断', async () => {
+    const dir = makeSiteProject()
+    const html = readFileSync(join(dir, 'docs/index.html'), 'utf8')
+    write(dir, 'docs/index.html', html.replace('id="milestoneSync"', 'id="milestoneSync-missing"'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('must include the GitHub Milestones read-only mirror (#milestoneSync)'))).toBe(true)
+  })
+
+  it('GitHub Milestones 只读同步端点被删时阻断', async () => {
+    const dir = makeSiteProject()
+    const siteJs = readFileSync(join(dir, 'docs/site.js'), 'utf8')
+    const endpoint = 'https://api.github.com/repos/hongmaple0820/scale-engine/milestones?state=all&per_page=100&sort=due_on&direction=asc'
+    expect(siteJs).toContain(endpoint)
+    write(dir, 'docs/site.js', siteJs.replace(endpoint, 'https://example.invalid/milestones'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes(`docs/site.js must sync GitHub Milestones read-only from ${endpoint}`))).toBe(true)
+  })
+
+  it('里程碑同步状态区缺少 aria-live 时阻断', async () => {
+    const dir = makeSiteProject()
+    const html = readFileSync(join(dir, 'docs/index.html'), 'utf8')
+    const mutated = html.replace('id="milestoneStatus" class="milestone-status mono" aria-live="polite"', 'id="milestoneStatus" class="milestone-status mono"')
+    expect(mutated).not.toBe(html)
+    write(dir, 'docs/index.html', mutated)
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('milestone sync status #milestoneStatus must announce updates via aria-live="polite"'))).toBe(true)
+  })
+
+  it('里程碑 i18n 键单侧缺失时阻断', async () => {
+    const dir = makeSiteProject()
+    const siteJs = readFileSync(join(dir, 'docs/site.js'), 'utf8')
+    const mutated = siteJs.replace("milestoneEmpty: 'No public milestones", "milestoneEmptyMissing: 'No public milestones")
+    expect(mutated).not.toBe(siteJs)
+    write(dir, 'docs/site.js', mutated)
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('docs/site.js I18N.en is missing milestone mirror key: milestoneEmpty'))).toBe(true)
+  })
 })

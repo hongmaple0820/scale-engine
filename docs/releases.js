@@ -9,7 +9,7 @@
 window.SCALE_RELEASES = {
   product: 'SCALE Engine',
   current: '0.59.0',
-  lastUpdated: '2026-12-15',
+  lastUpdated: '2026-12-16',
   roadmap: {
     now: [
       {
@@ -101,18 +101,6 @@ window.SCALE_RELEASES = {
         },
       },
       {
-        id: 'visual-roadmap',
-        status: 'planned',
-        zh: {
-          title: '可视化路线图与里程碑同步',
-          desc: '官网支持按状态筛选路线图条目，并与 GitHub Milestones 建立只读同步。',
-        },
-        en: {
-          title: 'Filterable roadmap & milestone sync',
-          desc: 'Filter roadmap items by status on the site and mirror GitHub Milestones read-only.',
-        },
-      },
-      {
         id: 'governance-roi',
         status: 'planned',
         zh: {
@@ -140,9 +128,12 @@ window.SCALE_RELEASES = {
           '官网新增「更新路线图（#roadmap）」与「更新日志（#changelog）」章节并进入顶部导航；版本、路线图与日志数据集中在 docs/releases.js，当前版本通过 [data-version] 与 package.json 绑定。',
           '交互式 CLI 新增统一品牌横幅（版本、作者「鸿枫 / hongmaple」、作者官网、项目官网、协议）与编号步骤：无参数入口、install / update / uninstall 共享同一版式。',
           '新增交互式安装计划摘要与结果总结、更新前「当前版本 → 最新版本」预览、卸载预览（默认保留个人记忆数据，清除需二次确认）。',
+          '官网路线图新增按状态筛选（全部 / 进行中 / 已发布 / 计划中）：按钮组使用 aria-pressed 与 aria-live 计数，按 releases.js 的 status 过滤并隐藏空阶段；doctor 的 Node 版本检查改读 package.json 的 engines.node，原生绑定 ABI 不匹配时给出 npm rebuild better-sqlite3 修复建议。',
+          '官网路线图新增 GitHub Milestones 只读同步（#milestoneSync）：页面打开时 GET GitHub 公开 REST API 拉取仓库里程碑，展示文本状态标记、截止日期、issue 关闭进度与直达链接；加载 / 空 / 失败三态齐全，失败时不影响上方本地路线图并提供 GitHub 直达入口，不携带 token、不写回仓库。',
         ],
         changed: [
           'docs:health 的 site-release-sync 扩展校验站内文档清单与页面是否过期、#doc/<slug> 与 data-open-doc 是否指向合法 slug、留言板章节与 DOM / i18n 契约、浏览量计数节点与 Vercount 主备端点、GitHub / Gitee 留言端点与仓库选择器；新增 docs:pages 并接入 build 链。',
+          'site-release-sync 新增强校验：package.json、docs/releases.js current 与 CHANGELOG.md 最新版本段（含日期）三方一致；路线图 zh/en 键树一致、状态枚举合法、ID 唯一且中英标题同步出现在 ROADMAP.md；官网筛选控件与 GitHub Milestones 只读镜像的端点、DOM、i18n 键与加载函数缺失即失败。',
           '非 TTY / --yes / --json 下 stdout 保持可直接 JSON.parse 的纯 JSON，交互提示只走 TTY 分支；支持 NO_COLOR 与文本状态符号，Ctrl+C 取消返回可判断退出码。',
         ],
         fixed: [
@@ -159,9 +150,12 @@ window.SCALE_RELEASES = {
           'The website gains Roadmap (#roadmap) and Changelog (#changelog) sections linked from the top navigation; versions, roadmap and log data live in docs/releases.js and the current version binds to package.json via [data-version].',
           'The interactive CLI gains one unified branded banner (version, author 鸿枫 / hongmaple, author site, project site, license) and numbered steps: the no-arg entry and install / update / uninstall share the same layout.',
           'Added an install plan summary and result recap, a current → latest preview before updating, and an uninstall preview that keeps personal memory data by default with double confirmation to purge.',
+          'Added roadmap status filters (All / In progress / Shipped / Planned) on the website with aria-pressed controls and an aria-live count, filtering by releases.js status and hiding empty phases; doctor now reads package.json engines.node for the Node check and prints current Node ABI plus npm rebuild better-sqlite3 guidance on native binding mismatches.',
+          'Added a read-only GitHub Milestones mirror (#milestoneSync) to the website roadmap: on page load it GETs the public GitHub REST API and shows text state markers, due dates, issue progress and direct links; loading, empty and failure states are all handled, failures never affect the local roadmap above and keep a direct GitHub link, with no token and no writes back to the repository.',
         ],
         changed: [
           'docs:health site-release-sync now also blocks stale in-site doc manifests/pages, unknown #doc/<slug> and data-open-doc slugs, missing guestbook anchors or DOM/i18n contracts, missing traffic counter ids and Vercount primary/fallback endpoints, missing GitHub / Gitee guestbook endpoints or the repository selector, and a website logo that is not the official brand icon or has drifted from assets/brand; docs:pages is wired into the build chain.',
+          'site-release-sync now requires package.json version, docs/releases.js current and the latest CHANGELOG.md version section (including date) to agree, rejects roadmap zh/en key-tree, status-enum, duplicate-ID or ROADMAP.md bilingual title drift, and fails when website roadmap filter controls or the read-only GitHub Milestones mirror (endpoints, DOM, i18n keys, load functions) are missing.',
           'On non-TTY / --yes / --json, stdout stays pure parseable JSON with prompts only on the TTY branch; NO_COLOR and text status markers are respected and Ctrl+C returns a distinguishable exit code.',
         ],
         fixed: [

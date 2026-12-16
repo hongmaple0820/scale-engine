@@ -6,6 +6,21 @@
 
 ## [Unreleased]
 
+### GitHub Milestones 只读同步（2026-12-16）
+
+- **路线图只读镜像（`#milestoneSync`）**：官网 `#roadmap` 章节新增 GitHub Milestones 区块，页面打开时只 GET GitHub 公开 REST API（`/repos/hongmaple0820/scale-engine/milestones?state=all&per_page=100&sort=due_on&direction=asc`），不携带 token、不写回仓库、不伪造数据；展示 `[OPEN]` / `[CLOSED]` 文本状态标记、里程碑编号、截止日期、issue 关闭进度条（`role="progressbar"`）与 GitHub 直达链接。
+- **三态与失败隔离**：加载 / 空（仓库尚无公开 Milestone）/ 失败（离线、限流或被拦截）三态齐全，状态区使用 `aria-live="polite"`；同步失败或为空时上方本地路线图照常渲染，并提供 GitHub 里程碑页直达入口；`#milestoneRefresh` 可手动重新同步。
+- **门禁与测试**：`site-release-sync` 新增校验 `#milestoneSync` 区块、`#milestoneStatus` / `#milestoneList` / `#milestoneRefresh` / `#milestoneLink` 节点、状态区 `aria-live="polite"`、GitHub REST 端点与里程碑页链接、`renderMilestones` / `loadMilestones` / `bindMilestones` 加载链路，以及 15 个 `milestone*` i18n 键中英两侧齐全；补缺失区块、端点被删、i18n 键缺失等负向测试，并用 Playwright 路由拦截实测成功 / 空 / 失败三态与 390px 无溢出。
+- **路线图回写**：`visual-roadmap` 条目从 `ROADMAP.md` 与 `docs/releases.js` 的 Later 阶段移除（已完成项一律回写本更新日志），`lastUpdated` 更新为 2026-12-16。
+
+### 路线图筛选、版本三方门禁与 doctor 静态诊断（2026-12-16）
+
+- **官网路线图状态筛选**：`#roadmap` 新增「全部 / 进行中 / 已发布 / 计划中」按钮组（`aria-pressed` + 状态计数 `aria-live`），按 `docs/releases.js` 的 `status` 过滤并隐藏空阶段，无匹配时展示空态；中英双语与深浅主题一致，顶部新增筛选控件缺失门禁。
+- **版本三方一致性门禁**：`docs:health` / `site-release-sync` 要求 `package.json`、`docs/releases.js` 的 `current`、`CHANGELOG.md` 最新版本段（含日期）三方一致，缺失、倒序或日期漂移即失败。
+- **路线图双语一致性加固**：校验每条路线图条目的 zh/en 键树一致、标题与描述非空、`status` 仅允许 `active/released/planned`、ID 唯一，且中英标题都同步出现在 `ROADMAP.md`。
+- **doctor 本地静态检查**：`scale doctor` 的 Node 版本检查改为读取 `package.json` 的 `engines.node` 最低版本（`>=22.12.0`）并给出升级命令；原生绑定诊断显式输出当前 Node ABI，遇到 `NODE_MODULE_VERSION` 不匹配时给出 `npm rebuild better-sqlite3` 与 C++ 构建工具修复建议。
+- **测试**：docs-health 新增版本段缺失、日期漂移、路线图 zh/en 键不一致、标题未同步 ROADMAP.md、非法状态、筛选控件缺失 6 条负向断言；Doctor 与 EnvironmentDoctor 覆盖 `engines.node` 失败、ABI 不匹配消息，`interactiveBrand` 覆盖筛选控件可访问性标记。
+
 ### 站内文档中心、在线留言与访问统计（2026-12-15）
 
 - **站内文档阅读器（`#doc/<slug>`）**：官网不再把 Markdown 与协议甩给 GitHub 页面展示。新增 [`scripts/docs/render-markdown.mjs`](scripts/docs/render-markdown.mjs)（零新增依赖，白名单清洗标签 / 去事件属性与 `javascript:`，改写站内 `#doc/<slug>` 链接、仓库根图片走 `raw.githubusercontent`）与 [`scripts/docs/build-pages.mjs`](scripts/docs/build-pages.mjs)（把教程 3 篇、指南 2 篇、`README.md`、`ROADMAP.md`、`CHANGELOG.md`、`LICENSE` 预渲染成 `docs/docs-manifest.js` + `docs/pages/<slug>.js`，带内容哈希并自动清理过期页面）。
