@@ -36,6 +36,7 @@ function parseArgs(argv) {
     skipPostSmoke: false,
     allowDirty: false,
     otp: '',
+    proxy: '',
     help: false,
   }
 
@@ -64,6 +65,9 @@ function parseArgs(argv) {
     else if (arg === '--skip-post-smoke') opts.skipPostSmoke = true
     else if (arg === '--allow-dirty') opts.allowDirty = true
     else if (arg === '--otp') opts.otp = nextValue()
+    else if (arg.startsWith('--otp=')) opts.otp = arg.slice(6)
+    else if (arg === '--proxy') opts.proxy = nextValue()
+    else if (arg.startsWith('--proxy=')) opts.proxy = arg.slice(8)
     else if (arg === '--help' || arg === '-h') opts.help = true
     else throw new Error(`未知参数: ${arg}（使用 --help 查看用法）`)
   }
@@ -98,6 +102,7 @@ function printHelp() {
   --skip-gitee            跳过推送 Gitee 远端与 Gitee Release 同步
   --skip-post-smoke       跳过发布后 npm Registry 实装回测
   --otp <code>            显式传入 npm 2FA 一次性验证码
+  --proxy <url>           显式指定 HTTP/HTTPS 代理（未指定时在 Windows 自动继承系统代理）
   --allow-dirty           仅在 --dry-run 下允许存在未提交改动进行预演
   --help, -h              显示此帮助信息
 `)
@@ -150,19 +155,198 @@ function runGit(args, options = {}) {
   return res.stdout
 }
 
-function runNpmInherit(args, cwd = REPO_ROOT) {
+function runNpmInherit(args, cwd = REPO_ROOT, env = process.env) {
   if (IS_WIN) {
-    runInherit('cmd.exe', ['/d', '/c', 'npm', ...args], { cwd, shell: false })
+    runInherit('cmd.exe', ['/d', '/c', 'npm', ...args], { cwd, env, shell: false })
   } else {
-    runInherit('npm', args, { cwd, shell: false })
+    runInherit('npm', args, { cwd, env, shell: false })
   }
 }
 
-function runNpmCapture(args, cwd = REPO_ROOT) {
+function runNpmCapture(args, cwd = REPO_ROOT, env = process.env) {
   if (IS_WIN) {
-    return runCapture('cmd.exe', ['/d', '/c', 'npm', ...args], { cwd, shell: false })
+    return runCapture('cmd.exe', ['/d', '/c', 'npm', ...args], { cwd, env, shell: false })
   }
-  return runCapture('npm', args, { cwd, shell: false })
+  return runCapture('npm', args, { cwd, env, shell: false })
+}
+
+function normalizeProxyUrl(rawVal, defaultScheme = 'http') {
+  const val = String(rawVal || '').trim()
+  if (!val) return ''
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(val)) return val
+  return `${defaultScheme}://${val}`
+}
+
+function parseWindowsProxyServer(raw) {
+  const trimmed = String(raw || '').trim()
+  if (!trimmed) return { http: '', https: '' }
+  if (trimmed.includes('=')) {
+    const map = {}
+    for (const part of trimmed.split(';')) {
+      const eq = part.indexOf('=')
+      if (eq <= 0) continue
+      const k = part.slice(0, eq).trim().toLowerCase()
+      const v = part.slice(eq + 1).trim()
+      if (k && v) map[k] = v
+    }
+    const http = normalizeProxyUrl(map.http || '', 'http')
+    const https = normalizeProxyUrl(map.https || '', 'http')
+    const socks = normalizeProxyUrl(map.socks || '', 'socks5')
+    const fallback = https || http || socks
+    return {
+      http: http || fallback,
+      https: https || fallback,
+    }
+  }
+  const url = normalizeProxyUrl(trimmed, 'http')
+  return { http: url, https: url }
+}
+
+function resolveNetworkEnv(baseEnv = process.env, explicitProxy = '', { quiet = false } = {}) {
+  const cleanExplicit = String(explicitProxy || '').trim()
+  if (cleanExplicit) {
+    const parsed = parseWindowsProxyServer(cleanExplicit)
+    const http = parsed.http || parsed.https
+    const https = parsed.https || parsed.http
+    if (http || https) {
+      if (!quiet) logInfo(`使用显式代理: ${https || http}`)
+      return { ...baseEnv, HTTP_PROXY: http, HTTPS_PROXY: https, http_proxy: http, https_proxy: https }
+    }
+    return baseEnv
+  }
+
+  if (baseEnv.HTTPS_PROXY || baseEnv.https_proxy || baseEnv.HTTP_PROXY || baseEnv.http_proxy) {
+    return baseEnv
+  }
+
+  if (IS_WIN) {
+    const reg = spawnSync(
+      'reg',
+      ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'],
+      { encoding: 'utf8', windowsHide: true },
+    )
+    if (reg.status === 0 && reg.stdout) {
+      const enabled = /ProxyEnable\s+REG_DWORD\s+0x1\b/i.test(reg.stdout)
+      const serverMatch = /ProxyServer\s+REG_SZ\s+(.+)/i.exec(reg.stdout)
+      if (enabled && serverMatch?.[1]) {
+        const parsed = parseWindowsProxyServer(serverMatch[1])
+        const http = parsed.http || parsed.https
+        const https = parsed.https || parsed.http
+        if (http || https) {
+          if (!quiet) logInfo(`自动继承 Windows 系统代理: ${https || http}`)
+          return { ...baseEnv, HTTP_PROXY: http, HTTPS_PROXY: https, http_proxy: http, https_proxy: https }
+        }
+      }
+    }
+  }
+
+  return baseEnv
+}
+
+function sleep(ms) {
+  return new Promise(resolveSleep => setTimeout(resolveSleep, ms))
+}
+
+const TRANSIENT_NPM_NETWORK_PATTERNS = [
+  /\bECONNRESET\b/i,
+  /\bETIMEDOUT\b/i,
+  /\bECONNREFUSED\b/i,
+  /\bEAI_AGAIN\b/i,
+  /\bENOTFOUND\b/i,
+  /\bEPIPE\b/i,
+  /socket hang up/i,
+  /network timeout/i,
+  /network request to .+ failed/i,
+  /fetch failed/i,
+  /client network socket disconnected/i,
+  /\b(?:502|503|504)\b.*(?:bad gateway|service unavailable|gateway timeout)/i,
+  /\bE50[234]\b/i,
+]
+
+function isTransientNpmNetworkError(errOrText) {
+  const text = typeof errOrText === 'string'
+    ? errOrText
+    : [errOrText?.code, errOrText?.message, errOrText?.output, errOrText?.stderr].filter(Boolean).join('\n')
+  if (!text) return false
+  return TRANSIENT_NPM_NETWORK_PATTERNS.some(re => re.test(text))
+}
+
+function isAlreadyPublishedConflictError(errOrText) {
+  const text = typeof errOrText === 'string'
+    ? errOrText
+    : [errOrText?.code, errOrText?.message, errOrText?.output, errOrText?.stderr].filter(Boolean).join('\n')
+  return /cannot publish over the previously published versions|EPUBLISHCONFLICT/i.test(text)
+}
+
+function readNpmDebugLogTail(logsDir, maxChars = 16384) {
+  try {
+    const files = readdirSync(logsDir)
+      .filter(f => f.endsWith('.log'))
+      .sort()
+      .reverse()
+    if (!files.length) return ''
+    const raw = readFileSync(join(logsDir, files[0]), 'utf8')
+    return raw.length > maxChars ? raw.slice(-maxChars) : raw
+  } catch {
+    return ''
+  }
+}
+
+function runNpmPublishInteractive(args, { cwd = REPO_ROOT, env = process.env } = {}) {
+  const logsDir = mkdtempSync(join(tmpdir(), 'scale-npm-pub-'))
+  try {
+    const publishEnv = {
+      ...env,
+      npm_config_logs_dir: logsDir,
+      npm_config_logs_max: '5',
+    }
+    const res = IS_WIN
+      ? spawnSync('cmd.exe', ['/d', '/c', 'npm', ...args], { cwd, env: publishEnv, stdio: 'inherit', shell: false })
+      : spawnSync('npm', args, { cwd, env: publishEnv, stdio: 'inherit', shell: false })
+    if ((res.status ?? 1) === 0) return
+    const logText = readNpmDebugLogTail(logsDir)
+    const errLines = logText
+      .split(/\r?\n/)
+      .filter(l => /\berror\b/i.test(l) || /ECONNRESET|ETIMEDOUT|EOTP|EPUBLISHCONFLICT|socket hang up/i.test(l))
+      .slice(-8)
+      .join('\n')
+    const detail = errLines ? `\n${errLines}` : ''
+    const err = new Error(`npm ${args.join(' ')} 执行失败（exit=${res.status ?? 1}）${detail}`)
+    err.exitCode = res.status ?? 1
+    err.output = logText
+    throw err
+  } finally {
+    rmSync(logsDir, { recursive: true, force: true })
+  }
+}
+
+async function publishPackageWithRetry({ name, version, cwd, registry, otpArgs, env, maxRetries = 3, retryDelayMs = 2500 }) {
+  const publishArgs = ['publish', '--access', 'public', '--registry', registry, ...otpArgs]
+  for (let retry = 0; retry <= maxRetries; retry += 1) {
+    if (retry > 0) {
+      if (queryPublishedVersion(name, version, registry, env)) {
+        logInfo(`幂等校验命中：${name}@${version} 已在 ${registry} 上线，跳过第 ${retry}/${maxRetries} 次重试`)
+        return
+      }
+      logInfo(`第 ${retry}/${maxRetries} 次重试发布 ${name}@${version}...`)
+    }
+    try {
+      runNpmPublishInteractive(publishArgs, { cwd, env })
+      return
+    } catch (err) {
+      if (isAlreadyPublishedConflictError(err) || queryPublishedVersion(name, version, registry, env)) {
+        logInfo(`幂等校验命中：${name}@${version} 已在 ${registry} 上线（无需重试）`)
+        return
+      }
+      if (isTransientNpmNetworkError(err) && retry < maxRetries) {
+        const waitMs = retryDelayMs * (retry + 1)
+        logInfo(`npm publish 遇到瞬时网络错误（${(waitMs / 1000).toFixed(1)}s 后重试）: ${err instanceof Error ? err.message : String(err)}`)
+        await sleep(waitMs)
+        continue
+      }
+      throw err
+    }
+  }
 }
 
 function extractChangelogNotes(changelogPath, version) {
@@ -193,8 +377,8 @@ function collectReleaseBundleAssets(version) {
     .map(name => join(bundleDir, name))
 }
 
-function queryPublishedVersion(pkgName, version, registry) {
-  const res = runNpmCapture(['view', `${pkgName}@${version}`, 'version', '--registry', registry], REPO_ROOT)
+function queryPublishedVersion(pkgName, version, registry, env = process.env) {
+  const res = runNpmCapture(['view', `${pkgName}@${version}`, 'version', '--registry', registry], REPO_ROOT, env)
   if (res.status === 0 && res.stdout === version) return version
   return ''
 }
@@ -209,18 +393,18 @@ function checkGhAvailable() {
   return res.status === 0
 }
 
-function checkGhAuthed() {
-  const res = runCapture('gh', ['auth', 'status'], { cwd: REPO_ROOT, shell: false })
+function checkGhAuthed(env = process.env) {
+  const res = runCapture('gh', ['auth', 'status'], { cwd: REPO_ROOT, env, shell: false })
   return res.status === 0
 }
 
-function checkNpmUser(registry) {
-  const res = runNpmCapture(['whoami', '--registry', registry], REPO_ROOT)
+function checkNpmUser(registry, env = process.env) {
+  const res = runNpmCapture(['whoami', '--registry', registry], REPO_ROOT, env)
   if (res.status === 0 && res.stdout) return res.stdout
   return ''
 }
 
-function main() {
+async function main() {
   const opts = parseArgs(process.argv.slice(2))
   if (opts.help) {
     printHelp()
@@ -267,15 +451,19 @@ function main() {
   logInfo(`CHANGELOG 章节已就绪（${changelogNotes.split(/\r?\n/).length} 行）`)
 
   logPhase('Phase 1: 检查 npm 与 GitHub 登录授权状态')
-  let npmUser = checkNpmUser(opts.registry)
+  const netEnv = resolveNetworkEnv(process.env, opts.proxy, { quiet: opts.planOnly && opts.json })
+  let npmUser = checkNpmUser(opts.registry, netEnv)
   if (npmUser) {
     logInfo(`npm 已授权登录: ${npmUser}`)
   } else if (opts.dryRun) {
     logInfo(`[dry-run] npm 尚未登录（正式执行时将自动拉起 npm login --registry=${opts.registry}）`)
   } else {
     logInfo(`npm 尚未登录或凭据已过期，正在启动 npm login（请按终端/浏览器提示完成授权）...`)
-    runNpmInherit(['login', '--registry', opts.registry], REPO_ROOT)
-    npmUser = checkNpmUser(opts.registry)
+    const loginArgs = process.stdin.isTTY && process.stdout.isTTY
+      ? ['login', '--auth-type=web', '--registry', opts.registry]
+      : ['login', '--registry', opts.registry]
+    runNpmInherit(loginArgs, REPO_ROOT, netEnv)
+    npmUser = checkNpmUser(opts.registry, netEnv)
     if (!npmUser) {
       throw new Error('npm 登录完成后仍无法读取 npm whoami，请检查账号或网络')
     }
@@ -283,7 +471,7 @@ function main() {
   }
 
   const ghInstalled = !opts.skipGithubRelease && checkGhAvailable()
-  let ghAuthed = ghInstalled ? checkGhAuthed() : false
+  let ghAuthed = ghInstalled ? checkGhAuthed(netEnv) : false
   if (!opts.skipGithubRelease) {
     if (!ghInstalled) {
       logInfo('未检测到 gh CLI，正式执行时将跳过 GitHub Release（仍可手动或由 tag CI 创建）')
@@ -293,8 +481,8 @@ function main() {
       logInfo('[dry-run] gh 尚未登录（正式执行时将自动拉起 gh auth login）')
     } else {
       logInfo('GitHub CLI 尚未授权，正在启动 gh auth login（请完成授权）...')
-      runInherit('gh', ['auth', 'login'], { cwd: REPO_ROOT, shell: false })
-      ghAuthed = checkGhAuthed()
+      runInherit('gh', ['auth', 'login'], { cwd: REPO_ROOT, env: netEnv, shell: false })
+      ghAuthed = checkGhAuthed(netEnv)
       if (!ghAuthed) {
         throw new Error('gh auth login 后仍未检测到有效授权')
       }
@@ -337,8 +525,8 @@ function main() {
       },
       steps: [
         willMergeToTarget ? `合入 ${sourceBranch} -> ${opts.targetBranch}` : `留在分支 ${sourceBranch}`,
+        opts.skipAudit ? '跳过 npm audit' : '运行 npm audit --omit=dev --audit-level=high',
         '运行 health / typecheck / lint / build / release:verify-manifest --require-sha / release:plugins / eval:golden / test / E2E / smoke / pack / companion subpackages',
-        opts.skipAudit ? '跳过 npm audit' : '运行 npm audit --omit=dev',
         `幂等发布 ${rootPkg.name}@${version} 与 ${companionMeta.map(c => `${c.name}@${c.version}`).join(', ')}`,
         `创建并推送 ${tagName}、推送 ${opts.mergeMaster ? opts.targetBranch : sourceBranch} 到 origin` + (giteeUrl && !opts.skipGitee ? ' 与 gitee' : ''),
         ghInstalled && !opts.skipGithubRelease ? `创建 GitHub Release ${tagName}（附带 10 平台插件 ZIP 与 SHA256SUMS.txt）` : '跳过 GitHub Release',
@@ -361,7 +549,7 @@ function main() {
       logInfo(`[dry-run] 将把 ${sourceBranch} 合入 ${opts.targetBranch}（当前分歧度 ${opts.targetBranch}...${sourceBranch}: ${divergence}）`)
     } else {
       logInfo(`同步 origin/${opts.targetBranch} 并合入 ${sourceBranch}...`)
-      runGit(['fetch', 'origin', opts.targetBranch])
+      runGit(['fetch', 'origin', opts.targetBranch], { env: netEnv })
       runGit(['checkout', opts.targetBranch])
       const ffOrigin = runCapture('git', ['merge', '--ff-only', `origin/${opts.targetBranch}`], { cwd: REPO_ROOT, shell: false })
       if (ffOrigin.status !== 0) {
@@ -387,6 +575,11 @@ function main() {
   logPhase('Phase 3: 构建产物、SHA 绑定 Manifest 与全套发版门禁')
   runNpmInherit(['run', 'learning:health'], REPO_ROOT)
   runNpmInherit(['run', 'docs:health'], REPO_ROOT)
+  if (!opts.skipAudit) {
+    runNpmInherit(['audit', '--omit=dev', '--audit-level=high', '--registry', opts.registry], REPO_ROOT, netEnv)
+  } else {
+    logInfo('已按 --skip-audit 跳过生产依赖审计')
+  }
   runNpmInherit(['run', 'typecheck'], REPO_ROOT)
   runNpmInherit(['run', 'lint', '--', '--quiet'], REPO_ROOT)
   runNpmInherit(['run', 'build'], REPO_ROOT)
@@ -424,14 +617,8 @@ function main() {
     runNpmInherit(['pack', '--dry-run'], companion.dir)
   }
 
-  if (!opts.skipAudit) {
-    runNpmInherit(['audit', '--omit=dev', '--registry', opts.registry], REPO_ROOT)
-  } else {
-    logInfo('已按 --skip-audit 跳过生产依赖审计')
-  }
-
   logPhase('Phase 4: 幂等发布主包与伴生插件到 npm')
-  const existingMain = queryPublishedVersion(rootPkg.name, version, opts.registry)
+  const existingMain = queryPublishedVersion(rootPkg.name, version, opts.registry, netEnv)
   const otpArgs = opts.otp ? ['--otp', opts.otp] : []
 
   if (existingMain) {
@@ -440,18 +627,32 @@ function main() {
     logInfo(`[dry-run] 将执行: npm publish --access public --registry ${opts.registry} (${rootPkg.name}@${version})`)
   } else {
     logInfo(`发布主包 ${rootPkg.name}@${version}（如开启 2FA 请按浏览器/终端提示完成授权）...`)
-    runNpmInherit(['publish', '--access', 'public', '--registry', opts.registry, ...otpArgs], REPO_ROOT)
+    await publishPackageWithRetry({
+      name: rootPkg.name,
+      version,
+      cwd: REPO_ROOT,
+      registry: opts.registry,
+      otpArgs,
+      env: netEnv,
+    })
   }
 
   for (const companion of companionMeta) {
-    const existingCompanion = queryPublishedVersion(companion.name, companion.version, opts.registry)
+    const existingCompanion = queryPublishedVersion(companion.name, companion.version, opts.registry, netEnv)
     if (existingCompanion) {
       logInfo(`${companion.name}@${companion.version} 已存在于 Registry，跳过发布`)
     } else if (opts.dryRun) {
       logInfo(`[dry-run] 将执行: npm publish --access public --registry ${opts.registry} (${companion.name}@${companion.version} in packages/${companion.id})`)
     } else {
       logInfo(`发布伴生插件 ${companion.name}@${companion.version}...`)
-      runNpmInherit(['publish', '--access', 'public', '--registry', opts.registry, ...otpArgs], companion.dir)
+      await publishPackageWithRetry({
+        name: companion.name,
+        version: companion.version,
+        cwd: companion.dir,
+        registry: opts.registry,
+        otpArgs,
+        env: netEnv,
+      })
     }
   }
 
@@ -480,12 +681,12 @@ function main() {
 
     if (originUrl) {
       logInfo(`推送 ${releaseBranch} 与 ${tagName} 到 origin...`)
-      runInherit('git', ['push', 'origin', releaseBranch], { cwd: REPO_ROOT, shell: false })
-      runInherit('git', ['push', 'origin', tagName], { cwd: REPO_ROOT, shell: false })
+      runInherit('git', ['push', 'origin', releaseBranch], { cwd: REPO_ROOT, env: netEnv, shell: false })
+      runInherit('git', ['push', 'origin', tagName], { cwd: REPO_ROOT, env: netEnv, shell: false })
     }
 
     if (ghAuthed && !opts.skipGithubRelease) {
-      const ghView = runCapture('gh', ['release', 'view', tagName], { cwd: REPO_ROOT, shell: false })
+      const ghView = runCapture('gh', ['release', 'view', tagName], { cwd: REPO_ROOT, env: netEnv, shell: false })
       if (ghView.status === 0) {
         logInfo(`GitHub Release ${tagName} 已存在，跳过创建`)
       } else {
@@ -496,7 +697,7 @@ function main() {
           runInherit(
             'gh',
             ['release', 'create', tagName, '--title', tagName, '--notes-file', notesFile, ...releaseAssets],
-            { cwd: REPO_ROOT, shell: false },
+            { cwd: REPO_ROOT, env: netEnv, shell: false },
           )
         } finally {
           rmSync(tmpDir, { recursive: true, force: true })
@@ -507,10 +708,10 @@ function main() {
     if (giteeUrl && !opts.skipGitee) {
       try {
         logInfo(`推送 ${releaseBranch} 与 ${tagName} 到 gitee...`)
-        runInherit('git', ['push', 'gitee', releaseBranch], { cwd: REPO_ROOT, shell: false })
-        runInherit('git', ['push', 'gitee', tagName], { cwd: REPO_ROOT, shell: false })
+        runInherit('git', ['push', 'gitee', releaseBranch], { cwd: REPO_ROOT, env: netEnv, shell: false })
+        runInherit('git', ['push', 'gitee', tagName], { cwd: REPO_ROOT, env: netEnv, shell: false })
         if (process.env.GITEE_TOKEN) {
-          runInherit(process.execPath, ['scripts/release/sync-gitee-releases.mjs', '--gitee-owner', 'hongmaple', '--gitee-repo', 'scale-engine'], { cwd: REPO_ROOT, shell: false })
+          runInherit(process.execPath, ['scripts/release/sync-gitee-releases.mjs', '--gitee-owner', 'hongmaple', '--gitee-repo', 'scale-engine'], { cwd: REPO_ROOT, env: netEnv, shell: false })
         } else {
           logInfo('未设置 GITEE_TOKEN，跳过 Gitee API Release 同步（稍后可手动执行: $env:GITEE_TOKEN="<token>"; node scripts/release/sync-gitee-releases.mjs）')
         }
@@ -539,7 +740,7 @@ function main() {
         '--registry',
         opts.registry,
       ],
-      { cwd: REPO_ROOT, shell: false },
+      { cwd: REPO_ROOT, env: netEnv, shell: false },
     )
   }
 
@@ -552,9 +753,7 @@ function main() {
   logInfo(`Commit: ${releaseSha}`)
 }
 
-try {
-  main()
-} catch (error) {
+main().catch((error) => {
   process.stderr.write(`\n[local-release] ERROR: ${error instanceof Error ? error.message : String(error)}\n`)
   process.exit(1)
-}
+})

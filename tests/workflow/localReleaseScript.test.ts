@@ -17,6 +17,7 @@ describe('local-release script', () => {
     expect(out).toContain('--full-tests')
     expect(out).toContain('--skip-gitee')
     expect(out).toContain('--registry')
+    expect(out).toContain('--proxy')
   })
 
   it('produces an accurate dry-run execution plan from any working directory', () => {
