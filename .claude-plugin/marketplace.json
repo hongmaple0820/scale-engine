@@ -1,23 +1,42 @@
 {
-  "name": "SCALE Engine",
-  "displayName": "SCALE Engine - Workflow Orchestration",
-  "description": "FSM-based workflow with guardrails, agents, skills, and self-evolution",
-  "categories": ["workflow", "quality", "automation"],
-  "badges": [
-    { "name": "FSM", "description": "Artifact state machine" },
-    { "name": "Agents", "description": "8 specialist agents" },
-    { "name": "Skills", "description": "10 reusable skills" },
-    { "name": "Evolution", "description": "Self-improving rules" }
-  ],
-  "stats": {
-    "downloads": 0,
-    "rating": 0,
-    "reviews": 0
+  "name": "scale-engine",
+  "owner": {
+    "name": "hongmaple",
+    "displayName": "鸿枫 / hongmaple",
+    "email": "2496155694@qq.com",
+    "url": "https://scale-os.hongmaple.top/"
   },
-  "pricing": "free",
-  "links": {
-    "repo": "https://github.com/yeachan-heo/scale-engine",
-    "docs": "https://github.com/yeachan-heo/scale-engine#readme",
-    "issues": "https://github.com/yeachan-heo/scale-engine/issues"
-  }
+  "description": "SCALE Engine 是可执行的 AI Agent 治理引擎：用状态机编排工作流、以硬门禁固化质量规则（tsc / ESLint / Shield / 测试）、用持续进化引擎沉淀规则，并产出可追溯的 HTML 证据工件。它把「先查现状再改、未验证不宣称通过」这类原则从口头约定变成机器可执行的关卡，让多 Agent 协作有章可循。原为上游 yeachan-heo/scale-engine，本仓库为鸿枫 / hongmaple 维护分支。 / SCALE Engine is an executable AI agent governance engine: FSM-based workflow orchestration, hard gates that codify quality rules (tsc / ESLint / Shield / tests), a continuous-evolution engine for rules, and traceable HTML evidence artifacts. It turns principles like 'inspect before you change' and 'no passing claim without verification' from words into machine-enforced gates, giving multi-agent work a clear discipline. Forked from upstream yeachan-heo/scale-engine; this repository is maintained by 鸿枫 / hongmaple.",
+  "homepage": "https://github.com/hongmaple0820/scale-engine#readme",
+  "repository": "https://github.com/hongmaple0820/scale-engine",
+  "license": "SEE LICENSE IN LICENSE",
+  "keywords": [
+    "workflow",
+    "fsm",
+    "guardrails",
+    "evolution",
+    "tdd",
+    "agents",
+    "governance",
+    "i18n"
+  ],
+  "plugins": [
+    {
+      "name": "scale-engine",
+      "source": "./plugins/scale-engine",
+      "description": "SCALE Engine 提供可执行的工作流治理：FSM 状态机驱动开发流程，Shield 钩子在工具调用前后拦截风险，verify / release 门禁按 profile 校验质量，cortex 持续进化抽取并注入规则，全程产出可追溯工件。适用于 Claude Code、Codex、Cursor、Gemini 等宿主。 / SCALE Engine provides executable workflow governance: an FSM drives development flows, Shield hooks intercept risk around tool calls, verify / release gates check quality by profile, cortex continuously extracts and injects rules, and the whole run produces traceable artifacts. Works with Claude Code, Codex, Cursor, Gemini and other hosts.",
+      "version": "0.59.0",
+      "category": "developer-tools",
+      "author": {
+        "name": "hongmaple",
+        "email": "2496155694@qq.com"
+      },
+      "homepage": "https://github.com/hongmaple0820/scale-engine#readme",
+      "repository": "https://www.npmjs.com/package/@hongmaple0820/scale-engine",
+      "keywords": [
+        "developer-tools",
+        "scale-engine"
+      ]
+    }
+  ]
 }

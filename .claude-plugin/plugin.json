@@ -1,11 +1,12 @@
 {
   "id": "scale-engine",
   "name": "SCALE Engine",
-  "version": "0.7.0",
-  "description": "FSM-based workflow orchestration with guardrails and evolution",
-  "author": "scale-engine-team",
-  "repo": "https://github.com/yeachan-heo/scale-engine",
+  "version": "0.59.0",
+  "description": "An executable AI governance engine with workflow gates, evidence and skill orchestration.",
+  "author": "鸿枫 / hongmaple",
+  "repo": "https://github.com/hongmaple0820/scale-engine",
   "license": "MIT",
+  "homepage": "https://github.com/hongmaple0820/scale-engine#readme",
   "entrypoints": {
     "sessionStart": "src/hooks/SessionStartHook.ts",
     "preToolUse": "src/hooks/PreToolUseHook.ts",
@@ -72,6 +73,18 @@
     "guardrails",
     "evolution",
     "tdd",
-    "agents"
-  ]
+    "agents",
+    "governance",
+    "i18n"
+  ],
+  "i18n": {
+    "zh": {
+      "name": "SCALE 引擎",
+      "description": "把工作流门禁、证据链与技能编排变成可执行的 AI 治理引擎。"
+    },
+    "en": {
+      "name": "SCALE Engine",
+      "description": "An executable AI governance engine with workflow gates, evidence and skill orchestration."
+    }
+  }
 }

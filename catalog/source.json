@@ -1,0 +1,95 @@
+{
+  "$schema": "scale-catalog/v1",
+  "generatedBy": "scripts/sync-marketplace.mjs",
+  "pack": {
+    "id": "scale-engine",
+    "name": { "zh": "SCALE 引擎", "en": "SCALE Engine" },
+    "tagline": {
+      "zh": "把工作流门禁、证据链与技能编排变成可执行的 AI 治理引擎。",
+      "en": "An executable AI governance engine with workflow gates, evidence and skill orchestration."
+    },
+    "description": {
+      "zh": "SCALE Engine 是可执行的 AI Agent 治理引擎：用状态机编排工作流、以硬门禁固化质量规则（tsc / ESLint / Shield / 测试）、用持续进化引擎沉淀规则，并产出可追溯的 HTML 证据工件。它把「先查现状再改、未验证不宣称通过」这类原则从口头约定变成机器可执行的关卡，让多 Agent 协作有章可循。原为上游 yeachan-heo/scale-engine，本仓库为鸿枫 / hongmaple 维护分支。",
+      "en": "SCALE Engine is an executable AI agent governance engine: FSM-based workflow orchestration, hard gates that codify quality rules (tsc / ESLint / Shield / tests), a continuous-evolution engine for rules, and traceable HTML evidence artifacts. It turns principles like 'inspect before you change' and 'no passing claim without verification' from words into machine-enforced gates, giving multi-agent work a clear discipline. Forked from upstream yeachan-heo/scale-engine; this repository is maintained by 鸿枫 / hongmaple."
+    },
+    "highlights": {
+      "zh": [
+        "FSM 工作流编排：BASIC / TDD / BUG_FIX / SECURITY_AUDIT 等 10+ 流程",
+        "硬门禁：把规则固化到 tsc / ESLint / Shield / 测试，而非口头约定",
+        "8 个专家 Agent + 10 个可复用 Skill + 9 类风险检测器",
+        "持续进化：cortex evolve / extract / inject 沉淀团队规则",
+        "可追溯证据：产出 HTML 工件，验证结果留痕"
+      ],
+      "en": [
+        "FSM workflow orchestration: 10+ flows including BASIC, TDD, BUG_FIX and SECURITY_AUDIT",
+        "Hard gates: codify rules into tsc / ESLint / Shield / tests, not word-of-mouth",
+        "Eight specialist agents, ten reusable skills and nine risk detectors",
+        "Continuous evolution: cortex evolve / extract / inject to distill team rules",
+        "Traceable evidence: HTML artifacts that leave verification results on record"
+      ]
+    },
+    "audience": {
+      "zh": "需要把质量规范固化到多 Agent 协作流程里的工程团队与独立开发者。",
+      "en": "Engineering teams and independents who want quality rules enforced across multi-agent workflows."
+    },
+    "requirements": ["Node.js >= 22.12.0", "npm 或兼容包管理器 / npm or compatible package manager"],
+    "license": { "label": "SEE LICENSE IN LICENSE", "url": "https://github.com/hongmaple0820/scale-engine/blob/master/LICENSE" },
+    "author": { "name": "鸿枫 / hongmaple", "email": "2496155694@qq.com", "website": "https://scale-os.hongmaple.top/", "wechat": "mapleCx330", "qq": "2496155694", "qqGroup": "628043364", "bilibili": "https://space.bilibili.com/435181713", "x": "https://x.com/hongmaple0820", "wechatOfficial": "鸿枫技术栈" },
+    "links": {
+      "repo": "https://github.com/hongmaple0820/scale-engine",
+      "homepage": "https://github.com/hongmaple0820/scale-engine#readme",
+      "issues": "https://github.com/hongmaple0820/scale-engine/issues",
+      "tutorials": "https://github.com/hongmaple0820/scale-engine/blob/master/docs/guides/GETTING_STARTED.md",
+      "docs": "https://github.com/hongmaple0820/scale-engine#readme"
+    },
+    "star": {
+      "repo": "https://github.com/hongmaple0820/scale-engine",
+      "message": {
+        "zh": "如果 SCALE 帮你把规范落了地，欢迎去仓库点一个 Star ⭐ —— 这是作者继续维护的最大动力。",
+        "en": "If SCALE helped you put rules into practice, a Star ⭐ on the repo is the biggest motivation to keep maintaining it."
+      }
+    },
+    "screenshots": [],
+    "keywords": ["workflow", "fsm", "guardrails", "evolution", "tdd", "agents", "governance", "i18n"]
+  },
+  "plugins": [
+    {
+      "name": "scale-engine",
+      "npm": "@hongmaple0820/scale-engine",
+      "version": "0.59.0",
+      "category": { "id": "developer-tools", "zh": "开发工具", "en": "Developer Tools" },
+      "displayName": { "zh": "SCALE 引擎", "en": "SCALE Engine" },
+      "tagline": {
+        "zh": "给 AI Agent 装上工作流、硬门禁与证据链。",
+        "en": "Workflows, hard gates and evidence chains for AI agents."
+      },
+      "description": {
+        "zh": "SCALE Engine 提供可执行的工作流治理：FSM 状态机驱动开发流程，Shield 钩子在工具调用前后拦截风险，verify / release 门禁按 profile 校验质量，cortex 持续进化抽取并注入规则，全程产出可追溯工件。适用于 Claude Code、Codex、Cursor、Gemini 等宿主。",
+        "en": "SCALE Engine provides executable workflow governance: an FSM drives development flows, Shield hooks intercept risk around tool calls, verify / release gates check quality by profile, cortex continuously extracts and injects rules, and the whole run produces traceable artifacts. Works with Claude Code, Codex, Cursor, Gemini and other hosts."
+      },
+      "features": {
+        "zh": ["FSM 工作流与 10+ 预设流程", "Shield 钩子与 verify / release 门禁", "8 Agent / 10 Skill / 9 检测器与 cortex 进化"],
+        "en": ["FSM workflows and 10+ preset flows", "Shield hooks with verify / release gates", "8 agents / 10 skills / 9 detectors and cortex evolution"]
+      },
+      "stats": { "zh": "8 Agent · 10 Skill · 9 检测器", "en": "8 agents · 10 skills · 9 detectors" },
+      "links": { "readme": "README.md", "npm": "https://www.npmjs.com/package/@hongmaple0820/scale-engine" }
+    }
+  ],
+  "platforms": [".claude-plugin/marketplace.json", ".claude-plugin/plugin.json"],
+  "pluginMeta": {
+    "license": "MIT",
+    "entrypoints": {
+      "sessionStart": "src/hooks/SessionStartHook.ts",
+      "preToolUse": "src/hooks/PreToolUseHook.ts",
+      "postToolUse": "src/hooks/PostToolUseHook.ts",
+      "stop": "src/hooks/StopHook.ts"
+    },
+    "provides": {
+      "agents": ["planner", "researcher", "implementer", "reviewer", "tester", "security", "debugger", "doc-writer"],
+      "skills": ["tdd", "debugging", "code-review", "security-audit", "planning", "refactoring", "documentation", "git-workflow", "performance", "api-design"],
+      "workflows": ["BASIC_DEV", "TDD_DEV", "BUG_FIX", "SDD", "CODE_REVIEW", "SECURITY_AUDIT", "RALPH_LOOP", "RAPID_PROTO", "MASSIVE_REFACTOR", "PARALLEL_EXEC"],
+      "detectors": ["BruteRetry", "IdleTool", "BusyLoop", "PrematureDone", "BlameShift", "DangerousCommand", "SecretLeak", "RoleGate", "ScopeCreep"]
+    },
+    "compatibleWith": ["claude-code", "codex", "opencode", "cursor", "gemini"]
+  }
+}
