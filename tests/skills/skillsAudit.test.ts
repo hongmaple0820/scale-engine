@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync 
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
-import { auditSkills, auditSkillsForCI } from '../../src/skills/SkillsAudit.js'
+import { auditSkillPackageDir, auditSkills, auditSkillsForCI, buildSkillsLock, verifySkillsLock } from '../../src/skills/SkillsAudit.js'
 
 const root = mkdtempSync(join(tmpdir(), 'skills-audit-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -107,5 +107,98 @@ describe('repo self-check (governance self-heal)', () => {
   it.runIf(globalRootsExist)('every REQUIRED skill resolves (global roots present on this machine)', () => {
     const report = auditSkills(repoRoot)
     expect(report.missing.filter(m => m.required)).toEqual([])
+  })
+})
+
+describe('plugin discovery, overload warning, skills.lock, and package audit', () => {
+  it('discovers skills installed inside plugin containers (<container>/*/skills)', () => {
+    const dir = fixture('plugin-discovery', { localSkills: ['impeccable'] })
+    const pluginContainer = join(dir, 'plugins')
+    mkdirSync(join(pluginContainer, 'maple-skills', 'skills', 'code-reviewer'), { recursive: true })
+    writeFileSync(
+      join(pluginContainer, 'maple-skills', 'skills', 'code-reviewer', 'SKILL.md'),
+      '---\nname: code-reviewer\ndescription: Review code.\n---\n# code-reviewer\n',
+      'utf8',
+    )
+
+    const report = auditSkills(dir, {
+      includeGlobalRoots: true,
+      pluginContainers: [pluginContainer],
+    })
+    expect(report.missingRequired).toBe(0)
+    expect(report.ok).toBe(true)
+  })
+
+  it('flags overloaded skill roots exceeding maxSkillsPerRoot', () => {
+    const dir = fixture('overloaded', { localSkills: ['impeccable', 'code-reviewer'] })
+    for (let i = 0; i < 6; i++) {
+      mkdirSync(join(dir, '.scale', 'skills', `extra-skill-${i}`), { recursive: true })
+    }
+    const report = auditSkills(dir, { includeGlobalRoots: false, maxSkillsPerRoot: 5 })
+    expect(report.overloadedRoots).toHaveLength(1)
+    expect(report.rootStats[0]?.skillCount).toBeGreaterThan(5)
+  })
+
+  it('builds and verifies skills.lock.json without writing machine-local absolute paths, and detects sha256 drift', () => {
+    const dir = fixture('lock-test', { localSkills: ['impeccable', 'code-reviewer'] })
+    writeFileSync(
+      join(dir, '.scale', 'skills', 'impeccable', 'SKILL.md'),
+      '---\nname: impeccable\ndescription: Design gate.\nmetadata:\n  version: "1.0.0"\n---\n# impeccable\n',
+      'utf8',
+    )
+    writeFileSync(
+      join(dir, '.scale', 'skills', 'code-reviewer', 'SKILL.md'),
+      '---\nname: code-reviewer\ndescription: Review gate.\nmetadata:\n  version: "1.0.0"\n---\n# code-reviewer\n',
+      'utf8',
+    )
+
+    const lock = buildSkillsLock(dir, { includeGlobalRoots: false, write: true })
+    expect(lock.skills).toHaveLength(2)
+    for (const entry of lock.skills) {
+      expect(entry.source).not.toMatch(/^[A-Za-z]:\\/)
+    }
+
+    const okCheck = verifySkillsLock(dir, { includeGlobalRoots: false })
+    expect(okCheck.ok).toBe(true)
+    expect(okCheck.present).toBe(2)
+
+    // Mutate SKILL.md to simulate drift
+    writeFileSync(
+      join(dir, '.scale', 'skills', 'impeccable', 'SKILL.md'),
+      '---\nname: impeccable\ndescription: Mutated.\n---\n# mutated\n',
+      'utf8',
+    )
+    const driftedCheck = verifySkillsLock(dir, { includeGlobalRoots: false })
+    expect(driftedCheck.ok).toBe(false)
+    expect(driftedCheck.drifted[0]?.reason).toBe('sha256-drift')
+  })
+
+  it('audits skill package quality (clean passes, broken link or local path fails)', () => {
+    const cleanPkg = join(root, 'pkg-clean')
+    mkdirSync(join(cleanPkg, 'skills', 'sample-skill', 'references'), { recursive: true })
+    writeFileSync(
+      join(cleanPkg, 'skills', 'sample-skill', 'SKILL.md'),
+      '---\nname: sample-skill\ndescription: Sample.\n---\n# sample-skill\nSee `references/guide.md`.\n',
+      'utf8',
+    )
+    writeFileSync(join(cleanPkg, 'skills', 'sample-skill', 'references', 'guide.md'), '# Guide\n', 'utf8')
+    const cleanReport = auditSkillPackageDir(cleanPkg)
+    expect(cleanReport.ok).toBe(true)
+    expect(cleanReport.skillCount).toBe(1)
+
+    const dirtyPkg = join(root, 'pkg-dirty')
+    mkdirSync(join(dirtyPkg, 'skills', 'bad-pkg', 'references'), { recursive: true })
+    writeFileSync(
+      join(dirtyPkg, 'skills', 'bad-pkg', 'SKILL.md'),
+      '---\nname: wrong-name\ndescription: Dirty.\n---\n# bad-pkg\nRead `references/missing.md`.\n',
+      'utf8',
+    )
+    writeFileSync(join(dirtyPkg, 'skills', 'bad-pkg', 'references', 'leak.md'), 'Path: E:\\project\\secret\n', 'utf8')
+    const dirtyReport = auditSkillPackageDir(dirtyPkg)
+    expect(dirtyReport.ok).toBe(false)
+    const rules = new Set(dirtyReport.issues.map(i => i.rule))
+    expect(rules.has('frontmatter')).toBe(true)
+    expect(rules.has('link-integrity')).toBe(true)
+    expect(rules.has('local-path-leak')).toBe(true)
   })
 })

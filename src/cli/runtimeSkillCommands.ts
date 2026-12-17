@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { getEngine, SCALE_DIR, PROJECT_DIR, isTruthyFlag, resolveScaleDirForProject, ensureDir } from './engineBootstrap.js'
 import { resolvePathWithinRoots } from '../core/pathSafety.js'
+import { auditSkillPackageDir, auditSkills, auditSkillsForCI, buildSkillsLock, verifySkillsLock } from '../skills/SkillsAudit.js'
 import {
   ModelUsageLedger,
   RuntimeEvidenceLedger,
@@ -1571,6 +1572,99 @@ const skillOutdatedCommand = defineCommand({
   },
 })
 
+const skillAuditCommand = defineCommand({
+  meta: { name: 'audit', description: 'Audit installed skills, lockfile drift, and external skill package quality' },
+  args: {
+    dir: { type: 'string', default: PROJECT_DIR, description: 'Project directory' },
+    ci: { type: 'boolean', default: false, description: 'Use CI-safe project-local roots only' },
+    'check-lock': { type: 'boolean', default: false, description: 'Verify .scale/skills.lock.json integrity' },
+    'package-dir': { type: 'string', description: 'Audit a skill directory or skills repository root' },
+    json: { type: 'boolean', default: false, description: 'Print JSON output' },
+  },
+  run({ args }) {
+    const projectDir = resolve(String(args.dir ?? PROJECT_DIR))
+    if (args['package-dir']) {
+      const pkgReport = auditSkillPackageDir(resolve(String(args['package-dir'])))
+      if (args.json) {
+        console.log(JSON.stringify(pkgReport, null, 2))
+      } else {
+        console.log(`\nSCALE Skill Package Audit: ${pkgReport.packageDir}`)
+        console.log(`  Skills checked (${pkgReport.skillCount}): ${pkgReport.skillsChecked.join(', ') || 'none'}`)
+        for (const issue of pkgReport.issues) {
+          console.log(`  [FAIL:${issue.rule}] ${issue.skillId}: ${issue.detail}`)
+        }
+        if (pkgReport.ok) console.log('  [OK] All skill package gates passed')
+      }
+      if (!pkgReport.ok) process.exitCode = 1
+      return
+    }
+
+    const auditReport = args.ci ? auditSkillsForCI(projectDir) : auditSkills(projectDir)
+    const lockReport = args['check-lock']
+      ? verifySkillsLock(projectDir, { includeGlobalRoots: !args.ci })
+      : null
+    const overallOk = auditReport.ok && (lockReport ? lockReport.ok : true)
+
+    if (args.json) {
+      console.log(JSON.stringify({ ok: overallOk, audit: auditReport, lock: lockReport }, null, 2))
+      if (!overallOk) process.exitCode = 1
+      return
+    }
+
+    console.log('\nSCALE Skill Audit\n')
+    console.log(`  Resolved: ${auditReport.present}/${auditReport.totalReferenced} (missingRequired=${auditReport.missingRequired}, expiredWaivers=${auditReport.expiredWaivers.length})`)
+    for (const rootStat of auditReport.rootStats.filter(r => r.overloaded)) {
+      console.log(`  [WARN] Overloaded skill root (${rootStat.skillCount} skills): ${rootStat.root}`)
+    }
+    if (lockReport) {
+      console.log(`  Lockfile (${lockReport.lockPath}): ${lockReport.present}/${lockReport.total} present, drifted=${lockReport.drifted.length}`)
+      for (const d of lockReport.drifted) {
+        console.log(`    [DRIFT:${d.reason}] ${d.id}`)
+      }
+    }
+    if (!overallOk) process.exitCode = 1
+  },
+})
+
+const skillLockCommand = defineCommand({
+  meta: { name: 'lock', description: 'Generate or verify .scale/skills.lock.json for deterministic skill pinning' },
+  args: {
+    dir: { type: 'string', default: PROJECT_DIR, description: 'Project directory' },
+    skills: { type: 'string', description: 'Comma-separated skill IDs to lock (defaults to requiredSkills)' },
+    check: { type: 'boolean', default: false, description: 'Verify existing lockfile instead of writing' },
+    ci: { type: 'boolean', default: false, description: 'Resolve project-local roots only' },
+    json: { type: 'boolean', default: false, description: 'Print JSON output' },
+  },
+  run({ args }) {
+    const projectDir = resolve(String(args.dir ?? PROJECT_DIR))
+    if (args.check) {
+      const report = verifySkillsLock(projectDir, { includeGlobalRoots: !args.ci })
+      if (args.json) {
+        console.log(JSON.stringify(report, null, 2))
+      } else {
+        console.log(`\nSCALE Skill Lock Check: ${report.ok ? 'PASS' : 'FAIL'} (${report.present}/${report.total})`)
+        for (const d of report.drifted) {
+          console.log(`  [${d.reason}] ${d.id}`)
+        }
+      }
+      if (!report.ok) process.exitCode = 1
+      return
+    }
+
+    const skillIds = parseCommaList(args.skills)
+    const lock = buildSkillsLock(projectDir, {
+      skillIds: skillIds.length > 0 ? skillIds : undefined,
+      includeGlobalRoots: !args.ci,
+      write: true,
+    })
+    if (args.json) {
+      console.log(JSON.stringify({ ok: true, lockPath: resolve(projectDir, '.scale', 'skills.lock.json'), ...lock }, null, 2))
+    } else {
+      console.log(`\nSCALE Skill Lock Written: ${resolve(projectDir, '.scale', 'skills.lock.json')} (${lock.skills.length} skills)`)
+    }
+  },
+})
+
 export const skillCommand = defineCommand({
   meta: { name: 'skill', description: 'Skill discovery and management' },
   subCommands: {
@@ -1578,6 +1672,8 @@ export const skillCommand = defineCommand({
     doctor: skillDoctorCommand,
     plan: skillPlanCommand,
     check: skillCheckCommand,
+    audit: skillAuditCommand,
+    lock: skillLockCommand,
     repo: skillRepoCommand,
     safety: skillSafetyCommand,
     radar: skillRadarCommand,

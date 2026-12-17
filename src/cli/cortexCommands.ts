@@ -3,6 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { InstinctExtractor } from '../cortex/InstinctExtractor.js'
 import { InstinctStore, proposeShieldPromotion } from '../cortex/InstinctStore.js'
+import { proposeSkillPromotion, writeSkillPromotionBundle } from '../cortex/SkillPromoter.js'
 import { ReflexionEngine } from '../cortex/ReflexionEngine.js'
 import { SessionInjector } from '../cortex/SessionInjector.js'
 import { GovernanceMetricsCalculator } from '../cortex/GovernanceMetrics.js'
@@ -532,6 +533,96 @@ export const cortexRestoreCommand = defineCommand({
   },
 })
 
+// ---------------------------------------------------------------------------
+// scale cortex promote --to-skill
+// ---------------------------------------------------------------------------
+
+export const cortexPromoteCommand = defineCommand({
+  meta: {
+    name: 'promote',
+    description: 'Promote high-confidence Cortex instincts into reusable SKILL.md bundles',
+  },
+  args: {
+    'to-skill': { type: 'boolean', default: true, description: 'Generate agentskills.io/v1 skill bundles' },
+    id: { type: 'string', description: 'Optional single instinct id to promote' },
+    'out-dir': { type: 'string', default: '.scale/promoted-skills', description: 'Output directory for promoted skills' },
+    'min-confidence': { type: 'string', default: '0.8', description: 'Minimum confidence threshold (0-1)' },
+    'dry-run': { type: 'boolean', default: false, description: 'Preview promoted skills without writing files' },
+    overwrite: { type: 'boolean', default: false, description: 'Overwrite existing skill bundle directories' },
+    dir: { type: 'string', default: process.cwd(), description: 'Project directory' },
+    json: { type: 'boolean', default: false },
+  },
+  run({ args }) {
+    const projectDir = String(args.dir ?? process.cwd())
+    const scaleDir = join(projectDir, '.scale')
+    const outDir = join(projectDir, String(args['out-dir'] ?? '.scale/promoted-skills'))
+    const parsedConf = parseFloat(String(args['min-confidence'] ?? '0.8'))
+    const minConfidence = Number.isFinite(parsedConf) ? parsedConf : 0.8
+    const dryRun = args['dry-run'] === true
+    const overwrite = args.overwrite === true
+    const targetId = args.id ? String(args.id).trim() : ''
+
+    const store = new InstinctStore(join(scaleDir, 'instincts'))
+    const allInstincts = store.loadAll()
+    const candidates = targetId
+      ? allInstincts.filter(item => item.id === targetId)
+      : allInstincts
+
+    const proposals = candidates
+      .map(inst => proposeSkillPromotion(inst, { minConfidence, force: Boolean(targetId) }))
+      .filter((item): item is NonNullable<typeof item> => Boolean(item))
+
+    const results = proposals.map(proposal => {
+      if (dryRun) {
+        return {
+          skillId: proposal.skillId,
+          instinctId: proposal.instinctId,
+          domain: proposal.domain,
+          confidence: proposal.confidence,
+          dir: join(outDir, proposal.skillId),
+          files: [] as string[],
+          skipped: false,
+          dryRun: true,
+        }
+      }
+      const written = writeSkillPromotionBundle(proposal, outDir, { overwrite })
+      return {
+        skillId: proposal.skillId,
+        instinctId: proposal.instinctId,
+        domain: proposal.domain,
+        confidence: proposal.confidence,
+        dir: written.dir,
+        files: written.files,
+        skipped: written.skipped,
+        dryRun: false,
+      }
+    })
+
+    if (args.json) {
+      console.log(JSON.stringify({
+        ok: true,
+        mode: args['to-skill'] === false ? 'preview' : 'to-skill',
+        outDir,
+        minConfidence,
+        dryRun,
+        totalInstincts: allInstincts.length,
+        promotedCount: results.filter(r => !r.skipped).length,
+        results,
+      }, null, 2))
+      return
+    }
+
+    console.log('\nSCALE Cortex — Skill Promotion\n')
+    console.log(`  Instincts scanned: ${allInstincts.length}`)
+    console.log(`  Eligible proposals: ${results.length} (minConfidence=${minConfidence})`)
+    for (const r of results) {
+      const tag = r.dryRun ? 'DRY-RUN' : (r.skipped ? 'SKIPPED' : 'WRITTEN')
+      console.log(`  [${tag}] ${r.skillId} <- ${r.instinctId} (conf=${r.confidence.toFixed(2)}) -> ${r.dir}`)
+    }
+    console.log()
+  },
+})
+
 export const cortexCommand = defineCommand({
   meta: {
     name: 'cortex',
@@ -542,6 +633,7 @@ export const cortexCommand = defineCommand({
     inject: cortexInjectCommand,
     metrics: cortexMetricsCommand,
     evolve: cortexEvolveCommand,
+    promote: cortexPromoteCommand,
     approve: cortexApproveCommand,
     reject: cortexRejectCommand,
     verify: cortexVerifyCommand,

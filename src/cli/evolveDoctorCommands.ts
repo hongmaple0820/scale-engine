@@ -5,8 +5,9 @@ import { LessonExtractor, RuleProposer, HookGenerator, EvolutionEngine } from '.
 import { Doctor } from '../api/doctor.js'
 import { inspectEnvironment, renderEnvironmentDoctor } from '../env/EnvironmentDoctor.js'
 import { listSurface, CLEANABLE_KINDS } from '../surface/ScaleSurface.js'
-import { auditSkills } from '../skills/SkillsAudit.js'
-import { resolve } from 'node:path'
+import { auditSkills, verifySkillsLock } from '../skills/SkillsAudit.js'
+import { existsSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 
 function runEnvironmentDoctor(json: unknown) {
   const report = inspectEnvironment()
@@ -50,12 +51,22 @@ function runSurfaceDoctor(dir: string, json: unknown) {
 function runSkillsDoctor(dir: string, json: unknown) {
   const projectDir = resolve(dir || '.')
   const report = auditSkills(projectDir)
+  const hasLock = existsSync(join(projectDir, '.scale', 'skills.lock.json'))
+  const lockReport = hasLock ? verifySkillsLock(projectDir) : null
   if (json) {
-    console.log(JSON.stringify(report, null, 2))
+    console.log(JSON.stringify({ ...report, lock: lockReport }, null, 2))
   } else {
     console.log('\nSCALE Skills 治理审计\n')
-    console.log(`  roots          : ${report.roots.length} 个（含全局）`)
+    console.log(`  roots          : ${report.roots.length} 个（含全局与插件目录）`)
     console.log(`  引用/实装      : ${report.present}/${report.totalReferenced}`)
+    if (report.overloadedRoots.length > 0) {
+      for (const stat of report.rootStats.filter(r => r.overloaded)) {
+        console.log(`  ⚠️  技能根过载 (${stat.skillCount} 个 > 150): ${stat.root}`)
+      }
+    }
+    if (lockReport) {
+      console.log(`  skills.lock    : ${lockReport.ok ? 'PASS' : 'DRIFTED'} (${lockReport.present}/${lockReport.total})`)
+    }
     if (report.missingRequired > 0) {
       console.log(`\n  ❌ REQUIRED 缺失 ${report.missingRequired} 个（阻塞级）:`)
       for (const m of report.missing.filter(x => x.required).slice(0, 10)) console.log(`     ${m.domain}: ${m.id}`)
@@ -68,9 +79,9 @@ function runSkillsDoctor(dir: string, json: unknown) {
       console.log(`\n  ❌ waiver 已过期 ${report.expiredWaivers.length} 个:`)
       for (const w of report.expiredWaivers) console.log(`     ${w.id}（过期于 ${w.expiresAt}）`)
     }
-    if (report.ok) console.log('\n  ✅ REQUIRED 全部可解析，waiver 均在有效期内')
+    if (report.ok && (!lockReport || lockReport.ok)) console.log('\n  ✅ REQUIRED 全部可解析，waiver 与 lock 均有效')
   }
-  process.exitCode = report.ok ? 0 : 1
+  process.exitCode = report.ok && (!lockReport || lockReport.ok) ? 0 : 1
 }
 
 export const evolveCommand = defineCommand({
