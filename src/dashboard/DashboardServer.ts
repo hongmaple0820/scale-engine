@@ -5692,25 +5692,47 @@ export class DashboardServer {
   }
 
   async start(): Promise<void> {
+    let createAdaptorServer: ((typeof import('@hono/node-server'))['createAdaptorServer']) | undefined
     try {
-      const { serve } = await import('@hono/node-server')
-      this.server = serve({
-        fetch: this.app.fetch,
-        port: this.port,
-        hostname: this.host,
-      })
-      logger.info({ port: this.port, host: this.host }, 'Dashboard 2.0 started')
+      ({ createAdaptorServer } = await import('@hono/node-server'))
     } catch {
       // Fallback: Bun runtime
       // @ts-expect-error Bun runtime API
       if (typeof Bun !== 'undefined') {
         // @ts-expect-error Bun runtime API
-        Bun.serve({ port: this.port, fetch: this.app.fetch })
+        const bunServer = Bun.serve({ port: this.port, fetch: this.app.fetch }) as { port?: number }
+        if (typeof bunServer?.port === 'number' && bunServer.port > 0) this.port = bunServer.port
         logger.info({ port: this.port }, 'Dashboard 2.0 started (Bun)')
-      } else {
-        throw new Error('No compatible runtime found. Install @hono/node-server for Node.js.')
+        return
       }
+      throw new Error('No compatible runtime found. Install @hono/node-server for Node.js.')
     }
+
+    const server = createAdaptorServer({
+      fetch: this.app.fetch,
+      hostname: this.host,
+    })
+
+    await new Promise<void>((resolveListen, rejectListen) => {
+      const onError = (err: Error) => {
+        server.off('listening', onListening)
+        rejectListen(err)
+      }
+      const onListening = () => {
+        server.off('error', onError)
+        const addr = server.address()
+        if (addr && typeof addr === 'object' && typeof addr.port === 'number' && addr.port > 0) {
+          this.port = addr.port
+        }
+        resolveListen()
+      }
+      server.once('error', onError)
+      server.once('listening', onListening)
+      server.listen(this.port, this.host)
+    })
+
+    this.server = server
+    logger.info({ port: this.port, host: this.host }, 'Dashboard 2.0 started')
   }
 
   stop(): void {
@@ -5721,6 +5743,11 @@ export class DashboardServer {
     server?.closeAllConnections?.()
     this.server = null
     logger.info('Dashboard 2.0 stopped')
+  }
+
+  /** Get the bound listening port (resolves actual port when started with port: 0) */
+  getPort(): number {
+    return this.port
   }
 
   /** Get the underlying Hono app (for testing or embedding) */

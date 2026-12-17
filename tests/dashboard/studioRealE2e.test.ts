@@ -248,16 +248,15 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
   it('exercises all 4 domains, persistence, popover dismissal, IM onboarding, and error-free navigation on real DashboardServer', async () => {
     const fixture = createFixtureWorkspace('scale-http-e2e-')
     cleanupRoots.push(fixture.root)
-    const port = await getFreePort()
     const closedPort = await getFreePort()
     const server = new DashboardServer({
       projectDir: fixture.projectDir,
       homeDir: fixture.homeDir,
       scaleDir: join(fixture.projectDir, '.scale'),
-      port,
+      port: 0,
     })
     await server.start()
-    const baseUrl = `http://127.0.0.1:${port}`
+    const baseUrl = `http://127.0.0.1:${server.getPort()}`
     const page = await browser.newPage({ viewport: { width: 1366, height: 860 } })
     const httpErrors: Array<{ url: string; status: number }> = []
     const pageErrors: string[] = []
