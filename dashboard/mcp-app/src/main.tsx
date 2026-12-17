@@ -558,7 +558,8 @@ function App() {
   const navigate = (nextDomain: WorkspaceDomainId, subTab?: string) => applyRoute(normalizeNavRoute(nextDomain, subTab))
 
   const dispatchAsset = (target: AssetDispatchTarget, payload: { path?: string; name: string; dataUri?: string; kind?: string }) => {
-    s.setPendingAsset({ id: `asset_${Date.now()}`, target, ...payload })
+    const validKind = payload.kind as import('./types').CrossModuleAssetPayload['kind']
+    s.setPendingAsset({ id: `asset_${Date.now()}`, target, ...payload, kind: validKind })
     const subMap: Record<AssetDispatchTarget, ContentSubTab> = {
       canvas: 'canvas',
       'image-ref': 'image',

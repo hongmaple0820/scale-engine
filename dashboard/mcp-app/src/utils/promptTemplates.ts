@@ -6,6 +6,7 @@ export type PromptFilterScope =
   | 'engineering'
   | 'specialist'
   | 'content'
+  | 'pstack'
   | 'global'
   | 'project'
   | 'favorites'
@@ -56,7 +57,7 @@ export function filterUnifiedPrompts(
   return items.filter((item) => {
     if (options.scope === 'favorites' && !item.favorite) return false
     if ((options.scope === 'global' || options.scope === 'project') && item.source !== options.scope) return false
-    if ((options.scope === 'engineering' || options.scope === 'specialist' || options.scope === 'content') && item.domain !== options.scope) {
+    if ((options.scope === 'engineering' || options.scope === 'specialist' || options.scope === 'content' || options.scope === 'pstack') && item.domain !== options.scope) {
       return false
     }
     if (tag && tag !== 'all' && !item.tags.some(t => t.toLowerCase() === tag)) return false

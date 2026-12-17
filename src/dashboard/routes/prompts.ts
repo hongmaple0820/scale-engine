@@ -1,19 +1,65 @@
-import { getDefaultPromptCatalog } from '../../prompts/PromptCatalog.js'
+import { getDefaultPromptCatalog, type CatalogKind } from '../../prompts/PromptCatalog.js'
 import { alignPrompt } from '../../prompts/PromptAlignmentEngine.js'
 import { reframePrompt, type ReframeDomain } from '../../prompts/DomainReframer.js'
 import { sharpenPrompt } from '../../prompts/PromptSharpener.js'
 import { buildBroSummary } from '../../prompts/CrossSessionBrief.js'
 import { createArenaPlan, scoreArenaResults, type ArenaRunResult } from '../../prompts/ArenaWorkflow.js'
+import { optimizeCodingPrompt, type PromptOptimizationLanguageInput } from '../../prompts/PromptOptimizer.js'
+import { recordPromptTelemetry, type PromptTelemetryEvent } from '../../prompts/PromptTelemetryStore.js'
+import { auditRepoRules, buildShieldPromotionSnippets } from '../../prompts/RulesAuditor.js'
 import { AgentOsTaskStore } from '../../os/index.js'
 import type { DashboardRouteContext } from './types.js'
+
+function toStringList(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String).map(s => s.trim()).filter(Boolean)
+  if (typeof value === 'string') return value.split(',').map(s => s.trim()).filter(Boolean)
+  return []
+}
+
+function normalizePromptLang(value: unknown): PromptOptimizationLanguageInput {
+  const s = String(value ?? 'auto').trim().toLowerCase()
+  return s === 'zh' || s === 'en' ? s : 'auto'
+}
 
 export function registerPromptRoutes(ctx: DashboardRouteContext): void {
   const { app } = ctx
 
+  if (ctx.getPromptStudioReport) {
+    app.get('/api/prompts', (c) => c.json(ctx.getPromptStudioReport!()))
+  }
+
+  app.post('/api/prompts/optimize', async (c) => {
+    const body = await c.req.json<Record<string, unknown>>().catch((): Record<string, unknown> => ({}))
+    const rawPrompt = String(body.rawPrompt ?? body.input ?? body.prompt ?? '').trim()
+    if (!rawPrompt) return c.json({ error: 'Prompt input is required.' }, 400)
+    try {
+      const result = optimizeCodingPrompt({
+        rawPrompt,
+        title: typeof body.title === 'string' ? body.title : undefined,
+        language: normalizePromptLang(body.language),
+        mode: body.mode === 'detailed' ? 'detailed' : 'compact',
+        level: typeof body.level === 'string' ? body.level : undefined,
+        files: toStringList(body.files),
+        services: toStringList(body.services ?? body.service),
+        successCriteria: toStringList(body.successCriteria ?? body['success-criteria']),
+        cwd: ctx.getProjectDir(),
+      })
+      return c.json({
+        project: ctx.getCurrentProject(),
+        generatedAt: Date.now(),
+        result,
+      })
+    } catch (e) {
+      return c.json({ error: e instanceof Error ? e.message : String(e) }, 400)
+    }
+  })
+
   app.get('/api/prompts/catalog', (c) => {
     const kind = c.req.query('kind')
     const catalog = getDefaultPromptCatalog()
-    const filteredKind = kind === 'vibe' || kind === 'phase' || kind === 'pstack' ? kind : undefined
+    const filteredKind: CatalogKind | undefined = kind === 'vibe' || kind === 'phase' || kind === 'pstack' || kind === 'content'
+      ? kind
+      : undefined
     return c.json({
       project: ctx.getCurrentProject(),
       templates: catalog.list(filteredKind),
@@ -25,11 +71,15 @@ export function registerPromptRoutes(ctx: DashboardRouteContext): void {
     const body = await c.req.json<Record<string, unknown>>().catch((): Record<string, unknown> => ({}))
     const id = String(body.id ?? '').trim()
     if (!id) return c.json({ error: 'Template id is required.' }, 400)
+    const variables = body.variables && typeof body.variables === 'object' && !Array.isArray(body.variables)
+      ? Object.fromEntries(Object.entries(body.variables as Record<string, unknown>).map(([k, v]) => [k, String(v ?? '')]))
+      : undefined
     const rendered = getDefaultPromptCatalog().render(id, {
       appName: typeof body.appName === 'string' ? body.appName : ctx.getCurrentProject().name,
       scenario: typeof body.scenario === 'string' ? body.scenario : undefined,
       userRole: typeof body.userRole === 'string' ? body.userRole : undefined,
       cwd: ctx.getProjectDir(),
+      variables,
     })
     if (!rendered) return c.json({ error: `Unknown template: ${id}` }, 404)
     return c.json({ ok: true, id, rendered })
@@ -114,6 +164,29 @@ export function registerPromptRoutes(ctx: DashboardRouteContext): void {
       cwd: ctx.getProjectDir(),
     })
     return c.json({ ok: true, plan })
+  })
+
+  app.post('/api/prompts/telemetry', async (c) => {
+    const body = await c.req.json<Record<string, unknown>>().catch((): Record<string, unknown> => ({}))
+    const promptId = String(body.promptId ?? body.id ?? '').trim()
+    if (!promptId) return c.json({ error: 'promptId is required.' }, 400)
+    const rawEvent = String(body.event ?? 'copy')
+    const event: PromptTelemetryEvent = rawEvent === 'dispatch' || rawEvent === 'verify_pass' || rawEvent === 'verify_fail' || rawEvent === 'workbench'
+      ? rawEvent
+      : 'copy'
+    const telemetry = recordPromptTelemetry({
+      promptId,
+      event,
+      projectDir: ctx.getProjectDir(),
+      scaleDir: ctx.getScaleDir(),
+    })
+    return c.json({ ok: true, telemetry })
+  })
+
+  app.get('/api/prompts/rules-audit', (c) => {
+    const budget = Number.parseInt(c.req.query('budget') ?? '1500', 10) || 1500
+    const report = auditRepoRules(ctx.getProjectDir(), { tokenBudget: budget })
+    return c.json({ ok: true, report, shieldSnippets: buildShieldPromotionSnippets(report) })
   })
 
   app.post('/api/prompts/dispatch', async (c) => {

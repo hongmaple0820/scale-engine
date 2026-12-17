@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'preact/hooks'
 import { Drawer } from '../components/Drawer'
 import { Icon } from '../components/Icon'
+import { PstackWorkbench } from '../components/PstackWorkbench'
 import {
   extractPromptVariables,
   filterUnifiedPrompts,
@@ -23,6 +24,7 @@ interface PromptLibrarySectionProps {
 
 const SCOPE_TABS: ReadonlyArray<{ id: PromptFilterScope; label: string }> = [
   { id: 'all', label: '全部' },
+  { id: 'pstack', label: 'pstack 原语' },
   { id: 'engineering', label: '工程全周期' },
   { id: 'specialist', label: '专家排障审计' },
   { id: 'content', label: '内容创作' },
@@ -124,6 +126,9 @@ function PromptSidebar({
               <span class="pill pill-accent">{item.domain}</span>
               <span class="pill pill-neutral">{item.source}</span>
               <span class="mono">{item.estimatedTime}</span>
+              {item.telemetry?.uses ? (
+                <span class="pill pill-ok num">{`${item.telemetry.uses}次${item.telemetry.passRate !== null ? ` · ${item.telemetry.passRate}%` : ''}`}</span>
+              ) : null}
             </div>
             <div class="row-sub">{item.description}</div>
           </div>
@@ -210,51 +215,6 @@ function PromptDetailPane({
   )
 }
 
-function PromptOptimizerCard({
-  busy,
-  onRunAction,
-}: {
-  busy: boolean
-  onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
-}) {
-  const [rawPrompt, setRawPrompt] = useState('')
-  const [language, setLanguage] = useState<'auto' | 'zh' | 'en'>('auto')
-  const [result, setResult] = useState<AppActionResponse['optimization'] | null>(null)
-
-  const runOptimize = async () => {
-    if (!rawPrompt.trim()) return
-    const res = await onRunAction('optimize_prompt', { rawPrompt: rawPrompt.trim(), language }, '已完成 Prompt 结构化优化')
-    if (res.optimization) setResult(res.optimization)
-  }
-
-  return (
-    <div class="card">
-      <div class="card-head">
-        <h3 class="card-title">Prompt 结构化优化工坊</h3>
-        <div class="row-actions">
-          <select class="select" style={{ width: '110px' }} value={language} onChange={e => setLanguage((e.target as HTMLSelectElement).value as 'auto' | 'zh' | 'en')}>
-            <option value="auto">自动语言</option><option value="zh">中文</option><option value="en">English</option>
-          </select>
-          <button type="button" class="btn btn-primary btn-sm" disabled={busy || !rawPrompt.trim()} onClick={() => void runOptimize()}>结构化优化</button>
-        </div>
-      </div>
-      <textarea class="textarea" placeholder="输入原始需求或任务描述，生成带上下文、约束与验收标准的工程化 Prompt…" value={rawPrompt} onInput={e => setRawPrompt((e.target as HTMLTextAreaElement).value)} />
-      {result ? (
-        <div class="list" style={{ marginTop: '10px' }}>
-          <div class="row-card">
-            <span class="row-title">优化质量评分</span>
-            <div class="row-actions">
-              <span class="pill pill-accent">{result.intent.type}</span>
-              <span class="pill pill-ok num">{`${result.quality.score}/100`}</span>
-            </div>
-          </div>
-          <pre class="prompt-code-box">{result.optimizedPrompt}</pre>
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
 function CustomPromptDrawer({
   open,
   editing,
@@ -306,7 +266,7 @@ function CustomPromptDrawer({
         <div class="field" style={{ flex: 1 }}>
           <span class="field-label">领域</span>
           <select class="select" data-testid="custom-prompt-domain" value={domain} onChange={e => setDomain((e.target as HTMLSelectElement).value as PromptDomain)}>
-            <option value="engineering">engineering</option><option value="specialist">specialist</option><option value="content">content</option>
+            <option value="engineering">engineering</option><option value="specialist">specialist</option><option value="content">content</option><option value="pstack">pstack</option>
           </select>
         </div>
         <div class="field" style={{ flex: 1 }}>
@@ -368,14 +328,32 @@ export function PromptLibrarySection({ state, busy, onRunAction, onToast }: Prom
         <PromptDetailPane
           item={selected} varValues={varValues} busy={busy} hasSession={Boolean(defaultSession)}
           onVarChange={(k, v) => setVarValues(prev => ({ ...prev, [k]: v }))}
-          onCopy={text => void copyToClipboard(text).then(ok => onToast(ok ? '已复制完整 Prompt 到剪贴板' : 'Prompt 已就绪', 'ok'))}
-          onDispatch={text => defaultSession && void onRunAction('send_control_message', { sessionId: defaultSession.sessionId, text, dryRun: defaultSession.mode === 'dry-run' }, `已派发至会话 ${defaultSession.name}`)}
+          onCopy={(text) => {
+            void copyToClipboard(text).then(ok => onToast(ok ? '已复制完整 Prompt 到剪贴板' : 'Prompt 已就绪', 'ok'))
+            if (selected) {
+              void onRunAction('record_prompt_usage', { promptId: selected.id, event: 'copy' }).catch(() => {})
+            }
+          }}
+          onDispatch={(text) => {
+            if (!defaultSession) return
+            void onRunAction('send_control_message', { sessionId: defaultSession.sessionId, text, dryRun: defaultSession.mode === 'dry-run' }, `已派发至会话 ${defaultSession.name}`)
+            if (selected) {
+              void onRunAction('record_prompt_usage', { promptId: selected.id, event: 'dispatch' }).catch(() => {})
+            }
+          }}
           onFork={it => void onRunAction('fork_builtin_prompt', { builtinId: it.id, scope: 'project' }, `已派生到当前项目库：${it.title}`)}
           onEdit={it => { setEditing(it); setDrawerOpen(true) }}
           onDelete={it => void onRunAction('delete_custom_prompt', { promptId: it.id, scope: it.source === 'global' ? 'global' : 'project' }, '已删除自定义模板')}
         />
       </div>
-      <PromptOptimizerCard busy={busy} onRunAction={onRunAction} />
+      <PstackWorkbench
+        busy={busy}
+        hasSession={Boolean(defaultSession)}
+        onRunAction={onRunAction}
+        onCopyText={text => void copyToClipboard(text).then(ok => onToast(ok ? '已复制完整 Prompt 到剪贴板' : 'Prompt 已就绪', 'ok'))}
+        onDispatchText={text => defaultSession && void onRunAction('send_control_message', { sessionId: defaultSession.sessionId, text, dryRun: defaultSession.mode === 'dry-run' }, `已派发至会话 ${defaultSession.name}`)}
+        onToast={onToast}
+      />
       {drawerOpen ? <CustomPromptDrawer key={editing?.id ?? 'new'} open={drawerOpen} editing={editing} busy={busy} onClose={() => setDrawerOpen(false)} onSave={p => void handleSaveCustom(p)} /> : null}
     </>
   )

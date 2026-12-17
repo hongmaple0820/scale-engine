@@ -65,10 +65,10 @@ export { HookGeneratorEnhanced, HookDeployer } from './hooks/index.js'
 export type { HookTemplate, EnhancedHook, IHookGeneratorEnhanced, DeploymentResult, DeploymentStatus, IHookDeployer } from './hooks/index.js'
 
 // Workflows (v0.7.0)
-export { WorkflowExecutor } from './workflows/WorkflowExecutor.js'
-export type { IWorkflowExecutor, WorkflowSession } from './workflows/WorkflowExecutor.js'
-export { GateParser } from './workflows/GateParser.js'
-export type { IGateParser, GateExpression } from './workflows/GateParser.js'
+export { WorkflowExecutor } from './workflow/dag/WorkflowExecutor.js'
+export type { IWorkflowExecutor, WorkflowSession } from './workflow/dag/WorkflowExecutor.js'
+export { GateParser } from './workflow/dag/GateParser.js'
+export type { IGateParser, GateExpression } from './workflow/dag/GateParser.js'
 
 // Guardrails
 export { Gateway } from './guardrails/Gateway.js'
@@ -118,7 +118,7 @@ export { ProjectAnatomy } from './context/ProjectAnatomy.js'
 export type { AnatomyEntry } from './context/ProjectAnatomy.js'
 
 // Orchestration
-export { wireEffects } from './orchestration/EffectsWiring.js'
+export { wireEffects } from './orchestrator/EffectsWiring.js'
 
 // Tool Orchestration Governance
 export * from './tools/index.js'
@@ -191,7 +191,7 @@ export {
   RAPID_PROTO,
   MASSIVE_REFACTOR,
   PARALLEL_EXEC,
-} from './workflows/presets.js'
+} from './workflow/dag/presets.js'
 
 // Agents (Phase 1)
 export {

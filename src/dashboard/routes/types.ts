@@ -10,6 +10,7 @@ export interface DashboardRouteContext {
   getCurrentProject: () => DashboardProjectSummary
   getAgentControlPlane: () => AgentControlPlane
   getOrchestrator?: () => ReconciliationLoop | null
+  getPromptStudioReport?: () => unknown
   invalidateCaches: () => void
   authToken?: string
 }

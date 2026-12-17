@@ -47,7 +47,7 @@ const DOMAIN_DICTIONARIES: Record<ReframeDomain, { keywords: string[]; terms: Do
     ],
   },
   'frontend-motion': {
-    keywords: ['animation', 'motion', 'transition', 'smooth', 'hitstop', 'spring', '动画', '动效', '流畅', '丝滑', '丝滑动效', '手感'],
+    keywords: ['animation', 'motion', 'transition', 'smooth', 'hitstop', 'spring', '60fps', '120fps', '动画', '动效', '流畅', '丝滑', '丝滑动效', '手感', '卡顿'],
     terms: [
       { term: 'Spring Physics (Stiffness / Damping)', plainExplanation: '用物理弹簧而非线性时间曲线驱动位移，中途打断也能自然衔接', architecturalImpact: 'high', whenToUse: '弹窗、抽屉、拖拽排序与手势交互', tradeoff: '需调参避免过度回弹' },
       { term: 'Compositor-Only Properties', plainExplanation: '只动画 transform 和 opacity，跳过浏览器重排（Reflow）与重绘（Repaint）', architecturalImpact: 'high', whenToUse: '所有 60/120fps 高频动效', tradeoff: '宽高变化需改用 scale 或 clip-path 模拟' },

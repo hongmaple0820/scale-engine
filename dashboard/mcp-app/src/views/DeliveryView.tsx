@@ -530,7 +530,7 @@ function ProjectDocTreeSubView({
       docBytes={editor.docBytes}
       dataUri={editor.dataUri}
       inlineImages={editor.inlineImages}
-      projectDir={state.workspace.projectDir ?? undefined}
+      projectDir={state.workspace.activeDir ?? state.projectDir ?? undefined}
       truncated={editor.truncated}
       editable={editor.editable}
       hasSession={Boolean(defaultSession)}
@@ -563,7 +563,7 @@ function ProjectDocTreeSubView({
           <AssetGalleryGrid
             items={allItems}
             selectedPath={editor.selectedPath}
-            projectDir={state.workspace.projectDir ?? undefined}
+            projectDir={state.workspace.activeDir ?? state.projectDir ?? undefined}
             onRunAction={onRunAction}
             onSelectDoc={doc => void editor.openDoc(doc)}
             onDispatchAsset={onDispatchAsset}

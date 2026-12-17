@@ -535,16 +535,6 @@ function renderSpecContractSections(payload: SpecPayload): string {
   return sections.length ? `\n${sections.join('\n')}\n` : '\n'
 }
 
-// Helper: Calculate ambiguity score
-function calculateAmbiguityScore(description: string, successCriteria: string[]): number {
-  let score = 0.2 // Base score (maximum threshold)
-  // Reduce score based on completeness
-  if (description.length > 50) score -= 0.05
-  if (successCriteria.length >= 2) score -= 0.03
-  if (successCriteria.length >= 3) score -= 0.02
-  return Math.max(0.05, score)
-}
-
 // DEFINE Phase - AmbiguityScorer + SocraticQuestioner + G1 gate
 export const phaseDefine = defineCommand({
   meta: { name: 'define', description: 'DEFINE: Create Spec with AmbiguityScorer + SocraticQuestioner (/spec)' },
@@ -1271,16 +1261,6 @@ export const phaseBuild = defineCommand({
     }
   },
 })
-
-// Helper: Run command and capture result (from verify-task)
-async function runVerificationCmd(cmd: string): Promise<{ exitCode: number; output: string }> {
-  try {
-    const result = await runSafeCommand(cmd)
-    return { exitCode: result.exitCode, output: [result.stdout, result.stderr].filter(Boolean).join('\n') }
-  } catch (error) {
-    return { exitCode: 1, output: error instanceof Error ? error.message : String(error) }
-  }
-}
 
 // VERIFY Phase - GateSystem quality gates
 export const phaseVerify = defineCommand({

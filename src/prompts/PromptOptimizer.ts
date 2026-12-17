@@ -4,10 +4,13 @@ export type PromptOptimizationLanguage = 'zh' | 'en'
 export type PromptOptimizationLanguageInput = PromptOptimizationLanguage | 'auto'
 export type PromptIntentType = 'feature' | 'bugfix' | 'refactor' | 'review' | 'docs' | 'research' | 'optimization' | 'unknown'
 
+export type PromptOptimizationMode = 'compact' | 'detailed'
+
 export interface PromptOptimizationInput {
   rawPrompt: string
   title?: string
   language?: PromptOptimizationLanguageInput
+  mode?: PromptOptimizationMode
   level?: string
   files?: string[]
   services?: string[]
@@ -102,20 +105,6 @@ export function optimizeCodingPrompt(input: PromptOptimizationInput | string): P
     risks,
     missingInfoQuestions,
   }
-  const optimizedPrompt = renderOptimizedPrompt({
-    language,
-    originalPrompt: rawPrompt,
-    intentType,
-    sections,
-    level: normalizedInput.level,
-  })
-  const score = scorePrompt({
-    rawPrompt,
-    clauses,
-    acceptanceCriteria: userAcceptanceCriteria,
-    constraints: userConstraints,
-    missingInfo,
-  })
   const repoFacts = collectRepoFacts(normalizedInput.cwd)
   const proofContract = buildProofContract({
     goal: objective,
@@ -123,6 +112,23 @@ export function optimizeCodingPrompt(input: PromptOptimizationInput | string): P
     verificationCommands: repoFacts.verifyCommands.slice(0, 3),
     cwd: normalizedInput.cwd,
     language,
+  })
+  const mode: PromptOptimizationMode = normalizedInput.mode === 'detailed' ? 'detailed' : 'compact'
+  const optimizedPrompt = renderOptimizedPrompt({
+    language,
+    originalPrompt: rawPrompt,
+    intentType,
+    sections,
+    level: normalizedInput.level,
+    mode,
+    proofContract,
+  })
+  const score = scorePrompt({
+    rawPrompt,
+    clauses,
+    acceptanceCriteria: userAcceptanceCriteria,
+    constraints: userConstraints,
+    missingInfo,
   })
 
   return {
@@ -307,7 +313,49 @@ function renderOptimizedPrompt(options: {
   intentType: PromptIntentType
   sections: PromptOptimizationSections
   level?: string
+  mode: PromptOptimizationMode
+  proofContract: ProofContract
 }): string {
+  const verifyText = options.proofContract.verificationCommands.map(c => `\`${c}\``).join(' / ') || 'npm test'
+  if (options.mode === 'compact') {
+    if (options.language === 'zh') {
+      return [
+        '# Coding Prompt',
+        '',
+        '## 任务目标',
+        `${options.sections.objective} (意图: ${options.intentType})`,
+        '',
+        '## 输入与输出边界',
+        `- 上下文: ${options.sections.context[0] ?? '基于当前仓库现状补齐'}`,
+        `- 约束: ${options.sections.constraints.slice(0, 2).join('；')}`,
+        `- 实证命令: ${verifyText}（禁止未验证或表面凑合补丁）`,
+        '',
+        renderList('## 验收标准', options.sections.acceptanceCriteria.slice(0, 2)),
+        renderList('## 执行要求', options.sections.executionRules.slice(0, 2)),
+        ...(options.sections.missingInfoQuestions.length
+          ? ['', renderList('## 待澄清问题', options.sections.missingInfoQuestions.slice(0, 3))]
+          : []),
+      ].filter(Boolean).join('\n')
+    }
+    return [
+      '# Coding Prompt',
+      '',
+      '## Objective',
+      `${options.sections.objective} (intent: ${options.intentType})`,
+      '',
+      '## Input & Proof Contract',
+      `- Context: ${options.sections.context[0] ?? 'Inspect repository state first'}`,
+      `- Constraints: ${options.sections.constraints.slice(0, 2).join('; ')}`,
+      `- Verify: ${verifyText} (root-cause fix only, attach empirical proof)`,
+      '',
+      renderList('## Acceptance Criteria', options.sections.acceptanceCriteria.slice(0, 2)),
+      renderList('## Execution Rules', options.sections.executionRules.slice(0, 2)),
+      ...(options.sections.missingInfoQuestions.length
+        ? ['', renderList('## Clarification Questions', options.sections.missingInfoQuestions.slice(0, 3))]
+        : []),
+    ].filter(Boolean).join('\n')
+  }
+
   if (options.language === 'zh') {
     return [
       '# Coding Prompt',

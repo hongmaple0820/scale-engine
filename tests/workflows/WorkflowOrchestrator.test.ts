@@ -1,8 +1,8 @@
 // WorkflowOrchestrator 测试
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { WorkflowOrchestrator } from '../../src/workflows/WorkflowOrchestrator.js'
-import { DAGBuilder } from '../../src/workflows/DAGBuilder.js'
+import { WorkflowOrchestrator } from '../../src/workflow/dag/WorkflowOrchestrator.js'
+import { DAGBuilder } from '../../src/workflow/dag/DAGBuilder.js'
 import { AgentPool } from '../../src/agents/AgentPool.js'
 import { AgentDispatcher } from '../../src/agents/AgentDispatcher.js'
 import type { WorkflowDefinition, WorkflowLLMConfig } from '../../src/agents/types.js'

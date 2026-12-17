@@ -43,6 +43,9 @@ export interface PromptAlignResult {
   repoFacts: RepoFacts
   answeredCount: number
   remainingCount: number
+  questionIndex: number
+  totalQuestions: number
+  progressPct: number
   readyToDispatch: boolean
   nextQuestion: AlignQuestion | null
   decisions: Array<{ id: string; answer: string }>
@@ -119,6 +122,59 @@ function buildDynamicQuestions(
     })
   }
 
+  if ((ambiguityDimensions.contextCompleteness ?? 0) > 0.25 || rawPrompt.length < 60) {
+    questions.push({
+      id: 'info-source',
+      dimension: 'infoSource',
+      question: language === 'zh'
+        ? '遇到不确定的业务或框架细节时，优先信任哪类信息源？'
+        : 'Which authoritative source should resolve uncertain implementation details?',
+      defaultOptionId: 'repo-and-tests',
+      options: [
+        {
+          id: 'repo-and-tests',
+          label: language === 'zh' ? '当前仓库真实代码与测试输出 (Recommended)' : 'Live repository code & test outputs (Recommended)',
+          explanation: language === 'zh' ? '先读真实实现和调用链，不凭记忆猜接口' : 'Read actual code & tests instead of guessing',
+          recommended: true,
+        },
+        {
+          id: 'official-docs',
+          label: language === 'zh' ? '先查 Context7 / 官方文档后再实现' : 'Check Context7 / official docs before coding',
+          explanation: language === 'zh' ? '适合外部 SDK、协议或新版本框架' : 'Best for external SDKs and new framework APIs',
+        },
+        {
+          id: 'ask-before-assume',
+          label: language === 'zh' ? '缺少前提立刻停下向人确认' : 'Stop and ask human whenever a premise is missing',
+          explanation: language === 'zh' ? '高风险业务变更避免假定需求' : 'Safest for high-risk business logic',
+        },
+      ],
+    })
+  }
+
+  if (/(重构|删除|发布|架构|ui|界面|迁移|refactor|delete|release|deploy|schema)/i.test(rawPrompt)) {
+    questions.push({
+      id: 'escalation-boundary',
+      dimension: 'escalation',
+      question: language === 'zh'
+        ? '什么情况下 Agent 必须停下来找你拍板？'
+        : 'When must the agent pause and escalate for human sign-off?',
+      defaultOptionId: 'before-breaking-or-publish',
+      options: [
+        {
+          id: 'before-breaking-or-publish',
+          label: language === 'zh' ? '改动公共契约、删数据或对外发布前必须确认 (Recommended)' : 'Pause before breaking contracts, deleting data, or publishing (Recommended)',
+          explanation: language === 'zh' ? '常规重构与本地测试自主跑通，不可逆动作先确认' : 'Autonomous locally; pause before irreversible actions',
+          recommended: true,
+        },
+        {
+          id: 'only-on-fail',
+          label: language === 'zh' ? '仅当验证连续两次失败时升级' : 'Escalate only after two consecutive verification failures',
+          explanation: language === 'zh' ? '最大化自主推进效率' : 'Maximizes autonomous execution speed',
+        },
+      ],
+    })
+  }
+
   // Pull the opening decision node from GrillingSessionManager so the legacy tree stays wired
   const grill = createGrillingSessionManager()
   const session = grill.startSession(topic)
@@ -186,6 +242,11 @@ export function alignPrompt(input: PromptAlignInput): PromptAlignResult {
 
   const nextQuestion = unanswered[0] ?? null
   const readyToDispatch = nextQuestion === null
+  const totalQuestions = allQuestions.length
+  const questionIndex = totalQuestions > 0 ? Math.min(answeredDecisions.length + 1, totalQuestions) : 0
+  const progressPct = totalQuestions > 0
+    ? Math.round((answeredDecisions.length / totalQuestions) * 100)
+    : 100
 
   const cleanGoal = rawPrompt.replace(/[。.!！?？]+$/u, '')
   const restatement = language === 'zh'
@@ -243,6 +304,9 @@ export function alignPrompt(input: PromptAlignInput): PromptAlignResult {
     repoFacts,
     answeredCount: answeredDecisions.length,
     remainingCount: unanswered.length,
+    questionIndex,
+    totalQuestions,
+    progressPct,
     readyToDispatch,
     nextQuestion,
     decisions: answeredDecisions,

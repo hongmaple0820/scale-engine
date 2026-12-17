@@ -26,7 +26,8 @@ function collectRecentTraces(state: StudioAppState): TraceEntry[] {
     entries.push({ id: `a-${a.id}`, kind: 'artifact', title: `${a.type}: ${a.title}`, status: a.status, tone: 'ok', timeMs: a.updatedAt || 0, domain: 'delivery', subTab: 'workflow' })
   }
   for (const obs of state.commandCenter.observations.slice(0, 4)) {
-    entries.push({ id: `o-${obs.id}`, kind: 'shield', title: `${obs.ruleId}: ${obs.summary}`, status: obs.blocked ? '已拦截' : '已观察', tone: obs.blocked ? 'warn' : 'accent', timeMs: Date.parse(obs.timestamp) || 0, domain: 'delivery', subTab: 'shield' })
+    const isBlocked = obs.blocked === true || obs.category === 'security' || /拦截|禁止|block/i.test(obs.summary)
+    entries.push({ id: `o-${obs.id}`, kind: 'shield', title: `${obs.ruleId}: ${obs.summary}`, status: isBlocked ? '已拦截' : '已观察', tone: isBlocked ? 'warn' : 'accent', timeMs: Date.parse(obs.timestamp) || 0, domain: 'delivery', subTab: 'shield' })
   }
   for (const r of (state.imHub?.outbox ?? []).slice(0, 3)) {
     entries.push({ id: `m-${r.id}`, kind: 'im', title: `[${r.kind}] ${r.text}`, status: r.status, tone: r.status === 'failed' ? 'error' : 'ok', timeMs: Date.parse(r.updatedAt) || 0, domain: 'channels-governance', subTab: 'channels' })

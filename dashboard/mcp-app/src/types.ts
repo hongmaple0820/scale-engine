@@ -23,11 +23,27 @@ import type {
   WechatThemeId,
 } from '../../../src/shared/contentStudioTypes.js'
 import type { CanvasDocument } from '../../../src/shared/canvasTypes.js'
-import type { ContextDietReport, StudioPlaybookItem } from '../../../src/shared/studioOverviewTypes.js'
+import type {
+  ContextDietGrade,
+  ContextDietItem,
+  ContextDietRecommendation,
+  ContextDietReport,
+  StudioPlaybookItem,
+} from '../../../src/shared/studioOverviewTypes.js'
+import type {
+  AgentHostId,
+  AgentHostKind,
+  DiscoveredHostWorkspace,
+  HostDiscoverySnapshot,
+  HostSessionSummary,
+  HostWorkspaceGroup,
+  HostWorkspaceSourceId,
+} from '../../../src/shared/hostDiscoveryTypes.js'
 export type * from '../../../src/shared/imTypes.js'
 export type * from '../../../src/shared/contentStudioTypes.js'
 export type * from '../../../src/shared/contentPresetsData.js'
 export type * from '../../../src/shared/canvasTypes.js'
+export type * from '../../../src/shared/hostDiscoveryTypes.js'
 
 export type PrimaryDomainId = 'home' | 'explorer' | 'content' | 'settings'
 export type WorkspaceDomainId = PrimaryDomainId | 'delivery' | 'memory-prompts' | 'channels-governance'
@@ -52,7 +68,7 @@ export type {
   HostSessionSummary,
   HostWorkspaceGroup,
   HostWorkspaceSourceId,
-} from '../../../src/shared/hostDiscoveryTypes'
+}
 
 export interface RegisteredWorkspace {
   id: string
@@ -269,6 +285,7 @@ export interface StandardObservation {
   projectDir?: string
   summary: string
   evidenceRef?: string
+  blocked?: boolean
 }
 
 export interface ShieldRuleHitSummary {
@@ -784,7 +801,17 @@ export interface MemoryHubRecallReport {
   warnings: string[]
 }
 
-export type PromptDomain = 'engineering' | 'specialist' | 'content'
+export type PromptDomain = 'engineering' | 'specialist' | 'content' | 'pstack'
+
+export interface PromptTelemetrySummary {
+  uses: number
+  copies: number
+  dispatches: number
+  verifiedPasses: number
+  verifiedFails: number
+  passRate: number | null
+  lastUsedAt?: string
+}
 
 export interface UnifiedPromptItem {
   id: string
@@ -801,6 +828,7 @@ export interface UnifiedPromptItem {
   favorite: boolean
   forkedFrom?: string
   updatedAt?: string
+  telemetry?: PromptTelemetrySummary
 }
 
 export interface UnifiedPromptLibrarySnapshot {
@@ -811,10 +839,121 @@ export interface UnifiedPromptLibrarySnapshot {
     engineering: number
     specialist: number
     content: number
+    pstack?: number
     globalCustom: number
     projectCustom: number
     favorites: number
   }
+}
+
+export interface PstackProofContract {
+  goal: string
+  nonGoals: string[]
+  domainAnchors: string[]
+  verificationCommands: string[]
+  baselineMetrics: string[]
+  screenshotTargets: string[]
+  redlines: string[]
+}
+
+export interface PstackAlignResult {
+  originalPrompt: string
+  language: 'zh' | 'en'
+  restatement: { goal: string; coreContradiction: string; nonGoals: string }
+  ambiguity: { score: number; blocked: boolean; requiresQuestioning: boolean; shouldProceed: boolean }
+  answeredCount: number
+  remainingCount: number
+  questionIndex?: number
+  totalQuestions?: number
+  progressPct?: number
+  readyToDispatch: boolean
+  nextQuestion: {
+    id: string
+    dimension: string
+    question: string
+    defaultOptionId: string
+    options: Array<{ id: string; label: string; explanation: string; recommended?: boolean }>
+  } | null
+  decisions: Array<{ id: string; answer: string }>
+  proofContract: PstackProofContract
+  alignedPrompt: string
+}
+
+export interface PstackReframeResult {
+  originalPrompt: string
+  detectedDomain: string
+  language: 'zh' | 'en'
+  terms: Array<{
+    term: string
+    plainExplanation: string
+    architecturalImpact: 'high' | 'medium' | 'low'
+    whenToUse: string
+    tradeoff: string
+  }>
+  reframedPrompt: string
+}
+
+export interface PstackSharpenResult {
+  originalPrompt: string
+  language: 'zh' | 'en'
+  sprawlDetected: boolean
+  sprawlSignals: string[]
+  antiPatchWarnings: string[]
+  primaryBottleneck: string
+  deferredScope: string[]
+  rootCauseDirective: string
+  proofContract: PstackProofContract
+  sharpenedPrompt: string
+}
+
+export interface PstackBroSummary {
+  generatedAt: string
+  branch: string
+  dirtyFilesCount: number
+  dirtySample: string[]
+  activeTasks: Array<{ id: string; name: string; phase: string; status: string }>
+  activeSessionsCount?: number
+  pendingMessagesCount?: number
+  blockers: string[]
+  decisionsNeeded: Array<{
+    id: string
+    title: string
+    context: string
+    optionA: string
+    optionB: string
+    recommended: 'A' | 'B'
+  }>
+  headline: string
+  plainTextSummary: string
+}
+
+export interface PstackArenaPlan {
+  arenaId: string
+  goal: string
+  cwd: string
+  verifyCommands: string[]
+  candidates: Array<{ id: string; label: string; approach: string; worktreePath: string; branchName: string }>
+  cleanupCommands: string[]
+}
+
+export interface PstackRulesAuditReport {
+  cwd: string
+  tokenBudget: number
+  residentRuleTokens: number
+  withinBudget: boolean
+  residentFiles: Array<{ path: string; bytes: number; tokens: number; kind: string }>
+  duplicateSkills: Array<{ canonical: string; duplicate: string; reason: string }>
+  stackMismatches: Array<{ path: string; finding: string }>
+  optionalReferenceMatches?: Array<{ path: string; finding: string }>
+  shieldCandidates: Array<{ sourcePath: string; ruleSummary: string; targetGate: string }>
+  recommendations: string[]
+}
+
+export interface PstackShieldSnippet {
+  id: string
+  targetGate: string
+  summary: string
+  snippet: string
 }
 
 export interface KnowledgeStudioSnapshot {
@@ -927,7 +1066,17 @@ export interface AppActionResponse {
     language: string
     intent: { type: string; summary: string }
     quality: { score: number; missingInfo: string[]; improvements: string[] }
+    proofContract?: PstackProofContract
   }
+  alignResult?: PstackAlignResult
+  reframeResult?: PstackReframeResult
+  sharpenResult?: PstackSharpenResult
+  broSummary?: PstackBroSummary
+  arenaPlan?: PstackArenaPlan
+  arenaReport?: { winnerId: string | null; winnerLabel: string | null; markdownSummary: string }
+  rulesAudit?: PstackRulesAuditReport
+  shieldSnippets?: PstackShieldSnippet[]
+  telemetry?: PromptTelemetrySummary
   healResult?: {
     beforeScore: number
     afterScore: number

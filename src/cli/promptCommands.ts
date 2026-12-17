@@ -6,6 +6,7 @@ import { sharpenPrompt } from '../prompts/PromptSharpener.js'
 import { buildBroSummary } from '../prompts/CrossSessionBrief.js'
 import { createArenaPlan } from '../prompts/ArenaWorkflow.js'
 import { getDefaultPromptCatalog } from '../prompts/PromptCatalog.js'
+import { printJsonOrText, resolveRepoDir, splitCsv } from './cliUtils.js'
 
 export const promptCommand = defineCommand({
   meta: { name: 'prompt', description: 'pstack prompt alignment, reframing, sharpening, /bro, /arena, and catalog utilities' },
@@ -37,7 +38,7 @@ export const promptCommand = defineCommand({
         })
 
         if (args.json) {
-          console.log(JSON.stringify(report, null, 2))
+          printJsonOrText(true, report, () => {})
           return
         }
 
@@ -68,18 +69,16 @@ export const promptCommand = defineCommand({
           language: normalizeLanguage(args.language),
           cwd: args.dir ? String(args.dir) : undefined,
         })
-        if (args.json) {
-          console.log(JSON.stringify(result, null, 2))
-          return
-        }
-        console.log(result.alignedPrompt)
-        if (result.nextQuestion) {
-          console.log('')
-          console.log(`Next question [${result.nextQuestion.id}]: ${result.nextQuestion.question}`)
-          for (const opt of result.nextQuestion.options) {
-            console.log(`  - ${opt.id}: ${opt.label}`)
+        printJsonOrText(Boolean(args.json), result, () => {
+          console.log(result.alignedPrompt)
+          if (result.nextQuestion) {
+            console.log('')
+            console.log(`Next question [${result.nextQuestion.id}]: ${result.nextQuestion.question}`)
+            for (const opt of result.nextQuestion.options) {
+              console.log(`  - ${opt.id}: ${opt.label}`)
+            }
           }
-        }
+        })
       },
     }),
 
@@ -99,11 +98,9 @@ export const promptCommand = defineCommand({
           selectedTerms: splitCsv(args.terms),
           language: normalizeLanguage(args.language),
         })
-        if (args.json) {
-          console.log(JSON.stringify(result, null, 2))
-          return
-        }
-        console.log(result.reframedPrompt)
+        printJsonOrText(Boolean(args.json), result, () => {
+          console.log(result.reframedPrompt)
+        })
       },
     }),
 
@@ -123,11 +120,9 @@ export const promptCommand = defineCommand({
           language: normalizeLanguage(args.language),
           cwd: args.dir ? String(args.dir) : undefined,
         })
-        if (args.json) {
-          console.log(JSON.stringify(result, null, 2))
-          return
-        }
-        console.log(result.sharpenedPrompt)
+        printJsonOrText(Boolean(args.json), result, () => {
+          console.log(result.sharpenedPrompt)
+        })
       },
     }),
 
@@ -138,12 +133,10 @@ export const promptCommand = defineCommand({
         json: { type: 'boolean', default: false, description: 'Print JSON output' },
       },
       run({ args }) {
-        const summary = buildBroSummary(args.dir ? String(args.dir) : process.cwd())
-        if (args.json) {
-          console.log(JSON.stringify(summary, null, 2))
-          return
-        }
-        console.log(summary.plainTextSummary)
+        const summary = buildBroSummary(resolveRepoDir(args.dir))
+        printJsonOrText(Boolean(args.json), summary, () => {
+          console.log(summary.plainTextSummary)
+        })
       },
     }),
 
@@ -158,17 +151,15 @@ export const promptCommand = defineCommand({
         const goal = String(args.goal ?? '').trim() || 'Compare architectural prototypes'
         const plan = createArenaPlan({
           goal,
-          cwd: args.dir ? String(args.dir) : process.cwd(),
+          cwd: resolveRepoDir(args.dir),
         })
-        if (args.json) {
-          console.log(JSON.stringify(plan, null, 2))
-          return
-        }
-        console.log(`Arena ${plan.arenaId}: ${plan.goal}`)
-        for (const c of plan.candidates) {
-          console.log(`- ${c.id} (${c.label}): ${c.approach} -> ${c.worktreePath}`)
-        }
-        console.log(`Verify: ${plan.verifyCommands.join(' && ')}`)
+        printJsonOrText(Boolean(args.json), plan, () => {
+          console.log(`Arena ${plan.arenaId}: ${plan.goal}`)
+          for (const c of plan.candidates) {
+            console.log(`- ${c.id} (${c.label}): ${c.approach} -> ${c.worktreePath}`)
+          }
+          console.log(`Verify: ${plan.verifyCommands.join(' && ')}`)
+        })
       },
     }),
 
@@ -219,12 +210,4 @@ function normalizeLanguage(value: unknown): PromptOptimizationLanguageInput {
   const normalized = String(value ?? 'auto').trim().toLowerCase()
   if (normalized === 'zh' || normalized === 'en' || normalized === 'auto') return normalized
   throw new Error(`Invalid language "${String(value)}"; expected auto, zh, or en.`)
-}
-
-function splitCsv(value: unknown): string[] {
-  if (!value) return []
-  return String(value)
-    .split(',')
-    .map(item => item.trim())
-    .filter(Boolean)
 }

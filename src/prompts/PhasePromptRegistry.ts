@@ -4,13 +4,16 @@ import { join } from 'node:path'
 import { readFileSync, existsSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { getDefaultPromptCatalog, type CatalogTemplate } from './PromptCatalog.js'
+import { extractPromptVariables } from './templateVars.js'
+
+export { extractPromptVariables }
 
 // ============================================================================
 // 提示词阶段定义
 // ============================================================================
 
-/** 提示词库所属三大垂直领域。 */
-export type PromptDomain = 'engineering' | 'specialist' | 'content'
+/** 提示词库所属垂直领域（含 pstack 工程原语）。 */
+export type PromptDomain = 'engineering' | 'specialist' | 'content' | 'pstack'
 
 /** 6阶段开发流程 */
 export type VibePhase =
@@ -22,22 +25,6 @@ export type VibePhase =
   | 'build'
 
 export type UserLevel = 'vibe-coder' | 'developer' | 'intermediate'
-
-/** 从提示词正文自动提取占位符变量名（支持 `{{var}}` 与 `{PascalVar}`）。 */
-export function extractPromptVariables(template: string): string[] {
-  const vars: string[] = []
-  const seen = new Set<string>()
-  const pattern = /\{\{([a-zA-Z0-9_.-]+)\}\}|\{([A-Z][a-zA-Z0-9_.-]+)\}/g
-  let match: RegExpExecArray | null
-  while ((match = pattern.exec(template))) {
-    const key = (match[1] ?? match[2] ?? '').trim()
-    if (key && !seen.has(key)) {
-      seen.add(key)
-      vars.push(key)
-    }
-  }
-  return vars
-}
 
 /** 提示词模板元信息 */
 export interface PromptTemplate {

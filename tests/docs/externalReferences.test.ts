@@ -35,8 +35,9 @@ function collectFiles(target: string): string[] {
 
 function normalizeGithubSlug(urlTail: string): string | undefined {
   const cleaned = urlTail
+    .replace(/[#?].*$/g, '')
     .replace(/[.;,:]+$/g, '')
-    .replace(/\\.git$/i, '')
+    .replace(/\.git$/i, '')
   const [owner, repo] = cleaned.split('/')
 
   if (!owner || !repo) return undefined

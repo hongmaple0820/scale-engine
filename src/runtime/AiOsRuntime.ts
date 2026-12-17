@@ -1726,11 +1726,6 @@ function summarizeEvolutionQuality(
   }
 }
 
-function resolveRunEvolutionShadow(report: AiOsRunReport): EvolutionShadowReport {
-  const plan = report.plan as AiOsRuntimePlan & { evolutionShadow?: EvolutionShadowReport }
-  return plan.evolutionShadow ?? buildEvolutionShadowReport([])
-}
-
 function summarizeAdaptiveWorkflowSignal(runReports: AiOsRunReport[], benchmark?: AiOsBenchmarkReport): string {
   const profiles = runReports.map(r => r.plan.adaptiveWorkflow.profile)
   const benchmarkProfiles = benchmark?.summary.workflowProfiles ?? []

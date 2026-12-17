@@ -176,7 +176,7 @@ function scaffoldOnePlatform(spec, destDir, opts) {
 function main() {
   const withZip = process.argv.includes('--zip')
   const pkg = JSON.parse(readFileSync(resolve(ROOT, 'package.json'), 'utf-8'))
-  const version = String(pkg.version ?? '0.59.0')
+  const version = String(pkg.version ?? '0.60.0')
 
   const bundle = loadStandardsBundle({ packageRoot: ROOT })
   const opts = {

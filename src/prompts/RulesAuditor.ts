@@ -26,6 +26,13 @@ export interface ShieldPromotionCandidate {
   targetGate: 'tsc' | 'eslint' | 'shield-policy' | 'test'
 }
 
+export interface ShieldPromotionSnippet {
+  id: string
+  targetGate: 'tsc' | 'eslint' | 'shield-policy' | 'test'
+  summary: string
+  snippet: string
+}
+
 export interface RulesAuditReport {
   cwd: string
   tokenBudget: number
@@ -34,6 +41,7 @@ export interface RulesAuditReport {
   residentFiles: RulesAuditFile[]
   duplicateSkills: DuplicateSkillPair[]
   stackMismatches: StackMismatchFinding[]
+  optionalReferenceMatches: StackMismatchFinding[]
   shieldCandidates: ShieldPromotionCandidate[]
   prunedActions: string[]
   recommendations: string[]
@@ -87,6 +95,7 @@ export function auditRepoRules(
   const residentCandidates = [
     'AGENTS.md',
     'CLAUDE.md',
+    'GEMINI.md',
     '.cursorrules',
     'standards/constitution.md',
   ]
@@ -151,21 +160,26 @@ export function auditRepoRules(
   collectMarkdownFiles(join(cwd, 'standards'), cwd, scanMd)
 
   const stackMismatches: StackMismatchFinding[] = []
+  const optionalReferenceMatches: StackMismatchFinding[] = []
   const shieldCandidates: ShieldPromotionCandidate[] = []
 
-  for (const rel of [...residentFiles.map(f => f.path), ...scanMd]) {
+  const residentAndRulePaths = [...residentFiles.map(f => f.path), ...scanMd]
+  for (const rel of residentAndRulePaths) {
     const abs = join(cwd, rel)
     if (!existsSync(abs)) continue
     const content = readFileSync(abs, 'utf-8')
+    const isOptionalReferenceDoc = rel.startsWith('standards/modules/') || rel.startsWith('standards/skills/')
 
     if (isNodeVueTsRepo && /(Spring\s*Boot|MyBatis|uni-app|阿里巴巴.*Java|pom\.xml)/i.test(content)) {
-      stackMismatches.push({
+      const target = isOptionalReferenceDoc ? optionalReferenceMatches : stackMismatches
+      target.push({
         path: rel,
         finding: 'References Java/Spring/MyBatis/uni-app conventions inside a TypeScript/Node repository',
       })
     }
     if (!repoStack.has('react') && /\bReact\b.*hooks|\bJSX\b/i.test(content) && repoStack.has('vue')) {
-      stackMismatches.push({
+      const target = isOptionalReferenceDoc ? optionalReferenceMatches : stackMismatches
+      target.push({
         path: rel,
         finding: 'References React rules inside a Vue repository',
       })
@@ -235,8 +249,45 @@ export function auditRepoRules(
     residentFiles: residentFiles.sort((a, b) => b.tokens - a.tokens),
     duplicateSkills,
     stackMismatches,
+    optionalReferenceMatches,
     shieldCandidates,
     prunedActions,
     recommendations,
   }
+}
+
+export function buildShieldPromotionSnippets(report: RulesAuditReport): ShieldPromotionSnippet[] {
+  const seen = new Set<string>()
+  const snippets: ShieldPromotionSnippet[] = []
+  for (const cand of report.shieldCandidates) {
+    if (seen.has(cand.targetGate)) continue
+    seen.add(cand.targetGate)
+    if (cand.targetGate === 'shield-policy') {
+      snippets.push({
+        id: 'promote-shield-protected-paths',
+        targetGate: 'shield-policy',
+        summary: cand.ruleSummary,
+        snippet: [
+          '- id: block-sensitive-artifacts-and-secrets',
+          '  phase: pre_tool_use',
+          '  action: block',
+          '  paths: [".env*", "secrets/**", "dist/**", ".scale/audit/**"]',
+          '  reason: "Enforced by Correction Pyramid hard gate instead of resident prose."',
+        ].join('\n'),
+      })
+    } else if (cand.targetGate === 'tsc') {
+      snippets.push({
+        id: 'promote-tsc-eslint-strict',
+        targetGate: 'tsc',
+        summary: cand.ruleSummary,
+        snippet: [
+          '// tsconfig.json / eslint.config.mjs',
+          '"noUnusedLocals": true,',
+          '"noUnusedParameters": true,',
+          '"@typescript-eslint/no-explicit-any": "error"',
+        ].join('\n'),
+      })
+    }
+  }
+  return snippets
 }

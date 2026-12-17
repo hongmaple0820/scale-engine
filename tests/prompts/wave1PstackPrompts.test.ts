@@ -8,10 +8,11 @@ import { reframePrompt } from '../../src/prompts/DomainReframer.js'
 import { sharpenPrompt } from '../../src/prompts/PromptSharpener.js'
 import { buildBroSummary } from '../../src/prompts/CrossSessionBrief.js'
 import { createArenaPlan, scoreArenaResults } from '../../src/prompts/ArenaWorkflow.js'
-import { auditRepoRules } from '../../src/prompts/RulesAuditor.js'
+import { auditRepoRules, buildShieldPromotionSnippets } from '../../src/prompts/RulesAuditor.js'
 import { optimizeCodingPrompt } from '../../src/prompts/PromptOptimizer.js'
 import { PhasePromptRegistry } from '../../src/prompts/PhasePromptRegistry.js'
 import { listVisualVibeTemplates } from '../../src/prompts/VibeTemplateGallery.js'
+import { recordPromptTelemetry, readPromptTelemetryMap } from '../../src/prompts/PromptTelemetryStore.js'
 
 const dirs: string[] = []
 
@@ -31,13 +32,24 @@ describe('Wave 1: PromptCatalog & pstack prompt engineering', () => {
     const all = catalog.list()
     const uniqueIds = new Set(all.map(t => t.id))
     expect(uniqueIds.size).toBe(all.length)
-    expect(all.length).toBeGreaterThanOrEqual(20)
+    expect(all.length).toBeGreaterThanOrEqual(27)
+    expect(catalog.get('content-wechat-topic')).toBeDefined()
+    expect(catalog.get('pstack-git-archaeology')).toBeDefined()
+    expect(catalog.get('pstack-comment-slop-purge')).toBeDefined()
 
     const vibeIds = new Set(listVisualVibeTemplates().map(t => t.id))
     const phaseIds = new Set(new PhasePromptRegistry().listPrompts().map(t => t.id))
     for (const id of vibeIds) {
       expect(phaseIds.has(id)).toBe(false)
     }
+
+    const renderedContent = catalog.render('content-wechat-topic', {
+      appName: 'scale-engine',
+      variables: { topic: 'AI 提示词工程', audience: '全栈开发者', angle: '实证闭环' },
+    })
+    expect(renderedContent).toContain('AI 提示词工程')
+    expect(renderedContent).toContain('全栈开发者')
+    expect(renderedContent).not.toContain('{{topic}}')
 
     const rendered = catalog.render('implementation-slice', {
       appName: 'scale-engine',
@@ -70,6 +82,9 @@ describe('Wave 1: PromptCatalog & pstack prompt engineering', () => {
     expect(step1.nextQuestion).not.toBeNull()
     expect(step1.readyToDispatch).toBe(false)
     expect(step1.nextQuestion?.options.some(o => o.recommended)).toBe(true)
+    expect(step1.questionIndex).toBe(1)
+    expect(step1.totalQuestions).toBeGreaterThanOrEqual(2)
+    expect(step1.progressPct).toBe(0)
 
     const q1 = step1.nextQuestion!
     const step2 = alignPrompt({
@@ -78,6 +93,7 @@ describe('Wave 1: PromptCatalog & pstack prompt engineering', () => {
       answers: { [q1.id]: q1.defaultOptionId },
     })
     expect(step2.answeredCount).toBe(1)
+    expect(step2.progressPct).toBeGreaterThan(0)
     if (step2.nextQuestion) {
       expect(step2.nextQuestion.id).not.toBe(q1.id)
     }
@@ -121,10 +137,18 @@ describe('Wave 1: PromptCatalog & pstack prompt engineering', () => {
       blockers: [{ message: 'Typecheck error in PromptCatalog' }],
     }))
 
-    const bro = buildBroSummary(dir)
+    const bro = buildBroSummary(dir, {
+      sessions: [
+        { sessionId: 's1', name: 'UI Worker', status: 'running', pendingCount: 2 },
+        { sessionId: 's2', name: 'API Worker', status: 'error', pendingCount: 1, lastError: 'Lint failed' },
+      ],
+    })
     expect(bro.activeTasks).toHaveLength(1)
     expect(bro.blockers).toHaveLength(1)
-    expect(bro.decisionsNeeded[0].id).toBe('resolve-blockers')
+    expect(bro.activeSessionsCount).toBe(2)
+    expect(bro.pendingMessagesCount).toBe(3)
+    expect(bro.decisionsNeeded.some(d => d.id === 'resolve-blockers')).toBe(true)
+    expect(bro.decisionsNeeded.some(d => d.id === 'session-error-recovery')).toBe(true)
     expect(bro.plainTextSummary).toContain('/bro')
   })
 
@@ -141,10 +165,29 @@ describe('Wave 1: PromptCatalog & pstack prompt engineering', () => {
     expect(report.entries.find(e => e.candidateId === 'proto-a')?.disqualified).toBe(true)
   })
 
-  it('auditRepoRules verifies repo resident rule tokens <= 1,500 and zero duplicate skill folders', () => {
+  it('auditRepoRules verifies repo resident rule tokens <= 1,500 (including GEMINI.md), zero mismatches, and Shield snippets', () => {
     const report = auditRepoRules(process.cwd(), { tokenBudget: 1500 })
+    expect(report.residentFiles.map(f => f.path)).toContain('GEMINI.md')
     expect(report.residentRuleTokens).toBeLessThanOrEqual(1500)
     expect(report.withinBudget).toBe(true)
     expect(report.duplicateSkills).toHaveLength(0)
+    expect(report.stackMismatches).toHaveLength(0)
+    const snippets = buildShieldPromotionSnippets(report)
+    expect(snippets.length).toBeGreaterThan(0)
+  })
+
+  it('PromptTelemetryStore tracks copies, dispatches, and passRate', () => {
+    const dir = makeTempDir('scale-telemetry-')
+    mkdirSync(join(dir, '.scale'), { recursive: true })
+    recordPromptTelemetry({ promptId: 'pstack-align', event: 'copy', projectDir: dir })
+    recordPromptTelemetry({ promptId: 'pstack-align', event: 'dispatch', projectDir: dir })
+    recordPromptTelemetry({ promptId: 'pstack-align', event: 'verify_pass', projectDir: dir })
+    const summary = recordPromptTelemetry({ promptId: 'pstack-align', event: 'verify_fail', projectDir: dir })
+    expect(summary.uses).toBe(4)
+    expect(summary.copies).toBe(1)
+    expect(summary.dispatches).toBe(1)
+    expect(summary.passRate).toBe(50)
+    const map = readPromptTelemetryMap({ projectDir: dir })
+    expect(map['pstack-align']?.passRate).toBe(50)
   })
 })

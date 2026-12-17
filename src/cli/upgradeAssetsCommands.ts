@@ -105,18 +105,6 @@ function resolveChangedFilesArg(args: { dir?: string; changed?: boolean; 'change
   return readGitChangedFiles(args.dir ?? '.')
 }
 
-function readGitChangedFilesForStandards(projectDir: string): string[] | undefined {
-  try {
-    execFileSync('git', ['-C', projectDir, 'rev-parse', '--is-inside-work-tree'], {
-      encoding: 'utf-8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    })
-  } catch {
-    return undefined
-  }
-  return readGitChangedFiles(projectDir)
-}
-
 function launchLocalFile(path: string): void {
   try {
     if (process.platform === 'win32') {

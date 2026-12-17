@@ -10,6 +10,8 @@ import {
   PhasePromptRegistry,
   type PromptDomain,
 } from './PhasePromptRegistry.js'
+import { getDefaultPromptCatalog } from './PromptCatalog.js'
+import { readPromptTelemetryMap, type PromptTelemetrySummary } from './PromptTelemetryStore.js'
 import { listVisualVibeTemplates } from './VibeTemplateGallery.js'
 
 /** 自定义提示词存储作用域（全局或当前项目）。 */
@@ -70,9 +72,10 @@ export interface UnifiedPromptItem {
   favorite: boolean
   forkedFrom?: string
   updatedAt?: string
+  telemetry?: PromptTelemetrySummary
 }
 
-/** 统一 3 域提示词库快照。 */
+/** 统一 4 域提示词库快照。 */
 export interface UnifiedPromptLibrarySnapshot {
   generatedAt: string
   items: UnifiedPromptItem[]
@@ -81,6 +84,7 @@ export interface UnifiedPromptLibrarySnapshot {
     engineering: number
     specialist: number
     content: number
+    pstack: number
     globalCustom: number
     projectCustom: number
     favorites: number
@@ -115,7 +119,7 @@ function favoritesFilePath(homeDir: string): string {
 }
 
 function normalizeDomain(value: unknown, fallback: PromptDomain = 'engineering'): PromptDomain {
-  return value === 'engineering' || value === 'specialist' || value === 'content' ? value : fallback
+  return value === 'engineering' || value === 'specialist' || value === 'content' || value === 'pstack' ? value : fallback
 }
 
 function buildPromptId(title: string, scope: CustomPromptScope): string {
@@ -351,24 +355,41 @@ export function forkBuiltinPrompt(options: {
     })
   }
   const vibeTpl = listVisualVibeTemplates().find(t => t.id === builtinId)
-  if (!vibeTpl) throw new Error(`未找到内置提示词模板: ${builtinId}`)
+  if (vibeTpl) {
+    return saveCustomPrompt({
+      title: options.title?.trim() || `${vibeTpl.title}（自定义副本）`,
+      description: vibeTpl.scenario,
+      domain: vibeTpl.domain ?? 'specialist',
+      scope: options.scope ?? 'global',
+      template: vibeTpl.copyPrompt,
+      tags: [...(vibeTpl.tags ?? vibeTpl.bestFor), 'forked'],
+      suggestedSkills: vibeTpl.suggestedSkills,
+      estimatedTime: vibeTpl.estimatedTime,
+      forkedFrom: vibeTpl.id,
+      homeDir,
+      projectDir: options.projectDir,
+      scaleDir: options.scaleDir,
+    })
+  }
+  const catalogTpl = getDefaultPromptCatalog().get(builtinId)
+  if (!catalogTpl) throw new Error(`未找到内置提示词模板: ${builtinId}`)
   return saveCustomPrompt({
-    title: options.title?.trim() || `${vibeTpl.title}（自定义副本）`,
-    description: vibeTpl.scenario,
-    domain: vibeTpl.domain ?? 'specialist',
+    title: options.title?.trim() || `${catalogTpl.title}（自定义副本）`,
+    description: catalogTpl.scenario,
+    domain: catalogTpl.domain ?? (catalogTpl.kind === 'pstack' ? 'pstack' : catalogTpl.kind === 'content' ? 'content' : 'specialist'),
     scope: options.scope ?? 'global',
-    template: vibeTpl.copyPrompt,
-    tags: [...(vibeTpl.tags ?? vibeTpl.bestFor), 'forked'],
-    suggestedSkills: vibeTpl.suggestedSkills,
-    estimatedTime: vibeTpl.estimatedTime,
-    forkedFrom: vibeTpl.id,
+    template: catalogTpl.body,
+    tags: [...(catalogTpl.tags ?? catalogTpl.bestFor), 'forked'],
+    suggestedSkills: catalogTpl.suggestedSkills,
+    estimatedTime: catalogTpl.estimatedTime,
+    forkedFrom: catalogTpl.id,
     homeDir,
     projectDir: options.projectDir,
     scaleDir: options.scaleDir,
   })
 }
 
-/** 聚合内置三域提示词与全局/项目自定义提示词，构建 Studio 统一提示词库快照。 */
+/** 聚合内置 4 域提示词与全局/项目自定义提示词，构建 Studio 统一提示词库快照。 */
 export function buildUnifiedPromptLibrary(options: {
   homeDir?: string
   projectDir?: string | null
@@ -376,6 +397,11 @@ export function buildUnifiedPromptLibrary(options: {
 } = {}): UnifiedPromptLibrarySnapshot {
   const homeDir = options.homeDir ?? homedir()
   const favSet = new Set(listPromptFavorites({ homeDir }))
+  const telemetryMap = readPromptTelemetryMap({
+    homeDir,
+    projectDir: options.projectDir,
+    scaleDir: options.scaleDir,
+  })
   const registry = new PhasePromptRegistry(options.projectDir ?? '.')
   const phaseItems: UnifiedPromptItem[] = registry.listPrompts()
     .filter(p => !p.id.startsWith('project:') && !p.id.startsWith('global:'))
@@ -392,6 +418,7 @@ export function buildUnifiedPromptLibrary(options: {
       suggestedSkills: p.suggestedSkills ?? [],
       estimatedTime: p.estimatedTime,
       favorite: favSet.has(p.id),
+      ...(telemetryMap[p.id] ? { telemetry: telemetryMap[p.id] } : {}),
     }))
 
   const vibeItems: UnifiedPromptItem[] = listVisualVibeTemplates().map(t => ({
@@ -407,6 +434,23 @@ export function buildUnifiedPromptLibrary(options: {
     suggestedSkills: t.suggestedSkills,
     estimatedTime: t.estimatedTime ?? '15-20 min',
     favorite: favSet.has(t.id),
+    ...(telemetryMap[t.id] ? { telemetry: telemetryMap[t.id] } : {}),
+  }))
+
+  const pstackItems: UnifiedPromptItem[] = getDefaultPromptCatalog().list('pstack').map(t => ({
+    id: t.id,
+    title: t.title,
+    description: t.scenario,
+    domain: 'pstack',
+    source: 'builtin',
+    category: `pstack:${t.phase}`,
+    template: t.body,
+    variables: extractPromptVariables(t.body),
+    tags: Array.from(new Set(['pstack', ...(t.tags ?? []), ...t.bestFor])),
+    suggestedSkills: t.suggestedSkills,
+    estimatedTime: t.estimatedTime,
+    favorite: favSet.has(t.id),
+    ...(telemetryMap[t.id] ? { telemetry: telemetryMap[t.id] } : {}),
   }))
 
   const customItems: UnifiedPromptItem[] = listCustomPrompts({
@@ -428,9 +472,10 @@ export function buildUnifiedPromptLibrary(options: {
     favorite: c.favorite,
     ...(c.forkedFrom ? { forkedFrom: c.forkedFrom } : {}),
     updatedAt: c.updatedAt,
+    ...(telemetryMap[c.id] ? { telemetry: telemetryMap[c.id] } : {}),
   }))
 
-  const items = [...customItems, ...phaseItems, ...vibeItems]
+  const items = [...customItems, ...pstackItems, ...phaseItems, ...vibeItems]
   return {
     generatedAt: new Date().toISOString(),
     items,
@@ -439,6 +484,7 @@ export function buildUnifiedPromptLibrary(options: {
       engineering: items.filter(i => i.domain === 'engineering').length,
       specialist: items.filter(i => i.domain === 'specialist').length,
       content: items.filter(i => i.domain === 'content').length,
+      pstack: items.filter(i => i.domain === 'pstack').length,
       globalCustom: customItems.filter(i => i.source === 'global').length,
       projectCustom: customItems.filter(i => i.source === 'project').length,
       favorites: items.filter(i => i.favorite).length,

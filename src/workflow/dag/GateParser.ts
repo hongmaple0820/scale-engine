@@ -1,8 +1,8 @@
 // SCALE Engine — Gate Parser (v0.7.0)
 // 解析验证门控表达式
 
-import type { Artifact } from "../artifact/types.js"
-// import { logger } from "../core/logger.js"  // unused - kept for future use
+import type { Artifact } from "../../artifact/types.js"
+// import { logger } from "../../core/logger.js"  // unused - kept for future use
 
 export interface GateExpression {
   type: "comparison" | "status_check" | "command_check" | "approval_check" | "compound"

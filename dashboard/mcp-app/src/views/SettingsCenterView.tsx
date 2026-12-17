@@ -198,5 +198,6 @@ export function SettingsCenterView({
       </div>
     )
   }
-  return <ChannelsGovernanceView state={state} subTab={subTab} busy={busy} onRunAction={onRunAction} onToast={onToast} />
+  const resolvedSubTab = subTab === 'sessions' || subTab === 'agents' || subTab === 'workspace' ? subTab : 'workspace'
+  return <ChannelsGovernanceView state={state} subTab={resolvedSubTab} busy={busy} onRunAction={onRunAction} onToast={onToast} />
 }

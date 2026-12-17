@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type {
@@ -11,25 +10,9 @@ import type {
   StudioAppState,
   UnifiedPromptItem,
 } from '../../dashboard/mcp-app/src/types.js'
+import { buildLaunchArgs, closeBrowserBounded, closeServerBounded, resolvePlaywrightChromium } from './playwrightTestHelper.js'
 
-const nodeRequire = createRequire(import.meta.url)
-let playwrightPkg: {
-  chromium?: {
-    executablePath?: () => string
-    launch: (opts: { headless: boolean }) => Promise<{
-      newPage: (opts?: { viewport?: { width: number; height: number } }) => Promise<import('playwright').Page>
-      close: () => Promise<void>
-    }>
-  }
-} | null = null
-let chromiumReady = false
-try {
-  playwrightPkg = nodeRequire('playwright') as typeof playwrightPkg
-  const executable = playwrightPkg?.chromium?.executablePath?.()
-  chromiumReady = Boolean(executable && existsSync(executable))
-} catch {
-  chromiumReady = false
-}
+const { playwrightPkg, chromiumReady, executablePath } = resolvePlaywrightChromium()
 
 function buildTreeGroups(docs: ProjectDocItem[]): ProjectDocTreeGroup[] {
   const labels = {
@@ -1034,7 +1017,11 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
         resolveListen()
       })
     })
-    browser = await playwrightPkg!.chromium!.launch({ headless: true })
+    browser = await playwrightPkg!.chromium!.launch({
+      headless: true,
+      ...(executablePath ? { executablePath } : {}),
+      args: buildLaunchArgs(executablePath),
+    })
     page = await browser.newPage({ viewport: { width: 1280, height: 860 } })
     page.on('pageerror', err => pageErrors.push(err.message))
     await page.addInitScript(() => { window.localStorage.setItem('scale.studio.onboarding.v1', 'dismissed') })
@@ -1043,9 +1030,9 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
 
   afterAll(async () => {
     try { await page?.close() } catch { /* ignore */ }
-    try { await browser?.close() } catch { /* ignore */ }
-    try { await new Promise<void>(resolveClose => server?.close(() => resolveClose())) } catch { /* ignore */ }
-  })
+    await closeBrowserBounded(browser, 5_000)
+    await closeServerBounded(server, 5_000)
+  }, 30000)
 
   it('renders M1 Home Launchpad, Workspace Switcher isolation, Partitioned Doc Tree, and Light/Dark theme persistence', async () => {
     const shotDir = process.env.SCALE_V2_SCREENSHOT_DIR?.trim()

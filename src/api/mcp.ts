@@ -8,7 +8,7 @@ import { FSM } from '../artifact/fsm.js'
 import { registerAllFSMs, INITIAL_STATES } from '../artifact/fsmDefinitions.js'
 import { GraphifyKnowledgeBase } from '../knowledge/GraphifyKnowledgeBase.js'
 import { ContextBuilder } from '../context/ContextBuilder.js'
-import { wireEffects } from '../orchestration/EffectsWiring.js'
+import { wireEffects } from '../orchestrator/EffectsWiring.js'
 import { SCALE_ENGINE_VERSION } from '../version.js'
 import { MEDIA_MCP_TOOLS as mediaMcpTools, handleMediaToolCall } from '../media/mcpTools.js'
 import { existsSync, mkdirSync } from 'node:fs'
@@ -41,6 +41,13 @@ import {
   SCALE_DASHBOARD_APP_MIME,
   SCALE_DASHBOARD_APP_URI,
 } from './mcpAppDashboard.js'
+import { alignPrompt } from '../prompts/PromptAlignmentEngine.js'
+import { reframePrompt, type ReframeDomain } from '../prompts/DomainReframer.js'
+import { sharpenPrompt } from '../prompts/PromptSharpener.js'
+import { buildBroSummary } from '../prompts/CrossSessionBrief.js'
+import { createArenaPlan, scoreArenaResults, type ArenaRunResult } from '../prompts/ArenaWorkflow.js'
+import { auditRepoRules, buildShieldPromotionSnippets } from '../prompts/RulesAuditor.js'
+import { getDefaultPromptCatalog, type CatalogKind } from '../prompts/PromptCatalog.js'
 
 // ============================================================================
 // MCP Tool Definitions
@@ -630,12 +637,22 @@ export class ScaleMCPServer {
             promptId: { type: 'string' },
             builtinId: { type: 'string' },
             description: { type: 'string' },
-            domain: { type: 'string', enum: ['engineering', 'specialist', 'content'] },
+            domain: { type: 'string', enum: ['engineering', 'specialist', 'content', 'pstack'] },
             template: { type: 'string' },
             tags: { type: 'array', items: { type: 'string' } },
             suggestedSkills: { type: 'array', items: { type: 'string' } },
             estimatedTime: { type: 'string' },
             favorite: { type: 'boolean' },
+            answers: { type: 'object' },
+            selectedTerms: { type: 'array', items: { type: 'string' } },
+            files: { type: 'array', items: { type: 'string' } },
+            goal: { type: 'string' },
+            budget: { type: 'number' },
+            runs: { type: 'array', items: { type: 'object' } },
+            verifyCommands: { type: 'array', items: { type: 'string' } },
+            candidates: { type: 'array', items: { type: 'object' } },
+            event: { type: 'string', enum: ['copy', 'dispatch', 'verify_pass', 'verify_fail', 'workbench'] },
+            prune: { type: 'boolean' },
             draftPath: { type: 'string' },
             stage: { type: 'string' },
             topic: { type: 'string' },
@@ -717,6 +734,35 @@ export class ScaleMCPServer {
           required: ['action'],
         },
         _meta: { ui: { visibility: ['app'] } },
+      },
+      {
+        name: 'scale_prompt_workbench',
+        title: 'SCALE Prompt Workbench (pstack 2.0)',
+        description: 'Run pstack 2.0 prompt engineering workflows (align restatement + single-question grill, /reframe domain primitives, /sharpen bottleneck depth, /bro 30s brief, /arena multi-prototype plan/score, catalog lookup/render, and rules audit with Correction Pyramid Shield snippets).',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            mode: {
+              type: 'string',
+              enum: ['align', 'reframe', 'sharpen', 'bro', 'arena', 'catalog', 'rules_audit'],
+              description: 'Workbench operation mode',
+            },
+            input: { type: 'string', description: 'Raw prompt or user goal text' },
+            goal: { type: 'string', description: 'Goal for /arena prototype comparison' },
+            answers: { type: 'object', description: 'Previous single-question answers map for align mode' },
+            domain: { type: 'string', description: 'Optional domain override for reframe mode' },
+            selectedTerms: { type: 'array', items: { type: 'string' }, description: 'Selected domain primitive terms' },
+            files: { type: 'array', items: { type: 'string' }, description: 'Anchor file paths for sharpen mode' },
+            runs: { type: 'array', items: { type: 'object' }, description: 'Empirical candidate runs to score in arena mode' },
+            templateId: { type: 'string', description: 'Catalog template ID to render when mode=catalog' },
+            kind: { type: 'string', enum: ['vibe', 'phase', 'pstack', 'content'], description: 'Optional catalog filter kind' },
+            variables: { type: 'object', description: 'Template placeholder variables for catalog rendering' },
+            budget: { type: 'number', description: 'Token budget ceiling for rules_audit mode (default 1500)' },
+            language: { type: 'string', enum: ['auto', 'zh', 'en'] },
+            projectDir: { type: 'string', description: 'Optional project directory override' },
+          },
+          required: ['mode'],
+        },
       },
       ...MEDIA_MCP_TOOLS,
     ]
@@ -1134,6 +1180,77 @@ export class ScaleMCPServer {
           fsm: this.fsm,
           openDashboardDeps: this.openDashboardDeps,
         })
+      }
+
+      case 'scale_prompt_workbench': {
+        const mode = requiredString(args.mode, 'mode')
+        const cwd = optionalString(args.projectDir) ?? this.projectDir
+        const langRaw = optionalString(args.language)
+        const language = langRaw === 'zh' || langRaw === 'en' ? langRaw : 'auto'
+        switch (mode) {
+          case 'align': {
+            const rawPrompt = requiredString(args.input ?? args.goal, 'input')
+            const answers = args.answers && typeof args.answers === 'object' && !Array.isArray(args.answers)
+              ? Object.fromEntries(Object.entries(args.answers as Record<string, unknown>).map(([k, v]) => [k, String(v ?? '')]))
+              : undefined
+            return alignPrompt({ rawPrompt, cwd, answers, language })
+          }
+          case 'reframe': {
+            const rawPrompt = requiredString(args.input ?? args.goal, 'input')
+            return reframePrompt({
+              rawPrompt,
+              domain: optionalString(args.domain) as ReframeDomain | undefined,
+              selectedTerms: mcpStringArray(args.selectedTerms),
+              language,
+            })
+          }
+          case 'sharpen': {
+            const rawPrompt = requiredString(args.input ?? args.goal, 'input')
+            return sharpenPrompt({
+              rawPrompt,
+              files: mcpStringArray(args.files),
+              cwd,
+              language,
+            })
+          }
+          case 'bro': {
+            return buildBroSummary(cwd)
+          }
+          case 'arena': {
+            if (Array.isArray(args.runs) && args.runs.length > 0) {
+              return scoreArenaResults(args.runs as ArenaRunResult[])
+            }
+            const goal = requiredString(args.goal ?? args.input, 'goal')
+            return createArenaPlan({ goal, cwd })
+          }
+          case 'catalog': {
+            const catalog = getDefaultPromptCatalog()
+            const templateId = optionalString(args.templateId)
+            if (templateId) {
+              const vars = args.variables && typeof args.variables === 'object' && !Array.isArray(args.variables)
+                ? Object.fromEntries(Object.entries(args.variables as Record<string, unknown>).map(([k, v]) => [k, String(v ?? '')]))
+                : undefined
+              const rendered = catalog.render(templateId, { cwd, variables: vars })
+              if (!rendered) throw new Error(`Unknown catalog template: ${templateId}`)
+              return { templateId, rendered }
+            }
+            const kindRaw = optionalString(args.kind)
+            const kind: CatalogKind | undefined = kindRaw === 'vibe' || kindRaw === 'phase' || kindRaw === 'pstack' || kindRaw === 'content'
+              ? kindRaw
+              : undefined
+            return {
+              templates: catalog.list(kind).map(({ body: _b, ...rest }) => rest),
+              packs: catalog.listPacks(),
+            }
+          }
+          case 'rules_audit': {
+            const budget = typeof args.budget === 'number' && args.budget > 0 ? args.budget : 1500
+            const report = auditRepoRules(cwd, { tokenBudget: budget })
+            return { report, shieldSnippets: buildShieldPromotionSnippets(report) }
+          }
+          default:
+            throw new Error(`Unsupported workbench mode: ${mode}`)
+        }
       }
 
       default:

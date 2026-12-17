@@ -120,7 +120,10 @@ describe('Memloom & Memory Hub Multi-Provider', () => {
     expect(bound.memorySpace).toBe('proj-a-space')
 
     const otherHub = inspectMemoryHub({ projectDir: tmpProjB, homeDir: tmpHome })
-    expect(otherHub.memorySpace).not.toBe('proj-a-space')
+    expect(otherHub.memorySpace).toBe('proj-a-space')
+
+    const isolatedHub = inspectMemoryHub({ projectDir: tmpProjB, homeDir: tmpProjB })
+    expect(isolatedHub.memorySpace).not.toBe('proj-a-space')
 
     const toggled = toggleMemoryHubProvider({
       projectDir: tmpProjA,

@@ -70,7 +70,10 @@ import {
 } from '../dashboard/WorkflowFacade.js'
 import {
   addMemoryNodeAction,
+  alignStudioPromptAction,
+  arenaStudioAction,
   bindMemorySpaceAction,
+  broStudioSummaryAction,
   collectKnowledgeStudioSnapshot,
   createStudioMediaJobAction,
   deleteCustomPromptAction,
@@ -78,17 +81,24 @@ import {
   launchMemloomStudioAction,
   optimizeStudioPromptAction,
   readProjectDocumentAction,
+  recordPromptTelemetryAction,
+  reframeStudioPromptAction,
   reorderMemoryProvidersAction,
   reviewMemoryNodeAction,
+  rulesAuditStudioAction,
   saveCustomPromptAction,
   saveProjectDocumentAction,
+  sharpenStudioPromptAction,
   testMemoryRecallAction,
   toggleMemoryProviderAction,
   togglePromptFavoriteAction,
   type KnowledgeStudioSnapshot,
 } from '../dashboard/KnowledgeStudioFacade.js'
+import type { ArenaRunResult } from '../prompts/ArenaWorkflow.js'
 import type { CustomPromptScope } from '../prompts/CustomPromptStore.js'
+import type { ReframeDomain } from '../prompts/DomainReframer.js'
 import type { PromptDomain } from '../prompts/PhasePromptRegistry.js'
+import type { PromptTelemetryEvent } from '../prompts/PromptTelemetryStore.js'
 import {
   appendLifecycleAudit,
   checkScaleEngineUpdate,
@@ -1209,7 +1219,9 @@ function handlePromptLibraryAppAction(
     if (!title || !template) throw new Error('title and template are required')
     const scope: CustomPromptScope = args.scope === 'project' ? 'project' : 'global'
     const domainRaw = optionalTrimmedString(args.domain)
-    const domain: PromptDomain = domainRaw === 'specialist' || domainRaw === 'content' ? domainRaw : 'engineering'
+    const domain: PromptDomain = domainRaw === 'specialist' || domainRaw === 'content' || domainRaw === 'pstack'
+      ? domainRaw
+      : 'engineering'
     const prompt = saveCustomPromptAction({
       id: optionalTrimmedString(args.promptId) ?? optionalTrimmedString(args.id),
       title,
@@ -1257,6 +1269,105 @@ function handlePromptLibraryAppAction(
       homeDir: ctx.homeDir,
     })
     return { ok: true, action, ...fav, state: collectScaleAppState(ctx) }
+  }
+  if (action === 'pstack_align') {
+    const rawPrompt = optionalTrimmedString(args.rawPrompt) ?? optionalTrimmedString(args.input) ?? optionalTrimmedString(args.text)
+    if (!rawPrompt) throw new Error('rawPrompt is required')
+    const lang = optionalTrimmedString(args.language)
+    const language = lang === 'zh' || lang === 'en' ? lang : 'auto'
+    const answers = args.answers && typeof args.answers === 'object' && !Array.isArray(args.answers)
+      ? Object.fromEntries(Object.entries(args.answers as Record<string, unknown>).map(([k, v]) => [k, String(v ?? '')]))
+      : undefined
+    const alignResult = alignStudioPromptAction({
+      rawPrompt,
+      cwd: activeDir ?? process.cwd(),
+      answers,
+      language,
+    })
+    return { ok: true, action, alignResult }
+  }
+  if (action === 'pstack_reframe') {
+    const rawPrompt = optionalTrimmedString(args.rawPrompt) ?? optionalTrimmedString(args.input) ?? optionalTrimmedString(args.text)
+    if (!rawPrompt) throw new Error('rawPrompt is required')
+    const lang = optionalTrimmedString(args.language)
+    const language = lang === 'zh' || lang === 'en' ? lang : 'auto'
+    const domain = optionalTrimmedString(args.domain) as ReframeDomain | undefined
+    const selectedTerms = Array.isArray(args.selectedTerms) ? args.selectedTerms.map(String).filter(Boolean) : undefined
+    const reframeResult = reframeStudioPromptAction({ rawPrompt, domain, selectedTerms, language })
+    return { ok: true, action, reframeResult }
+  }
+  if (action === 'pstack_sharpen') {
+    const rawPrompt = optionalTrimmedString(args.rawPrompt) ?? optionalTrimmedString(args.input) ?? optionalTrimmedString(args.text)
+    if (!rawPrompt) throw new Error('rawPrompt is required')
+    const lang = optionalTrimmedString(args.language)
+    const language = lang === 'zh' || lang === 'en' ? lang : 'auto'
+    const files = Array.isArray(args.files) ? args.files.map(String).filter(Boolean) : undefined
+    const sharpenResult = sharpenStudioPromptAction({
+      rawPrompt,
+      files,
+      cwd: activeDir ?? process.cwd(),
+      language,
+    })
+    return { ok: true, action, sharpenResult }
+  }
+  if (action === 'pstack_bro') {
+    const targetDir = activeDir ?? process.cwd()
+    let sessions: Array<{ sessionId: string; name: string; status?: string; pendingCount?: number; lastError?: string }> = []
+    try {
+      const report = collectIntegrationsSnapshot({ projectDir: targetDir, scaleDir: ctx.scaleDir, homeDir: ctx.homeDir })
+      sessions = report.sessions.map(s => ({
+        sessionId: s.sessionId,
+        name: s.name,
+        status: s.status,
+        pendingCount: s.pendingCount,
+        lastError: s.warnings?.[0],
+      }))
+    } catch {
+      sessions = []
+    }
+    const broSummary = broStudioSummaryAction(targetDir, { sessions })
+    return { ok: true, action, broSummary }
+  }
+  if (action === 'pstack_arena') {
+    const runs = Array.isArray(args.runs) ? args.runs as ArenaRunResult[] : undefined
+    const goal = optionalTrimmedString(args.goal) ?? optionalTrimmedString(args.rawPrompt) ?? optionalTrimmedString(args.text)
+    const verifyCommands = Array.isArray(args.verifyCommands) ? args.verifyCommands.map(String).filter(Boolean) : undefined
+    const candidates = Array.isArray(args.candidates)
+      ? args.candidates as Array<{ id?: string; label: string; approach: string }>
+      : undefined
+    const out = arenaStudioAction({
+      goal,
+      runs,
+      candidates,
+      verifyCommands,
+      cwd: activeDir ?? process.cwd(),
+    })
+    return { ok: true, action, arenaPlan: out.plan, arenaReport: out.report }
+  }
+  if (action === 'pstack_rules_audit') {
+    const tokenBudget = typeof args.budget === 'number' && args.budget > 0 ? args.budget : 1500
+    const { report, shieldSnippets } = rulesAuditStudioAction({
+      cwd: activeDir ?? process.cwd(),
+      tokenBudget,
+      prune: args.prune === true,
+    })
+    return { ok: true, action, rulesAudit: report, shieldSnippets }
+  }
+  if (action === 'record_prompt_usage') {
+    const promptId = optionalTrimmedString(args.promptId) ?? optionalTrimmedString(args.id)
+    if (!promptId) throw new Error('promptId is required')
+    const rawEvent = optionalTrimmedString(args.event)
+    const event: PromptTelemetryEvent = rawEvent === 'dispatch' || rawEvent === 'verify_pass' || rawEvent === 'verify_fail' || rawEvent === 'workbench'
+      ? rawEvent
+      : 'copy'
+    const telemetry = recordPromptTelemetryAction({
+      promptId,
+      event,
+      homeDir: ctx.homeDir,
+      projectDir: activeDir,
+      scaleDir: ctx.scaleDir,
+    })
+    return { ok: true, action, telemetry, state: collectScaleAppState(ctx) }
   }
   return null
 }

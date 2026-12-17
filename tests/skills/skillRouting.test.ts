@@ -164,7 +164,7 @@ describe('skill routing', () => {
       taskName: 'Workflow orchestrator routing',
       description: 'Review agent orchestration, MetaSkill routing, and token cost tradeoffs',
       level: 'L',
-      files: ['src/orchestration/EffectsWiring.ts'],
+      files: ['src/orchestrator/EffectsWiring.ts'],
       policy,
     })
 

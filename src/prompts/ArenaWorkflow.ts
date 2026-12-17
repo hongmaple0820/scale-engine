@@ -1,3 +1,5 @@
+import { execSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { collectRepoFacts } from './ProofContract.js'
 
@@ -156,4 +158,77 @@ export function scoreArenaResults(runs: ArenaRunResult[]): ArenaComparisonReport
     entries,
     markdownSummary: lines.join('\n'),
   }
+}
+
+/**
+ * Evaluate Arena candidate directories on disk (or fallback to plan.cwd when `fallbackToPlanCwd` is set)
+ * by running `plan.verifyCommands` and computing an objective ArenaComparisonReport.
+ */
+export function evaluateArenaCandidates(
+  plan: ArenaPlan,
+  options: { timeoutMs?: number; fallbackToPlanCwd?: boolean } = {},
+): ArenaComparisonReport {
+  const timeout = options.timeoutMs ?? 60_000
+  const runs: ArenaRunResult[] = []
+
+  for (const candidate of plan.candidates) {
+    const targetDir = existsSync(candidate.worktreePath)
+      ? candidate.worktreePath
+      : (options.fallbackToPlanCwd ? plan.cwd : null)
+
+    if (!targetDir) {
+      runs.push({
+        candidateId: candidate.id,
+        label: candidate.label,
+        buildOk: false,
+        typecheckOk: false,
+        lintOk: false,
+        testsPassed: 0,
+        testsTotal: 0,
+        durationMs: 0,
+        notes: `Worktree not created yet: ${candidate.worktreePath}`,
+      })
+      continue
+    }
+
+    const start = Date.now()
+    let buildOk = true
+    let typecheckOk = true
+    let lintOk = true
+    let testsPassed = 0
+    let testsTotal = 0
+
+    for (const cmd of plan.verifyCommands) {
+      const lower = cmd.toLowerCase()
+      let ok = true
+      try {
+        execSync(cmd, { cwd: targetDir, timeout, stdio: 'ignore' })
+      } catch {
+        ok = false
+      }
+      if (lower.includes('typecheck') || lower.includes('tsc')) {
+        if (!ok) typecheckOk = false
+      } else if (lower.includes('lint')) {
+        if (!ok) lintOk = false
+      } else if (lower.includes('build')) {
+        if (!ok) buildOk = false
+      } else if (lower.includes('test')) {
+        testsTotal += 1
+        if (ok) testsPassed += 1
+      }
+    }
+
+    runs.push({
+      candidateId: candidate.id,
+      label: candidate.label,
+      buildOk,
+      typecheckOk,
+      lintOk,
+      testsPassed,
+      testsTotal,
+      durationMs: Date.now() - start,
+    })
+  }
+
+  return scoreArenaResults(runs)
 }

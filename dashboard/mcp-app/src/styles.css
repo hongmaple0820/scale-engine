@@ -1211,5 +1211,26 @@ html, body, #app {
 .domain-shortcut-btn:hover { border-color: var(--brand); background: var(--brand-soft); }
 
 @media (max-width: 1160px) {
-  .pose-studio-grid, .comfy-studio-grid, .canvas-body-grid, .settings-form-grid, .domain-shortcut-strip { grid-template-columns: 1fr; }
+  .pose-studio-grid, .comfy-studio-grid, .canvas-body-grid, .settings-form-grid, .domain-shortcut-strip, .pstack-restatement-grid { grid-template-columns: 1fr; }
 }
+
+/* pstack 2.0 Interactive Workbench */
+.pstack-ribbon { display: flex; flex-direction: column; gap: 10px; padding: 10px 14px; border: 1px solid var(--brand-border); border-radius: var(--radius-md); background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 6%, var(--surface-1)), var(--surface-1)); }
+.pstack-panel { padding-top: 8px; border-top: 1px solid var(--line-2); }
+.pstack-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.pstack-tab { padding: 5px 10px; border-radius: 7px; border: 1px solid var(--line-1); background: var(--surface-0); color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 550; cursor: pointer; transition: all 0.14s ease; }
+.pstack-tab:hover { color: var(--ink-1); border-color: var(--brand-border); }
+.pstack-tab.active { background: var(--brand); border-color: var(--brand); color: #ffffff; font-weight: 600; }
+.pstack-restatement-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.pstack-mini-card { padding: 10px 12px; border: 1px solid var(--line-1); border-radius: var(--radius-md); background: var(--surface-0); }
+.pstack-question-card { padding: 12px 14px; border: 1px solid var(--brand-border); border-radius: var(--radius-md); background: color-mix(in srgb, var(--brand-soft) 35%, var(--surface-0)); display: flex; flex-direction: column; gap: 8px; }
+.pstack-option-list { display: flex; flex-direction: column; gap: 6px; }
+.pstack-option-btn { width: 100%; text-align: left; padding: 8px 11px; border-radius: 8px; border: 1px solid var(--line-1); background: var(--surface-1); color: var(--ink-1); cursor: pointer; display: flex; flex-direction: column; gap: 2px; font: inherit; transition: border-color 0.12s ease, background 0.12s ease; }
+.pstack-option-btn:hover { border-color: var(--brand); background: var(--brand-soft); }
+.pstack-option-btn.is-recommended { border-color: var(--brand-border); }
+.pstack-term-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.pstack-term-chip { text-align: left; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line-1); background: var(--surface-0); color: var(--ink-1); cursor: pointer; display: flex; flex-direction: column; gap: 4px; font: inherit; }
+.pstack-term-chip:hover { border-color: var(--brand-border); }
+.pstack-term-chip.active { border-color: var(--brand); background: var(--brand-soft); }
+.pstack-alert-warn { padding: 8px 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line-1)); background: color-mix(in srgb, var(--warn) 10%, var(--surface-0)); color: var(--ink-1); font-size: 12.5px; }
+.pstack-decision-card { padding: 10px 12px; border: 1px solid var(--line-1); border-radius: var(--radius-md); background: var(--surface-0); }

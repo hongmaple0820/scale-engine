@@ -44,6 +44,8 @@ describe('CustomPromptStore & 3-Domain Prompt Library', () => {
     expect(lib.counts.engineering).toBeGreaterThanOrEqual(6)
     expect(lib.counts.specialist).toBeGreaterThanOrEqual(9)
     expect(lib.counts.content).toBeGreaterThanOrEqual(5)
+    expect(lib.counts.pstack).toBeGreaterThanOrEqual(7)
+    expect(lib.items.some(i => i.id === 'pstack-align' && i.domain === 'pstack')).toBe(true)
 
     const wechatTopic = lib.items.find(i => i.id === 'content-wechat-topic')
     expect(wechatTopic).toBeDefined()
@@ -91,6 +93,15 @@ describe('CustomPromptStore & 3-Domain Prompt Library', () => {
     expect(forked.forkedFrom).toBe('content-suno-music-lyrics')
     expect(forked.domain).toBe('content')
 
+    const forkedPstack = forkBuiltinPrompt({
+      builtinId: 'pstack-align',
+      scope: 'project',
+      homeDir: tmpHome,
+      projectDir: projA,
+    })
+    expect(forkedPstack.forkedFrom).toBe('pstack-align')
+    expect(forkedPstack.domain).toBe('pstack')
+
     // Favorite toggle works for both builtin and custom
     const fav1 = togglePromptFavorite({ promptId: 'content-wechat-topic', homeDir: tmpHome })
     expect(fav1.favorite).toBe(true)
@@ -98,7 +109,7 @@ describe('CustomPromptStore & 3-Domain Prompt Library', () => {
 
     const libA = buildUnifiedPromptLibrary({ homeDir: tmpHome, projectDir: projA })
     expect(libA.counts.globalCustom).toBe(1)
-    expect(libA.counts.projectCustom).toBe(2)
+    expect(libA.counts.projectCustom).toBe(3)
     expect(libA.counts.favorites).toBe(1)
 
     // Update existing global prompt

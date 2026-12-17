@@ -73,6 +73,7 @@ __pycache__/
 *.pyc
 test-results/
 playwright-report/
+.vitest/
 coverage/
 
 # Local workspace

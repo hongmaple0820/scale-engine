@@ -55,7 +55,13 @@ describe('ScaleMCPServer SEP-1865 Dashboard App & scale_open_dashboard', () => {
   })
 
   afterEach(() => {
-    if (existsSync(tmpDir)) rmSync(tmpDir, { recursive: true, force: true })
+    if (existsSync(tmpDir)) {
+      try {
+        rmSync(tmpDir, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 })
+      } catch {
+        // Ignore transient Windows SQLite/dir handle lock
+      }
+    }
   })
 
   it('initialize negotiates supported MCP protocol versions and advertises resources alongside tools', async () => {
@@ -497,5 +503,56 @@ describe('ScaleMCPServer SEP-1865 Dashboard App & scale_open_dashboard', () => {
     expect(removed.ok).toBe(true)
     expect((removed.pluginUninstall as { removed: boolean }).removed).toBe(true)
     expect(existsSync(join(tmpHome, '.orca', 'plugins', 'scale-engine'))).toBe(false)
+  })
+
+  it('executes pstack 2.0 Studio actions and scale_prompt_workbench MCP tool', async () => {
+    const tmpHome = join(tmpDir, 'pstack-home')
+    mkdirSync(tmpHome, { recursive: true })
+    const { executeScaleAppAction } = await import('../../src/api/mcpAppDashboard.js')
+
+    const aligned = await executeScaleAppAction(
+      { action: 'pstack_align', rawPrompt: '把表格搜索做得更快一点', projectDir: process.cwd() },
+      { homeDir: tmpHome, projectDir: process.cwd() },
+    )
+    expect(aligned.ok).toBe(true)
+    expect((aligned.alignResult as { nextQuestion: unknown }).nextQuestion).not.toBeNull()
+
+    const reframed = await executeScaleAppAction(
+      { action: 'pstack_reframe', rawPrompt: '动画卡顿不流畅，想要 60fps 丝滑动效', projectDir: process.cwd() },
+      { homeDir: tmpHome, projectDir: process.cwd() },
+    )
+    expect(reframed.ok).toBe(true)
+    expect((reframed.reframeResult as { detectedDomain: string }).detectedDomain).toBe('frontend-motion')
+
+    const sharpened = await executeScaleAppAction(
+      { action: 'pstack_sharpen', rawPrompt: '用最小补丁改一下接口', projectDir: process.cwd() },
+      { homeDir: tmpHome, projectDir: process.cwd() },
+    )
+    expect(sharpened.ok).toBe(true)
+    expect(((sharpened.sharpenResult as { antiPatchWarnings: string[] }).antiPatchWarnings).length).toBeGreaterThan(0)
+
+    const bro = await executeScaleAppAction(
+      { action: 'pstack_bro', projectDir: process.cwd() },
+      { homeDir: tmpHome, projectDir: process.cwd() },
+    )
+    expect(bro.ok).toBe(true)
+    expect((bro.broSummary as { headline: string }).headline).toBeTruthy()
+
+    const audited = await executeScaleAppAction(
+      { action: 'pstack_rules_audit', budget: 1500, projectDir: process.cwd() },
+      { homeDir: tmpHome, projectDir: process.cwd() },
+    )
+    expect(audited.ok).toBe(true)
+    expect((audited.rulesAudit as { withinBudget: boolean }).withinBudget).toBe(true)
+
+    const mcpRes = await server.handleRequest({
+      jsonrpc: '2.0',
+      id: 99,
+      method: 'tools/call',
+      params: { name: 'scale_prompt_workbench', arguments: { mode: 'catalog', kind: 'pstack' } },
+    })
+    expect(mcpRes.error).toBeUndefined()
+    const payload = (mcpRes.result as { structuredContent?: { templates?: Array<{ id: string }> } }).structuredContent
+    expect(payload?.templates?.length).toBeGreaterThanOrEqual(7)
   })
 })

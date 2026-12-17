@@ -1,11 +1,11 @@
 // SCALE Engine — Workflow Executor (v0.7.0)
 // 工作流执行器：执行预设工作流步骤
 
-import type { WorkflowPreset, WorkflowStep } from "../artifact/types.js"
-import type { IEventBus } from "../core/eventBus.js"
-import type { IArtifactStore } from "../artifact/store.js"
+import type { WorkflowPreset, WorkflowStep } from "../../artifact/types.js"
+import type { IEventBus } from "../../core/eventBus.js"
+import type { IArtifactStore } from "../../artifact/store.js"
 import { GateParser, GateResult } from "./GateParser.js"
-import { logger } from "../core/logger.js"
+import { logger } from "../../core/logger.js"
 
 export interface WorkflowSession {
   id: string
@@ -187,7 +187,7 @@ export class WorkflowExecutor implements IWorkflowExecutor {
     return presets[presetId]?.[stepIndex]
   }
 
-  private async getRelatedArtifact(context: Record<string, unknown>): Promise<import("../artifact/types.js").Artifact | undefined> {
+  private async getRelatedArtifact(context: Record<string, unknown>): Promise<import("../../artifact/types.js").Artifact | undefined> {
     const artifactId = context.artifactId as string | undefined
     if (!artifactId) return undefined
     const artifact = await this.store.get(artifactId)

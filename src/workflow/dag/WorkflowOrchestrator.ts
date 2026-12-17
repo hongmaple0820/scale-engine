@@ -8,11 +8,11 @@ import type {
   WorkflowExecutionResult,
   DAGExecutionGraph,
   WorkflowLLMConfig
-} from '../agents/types.js'
+} from '../../agents/types.js'
 import { DAGBuilder } from './DAGBuilder.js'
-import { AgentPool } from '../agents/AgentPool.js'
-import { AgentDispatcher } from '../agents/AgentDispatcher.js'
-import { logger } from '../core/logger.js'
+import { AgentPool } from '../../agents/AgentPool.js'
+import { AgentDispatcher } from '../../agents/AgentDispatcher.js'
+import { logger } from '../../core/logger.js'
 
 /**
  * WorkflowOrchestrator — 工作流编排器

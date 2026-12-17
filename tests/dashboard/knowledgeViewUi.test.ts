@@ -1,28 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { KnowledgeMemoryItem, StudioAppState } from '../../dashboard/mcp-app/src/types.js'
+import { buildLaunchArgs, closeBrowserBounded, closeServerBounded, resolvePlaywrightChromium } from './playwrightTestHelper.js'
 
-const nodeRequire = createRequire(import.meta.url)
-let playwrightPkg: {
-  chromium?: {
-    executablePath?: () => string
-    launch: (opts: { headless: boolean }) => Promise<{
-      newPage: () => Promise<import('playwright').Page>
-      close: () => Promise<void>
-    }>
-  }
-} | null = null
-let chromiumReady = false
-try {
-  playwrightPkg = nodeRequire('playwright') as typeof playwrightPkg
-  const executable = playwrightPkg?.chromium?.executablePath?.()
-  chromiumReady = Boolean(executable && existsSync(executable))
-} catch {
-  chromiumReady = false
-}
+const { playwrightPkg, chromiumReady, executablePath } = resolvePlaywrightChromium()
 
 function buildInitialState(): StudioAppState {
   const nodes: KnowledgeMemoryItem[] = Array.from({ length: 25 }, (_, i) => {
@@ -335,6 +318,129 @@ describe.runIf(chromiumReady)('KnowledgeView UI (Playwright Chromium)', () => {
           return
         }
 
+        if (action === 'pstack_bro') {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({
+            ok: true,
+            action,
+            broSummary: {
+              generatedAt: '2026-12-17T10:00:00.000Z',
+              branch: 'master',
+              dirtyFilesCount: 2,
+              dirtySample: ['src/prompts/PromptCatalog.ts'],
+              activeTasks: [],
+              activeSessionsCount: 1,
+              pendingMessagesCount: 0,
+              blockers: [],
+              decisionsNeeded: [
+                {
+                  id: 'ready-next-slice',
+                  title: '当前无阻塞，继续推进闭环',
+                  context: '分支 master 状态正常',
+                  optionA: '进入 /sharpen 聚焦核心瓶颈',
+                  optionB: '运行 rules audit 检查预算',
+                  recommended: 'A',
+                },
+              ],
+              headline: '✅ 状态正常 · 分支 master · 1 在线会话',
+              plainTextSummary: '# /bro 30秒拍板摘要\n状态正常',
+            },
+          }))
+          return
+        }
+
+        if (action === 'pstack_rules_audit') {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({
+            ok: true,
+            action,
+            rulesAudit: {
+              cwd: 'f:/demo',
+              tokenBudget: 1500,
+              residentRuleTokens: 1428,
+              withinBudget: true,
+              residentFiles: [{ path: 'GEMINI.md', bytes: 553, tokens: 192, kind: 'resident' }],
+              duplicateSkills: [],
+              stackMismatches: [],
+              shieldCandidates: [{ sourcePath: 'GEMINI.md', ruleSummary: 'Secret gate', targetGate: 'shield-policy' }],
+              recommendations: [],
+            },
+            shieldSnippets: [
+              { id: 's1', targetGate: 'shield-policy', summary: 'Secret gate', snippet: 'action: block' },
+            ],
+          }))
+          return
+        }
+
+        if (action === 'pstack_align') {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({
+            ok: true,
+            action,
+            alignResult: {
+              originalPrompt: String(body.rawPrompt || ''),
+              language: 'zh',
+              restatement: {
+                goal: '目标：优化工作台交互与闭环。',
+                coreContradiction: '核心矛盾：缺少实证边界。',
+                nonGoals: '非目标：不改无关模块。',
+              },
+              ambiguity: { score: 0.4, blocked: false, requiresQuestioning: true, shouldProceed: true },
+              answeredCount: Object.keys((body.answers as Record<string, string>) || {}).length,
+              remainingCount: 1,
+              questionIndex: 1,
+              totalQuestions: 2,
+              progressPct: 0,
+              readyToDispatch: false,
+              nextQuestion: {
+                id: 'scope-depth',
+                dimension: 'goalClarity',
+                question: '这次改造优先采用哪种交付深度？',
+                defaultOptionId: 'root-cause',
+                options: [
+                  { id: 'root-cause', label: '根因重构并打通闭环 (Recommended)', explanation: '完整闭环', recommended: true },
+                ],
+              },
+              decisions: [],
+              proofContract: {
+                goal: '优化工作台',
+                nonGoals: [],
+                domainAnchors: [],
+                verificationCommands: ['npm test'],
+                baselineMetrics: [],
+                screenshotTargets: [],
+                redlines: [],
+              },
+              alignedPrompt: '## 对齐摘要\n- 目标：优化工作台交互与闭环。',
+            },
+          }))
+          return
+        }
+
+        if (action === 'pstack_reframe') {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
+          res.end(JSON.stringify({
+            ok: true,
+            action,
+            reframeResult: {
+              originalPrompt: String(body.rawPrompt || ''),
+              detectedDomain: 'frontend-motion',
+              language: 'zh',
+              terms: [
+                {
+                  term: 'Spring Physics (Stiffness / Damping)',
+                  plainExplanation: '用物理弹簧驱动位移',
+                  architecturalImpact: 'high',
+                  whenToUse: '弹窗与交互动效',
+                  tradeoff: '需调参',
+                },
+              ],
+              reframedPrompt: '## 领域升维规格 (frontend-motion)\n- Spring Physics',
+            },
+          }))
+          return
+        }
+
         if (action === 'create_media_task') {
           const jobId = `job-studio-${state.knowledge.media.jobs.length + 1}`
           const job = {
@@ -382,7 +488,11 @@ describe.runIf(chromiumReady)('KnowledgeView UI (Playwright Chromium)', () => {
       })
     })
 
-    browser = await playwrightPkg!.chromium!.launch({ headless: true })
+    browser = await playwrightPkg!.chromium!.launch({
+      headless: true,
+      ...(executablePath ? { executablePath } : {}),
+      args: buildLaunchArgs(executablePath),
+    })
     page = await browser.newPage()
     page.on('pageerror', err => pageErrors.push(err.message))
     await page.goto(baseUrl, { waitUntil: 'networkidle' })
@@ -390,17 +500,17 @@ describe.runIf(chromiumReady)('KnowledgeView UI (Playwright Chromium)', () => {
 
   afterAll(async () => {
     try { await page?.close() } catch { /* ignore */ }
-    try { await browser?.close() } catch { /* ignore */ }
-    try {
-      await new Promise<void>(resolveClose => server?.close(() => resolveClose()))
-    } catch { /* ignore */ }
-  })
+    await closeBrowserBounded(browser, 5_000)
+    await closeServerBounded(server, 5_000)
+  }, 30000)
 
   it('supports onboarding, interactive trend chart, AgentOS->Shield jump, MemoryBrain, Documents, Prompts, and Media task creation', async () => {
     state = buildInitialState()
     recordedActions.length = 0
 
-    // 0a. First-run onboarding guide opens automatically, supports demo jump + next + skip + persistence across reload
+    // 0a. Quiet-by-default onboarding guide stays closed on initial load, opens via trigger, supports demo jump + next + skip + persistence across reload
+    expect(await page.getByTestId('onboarding-guide').count()).toBe(0)
+    await page.getByTestId('onboarding-reopen-btn').click()
     await page.getByTestId('onboarding-guide').waitFor({ state: 'visible' })
     await page.getByTestId('onboarding-demo-btn').click()
     await page.getByTestId('onboarding-next-btn').click()
@@ -411,6 +521,7 @@ describe.runIf(chromiumReady)('KnowledgeView UI (Playwright Chromium)', () => {
     await page.getByTestId('onboarding-reopen-btn').click()
     await page.getByTestId('onboarding-guide').waitFor({ state: 'visible' })
     await page.getByTestId('onboarding-skip-btn').click()
+    await page.getByTestId('onboarding-guide').waitFor({ state: 'detached' })
 
     // 0b. Interactive 7-day health score sparkline updates readout on hover/focus
     await page.getByTestId('health-trend-chart-point-0').focus()
@@ -419,24 +530,25 @@ describe.runIf(chromiumReady)('KnowledgeView UI (Playwright Chromium)', () => {
     )
 
     // 0c. AgentOS blocked task jumps directly to Shield observation stream & filters by taskId
-    await page.locator('.nav-btn', { hasText: '研发交付' }).click()
-    await page.locator('.subtab', { hasText: 'AgentOS 运行态' }).click()
+    await page.locator('.nav-btn', { hasText: '文档与产物' }).click()
+    await page.locator('.subtab', { hasText: 'AgentOS' }).click()
     await page.getByTestId('task-jump-shield').first().click()
     await page.getByTestId('shield-filter-input').waitFor({ state: 'visible' })
     expect(await page.getByTestId('shield-filter-input').inputValue()).toBe('TASK-FAIL-1')
     await page.getByText('检测到硬编码密钥字面量').waitFor({ state: 'visible' })
 
     // 0d. Completing a running AgentOS task with outcome=blocked auto-jumps to Shield
-    await page.locator('.nav-btn', { hasText: '研发交付' }).click()
-    await page.locator('.subtab', { hasText: 'AgentOS 运行态' }).click()
+    await page.locator('.nav-btn', { hasText: '文档与产物' }).click()
+    await page.locator('.subtab', { hasText: 'AgentOS' }).click()
     await page.locator('.row-card', { hasText: 'TASK-RUN-2' }).locator('button', { hasText: '完成' }).click()
     await page.locator('.drawer-panel select.select').selectOption('blocked')
     await page.locator('.drawer-panel button', { hasText: '确认提交' }).click()
     await page.getByTestId('shield-filter-input').waitFor({ state: 'visible' })
     expect(await page.getByTestId('shield-filter-input').inputValue()).toBe('TASK-RUN-2')
 
-    // 1. Navigate to 记忆与 Prompt -> MemoryBrain subtab
-    await page.locator('.nav-btn', { hasText: '记忆与 Prompt' }).click()
+    // 1. Navigate to 文档与产物 -> 多源记忆 subtab
+    await page.locator('.nav-btn', { hasText: '文档与产物' }).click()
+    await page.locator('.subtab', { hasText: '多源记忆' }).click()
     await page.getByTestId('memory-page-info').waitFor({ state: 'visible' })
     expect((await page.getByTestId('memory-page-info').textContent())?.trim()).toBe('第 1/3 页 · 显示 1-10 / 共 25 条')
     expect(await page.getByText('记忆节点 #1', { exact: true }).isVisible()).toBe(true)
@@ -477,9 +589,9 @@ describe.runIf(chromiumReady)('KnowledgeView UI (Playwright Chromium)', () => {
     await page.getByText('节点已采纳').waitFor({ state: 'visible' })
     expect(recordedActions.some(a => a.action === 'review_memory_node' && a.memoryAction === 'approve')).toBe(true)
 
-    // 8. Documents sub-tab in 研发交付: filter, open split editor, and save document
-    await page.locator('.nav-btn', { hasText: '研发交付' }).click()
-    await page.locator('.subtab', { hasText: '项目文档' }).click()
+    // 8. Documents sub-tab in 文档与产物: filter, open split editor, and save document
+    await page.locator('.nav-btn', { hasText: '文档与产物' }).click()
+    await page.locator('.subtab', { hasText: '文件与资产' }).click()
     await page.getByTestId('doc-tree-filter').fill('architecture')
     await page.locator('[data-testid="doc-tree-node"][data-doc-path="docs/architecture.md"]').waitFor({ state: 'visible' })
     await page.locator('[data-testid="doc-tree-node"][data-doc-path="docs/architecture.md"]').click()
@@ -491,8 +603,8 @@ describe.runIf(chromiumReady)('KnowledgeView UI (Playwright Chromium)', () => {
     expect(recordedActions.some(a => a.action === 'read_document' && a.docPath === 'docs/architecture.md')).toBe(true)
     expect(recordedActions.some(a => a.action === 'save_document' && a.docPath === 'docs/architecture.md')).toBe(true)
 
-    // 9. Prompts sub-tab: optimize prompt and display quality score
-    await page.locator('.nav-btn', { hasText: '记忆与 Prompt' }).click()
+    // 9. Prompts sub-tab: optimize prompt, /bro, rules audit, align & reframe workbench
+    await page.locator('.nav-btn', { hasText: '文档与产物' }).click()
     await page.locator('.subtab', { hasText: 'Prompt 工坊' }).click()
     await page.locator('textarea[placeholder*="输入原始需求"]').fill('重构 MemoryBrain 列表并补齐端到端测试')
     await page.getByRole('button', { name: '结构化优化' }).click()
@@ -500,8 +612,23 @@ describe.runIf(chromiumReady)('KnowledgeView UI (Playwright Chromium)', () => {
     expect(await page.getByText(/优化后工程 Prompt/).isVisible()).toBe(true)
     expect(recordedActions.some(a => a.action === 'optimize_prompt')).toBe(true)
 
-    // 10. Media sub-tab in 内容创作: create a new media task from Studio
-    await page.locator('.nav-btn', { hasText: '内容创作' }).click()
+    await page.getByTestId('pstack-bro-btn').click()
+    await page.getByTestId('pstack-bro-panel').waitFor({ state: 'visible' })
+    await page.getByTestId('pstack-rules-audit-btn').click()
+    await page.getByTestId('pstack-rules-panel').waitFor({ state: 'visible' })
+    await page.getByTestId('pstack-tab-align').click()
+    await page.getByRole('button', { name: '复述与采访' }).click()
+    await page.getByTestId('pstack-align-output').waitFor({ state: 'visible' })
+    await page.getByTestId('pstack-tab-reframe').click()
+    await page.getByRole('button', { name: '术语升维', exact: true }).click()
+    await page.getByTestId('pstack-reframe-output').waitFor({ state: 'visible' })
+    expect(recordedActions.some(a => a.action === 'pstack_bro')).toBe(true)
+    expect(recordedActions.some(a => a.action === 'pstack_rules_audit')).toBe(true)
+    expect(recordedActions.some(a => a.action === 'pstack_align')).toBe(true)
+    expect(recordedActions.some(a => a.action === 'pstack_reframe')).toBe(true)
+
+    // 10. Media sub-tab in 创作中心: create a new media task from Studio
+    await page.locator('.nav-btn', { hasText: '创作中心' }).click()
     await page.getByTestId('media-create-btn').click()
     await page.getByTestId('media-prompt-input').fill('生成 SCALE Studio 产品封面图')
     await page.getByTestId('media-submit-btn').click()

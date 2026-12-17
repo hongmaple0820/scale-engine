@@ -8,8 +8,8 @@
  */
 window.SCALE_RELEASES = {
   product: 'SCALE Engine',
-  current: '0.59.0',
-  lastUpdated: '2026-12-16',
+  current: '0.60.0',
+  lastUpdated: '2026-12-17',
   roadmap: {
     now: [
       {
@@ -116,10 +116,44 @@ window.SCALE_RELEASES = {
   },
   changelog: [
     {
+      version: '0.60.0',
+      date: '2026-12-17',
+      zh: {
+        tag: '当前版本',
+        added: [
+          '统一 PromptCatalog 至 27 条模板（含 5 条内容创作与 2 条代码库清理模板），新增共享变量引擎 templateVars.ts 与提示词通过率遥测 PromptTelemetryStore.ts。',
+          'pstack 2.0 升级与 Studio v6 交互工作台上线：新增 4 轴单问采访（align）、动效术语升维（reframe）、会话级 /bro 摘要与 evaluateArenaCandidates，暴露 scale_prompt_workbench MCP 工具与 PstackWorkbench.tsx。',
+          'RulesAuditor 纳入 GEMINI.md 常驻预算审计并新增 --emit-shield（实测 1,428 / 1,500 tokens，stackMismatches: 0）。',
+        ],
+        changed: [
+          '删除重复的 src/orchestration/ 与 src/workflows/ 目录并收敛至 src/orchestrator/ 与 src/workflow/dag/；抽离 dashboardServerHelpers.ts、/api/agent-control/* 路由模块与 cliUtils.ts，清理遗留 SPA 构建资产与死私有函数。',
+        ],
+        fixed: [
+          '修复 dashboard/mcp-app 全部 16 处预存 TypeScript 类型错误、/assets/* 路径穿越校验顺序与 PromptOptimizer 紧凑输出章节契约。',
+          '修复 Playwright 真实浏览器 Windows 关闭超时与 4 域导航/静默引导漂移，补全 EXTERNAL_REFERENCES（stablyai/orca）与 Memloom 空间隔离测试。',
+        ],
+      },
+      en: {
+        tag: 'Current',
+        added: [
+          'Unified PromptCatalog to 27 templates (including 5 content creation and 2 codebase-hygiene prompts), backed by shared templateVars.ts interpolation and PromptTelemetryStore.ts pass-rate tracking.',
+          'Shipped pstack 2.0 and the Studio v6 interactive PstackWorkbench UI: 4-axis single-question align interview, motion-domain reframe dictionary, session-aware /bro catchup, evaluateArenaCandidates, and the scale_prompt_workbench MCP tool.',
+          'Extended RulesAuditor to audit GEMINI.md within resident token budgets and emit Shield promotion snippets (--emit-shield), bringing resident rules to 1,428 / 1,500 tokens with 0 stack mismatches.',
+        ],
+        changed: [
+          'Removed duplicate src/orchestration/ and src/workflows/ directories into src/orchestrator/ and src/workflow/dag/; extracted dashboardServerHelpers.ts, modular /api/agent-control/* routes, and cliUtils.ts while purging legacy SPA bundle assets and dead private helpers.',
+        ],
+        fixed: [
+          'Resolved all 16 pre-existing TypeScript errors in dashboard/mcp-app, fixed /assets/* path-traversal check ordering, and preserved acceptance-criteria / execution-rule headings in compact PromptOptimizer output.',
+          'Fixed bounded Windows browser teardown and Studio navigation/onboarding selectors in Playwright E2E tests, recorded stablyai/orca in EXTERNAL_REFERENCES.md, and aligned Memloom global vs isolated space assertions.',
+        ],
+      },
+    },
+    {
       version: '0.59.0',
       date: '2026-12-16',
       zh: {
-        tag: '当前版本',
+        tag: '稳定版',
         added: [
           '交付 Unified SCALE Studio v6 与 SEP-1865 MCP App：单文件 Preact Studio、多宿主原生插件包、6 步引导与多 IM 扫码接入、多工作区隔离、Command Center 自愈接口与无 Mock E2E。',
           '新增 pstack Prompt Engine 与 CLI 原语（align / reframe / sharpen / bro / arena、rules audit），压缩常驻上下文 Token。',
@@ -148,7 +182,7 @@ window.SCALE_RELEASES = {
         ],
       },
       en: {
-        tag: 'Current',
+        tag: 'Stable',
         added: [
           'Delivered Unified SCALE Studio v6 and the SEP-1865 MCP App: single-file Preact Studio, multi-host native plugin bundles, six-step onboarding, multi-IM QR enrollment, workspace isolation, a self-healing Command Center and mock-free E2E.',
           'Added the pstack Prompt Engine and CLI primitives (align / reframe / sharpen / bro / arena, rules audit) to shrink always-on context tokens.',

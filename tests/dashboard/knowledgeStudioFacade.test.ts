@@ -26,7 +26,13 @@ describe('KnowledgeStudioFacade', () => {
   })
 
   afterEach(() => {
-    if (existsSync(tmpProj)) rmSync(tmpProj, { recursive: true, force: true })
+    if (existsSync(tmpProj)) {
+      try {
+        rmSync(tmpProj, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 })
+      } catch {
+        // Ignore transient Windows SQLite/directory lock on temp cleanup
+      }
+    }
   })
 
   it('reads/saves safe project docs, blocks path traversal, manages memory nodes, and optimizes prompts', () => {
@@ -108,7 +114,7 @@ describe('KnowledgeStudioFacade', () => {
     expect(fullSnap.documents.some(d => d.path === 'docs/sub/guide.md')).toBe(true)
     expect(fullSnap.documents.some(d => d.path === '.scale/reports/workflow/r1.md')).toBe(true)
     expect(fullSnap.documents.some(d => d.path.includes('node_modules'))).toBe(false)
-    expect(fullSnap.docTree.map(g => g.id)).toEqual(['root', 'docs', 'reports', 'content'])
+    expect(fullSnap.docTree.map(g => g.id)).toEqual(['root', 'docs', 'assets', 'reports', 'content'])
     expect(fullSnap.media.jobsCount).toBeGreaterThanOrEqual(1)
     expect(fullSnap.media.jobs[0].type).toBe('generate_image')
   })

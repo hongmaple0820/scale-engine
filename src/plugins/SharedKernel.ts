@@ -39,7 +39,7 @@ function forwardSlash(p: string): string {
   return p.replace(/\\/g, '/')
 }
 
-function readPackageVersion(packageRoot: string, fallback = '0.59.0'): string {
+function readPackageVersion(packageRoot: string, fallback = '0.60.0'): string {
   try {
     const raw = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf-8')) as { version?: unknown }
     if (typeof raw.version === 'string' && raw.version.trim()) return raw.version.trim()

@@ -30,8 +30,15 @@ import {
   type SaveCustomPromptInput,
   type UnifiedPromptLibrarySnapshot,
 } from '../prompts/CustomPromptStore.js'
+import { alignPrompt, type PromptAlignInput, type PromptAlignResult } from '../prompts/PromptAlignmentEngine.js'
+import { createArenaPlan, scoreArenaResults, type ArenaComparisonReport, type ArenaPlan, type ArenaRunResult } from '../prompts/ArenaWorkflow.js'
+import { buildBroSummary, type BroSessionBrief, type BroSummary } from '../prompts/CrossSessionBrief.js'
+import { reframePrompt, type DomainReframeInput, type DomainReframeResult } from '../prompts/DomainReframer.js'
 import { extractPromptVariables, PhasePromptRegistry, type PromptDomain } from '../prompts/PhasePromptRegistry.js'
 import { optimizeCodingPrompt, type PromptOptimizationLanguageInput, type PromptOptimizationResult } from '../prompts/PromptOptimizer.js'
+import { sharpenPrompt, type PromptSharpenInput, type PromptSharpenResult } from '../prompts/PromptSharpener.js'
+import { recordPromptTelemetry, type PromptTelemetryEvent, type PromptTelemetrySummary } from '../prompts/PromptTelemetryStore.js'
+import { auditRepoRules, buildShieldPromotionSnippets, type RulesAuditReport, type ShieldPromotionSnippet } from '../prompts/RulesAuditor.js'
 import { listVisualVibePacks, listVisualVibeTemplates } from '../prompts/VibeTemplateGallery.js'
 import { isNonProjectSystemPath, isPluginInstallPath } from '../standards/GovernanceSelfHeal.js'
 
@@ -826,4 +833,77 @@ export function togglePromptFavoriteAction(options: {
   homeDir?: string
 }): { promptId: string; favorite: boolean; favorites: string[] } {
   return togglePromptFavorite(options)
+}
+
+/** pstack 2.0：目标 3 句复述与单问反向采访对齐。 */
+export function alignStudioPromptAction(input: PromptAlignInput): PromptAlignResult {
+  return alignPrompt(input)
+}
+
+/** pstack 2.0：领域术语升维。 */
+export function reframeStudioPromptAction(input: DomainReframeInput): DomainReframeResult {
+  return reframePrompt(input)
+}
+
+/** pstack 2.0：纵深打磨与反凑合补丁检测。 */
+export function sharpenStudioPromptAction(input: PromptSharpenInput): PromptSharpenResult {
+  return sharpenPrompt(input)
+}
+
+/** pstack 2.0：跨会话 30 秒人话拍板摘要。 */
+export function broStudioSummaryAction(
+  cwd: string,
+  options?: { sessions?: BroSessionBrief[] },
+): BroSummary {
+  return buildBroSummary(cwd, options)
+}
+
+/** pstack 2.0：生成或评分多原型隔离对比方案。 */
+export function arenaStudioAction(input: {
+  goal?: string
+  candidates?: Array<{ id?: string; label: string; approach: string }>
+  verifyCommands?: string[]
+  runs?: ArenaRunResult[]
+  cwd?: string
+}): { plan?: ArenaPlan; report?: ArenaComparisonReport } {
+  if (Array.isArray(input.runs) && input.runs.length > 0) {
+    return { report: scoreArenaResults(input.runs) }
+  }
+  const goal = (input.goal ?? '').trim()
+  if (!goal) throw new Error('goal or runs is required for /arena')
+  return {
+    plan: createArenaPlan({
+      goal,
+      candidates: input.candidates,
+      verifyCommands: input.verifyCommands,
+      cwd: input.cwd,
+    }),
+  }
+}
+
+/** pstack 2.0：执行常驻规则 Token 预算与纠错倒金字塔审计。 */
+export function rulesAuditStudioAction(options: {
+  cwd: string
+  tokenBudget?: number
+  prune?: boolean
+}): { report: RulesAuditReport; shieldSnippets: ShieldPromotionSnippet[] } {
+  const report = auditRepoRules(options.cwd, {
+    tokenBudget: options.tokenBudget ?? 1500,
+    prune: options.prune,
+  })
+  return {
+    report,
+    shieldSnippets: buildShieldPromotionSnippets(report),
+  }
+}
+
+/** 记录模板复制、派发或验证结果遥测。 */
+export function recordPromptTelemetryAction(input: {
+  promptId: string
+  event: PromptTelemetryEvent
+  homeDir?: string
+  projectDir?: string | null
+  scaleDir?: string
+}): PromptTelemetrySummary {
+  return recordPromptTelemetry(input)
 }

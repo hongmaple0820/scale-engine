@@ -4,7 +4,7 @@ import { EventBus } from '../../src/core/eventBus.js'
 import { InMemoryArtifactStore } from '../../src/artifact/store.js'
 import { FSM } from '../../src/artifact/fsm.js'
 import { registerAllFSMs, INITIAL_STATES } from '../../src/artifact/fsmDefinitions.js'
-import { wireEffects } from '../../src/orchestration/EffectsWiring.js'
+import { wireEffects } from '../../src/orchestrator/EffectsWiring.js'
 import { ModelRouter, DEFAULT_MODELS } from '../../src/routing/ModelRouter.js'
 import { rmSync, existsSync, mkdirSync } from 'node:fs'
 

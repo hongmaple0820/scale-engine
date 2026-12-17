@@ -3,7 +3,6 @@ paths:
   - "**/*.ts"
   - "**/*.tsx"
   - "**/*.js"
-  - "**/*.jsx"
 ---
 # TypeScript/JavaScript Coding Style
 
@@ -26,20 +25,15 @@ type UserRole = 'admin' | 'member'
 type UserWithRole = User & { role: UserRole }
 ```
 
-## React Props
+## Component Props (Preact / Vue / TSX)
 
-- Define props with named interface
-- Type callback props explicitly
-- Do not use `React.FC`
+- Define component props with named `interface`
+- Type callback props explicitly and keep event payloads narrow
 
 ```typescript
 interface UserCardProps {
   user: User
   onSelect: (id: string) => void
-}
-
-function UserCard({ user, onSelect }: UserCardProps) {
-  return <button onClick={() => onSelect(user.id)}>{user.email}</button>
 }
 ```
 

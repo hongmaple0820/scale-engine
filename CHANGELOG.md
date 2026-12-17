@@ -184,6 +184,23 @@
 - 相关发现（未处理，建议另开任务）：`src/shield/PolicyCompiler.ts patchClaudeSettings` 也向
   `.claude/settings.json` 写平铺 `{type, command}` hook 条目，Shield 子系统有独立测试面，本次不动。
 
+## 0.60.0 - 2026-12-17
+
+### 新增
+
+- **提示词工程与 pstack 2.0 闭环**：统一 `PromptCatalog` 至 27 条模板（收编 `content-*` 5 条并新增 `pstack-git-archaeology` 与 `pstack-comment-slop-purge`），抽离共享变量提取/插值 `src/prompts/templateVars.ts` 与通过率遥测 `PromptTelemetryStore.ts`；升级 `PromptAlignmentEngine`（4 轴单问渐进采访，含 `questionIndex`/`totalQuestions`/`progressPct`）、`DomainReframer`（动效词典）、`CrossSessionBrief`（会话级 `/bro` 摘要）与 `ArenaWorkflow`（`evaluateArenaCandidates`）。
+- **Studio v6 交互工作台与 MCP 工具**：新增 `scale_prompt_workbench` MCP 工具，在 `KnowledgeStudioFacade` 与 `src/dashboard/routes/prompts.ts` 暴露 7 个 pstack 与遥测动作，并交付交互式 `PstackWorkbench.tsx`。
+- **RulesAuditor 规则预算与 Shield 下沉**：将 `GEMINI.md` 纳入常驻规则预算审计，分离 `optionalReferenceMatches`，新增 `buildShieldPromotionSnippets` 与 `--emit-shield`，实测常驻规则降至 1,428 / 1,500 tokens（`stackMismatches: 0`）。
+
+### 变更
+
+- **目录收敛与冗余清零**：删除重复的 `src/orchestration/` 与 `src/workflows/`，统一收敛至 `src/orchestrator/EffectsWiring.ts` 与 `src/workflow/dag/`；将 10 条内联 `/api/agent-control/*` 路由迁入 `src/dashboard/routes/agents.ts`，抽离 `src/dashboard/dashboardServerHelpers.ts`（`DashboardServer.ts` 缩至 5,685 行）与 `src/cli/cliUtils.ts`，清理 `GovernanceTemplatePacks.ts` 等模块死私有函数，并通过 `cleanup-dashboard-legacy.mjs` 清理遗留 `dist/dashboard/spa/assets/` 包体。
+
+### 修复
+
+- **前端零错误与路径安全修复**：清零 `dashboard/mcp-app` 全部 16 处预存 TypeScript 类型错误，修正 `DashboardServer.ts` `/assets/*` 静态路径穿越校验顺序；修复 `PromptOptimizer` 紧凑输出缺少 `## 验收标准` / `## 执行要求` 章节的问题。
+- **Playwright 真实浏览器与跨仓门禁对齐**：抽离 `tests/dashboard/playwrightTestHelper.ts` 有界关闭工具，修复 Windows 浏览器 `afterAll` 超时并对齐新版 4 域导航与静默引导交互；补全 `docs/EXTERNAL_REFERENCES.md` 中的 `stablyai/orca` 记录与 `#readme` URL 归一化，并对齐 `memloomProvider.test.ts` 全局记忆空间隔离断言。
+
 ## 0.59.0 - 2026-12-16
 
 ### GitHub Milestones 只读同步（2026-12-16）

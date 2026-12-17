@@ -72,6 +72,7 @@ The inventory is intentionally conservative:
 | [hermes-ai/hermes](https://github.com/hermes-ai/hermes) | Hermes adapter target | adapter target reference | review-required | `HermesAdapter` |
 | [Hmbown/deepseek-tui](https://github.com/Hmbown/deepseek-tui) | DeepSeek TUI adapter target | adapter target reference | review-required | `DeepSeekTuiAdapter` |
 | [Aider-AI/aider](https://github.com/Aider-AI/aider) | Aider adapter target | adapter target reference | review-required | `AiderAdapter` |
+| [stablyai/orca](https://github.com/stablyai/orca) | Orca shared-kernel plugin adapter target | adapter target reference | review-required | `AgentPluginManifest` |
 | [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) | Competitive reference for durable, stateful agent orchestration | comparison reference, not integrated | review-required | `docs/workflow/competitive-comparison.md` |
 | [Microsoft AutoGen](https://microsoft.github.io/autogen/stable/) | Competitive reference for event-driven multi-agent application frameworks | comparison reference, not integrated | review-required | `docs/workflow/competitive-comparison.md` |
 | [CrewAI](https://docs.crewai.com/) | Competitive reference for crews, flows, memory, knowledge, and observability | comparison reference, not integrated | review-required | `docs/workflow/competitive-comparison.md` |

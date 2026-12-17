@@ -234,7 +234,7 @@ describe('theme & partitioned docTree & markdownPreview', () => {
       { path: 'docs/plan.md', name: 'plan.md', bytes: 200, group: 'docs' },
       { path: '.scale/content/wechat.md', name: 'wechat.md', bytes: 300, group: 'content' },
     ], undefined, 'wechat')
-    expect(groups.map(g => g.id)).toEqual(['root', 'docs', 'reports', 'content'])
+    expect(groups.map(g => g.id)).toEqual(['root', 'docs', 'assets', 'reports', 'content'])
     expect(groups.find(g => g.id === 'content')?.items.map(i => i.path)).toEqual(['.scale/content/wechat.md'])
     expect(groups.find(g => g.id === 'docs')?.items).toEqual([])
 
@@ -247,17 +247,18 @@ describe('theme & partitioned docTree & markdownPreview', () => {
 
   it('escapes raw HTML while rendering headings, blockquotes, hr, lists, and code blocks', () => {
     const html = renderMarkdownSafe('# Title\n## H2\n### H3\n> Quote\n---\n- **Bold** *em* `<script>alert(1)</script>`\n\n```ts\nconst x = 1\n```\nParagraph\n```\nunclosed')
-    expect(html).toContain('<h1>Title</h1>')
-    expect(html).toContain('<h2>H2</h2>')
-    expect(html).toContain('<h3>H3</h3>')
+    expect(html).toContain('<h1 id="sec-1">Title</h1>')
+    expect(html).toContain('<h2 id="sec-2">H2</h2>')
+    expect(html).toContain('<h3 id="sec-3">H3</h3>')
     expect(html).toContain('<blockquote>Quote</blockquote>')
     expect(html).toContain('<hr />')
     expect(html).toContain('<strong>Bold</strong>')
     expect(html).toContain('<em>em</em>')
     expect(html).not.toContain('<script>')
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
-    expect(html).toContain('<pre><code>const x = 1</code></pre>')
-    expect(html).toContain('<pre><code>unclosed</code></pre>')
+    expect(html).toContain('class="md-code-wrap"')
+    expect(html).toContain('class="tok-kw"')
+    expect(html).toContain('unclosed')
   })
 
   it('extracts deduplicated variables, interpolates templates, and filters unified prompts by domain/scope/tag', () => {
@@ -270,10 +271,12 @@ describe('theme & partitioned docTree & markdownPreview', () => {
       { id: 'p1', title: '架构设计', description: '设计', domain: 'engineering', source: 'builtin', category: 'design', template: '', variables: [], tags: ['arch'], suggestedSkills: [], estimatedTime: '5m', favorite: true },
       { id: 'p2', title: '专家审计', description: '安全', domain: 'specialist', source: 'global', category: 'sec', template: '', variables: [], tags: ['sec'], suggestedSkills: [], estimatedTime: '5m', favorite: false },
       { id: 'p3', title: '公众号排版', description: '内容', domain: 'content', source: 'project', category: 'wechat', template: '', variables: [], tags: ['wechat'], suggestedSkills: [], estimatedTime: '5m', favorite: true },
+      { id: 'p4', title: '目标对齐', description: 'pstack', domain: 'pstack', source: 'builtin', category: 'pstack:product', template: '', variables: [], tags: ['pstack'], suggestedSkills: [], estimatedTime: '5m', favorite: false },
     ]
     expect(filterUnifiedPrompts(prompts, { scope: 'favorites', query: '' }).map(i => i.id)).toEqual(['p1', 'p3'])
     expect(filterUnifiedPrompts(prompts, { scope: 'global', query: '' }).map(i => i.id)).toEqual(['p2'])
     expect(filterUnifiedPrompts(prompts, { scope: 'content', query: '公众号', tag: 'wechat' }).map(i => i.id)).toEqual(['p3'])
+    expect(filterUnifiedPrompts(prompts, { scope: 'pstack', query: '' }).map(i => i.id)).toEqual(['p4'])
     expect(filterUnifiedPrompts(prompts, { scope: 'all', query: '', tag: 'sec' }).map(i => i.id)).toEqual(['p2'])
   })
 

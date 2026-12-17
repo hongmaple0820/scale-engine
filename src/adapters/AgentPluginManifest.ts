@@ -601,7 +601,7 @@ export function scaffoldCodexPluginBundle(targetDir: string, options: PluginBund
 
   const manifest = {
     name: 'scale-engine',
-    version: options.version ?? '0.59.0',
+    version: options.version ?? '0.60.0',
     description: 'Executable engineering standards, Shield gates, Cortex instincts, and MCP governance for Codex.',
     skills: 'skills',
     mcp: 'mcp.json',
@@ -634,7 +634,7 @@ export function scaffoldCodeBuddyPluginBundle(targetDir: string, options: Plugin
 
   const manifest = {
     name: 'scale-engine',
-    version: options.version ?? '0.59.0',
+    version: options.version ?? '0.60.0',
     description: 'Executable engineering standards, Shield gates, Cortex instincts, and MCP App dashboard launcher.',
     skills: './skills',
     hooks: './hooks/hooks.json',
@@ -670,7 +670,7 @@ export function scaffoldCodeBuddyPluginBundle(targetDir: string, options: Plugin
 export function scaffoldOrcaPluginBundle(targetDir: string, options: PluginBundleScaffoldOptions): void {
   const srcDir = join(targetDir, 'src')
   mkdirSync(srcDir, { recursive: true })
-  const version = options.version ?? '0.59.0'
+  const version = options.version ?? '0.60.0'
   copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir, options.runtimeMode ?? 'shared')
 
   const manifest = {

@@ -1,7 +1,7 @@
 // DAGBuilder 测试
 
 import { describe, it, expect } from 'vitest'
-import { DAGBuilder } from '../../src/workflows/DAGBuilder.js'
+import { DAGBuilder } from '../../src/workflow/dag/DAGBuilder.js'
 import type { WorkflowStepDef } from '../../src/agents/types.js'
 
 describe('DAGBuilder', () => {
