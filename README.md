@@ -302,14 +302,19 @@ make verify PROFILE=default
 
 | 平台 | 链接 | 说明 |
 |------|------|------|
+| 作者官网 | https://scale-os.hongmaple.top/ | 开源生态、知识库与商业授权入口 |
 | GitHub | https://github.com/hongmaple0820/scale-engine | 源码、Issues、PR |
 | Gitee | https://gitee.com/hongmaple/scale-engine | 国内镜像与反馈 |
 | npm | https://www.npmjs.com/package/@hongmaple0820/scale-engine | CLI 包下载 |
-| QQ 群 | 628043364 | 国内用户交流、问题反馈 |
-| 邮箱 | 2496155694@qq.com | 合作、反馈、建议 |
+| X (Twitter) | https://x.com/hongmaple0820 | 英文更新与工程动态 |
+| B 站（Bilibili） | https://space.bilibili.com/435181713 | 演示视频与实战教程 |
+| 微信公众号 | 鸿枫技术栈 | 版本发布与 AI 工程深度文章（见下方二维码） |
+| 个人微信 / QQ | 微信号 `mapleCx330` · QQ `2496155694` | 商业授权与一对一沟通 |
+| 商业授权邮箱 | 2496155694@qq.com | 商业源码授权、合作与反馈 |
+| QQ 群 | 628043364 | 仅限技术交流（商业授权请走邮箱、官网或联系作者微信/QQ） |
 
 <p align="center">
-  <img src="image/wechat-public.jpg" alt="SCALE Engine 微信公众号" width="220" />
+  <img src="image/wechat-public.jpg" alt="微信公众号：鸿枫技术栈" width="220" />
   &nbsp;&nbsp;
   <img src="image/wechat-id-qr.webp" alt="个人微信" width="220" />
   &nbsp;&nbsp;

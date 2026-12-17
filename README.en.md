@@ -194,14 +194,19 @@ Entry docs:
 
 | Platform | Link | Purpose |
 | --- | --- | --- |
+| Author Website | https://scale-os.hongmaple.top/ | Open-source ecosystem, knowledge base & commercial licensing |
 | GitHub | https://github.com/hongmaple0820/scale-engine | Source, issues, and PRs |
 | Gitee | https://gitee.com/hongmaple/scale-engine | China mirror and feedback |
 | npm | https://www.npmjs.com/package/@hongmaple0820/scale-engine | CLI package |
-| QQ Group | 628043364 | Community chat and support |
-| Email | 2496155694@qq.com | Cooperation, feedback, and suggestions |
+| X (Twitter) | https://x.com/hongmaple0820 | Updates and engineering notes |
+| Bilibili | https://space.bilibili.com/435181713 | Video demos and walkthroughs |
+| WeChat Official Account | 鸿枫技术栈 | Releases & AI engineering articles (QR below) |
+| WeChat / QQ | WeChat `mapleCx330` · QQ `2496155694` | Commercial licensing & direct contact |
+| Commercial Licensing Email | 2496155694@qq.com | Commercial source licensing & partnerships |
+| QQ Group | 628043364 | Technical exchange only (use email, website, or author's WeChat/QQ for commercial licensing) |
 
 <p align="center">
-  <img src="image/wechat-public.jpg" alt="SCALE Engine WeChat public account" width="220" />
+  <img src="image/wechat-public.jpg" alt="WeChat Official Account: 鸿枫技术栈" width="220" />
   &nbsp;&nbsp;
   <img src="image/wechat-id-qr.webp" alt="Personal WeChat" width="220" />
   &nbsp;&nbsp;
