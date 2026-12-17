@@ -7,13 +7,13 @@
 
 # 端到端项目研发与运营标准手册（End-to-End Project Playbook）
 
-本文档沉淀 `SCALE Engine`（主仓路径：`E:\project\scale-engine`）从立项调研、产品与技术方案权衡、多供应商容错、多语言规范治理、临时产物清理、多端构建、自动发版、数据观测到开源/闭源合规与推广增长的全流程工程实践。新开项目或升级既有项目时可直接按阶段复用。
+本文档聚焦 `SCALE Engine` 自身（仓库相对入口：`./`）的研发、测试、多供应商、多端构建与发版治理标准；跨仓库通用的可复用工程技能包（前端设计去模板味、开源发布面 R1–R11、多供应商交集审计、2K 宣传片、跨 OS 电脑控制与 E2E、多 Agent 工作流契约）已统一沉淀于伴生技能库 [hongmaple0820/skills](https://github.com/hongmaple0820/skills)（`maple-skills` 插件），两端互链不重复维护。下一代 8 维百倍效能架构蓝图见 [NEXT_GEN_WORKFLOW_ARCHITECTURE.md](../workflow/NEXT_GEN_WORKFLOW_ARCHITECTURE.md)。
 
 ---
 
-## 1. 项目路径与核心资产地图
+## 1. 核心资产地图（仓库相对路径）
 
-- **主仓绝对路径**：`E:\project\scale-engine`
+- **主仓工作区**：当前仓库根目录（`./`）
 - **工程总入口**：[AGENTS.md](../../AGENTS.md)、[GEMINI.md](../../GEMINI.md)、[README.md](../../README.md)、[README.en.md](../../README.en.md)、[package.json](../../package.json)
 - **核心源码与前端**：`src/`（引擎、CLI、MCP、Dashboard HTTP 服务）、`dashboard/mcp-app/`（单文件 Preact Studio v6 前端）
 - **多端扩展与子包**：`packages/dsh-scale/`、`packages/opencode-scale/`、`packages/magpie-scale/`、`vscode-extension/`、`skills-pack/`
@@ -155,10 +155,10 @@ git status --short
 
 ```powershell
 # 1. 本地只读预演（工作区干净后执行）
-powershell -NoProfile -ExecutionPolicy Bypass -File "E:\project\scale-engine\scripts\release\local-release.ps1" --dry-run
+powershell -NoProfile -ExecutionPolicy Bypass -File "scripts/release/local-release.ps1" --dry-run
 
 # 2. 正式全量发版（打包 + npm 发布 + 打 Tag + 推 GitHub + GitHub Release + post-publish smoke；Gitee 同步已解耦，由 Agent 单独执行）
-powershell -NoProfile -ExecutionPolicy Bypass -File "E:\project\scale-engine\scripts\release\local-release.ps1" --full-tests
+powershell -NoProfile -ExecutionPolicy Bypass -File "scripts/release/local-release.ps1" --full-tests
 ```
 
 相关发布脚本：[local-release.ps1](../../scripts/release/local-release.ps1)、[local-release.mjs](../../scripts/release/local-release.mjs)、[sync-gitee-releases.mjs](../../scripts/release/sync-gitee-releases.mjs)、[post-publish-smoke.mjs](../../scripts/release/post-publish-smoke.mjs)。
@@ -201,7 +201,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "E:\project\scale-engine\scr
 3. **技术内容与实证案例矩阵**：
    - 长文宣传底稿：[promote-article-v2.md](../promote-article-v2.md)、[promote-article-v3.md](../promote-article-v3.md)、[agentmemory-deep-dive.md](../../articles/agentmemory-deep-dive.md)；
    - 案例与演示工程：[monorepo-scale-engine.md](../case-studies/monorepo-scale-engine.md)、[multi-repo-governance.md](../case-studies/multi-repo-governance.md)、[RELEASE_AND_DEMO_SUMMARY.md](../RELEASE_AND_DEMO_SUMMARY.md)、`examples/demo-projects/agent-governance-demo/`；
-   - 微信公众号「鸿枫技术栈」二维码源图可从 `E:\project\maple\magpie-plugin-pack\docs\assets\wechat-mp.png` 或 `E:\project\maple\memloom\docs\assets\wechat-public.jpg` 复制到项目 `docs/assets/`，官网展示时禁用 `loading="lazy"`。
+   - 微信公众号「鸿枫技术栈」二维码源图位于本仓 `image/wechat-public.jpg`（官网静态目录副本放 `docs/assets/`），官网展示时禁用 `loading="lazy"`。
+   - 跨项目可复用技能包与 `maple-skills` 插件见 [hongmaple0820/skills](https://github.com/hongmaple0820/skills)，可通过 `scale skill audit --package-dir <path>` 校验质量门禁。
 
 ---
 

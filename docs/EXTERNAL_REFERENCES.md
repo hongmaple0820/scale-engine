@@ -82,6 +82,7 @@ The inventory is intentionally conservative:
 | [garrytan/gstack](https://github.com/garrytan/gstack) | Competitive reference for role-based Claude Code workflow tooling | comparison reference, not integrated | MIT | `docs/workflow/competitive-comparison.md` |
 | [obra/superpowers](https://github.com/obra/superpowers) | Competitive reference for agentic skills and software-development methodology | comparison reference, not integrated | review-required | `docs/workflow/competitive-comparison.md` |
 | [affaan-m/ECC](https://github.com/affaan-m/ecc) | Competitive reference for cross-harness operator workflow systems | comparison reference, not integrated | review-required | `docs/workflow/competitive-comparison.md` |
+| [hongmaple0820/skills](https://github.com/hongmaple0820/skills) | Companion reusable agent skills and `maple-skills` plugin registry (cross-project playbook, computer-use/E2E, agentic workflow, FE design, multi-provider, release surface, 2K promo) | companion skill & plugin suite | review-required | `END_TO_END_PROJECT_PLAYBOOK`, `NEXT_GEN_WORKFLOW_ARCHITECTURE`, `SkillsAudit` |
 
 ## Required Maintenance
 

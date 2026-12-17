@@ -6,6 +6,7 @@
 
 - 新维护者先读 [GETTING_STARTED.md](../guides/GETTING_STARTED.md)
 - 日常开发读 [DEVELOPMENT_WORKFLOW.md](../guides/DEVELOPMENT_WORKFLOW.md)
+- 下一代百倍效能工程架构见 [NEXT_GEN_WORKFLOW_ARCHITECTURE.md](NEXT_GEN_WORKFLOW_ARCHITECTURE.md)
 - 机器可读分支策略看 [../../.scale/workspace.json](../../.scale/workspace.json)
 
 ## 最小命令面
@@ -43,7 +44,13 @@ scale orch status             # 查看状态 + workspace 列表
 scale cortex evolve           # 完整进化周期
 scale cortex extract          # 提取 Instincts
 scale cortex inject --minimal # 预览 runtime/AI OS 会消费的 SessionStart 注入
+scale cortex promote --to-skill # 将高置信度本能晋升为脱敏 SKILL.md 技能包
 scale cortex metrics --days 30 # 治理 ROI 报告
+
+# Scale Skill Governance — 依赖锁与包门禁
+scale skill lock              # 生成 .scale/skills.lock.json
+scale skill audit --check-lock # 核查技能解析、过载根与 SHA-256 漂移
+scale skill audit --package-dir <dir> # 审计外部 Skill 仓库质量与防泄漏
 ```
 
 PowerShell:
