@@ -59,7 +59,6 @@ function makeProject(): string {
   }, null, 2))
   write(dir, 'docs/workflow/templates/verification.md', '# Verification\n\n## Regression / Stability Checks\n\n## Learning Evidence\n')
   write(dir, 'docs/workflow/templates/summary.md', '# Summary\n\n## Learning And Prevention\n')
-  write(dir, '.github/workflows/publish.yml', 'steps:\n  - run: npm run learning:health\n')
   write(dir, '.github/workflows/ci-source.yml', 'steps:\n  - run: npm run learning:health\n')
   write(dir, '.github/workflows/scale-gate.yml', 'steps:\n  - run: npm run learning:health\n')
   return dir
@@ -128,14 +127,14 @@ describe('learning-health gate', () => {
 
   it('blocks CI and release workflows that skip the learning gate', async () => {
     const dir = makeProject()
-    write(dir, '.github/workflows/publish.yml', 'steps:\n  - run: npm test\n')
+    write(dir, '.github/workflows/ci-source.yml', 'steps:\n  - run: npm test\n')
     const { runLearningHealth } = await learningHealth()
 
     const report = runLearningHealth({ root: dir, checks: ['learning-verification-chain'] })
 
     expect(report.ok).toBe(false)
     expect(report.failures).toContainEqual(expect.objectContaining({
-      file: '.github/workflows/publish.yml',
+      file: '.github/workflows/ci-source.yml',
       message: 'CI/release workflow must run npm run learning:health before publish or gate execution',
     }))
   })

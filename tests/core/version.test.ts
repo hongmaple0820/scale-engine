@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { getScaleEngineVersion, getScaleEngineReleaseManifest, SCALE_ENGINE_VERSION } from '../../src/version.js'
 
@@ -45,14 +45,21 @@ describe('version', () => {
     expect(packageJson.files).toContain('scripts/workflow/lib')
     expect(packageJson.files).toContain('scripts/workflow/provider-rehearsal.mjs')
   })
-  it('makes tag publishing use the full release gate and rejects mismatched tags', () => {
-    const workflow = readFileSync('.github/workflows/publish.yml', 'utf-8')
-    expect(workflow).toContain('TAG_VERSION="${GITHUB_REF_NAME#v}"')
-    expect(workflow).toContain('run: npm run release:check')
-    expect(workflow).toContain('verify-release-manifest.mjs')
-    expect(workflow).toContain('npm publish --access public --provenance')
-    expect(workflow).toContain('verify-published:')
-    expect(workflow).toContain('post-publish-smoke.mjs --mode registry')
+  it('retires GitHub Actions npm publish workflow and keeps manifest/registry smoke in local-release', () => {
+    expect(existsSync('.github/workflows/publish.yml')).toBe(false)
+    const workflows = readdirSync('.github/workflows')
+      .filter(name => name.endsWith('.yml') || name.endsWith('.yaml'))
+    for (const file of workflows) {
+      const content = readFileSync(`.github/workflows/${file}`, 'utf-8')
+      expect(content).not.toMatch(/^\s*environment:\s*npm\b/m)
+    }
+
+    const releaseScript = readFileSync('scripts/release/local-release.mjs', 'utf-8')
+    expect(releaseScript).toContain('verify-release-manifest.mjs')
+    expect(releaseScript).toContain('eval:golden')
+    expect(releaseScript).toContain('post-publish-smoke.mjs')
+    expect(releaseScript).toContain("'--mode'")
+    expect(releaseScript).toContain("'registry'")
   })
 
   it('exposes release manifest verification and tarball/registry smoke scripts', () => {

@@ -5,7 +5,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const REQUIRED_PROFILE_COMMANDS = ['default', 'ci']
 const REQUIRED_WORKFLOWS = [
-  '.github/workflows/publish.yml',
   '.github/workflows/ci-source.yml',
   '.github/workflows/scale-gate.yml',
 ]

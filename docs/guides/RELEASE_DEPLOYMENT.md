@@ -78,11 +78,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File E:\project\scale-engine\scri
 
 ---
 
-## 五、与 GitHub Actions 自动发版的协作关系
+## 五、发版渠道说明（已停用 GitHub Actions npm 发版）
 
-- 本地脚本推送 `vX.Y.Z` tag 到 GitHub 后，会同时触发 [`.github/workflows/publish.yml`](../../.github/workflows/publish.yml)。
-- 工作流内已具备幂等检查：`npm view "<pkg>@$LOCAL" version` 与 `gh release view "v${VERSION}"` 均会识别本地已发完的包与 Release 并自动跳过，随后自动执行 `verify-published` 进行公网 CI 复检。
-- 若希望完全交给 GitHub Actions 发包，仍可先走 PR 合入 `master` 再推送 `vX.Y.Z` tag（由 `NPM_TOKEN` + `--provenance` 发布）。
+- 原 `.github/workflows/publish.yml` 与 GitHub Deployments 的 `npm` 环境已移除，日常发布统一通过本机 `local-release.ps1` / `local-release.mjs`（含本地 2FA/WebAuthn 授权与 `post-publish-smoke --mode registry` 实装回测）执行，不再由 GitHub Actions `npm` Deployment 触发发包。
+- GitHub Actions 仅保留源码质量门禁（`ci-source.yml`）、已发包预检（`scale-gate.yml`）与官网文档部署（`docs.yml` -> `github-pages`）。
 - 附属包策略参见 [../RELEASE_READINESS.md](../RELEASE_READINESS.md) 与 [../GITLAB_FLOW.md](../GITLAB_FLOW.md)：`vscode-extension`（`0.45.0`）独立暂停维护，不纳入主包发布流水线；完整版本记录见 [../../CHANGELOG.md](../../CHANGELOG.md)。
 
 ---
