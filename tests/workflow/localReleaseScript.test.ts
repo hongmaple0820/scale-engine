@@ -15,7 +15,8 @@ describe('local-release script', () => {
     })
     expect(out).toContain('--dry-run')
     expect(out).toContain('--full-tests')
-    expect(out).toContain('--skip-gitee')
+    expect(out).not.toContain('--skip-gitee')
+    expect(out).toContain('--skip-post-smoke')
     expect(out).toContain('--registry')
     expect(out).toContain('--proxy')
   })
@@ -56,5 +57,19 @@ describe('local-release script', () => {
     expect(plan.pluginPackage.version).toBe(pluginPkg.version)
     expect(plan.tag).toBe(`v${rootPkg.version}`)
     expect(plan.steps.length).toBeGreaterThanOrEqual(5)
+    expect(plan.steps.join('\n').toLowerCase()).not.toContain('gitee')
+  })
+
+  it('accepts deprecated --skip-gitee flag as a silent backwards-compatible no-op', () => {
+    const out = execFileSync(
+      process.execPath,
+      [SCRIPT_PATH, '--dry-run', '--plan-only', '--allow-dirty', '--skip-gitee', '--json'],
+      {
+        cwd: tmpdir(),
+        encoding: 'utf8',
+      },
+    )
+    const plan = JSON.parse(out.slice(out.indexOf('{'))) as { ok: boolean }
+    expect(plan.ok).toBe(true)
   })
 })

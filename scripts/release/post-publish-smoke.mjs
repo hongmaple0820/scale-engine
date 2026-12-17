@@ -13,7 +13,7 @@ function parseArgs(argv) {
     expectedSha: '',
     pluginVersion: '',
     registry: 'https://registry.npmjs.org',
-    retries: 12,
+    retries: 30,
     retryDelayMs: 10_000,
   }
   for (let i = 0; i < argv.length; i += 1) {
@@ -23,18 +23,27 @@ function parseArgs(argv) {
     else if (arg === '--expected-sha') opts.expectedSha = argv[++i] ?? ''
     else if (arg === '--plugin-version') opts.pluginVersion = argv[++i] ?? ''
     else if (arg === '--registry') opts.registry = argv[++i] ?? opts.registry
-    else if (arg === '--retries') opts.retries = Number.parseInt(argv[++i] ?? '12', 10)
+    else if (arg === '--retries') opts.retries = Number.parseInt(argv[++i] ?? '30', 10)
     else if (arg === '--retry-delay-ms') opts.retryDelayMs = Number.parseInt(argv[++i] ?? '10000', 10)
   }
   return opts
 }
 
-function runNpm(args, cwd, timeoutMs = 120_000) {
-  const res = spawnSync('npm', args, {
+const IS_WIN = process.platform === 'win32'
+
+function spawnNpm(args, options = {}) {
+  if (IS_WIN) {
+    return spawnSync('cmd.exe', ['/d', '/c', 'npm', ...args], { ...options, shell: false })
+  }
+  return spawnSync('npm', args, { ...options, shell: false })
+}
+
+function runNpm(args, cwd, timeoutMs = 120_000, env = process.env) {
+  const res = spawnNpm(args, {
     cwd,
+    env,
     encoding: 'utf8',
     timeout: timeoutMs,
-    shell: process.platform === 'win32',
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   if (res.error) throw new Error(`npm ${args.join(' ')} failed: ${res.error.message}`)
@@ -116,44 +125,57 @@ function runTarballSmoke(repoRoot, opts) {
   }
 }
 
-async function waitForRegistryVersion(pkgName, expectedVersion, registry, retries, retryDelayMs) {
+async function waitForRegistryVersion(pkgName, expectedVersion, registry, retries, retryDelayMs, cacheDir) {
+  let lastDiag = ''
+  const env = cacheDir ? { ...process.env, npm_config_cache: cacheDir } : process.env
   for (let attempt = 1; attempt <= retries; attempt += 1) {
-    const res = spawnSync('npm', ['view', `${pkgName}@${expectedVersion}`, 'version', `--registry=${registry}`], {
+    const args = ['view', `${pkgName}@${expectedVersion}`, 'version', `--registry=${registry}`, '--prefer-online', '--fetch-retries=1']
+    if (cacheDir) args.push('--cache', cacheDir)
+    const res = spawnNpm(args, {
       encoding: 'utf8',
-      shell: process.platform === 'win32',
+      timeout: 30_000,
+      env,
       stdio: ['ignore', 'pipe', 'pipe'],
     })
-    if ((res.status ?? 1) === 0 && res.stdout.trim() === expectedVersion) return
+    if ((res.status ?? 1) === 0 && (res.stdout ?? '').trim() === expectedVersion) return
+    lastDiag = (res.stderr || res.stdout || res.error?.message || '').trim().slice(0, 240)
     if (attempt < retries) {
+      console.log(`[post-publish-smoke:registry] waiting for ${pkgName}@${expectedVersion} on ${registry} (attempt ${attempt}/${retries})...`)
       await new Promise(resolveDelay => setTimeout(resolveDelay, retryDelayMs))
     }
   }
-  throw new Error(`Timed out waiting for ${pkgName}@${expectedVersion} on ${registry}`)
+  throw new Error(`Timed out waiting for ${pkgName}@${expectedVersion} on ${registry} after ${retries} attempts${lastDiag ? `: ${lastDiag}` : ''}`)
 }
 
 async function runRegistrySmoke(opts) {
   if (!opts.version) throw new Error('--version is required for --mode registry')
-  await waitForRegistryVersion('@hongmaple0820/scale-engine', opts.version, opts.registry, opts.retries, opts.retryDelayMs)
-  if (opts.pluginVersion) {
-    await waitForRegistryVersion('@hongmaple0820/dsh-scale', opts.pluginVersion, opts.registry, opts.retries, opts.retryDelayMs)
-  }
-
+  const cacheDir = mkdtempSync(join(tmpdir(), 'scale-registry-cache-'))
   const installDir = mkdtempSync(join(tmpdir(), 'scale-registry-smoke-'))
+  const cacheEnv = { ...process.env, npm_config_cache: cacheDir }
   try {
+    await waitForRegistryVersion('@hongmaple0820/scale-engine', opts.version, opts.registry, opts.retries, opts.retryDelayMs, cacheDir)
+    if (opts.pluginVersion) {
+      await waitForRegistryVersion('@hongmaple0820/dsh-scale', opts.pluginVersion, opts.registry, opts.retries, opts.retryDelayMs, cacheDir)
+    }
+
     writeFileSync(join(installDir, 'package.json'), JSON.stringify({ name: 'scale-registry-smoke', private: true }, null, 2))
     runNpm([
       'install',
       '--no-audit',
       '--no-fund',
+      '--prefer-online',
+      '--cache',
+      cacheDir,
       `--registry=${opts.registry}`,
       `@hongmaple0820/scale-engine@${opts.version}`,
-    ], installDir, 180_000)
+    ], installDir, 180_000, cacheEnv)
 
     const pkgRoot = join(installDir, 'node_modules', '@hongmaple0820', 'scale-engine')
     const manifest = verifyInstalledCli(pkgRoot, opts.version, opts.expectedSha, opts.pluginVersion)
     console.log(`[post-publish-smoke:registry] passed ${manifest.package.name}@${manifest.package.version} (commit=${manifest.source?.commit ?? 'none'})`)
   } finally {
     rmSync(installDir, { recursive: true, force: true })
+    rmSync(cacheDir, { recursive: true, force: true })
   }
 }
 

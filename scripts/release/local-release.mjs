@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 本地一键打包、质检、双包发版、打 Tag、推送并创建 GitHub/Gitee Release 的幂等脚本
+// 本地一键打包、质检、多包发版、打 Tag、推送并创建 GitHub Release 的幂等脚本
 
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -32,7 +32,6 @@ function parseArgs(argv) {
     skipE2e: false,
     skipAudit: false,
     skipGithubRelease: false,
-    skipGitee: false,
     skipPostSmoke: false,
     allowDirty: false,
     otp: '',
@@ -61,7 +60,7 @@ function parseArgs(argv) {
     else if (arg === '--skip-e2e') opts.skipE2e = true
     else if (arg === '--skip-audit') opts.skipAudit = true
     else if (arg === '--skip-github-release') opts.skipGithubRelease = true
-    else if (arg === '--skip-gitee') opts.skipGitee = true
+    else if (arg === '--skip-gitee') { /* deprecated no-op: Gitee sync is handled outside local-release */ }
     else if (arg === '--skip-post-smoke') opts.skipPostSmoke = true
     else if (arg === '--allow-dirty') opts.allowDirty = true
     else if (arg === '--otp') opts.otp = nextValue()
@@ -99,7 +98,6 @@ function printHelp() {
   --skip-e2e              跳过 Playwright Dashboard E2E 门禁
   --skip-audit            跳过 npm audit --omit=dev
   --skip-github-release   跳过创建 GitHub Release
-  --skip-gitee            跳过推送 Gitee 远端与 Gitee Release 同步
   --skip-post-smoke       跳过发布后 npm Registry 实装回测
   --otp <code>            显式传入 npm 2FA 一次性验证码
   --proxy <url>           显式指定 HTTP/HTTPS 代理（未指定时在 Windows 自动继承系统代理）
@@ -378,7 +376,7 @@ function collectReleaseBundleAssets(version) {
 }
 
 function queryPublishedVersion(pkgName, version, registry, env = process.env) {
-  const res = runNpmCapture(['view', `${pkgName}@${version}`, 'version', '--registry', registry], REPO_ROOT, env)
+  const res = runNpmCapture(['view', `${pkgName}@${version}`, 'version', '--registry', registry, '--prefer-online'], REPO_ROOT, env)
   if (res.status === 0 && res.stdout === version) return version
   return ''
 }
@@ -440,7 +438,6 @@ async function main() {
   const sourceBranch = runGit(['rev-parse', '--abbrev-ref', 'HEAD'])
   const headSha = runGit(['rev-parse', 'HEAD'])
   const originUrl = hasRemote('origin') ? runGit(['remote', 'get-url', 'origin']) : ''
-  const giteeUrl = hasRemote('gitee') ? runGit(['remote', 'get-url', 'gitee']) : ''
 
   logInfo(`主包: ${rootPkg.name}@${version}`)
   for (const companion of companionMeta) {
@@ -521,14 +518,13 @@ async function main() {
       },
       remotes: {
         origin: originUrl || null,
-        gitee: giteeUrl || null,
       },
       steps: [
         willMergeToTarget ? `合入 ${sourceBranch} -> ${opts.targetBranch}` : `留在分支 ${sourceBranch}`,
         opts.skipAudit ? '跳过 npm audit' : '运行 npm audit --omit=dev --audit-level=high',
         '运行 health / typecheck / lint / build / release:verify-manifest --require-sha / release:plugins / eval:golden / test / E2E / smoke / pack / companion subpackages',
         `幂等发布 ${rootPkg.name}@${version} 与 ${companionMeta.map(c => `${c.name}@${c.version}`).join(', ')}`,
-        `创建并推送 ${tagName}、推送 ${opts.mergeMaster ? opts.targetBranch : sourceBranch} 到 origin` + (giteeUrl && !opts.skipGitee ? ' 与 gitee' : ''),
+        `创建并推送 ${tagName}、推送 ${opts.mergeMaster ? opts.targetBranch : sourceBranch} 到 origin`,
         ghInstalled && !opts.skipGithubRelease ? `创建 GitHub Release ${tagName}（附带 10 平台插件 ZIP 与 SHA256SUMS.txt）` : '跳过 GitHub Release',
         opts.skipPostSmoke ? '跳过发布后 Registry 实装回测' : '运行发布后 post-publish-smoke --mode registry',
       ],
@@ -656,15 +652,12 @@ async function main() {
     }
   }
 
-  logPhase('Phase 5: 创建 Tag、推送远端与同步 GitHub / Gitee Release')
+  logPhase('Phase 5: 创建 Tag、推送远端与同步 GitHub Release')
   const releaseAssets = collectReleaseBundleAssets(version)
   if (opts.dryRun) {
     logInfo(`[dry-run] 将创建/复核 Tag ${tagName} 并推送 ${releaseBranch} 与 ${tagName} 到 origin`)
     if (ghInstalled && !opts.skipGithubRelease) {
       logInfo(`[dry-run] 将通过 gh release create ${tagName} 创建 GitHub Release 并附带 ${releaseAssets.length} 个平台插件资产`)
-    }
-    if (giteeUrl && !opts.skipGitee) {
-      logInfo(`[dry-run] 将推送 ${releaseBranch} 与 ${tagName} 到 gitee 远端并同步 Release`)
     }
   } else {
     const tagCheck = runCapture('git', ['rev-parse', '-q', '--verify', `refs/tags/${tagName}`], { cwd: REPO_ROOT, shell: false })
@@ -702,21 +695,6 @@ async function main() {
         } finally {
           rmSync(tmpDir, { recursive: true, force: true })
         }
-      }
-    }
-
-    if (giteeUrl && !opts.skipGitee) {
-      try {
-        logInfo(`推送 ${releaseBranch} 与 ${tagName} 到 gitee...`)
-        runInherit('git', ['push', 'gitee', releaseBranch], { cwd: REPO_ROOT, env: netEnv, shell: false })
-        runInherit('git', ['push', 'gitee', tagName], { cwd: REPO_ROOT, env: netEnv, shell: false })
-        if (process.env.GITEE_TOKEN) {
-          runInherit(process.execPath, ['scripts/release/sync-gitee-releases.mjs', '--gitee-owner', 'hongmaple', '--gitee-repo', 'scale-engine'], { cwd: REPO_ROOT, env: netEnv, shell: false })
-        } else {
-          logInfo('未设置 GITEE_TOKEN，跳过 Gitee API Release 同步（稍后可手动执行: $env:GITEE_TOKEN="<token>"; node scripts/release/sync-gitee-releases.mjs）')
-        }
-      } catch (err) {
-        logInfo(`Gitee 推送失败（不影响已完成的 npm/GitHub 发布），可稍后重试: ${err instanceof Error ? err.message : String(err)}`)
       }
     }
   }

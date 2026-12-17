@@ -157,7 +157,7 @@ git status --short
 # 1. 本地只读预演（工作区干净后执行）
 powershell -NoProfile -ExecutionPolicy Bypass -File "E:\project\scale-engine\scripts\release\local-release.ps1" --dry-run
 
-# 2. 正式全量发版（打包 + npm 发布 + 打 Tag + 推 GitHub/Gitee + GitHub Release + post-publish smoke）
+# 2. 正式全量发版（打包 + npm 发布 + 打 Tag + 推 GitHub + GitHub Release + post-publish smoke；Gitee 同步已解耦，由 Agent 单独执行）
 powershell -NoProfile -ExecutionPolicy Bypass -File "E:\project\scale-engine\scripts\release\local-release.ps1" --full-tests
 ```
 
