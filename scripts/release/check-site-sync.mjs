@@ -165,6 +165,49 @@ function collectQuotedStrings(text, pattern) {
   return result
 }
 
+// 窄屏导航防隐藏（fe-design-discipline）：max-width 媒体查询里禁止对主导航 display:none，
+// 必须保留横向滚动兜底，确保 1120/820/600/390px 下所有锚点仍可到达。
+const PRIMARY_NAV_SELECTOR_RE = /(?:^|[\s>+~])\.(?:nav-links|site-nav|top-nav|header-nav|primary-nav|main-nav|nav)$/i
+
+function checkNarrowNavDiscipline(siteCss) {
+  const failures = []
+  const cleaned = siteCss.replace(/\/\*[\s\S]*?\*\//g, '')
+  const mediaRe = /@media\s*\(([^)]*max-width[^)]*)\)\s*\{/gi
+  let hasHorizontalScrollFallback = false
+  let match
+  while ((match = mediaRe.exec(cleaned)) !== null) {
+    const start = mediaRe.lastIndex
+    let depth = 1
+    let i = start
+    while (i < cleaned.length && depth > 0) {
+      if (cleaned[i] === '{') depth += 1
+      else if (cleaned[i] === '}') depth -= 1
+      i += 1
+    }
+    if (depth !== 0) break
+    const body = cleaned.slice(start, i - 1)
+    mediaRe.lastIndex = i
+    const ruleRe = /([^{}]+)\{([^{}]+)\}/g
+    let rule
+    while ((rule = ruleRe.exec(body)) !== null) {
+      const selectors = rule[1].split(',').map(part => part.trim()).filter(Boolean)
+      const declaration = rule[2]
+      const targetsNav = selectors.some(selector => PRIMARY_NAV_SELECTOR_RE.test(selector))
+      if (!targetsNav) continue
+      if (/display\s*:\s*none\b/i.test(declaration)) {
+        failures.push(`docs/site.css hides the primary navigation at @media (${match[1].trim()}); keep it reachable via horizontal scroll or a real mobile menu`)
+      }
+      if (/overflow-x\s*:\s*auto\b/i.test(declaration)) {
+        hasHorizontalScrollFallback = true
+      }
+    }
+  }
+  if (!hasHorizontalScrollFallback) {
+    failures.push('docs/site.css must keep a narrow-viewport horizontal-scroll fallback for the primary navigation (.nav-links)')
+  }
+  return failures
+}
+
 export function checkSiteSync(rootInput = process.cwd()) {
   const root = resolve(rootInput)
   const failures = []
@@ -191,10 +234,15 @@ export function checkSiteSync(rootInput = process.cwd()) {
   if (failures.length || !version) return { id: 'site-release-sync', failures, detail }
 
   const html = read('docs/index.html')
+  const siteCss = read('docs/site.css')
   const siteJs = read('docs/site.js')
   const releasesText = read('docs/releases.js')
   const roadmapMd = existsSync(join(root, 'ROADMAP.md')) ? read('ROADMAP.md') : ''
   const changelogMd = existsSync(join(root, 'CHANGELOG.md')) ? read('CHANGELOG.md') : ''
+
+  for (const message of checkNarrowNavDiscipline(siteCss)) {
+    fail(message, 'docs/site.css')
+  }
 
   let releases = null
   try {

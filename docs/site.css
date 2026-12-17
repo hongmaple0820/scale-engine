@@ -380,9 +380,24 @@ body.doc-open { overflow: hidden; }
 .gb-target-opt:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 @media (max-width: 1120px) {
-  /* 9 个导航项在中等宽度可能放不下：导航自身横向滚动，不把整页撑出横向滚动条。 */
-  .nav-links { overflow-x: auto; scrollbar-width: none; }
+  /* 9 个导航项在 1120px 以下单行放不下：换行到第二行横向滚动，任何宽度都能到达全部锚点，
+     且不隐藏导航、不把整页撑出横向滚动条。 */
+  .header-inner { flex-wrap: wrap; row-gap: 0; }
+  .header-actions { margin-left: auto; }
+  .nav-links {
+    order: 4;
+    display: flex;
+    width: 100%;
+    margin-left: 0;
+    gap: 18px;
+    overflow-x: auto;
+    padding: 2px 0 8px;
+    white-space: nowrap;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
   .nav-links::-webkit-scrollbar { display: none; }
+  .nav-links a { white-space: nowrap; flex: 0 0 auto; }
 }
 @media (max-width: 900px) {
   .hero-grid, .install-grid { grid-template-columns: 1fr; gap: 32px; }
@@ -397,20 +412,6 @@ body.doc-open { overflow: hidden; }
   .doc-nav-label { padding: 0 4px 0 0; }
   .doc-nav-link { padding: 4px 8px; border-left: none; border: 1px solid transparent; border-radius: 6px; white-space: nowrap; font-size: 0.8rem; }
   .doc-nav-link.is-active { border-color: var(--accent); }
-  /* 窄屏不隐藏导航：换行到第二行横向滚动，保证任何宽度都能到达锚点。 */
-  .header-inner { flex-wrap: wrap; row-gap: 0; }
-  .nav-links {
-    order: 4;
-    display: flex;
-    width: 100%;
-    margin-left: 0;
-    gap: 18px;
-    overflow-x: auto;
-    padding: 2px 0 8px;
-    scrollbar-width: none;
-  }
-  .nav-links::-webkit-scrollbar { display: none; }
-  .nav-links a { white-space: nowrap; flex: 0 0 auto; }
 }
 @media (max-width: 620px) {
   .hero { padding: 56px 0 44px; }

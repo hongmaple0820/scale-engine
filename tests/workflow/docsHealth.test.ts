@@ -191,6 +191,30 @@ describe('site release sync and command contract gates', () => {
     expect(report.failures.some(failure => failure.message.includes('does not match package.json version'))).toBe(true)
   })
 
+  it('窄屏媒体查询隐藏主导航时阻断', async () => {
+    const dir = makeSiteProject()
+    const css = readFileSync(join(dir, 'docs/site.css'), 'utf8')
+    write(dir, 'docs/site.css', `${css}\n@media (max-width: 1120px) { .nav-links { display: none; } }\n`)
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('hides the primary navigation'))).toBe(true)
+  })
+
+  it('窄屏导航缺少横向滚动兜底时阻断', async () => {
+    const dir = makeSiteProject()
+    const css = readFileSync(join(dir, 'docs/site.css'), 'utf8')
+    write(dir, 'docs/site.css', css.replaceAll('overflow-x: auto;', 'overflow-x: visible;'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('horizontal-scroll fallback'))).toBe(true)
+  })
+
   it('导航锚点指向不存在的章节时阻断', async () => {
     const dir = makeSiteProject()
     const html = readFileSync(join(dir, 'docs/index.html'), 'utf8')
