@@ -5716,7 +5716,9 @@ export class DashboardServer {
   stop(): void {
     this.agentControlPlane?.dispose()
     this.agentControlPlane = null
-    this.server?.close()
+    const server = this.server as { close: () => void; closeAllConnections?: () => void } | null
+    server?.close()
+    server?.closeAllConnections?.()
     this.server = null
     logger.info('Dashboard 2.0 stopped')
   }

@@ -531,7 +531,10 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
       expect(consoleErrors).toEqual([])
     } finally {
       await page.close().catch(() => undefined)
-      if (hostServer) await new Promise<void>(resolveClose => hostServer!.close(() => resolveClose()))
+      if (hostServer) {
+        (hostServer as HttpServer & { closeAllConnections?: () => void }).closeAllConnections?.()
+        await new Promise<void>(resolveClose => hostServer!.close(() => resolveClose()))
+      }
       await mcp.close()
     }
   }, 180000)

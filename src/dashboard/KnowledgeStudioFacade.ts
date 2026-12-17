@@ -17,6 +17,7 @@ import {
   toggleMemoryHubProvider,
   type MemoryHubRecallReport,
   type MemoryHubSnapshot,
+  type MemoryProviderStatusReport,
 } from '../memory/MemoryProviders.js'
 import {
   buildUnifiedPromptLibrary,
@@ -348,9 +349,19 @@ function collectProjectDocBundle(
   return { documents, docTree }
 }
 
-function collectMemorySnapshot(projectDir: string | null | undefined, scaleDir?: string): KnowledgeStudioSnapshot['memory'] {
+function collectMemorySnapshot(
+  projectDir: string | null | undefined,
+  scaleDir?: string,
+  legacyReport?: MemoryProviderStatusReport | null,
+): KnowledgeStudioSnapshot['memory'] {
   let providers: Array<{ id: string; available: boolean; summary: string }> = []
-  if (projectDir && existsSync(projectDir)) {
+  if (legacyReport !== undefined) {
+    providers = (legacyReport?.providers ?? []).map(p => ({
+      id: p.id,
+      available: p.available,
+      summary: p.reason,
+    }))
+  } else if (projectDir && existsSync(projectDir)) {
     try {
       const report = inspectMemoryProviders({ projectDir, scaleDir })
       providers = report.providers.map(p => ({
@@ -448,15 +459,24 @@ export function collectKnowledgeStudioSnapshot(options: {
   }
 
   const docBundle = collectProjectDocBundle(options.projectDir, options.scaleDir, options.homeDir)
+  let legacyReport: MemoryProviderStatusReport | null = null
+  if (options.projectDir && existsSync(options.projectDir)) {
+    try {
+      legacyReport = inspectMemoryProviders({ projectDir: options.projectDir, scaleDir: options.scaleDir, useHealthCache: true })
+    } catch {
+      legacyReport = null
+    }
+  }
 
   return {
     generatedAt: new Date().toISOString(),
-    memory: collectMemorySnapshot(options.projectDir, options.scaleDir),
+    memory: collectMemorySnapshot(options.projectDir, options.scaleDir, legacyReport),
     memoryHub: inspectMemoryHub({
       projectDir: options.projectDir,
       scaleDir: options.scaleDir,
       homeDir: options.homeDir,
       memorySpace: options.memorySpace,
+      legacyReport,
     }),
     documents: docBundle.documents,
     docTree: docBundle.docTree,

@@ -253,12 +253,14 @@ export function loadMemoryProvidersConfig(projectDir = process.cwd(), scaleDir =
 export function inspectMemoryProviders(options: {
   projectDir?: string
   scaleDir?: string
+  useHealthCache?: boolean
 } = {}): MemoryProviderStatusReport {
   const projectDir = resolve(options.projectDir ?? process.cwd())
   const loaded = loadMemoryProvidersConfig(projectDir, options.scaleDir)
   const order = loaded.config.routing.defaultOrder
+  const useHealthCache = Boolean(options.useHealthCache)
   const statuses = loaded.config.providers
-    .map(provider => providerStatus(provider, loaded.config.routing, projectDir, options.scaleDir))
+    .map(provider => providerStatus(provider, loaded.config.routing, projectDir, options.scaleDir, useHealthCache))
     .sort((a, b) => {
       const ai = order.indexOf(a.id)
       const bi = order.indexOf(b.id)
@@ -331,6 +333,7 @@ export function useMemoryProvider(options: {
   config.routing.mode = normalizeRoutingMode(mode, config.routing.mode)
 
   const path = saveMemoryProvidersConfig(projectDir, options.scaleDir, config)
+  invalidateMemoryProviderHealthCache()
   const status = inspectMemoryProviders({ projectDir, scaleDir: options.scaleDir })
   return {
     ok: true,
@@ -490,7 +493,13 @@ function externalToRecall(provider: string, item: Record<string, unknown>, index
   }
 }
 
-function providerStatus(provider: MemoryProviderConfig, routing: MemoryProviderRoutingConfig, projectDir: string, scaleDir?: string): MemoryProviderStatus {
+function providerStatus(
+  provider: MemoryProviderConfig,
+  routing: MemoryProviderRoutingConfig,
+  projectDir: string,
+  scaleDir?: string,
+  useHealthCache = false,
+): MemoryProviderStatus {
   if (!provider.enabled) {
     return {
       ...providerStatusBase(provider, routing),
@@ -506,7 +515,11 @@ function providerStatus(provider: MemoryProviderConfig, routing: MemoryProviderR
     }
   }
   if (provider.kind === 'gbrain' && commandExists('gbrain')) {
-    const health = inspectGbrainCliHealth({ projectDir, env: providerGbrainEnv(provider, projectDir) })
+    const health = inspectGbrainCliHealth({
+      projectDir,
+      env: providerGbrainEnv(provider, projectDir),
+      ...(useHealthCache ? { useCache: true } : {}),
+    })
     if (health.available) {
       return {
         ...providerStatusBase(provider, routing),
@@ -536,23 +549,46 @@ function providerStatus(provider: MemoryProviderConfig, routing: MemoryProviderR
   }
 }
 
-export function inspectGbrainCliHealth(options: { projectDir?: string; env?: NodeJS.ProcessEnv } = {}): GbrainCliHealth {
+const GBRAIN_HEALTH_CACHE_TTL_MS = 30_000
+const gbrainHealthCache = new Map<string, { expiresAt: number; value: GbrainCliHealth }>()
+
+export function invalidateMemoryProviderHealthCache(): void {
+  gbrainHealthCache.clear()
+}
+
+export function inspectGbrainCliHealth(options: { projectDir?: string; env?: NodeJS.ProcessEnv; useCache?: boolean } = {}): GbrainCliHealth {
+  const cacheKey = options.useCache
+    ? `${resolve(options.projectDir ?? process.cwd())}\0${options.env?.GBRAIN_DB_PATH ?? ''}\0${options.env?.DATABASE_URL ?? ''}`
+    : ''
+  if (cacheKey) {
+    const cached = gbrainHealthCache.get(cacheKey)
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value
+    }
+  }
+
   const result = runGbrainCommandSync(['doctor', '--json'], {
     timeout: 10_000,
     cwd: options.projectDir,
     env: options.env,
   })
+  const cacheReturn = (value: GbrainCliHealth): GbrainCliHealth => {
+    if (cacheKey) {
+      gbrainHealthCache.set(cacheKey, { expiresAt: Date.now() + GBRAIN_HEALTH_CACHE_TTL_MS, value })
+    }
+    return value
+  }
   const output = `${result.stdout}\n${result.stderr}`.trim()
   const parsed = parseGbrainDoctorReport(output)
   if (parsed && gbrainCoreRecallReady(parsed)) {
-    return gbrainCoreReadyHealth(parsed)
+    return cacheReturn(gbrainCoreReadyHealth(parsed))
   }
   if (parsed) {
     const status = typeof parsed.status === 'string' ? parsed.status : undefined
     const healthScore = typeof parsed.health_score === 'number' ? parsed.health_score : undefined
     const issues = gbrainCoreRecallIssues(parsed)
     const issueDetails = gbrainCoreRecallIssueDetails(parsed, issues)
-    return {
+    return cacheReturn({
       available: false,
       degraded: false,
       reason: issueDetails.length > 0
@@ -563,13 +599,13 @@ export function inspectGbrainCliHealth(options: { projectDir?: string; env?: Nod
       issues,
       recoveryHint: gbrainRecoveryHint(issues),
       nextCommands: gbrainRecoveryCommands(issues),
-    }
+    })
   }
   if (result.exitCode === 0) {
-    return { available: true, degraded: false, reason: 'gbrain doctor passed; graph-backed recall is available' }
+    return cacheReturn({ available: true, degraded: false, reason: 'gbrain doctor passed; graph-backed recall is available' })
   }
   const noBrainConfigured = /no brain configured/i.test(output)
-  return {
+  return cacheReturn({
     available: false,
     degraded: false,
     reason: noBrainConfigured
@@ -587,7 +623,7 @@ export function inspectGbrainCliHealth(options: { projectDir?: string; env?: Nod
         'scale memory provider status --json',
       ]
       : ['gbrain doctor --json', 'scale memory provider status --json'],
-  }
+  })
 }
 
 function gbrainCoreReadyHealth(report: GbrainDoctorReport): GbrainCliHealth {
@@ -1438,12 +1474,16 @@ export function inspectMemoryHub(options: {
   scaleDir?: string
   homeDir?: string
   memorySpace?: string
+  legacyReport?: MemoryProviderStatusReport | null
+  useHealthCache?: boolean
 } = {}): MemoryHubSnapshot {
   const homeDir = options.homeDir ?? homedir()
   const projectDir = options.projectDir && existsSync(options.projectDir) ? resolve(options.projectDir) : null
   const cfg = loadMemoryHubConfig(projectDir, options.scaleDir, options.memorySpace, homeDir)
   const memorySpace = options.memorySpace?.trim() || cfg.memorySpace || 'global'
-  const legacy = projectDir ? inspectMemoryProviders({ projectDir, scaleDir: options.scaleDir }) : null
+  const legacy = options.legacyReport !== undefined
+    ? options.legacyReport
+    : (projectDir ? inspectMemoryProviders({ projectDir, scaleDir: options.scaleDir, useHealthCache: options.useHealthCache }) : null)
   const legacyMap = new Map((legacy?.providers ?? []).map(p => [p.id, p]))
   const memloomPaths = detectMemloomRoots(projectDir, homeDir)
   const byId = new Map(cfg.providers.map(p => [p.id, p]))
@@ -1487,6 +1527,7 @@ export function toggleMemoryHubProvider(options: {
     ...(typeof options.endpoint === 'string' && options.endpoint.trim() ? { endpoint: options.endpoint.trim() } : {}),
   }
   saveMemoryHubConfig(homeDir, cfg)
+  invalidateMemoryProviderHealthCache()
   return inspectMemoryHub({ projectDir, scaleDir: options.scaleDir, homeDir })
 }
 
@@ -1517,6 +1558,7 @@ export function reorderMemoryHubProviders(options: {
     }
   }
   saveMemoryHubConfig(homeDir, cfg)
+  invalidateMemoryProviderHealthCache()
   return inspectMemoryHub({ projectDir, scaleDir: options.scaleDir, homeDir })
 }
 
@@ -1534,6 +1576,7 @@ export function bindProjectMemorySpace(options: {
   const cfg = loadMemoryHubConfig(projectDir, options.scaleDir, space, homeDir)
   cfg.memorySpace = space
   saveMemoryHubConfig(homeDir, cfg)
+  invalidateMemoryProviderHealthCache()
   return inspectMemoryHub({ projectDir, scaleDir: options.scaleDir, homeDir, memorySpace: space })
 }
 

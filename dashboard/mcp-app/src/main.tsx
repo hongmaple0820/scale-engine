@@ -46,8 +46,8 @@ const DOMAIN_NAV: Array<{ id: PrimaryDomainId; icon: IconName; label: string; sh
   { id: 'settings', icon: 'sliders', label: '配置中心', shortcut: 'Alt+4' },
 ]
 
-function routeFromHash(): Partial<RouteState> {
-  const hash = (window.location.hash || '').replace(/^#\/?/, '').trim().toLowerCase()
+function routeFromHash(rawHash: string = window.location.hash): Partial<RouteState> {
+  const hash = (rawHash || '').replace(/^#\/?/, '').trim().toLowerCase()
   if (hash === 'home' || hash === 'overview' || hash === 'command' || hash === 'costs') return { domain: 'home' }
   if (hash === 'explorer' || hash === 'delivery' || hash === 'documents') return { domain: 'explorer', explorerSub: 'documents' }
   if (hash === 'memory-prompts' || hash === 'memory' || hash === 'knowledge') return { domain: 'explorer', explorerSub: 'memory' }
@@ -80,6 +80,8 @@ function hashForRoute(r: RouteState): string {
   if (r.domain === 'explorer') return r.explorerSub === 'shield' ? 'monitoring' : r.explorerSub
   if (r.domain === 'content') return r.contentSub === 'wechat' ? 'content' : r.contentSub
   if (r.settingsSub === 'im') return 'integrations'
+  if (r.settingsSub === 'comfyui') return 'comfyui-settings'
+  if (r.settingsSub === 'wechat') return 'wechat-settings'
   if (r.settingsSub === 'governance') return r.govMode
   return r.settingsSub
 }
@@ -422,14 +424,24 @@ function StudioSidebar({
 function useStudioEvents(
   transport: StudioTransport,
   onState: (s: StudioAppState) => void,
-  onRoute: (next: Partial<RouteState>) => void,
+  onRoute: (next: Partial<RouteState>, options?: { fromHash?: boolean }) => void,
   onToggleCmd: () => void,
   onCloseCmd: () => void,
 ) {
   useEffect(() => {
     const unsub = transport.onPushPayload((payload) => { if (payload.state) onState(payload.state) })
     void transport.connect().catch(() => { /* fallback to embedded snapshot */ })
-    const onHash = () => onRoute(routeFromHash())
+    const onHash = (e: HashChangeEvent) => {
+      let nextHash = window.location.hash
+      if (e?.newURL) {
+        try {
+          nextHash = new URL(e.newURL).hash
+        } catch {
+          nextHash = window.location.hash
+        }
+      }
+      onRoute(routeFromHash(nextHash), { fromHash: true })
+    }
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); onToggleCmd(); return }
       if (e.key === 'Escape') { onCloseCmd(); return }
@@ -447,6 +459,16 @@ function useStudioEvents(
   }, [])
 }
 
+const PASSIVE_READ_ACTIONS = new Set([
+  'read_document',
+  'load_canvas',
+  'list_canvases',
+  'list_pose_presets',
+  'list_comfyui_templates',
+  'get_im_onboarding_kit',
+  'feishu_list_chats',
+])
+
 function useStudioAppState() {
   const initialHash = useMemo(() => routeFromHash(), [])
   const [state, setState] = useState<StudioAppState | null>(() => readEmbeddedSnapshot())
@@ -459,7 +481,10 @@ function useStudioAppState() {
   const [theme, setTheme] = useState<ThemeMode>(() => readStoredTheme())
   const [collapsed, setCollapsed] = useState(true)
   const [cmdOpen, setCmdOpen] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [busyCount, setBusyCount] = useState(0)
+  const busy = busyCount > 0
+  const incrementBusy = () => setBusyCount(c => c + 1)
+  const decrementBusy = () => setBusyCount(c => Math.max(0, c - 1))
   const [toasts, setToasts] = useState<ToastMessage[]>([])
   const [shieldFilter, setShieldFilter] = useState('')
   const [guideOpen, setGuideOpen] = useState(false)
@@ -472,7 +497,7 @@ function useStudioAppState() {
     state, setState, domain, setDomain, explorerSub, setExplorerSub,
     contentSub, setContentSub, settingsSub, setSettingsSub, govMode, setGovMode,
     pendingAsset, setPendingAsset, theme, setTheme, collapsed, setCollapsed,
-    cmdOpen, setCmdOpen, busy, setBusy, toasts, setToasts, shieldFilter, setShieldFilter,
+    cmdOpen, setCmdOpen, busy, incrementBusy, decrementBusy, toasts, setToasts, shieldFilter, setShieldFilter,
     guideOpen, setGuideOpen, isEmbedded, transport: transportRef.current,
   }
 }
@@ -503,12 +528,32 @@ function App() {
     s.setToasts(prev => [...prev.slice(-2), { id, text, tone }])
     window.setTimeout(() => s.setToasts(prev => prev.filter(t => t.id !== id)), 3000)
   }
-  const applyRoute = (next: Partial<RouteState>) => {
+  const routeRef = useRef<RouteState>({
+    domain: s.domain,
+    explorerSub: s.explorerSub,
+    contentSub: s.contentSub,
+    settingsSub: s.settingsSub,
+    govMode: s.govMode,
+  })
+  routeRef.current = {
+    domain: s.domain,
+    explorerSub: s.explorerSub,
+    contentSub: s.contentSub,
+    settingsSub: s.settingsSub,
+    govMode: s.govMode,
+  }
+  const applyRoute = (next: Partial<RouteState>, options?: { fromHash?: boolean }) => {
+    const merged: RouteState = { ...routeRef.current, ...next }
+    routeRef.current = merged
     if (next.domain) s.setDomain(next.domain)
     if (next.explorerSub) s.setExplorerSub(next.explorerSub)
     if (next.contentSub) s.setContentSub(next.contentSub)
     if (next.settingsSub) s.setSettingsSub(next.settingsSub)
     if (next.govMode) s.setGovMode(next.govMode)
+    if (!options?.fromHash && !s.isEmbedded) {
+      const targetHash = `#${hashForRoute(merged)}`
+      if (window.location.hash !== targetHash) window.history.replaceState(null, '', targetHash)
+    }
   }
   const navigate = (nextDomain: WorkspaceDomainId, subTab?: string) => applyRoute(normalizeNavRoute(nextDomain, subTab))
 
@@ -527,14 +572,10 @@ function App() {
   const handleThemeChange = (next: ThemeMode) => { s.setTheme(next); saveStoredTheme(next) }
   useEffect(() => { applyThemeToDocument(s.theme) }, [s.theme])
   useStudioEvents(s.transport, s.setState, applyRoute, () => s.setCmdOpen(o => !o), () => s.setCmdOpen(false))
-  useEffect(() => {
-    if (s.isEmbedded) return
-    const targetHash = `#${hashForRoute({ domain: s.domain, explorerSub: s.explorerSub, contentSub: s.contentSub, settingsSub: s.settingsSub, govMode: s.govMode })}`
-    if (window.location.hash !== targetHash) window.history.replaceState(null, '', targetHash)
-  }, [s.isEmbedded, s.domain, s.explorerSub, s.contentSub, s.settingsSub, s.govMode])
 
   const runAction = async (action: string, params: Record<string, unknown>, okMessage?: string): Promise<AppActionResponse> => {
-    s.setBusy(true)
+    const tracksBusy = !PASSIVE_READ_ACTIONS.has(action)
+    if (tracksBusy) s.incrementBusy()
     try {
       const activeDir = s.state?.workspace.activeWorkspace?.projectDir ?? s.state?.workspace.activeDir
       const injectDir = activeDir && !params.projectDir && !params.workspaceId && !params.id
@@ -545,7 +586,9 @@ function App() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       pushToast(msg, 'error'); return { ok: false, error: msg }
-    } finally { s.setBusy(false) }
+    } finally {
+      if (tracksBusy) s.decrementBusy()
+    }
   }
   const commandItems = useMemo(
     () => buildCommandItems(navigate, runAction, handleThemeChange, s.isEmbedded, () => void s.transport.openPageInBrowser('agents')),
@@ -557,17 +600,17 @@ function App() {
     <div class="studio">
       <StudioTopbar state={s.state} busy={s.busy} theme={s.theme} onThemeChange={handleThemeChange} onOpenCmd={() => s.setCmdOpen(true)} onNavigate={navigate} onOpenGuide={() => s.setGuideOpen(true)} onRefresh={() => void s.transport.refreshState()} onRunAction={runAction} />
       <div class="body">
-        <StudioSidebar domain={s.domain} collapsed={s.collapsed} state={s.state} onToggleCollapse={() => s.setCollapsed(c => !c)} onSelectDomain={s.setDomain} />
+        <StudioSidebar domain={s.domain} collapsed={s.collapsed} state={s.state} onToggleCollapse={() => s.setCollapsed(c => !c)} onSelectDomain={d => applyRoute({ domain: d })} />
         <div class="main-col">
-          <DomainSubNav domain={s.domain} state={s.state} explorerSub={s.explorerSub} contentSub={s.contentSub} settingsSub={s.settingsSub} onExplorerSub={s.setExplorerSub} onContentSub={s.setContentSub} onSettingsSub={s.setSettingsSub} />
+          <DomainSubNav domain={s.domain} state={s.state} explorerSub={s.explorerSub} contentSub={s.contentSub} settingsSub={s.settingsSub} onExplorerSub={t => applyRoute({ explorerSub: t })} onContentSub={t => applyRoute({ contentSub: t })} onSettingsSub={t => applyRoute({ settingsSub: t })} />
           <main class="content">
             <OnboardingGuide open={s.guideOpen} onDemoStep={(step: OnboardingStep) => navigate(step.domain, step.subTab)} onClose={() => { markOnboardingDismissed(); s.setGuideOpen(false) }} />
             <DomainBody
               domain={s.domain} state={s.state} explorerSub={s.explorerSub} contentSub={s.contentSub} settingsSub={s.settingsSub} govMode={s.govMode}
               busy={s.busy} shieldFilter={s.shieldFilter} pendingAsset={s.pendingAsset}
-              onConsumeAsset={() => s.setPendingAsset(null)} onDispatchAsset={dispatchAsset} onGovModeChange={s.setGovMode}
+              onConsumeAsset={() => s.setPendingAsset(null)} onDispatchAsset={dispatchAsset} onGovModeChange={m => applyRoute({ govMode: m })}
               onShieldFilterChange={s.setShieldFilter} onNavigate={navigate}
-              onOpenShield={(q) => { s.setDomain('explorer'); s.setExplorerSub('shield'); if (q !== undefined) s.setShieldFilter(q) }}
+              onOpenShield={(q) => { applyRoute({ domain: 'explorer', explorerSub: 'shield' }); if (q !== undefined) s.setShieldFilter(q) }}
               onRunAction={runAction} onToast={pushToast}
             />
           </main>
