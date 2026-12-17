@@ -14,8 +14,9 @@
 
 # SCALE Engine v0.59.0
 
+> **Author:** 鸿枫 / [hongmaple](https://scale-os.hongmaple.top/) · **Upstream:** [github.com/hongmaple0820/scale-engine](https://github.com/hongmaple0820/scale-engine)
 > **License:** [SCALE Engine Community License v2.0](LICENSE) (published artifacts free including commercial use; commercial use of the source requires a paid license)
-> **Author:** 鸿枫 / hongmaple · **Author website:** <https://scale-os.hongmaple.top/> · **Commercial licensing:** [2496155694@qq.com](mailto:2496155694@qq.com)
+> **Author Website:** <https://scale-os.hongmaple.top/> · **Project Website:** <https://hongmaple0820.github.io/scale-engine/> · **Commercial Licensing:** [2496155694@qq.com](mailto:2496155694@qq.com)
 
 > \[ ✅ **Artifacts free (commercial use included, no application needed)** \] · 💼 \[ **Paid license for commercial use of the source code** \] · 📌 \[ **Attribution required in both cases** \] · [Full license](LICENSE)
 
@@ -31,7 +32,7 @@ Mirror: https://gitee.com/hongmaple/scale-engine
 npm: https://www.npmjs.com/package/@hongmaple0820/scale-engine
 Language: [Chinese](README.md) | [English](README.en.md)
 Changelog: [CHANGELOG.md](CHANGELOG.md) · [Roadmap (ROADMAP.md)](ROADMAP.md)
-Website: [Docs](https://hongmaple0820.github.io/scale-engine/#learn) · [Changelog](https://hongmaple0820.github.io/scale-engine/#changelog) · [Roadmap](https://hongmaple0820.github.io/scale-engine/#roadmap) · [Guestbook (GitHub + Gitee)](https://hongmaple0820.github.io/scale-engine/#guestbook)
+Project website: [Docs](https://hongmaple0820.github.io/scale-engine/#learn) · [Changelog](https://hongmaple0820.github.io/scale-engine/#changelog) · [Roadmap](https://hongmaple0820.github.io/scale-engine/#roadmap) · [Guestbook (GitHub + Gitee)](https://hongmaple0820.github.io/scale-engine/#guestbook)
 
 ## Shortest Agent-First Setup
 
@@ -195,6 +196,7 @@ Entry docs:
 | Platform | Link | Purpose |
 | --- | --- | --- |
 | Author Website | https://scale-os.hongmaple.top/ | Open-source ecosystem, knowledge base & commercial licensing |
+| Project Website | https://hongmaple0820.github.io/scale-engine/ | Live static site, tutorials and changelog |
 | GitHub | https://github.com/hongmaple0820/scale-engine | Source, issues, and PRs |
 | Gitee | https://gitee.com/hongmaple/scale-engine | China mirror and feedback |
 | npm | https://www.npmjs.com/package/@hongmaple0820/scale-engine | CLI package |

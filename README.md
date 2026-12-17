@@ -14,8 +14,9 @@
 
 # SCALE Engine v0.59.0
 
+> **作者：** 鸿枫 / [hongmaple](https://scale-os.hongmaple.top/) · **上游仓库：** [github.com/hongmaple0820/scale-engine](https://github.com/hongmaple0820/scale-engine)
 > **许可证：** [SCALE Engine 社区许可协议 v2.0](LICENSE)（使用发布的制品免费，含商业使用；源码商用需付费授权）
-> **作者：** 鸿枫 / hongmaple · **作者官网：** <https://scale-os.hongmaple.top/> · **商业授权：** [2496155694@qq.com](mailto:2496155694@qq.com)
+> **作者官网：** <https://scale-os.hongmaple.top/> · **项目官网：** <https://hongmaple0820.github.io/scale-engine/> · **商业授权：** [2496155694@qq.com](mailto:2496155694@qq.com)
 
 > \[ ✅ **制品免费（含商业使用，无需申请）** \] · 💼 \[ **源码商用需付费书面授权** \] · 📌 \[ **两种情形都必须署名与上游链接** \] · [完整协议](LICENSE)
 
@@ -72,7 +73,7 @@ dsh --profile <your-profile> --dump-config   # 确认 scale-governance 层未被
 npm：https://www.npmjs.com/package/@hongmaple0820/scale-engine
 语言：[中文](README.md) | [English](README.en.md)
 更新记录：[CHANGELOG.md](CHANGELOG.md) · [更新路线图 ROADMAP.md](ROADMAP.md)
-官网：[站内文档](https://hongmaple0820.github.io/scale-engine/#learn) · [更新日志](https://hongmaple0820.github.io/scale-engine/#changelog) · [更新路线图](https://hongmaple0820.github.io/scale-engine/#roadmap) · [在线留言（GitHub + Gitee）](https://hongmaple0820.github.io/scale-engine/#guestbook)
+项目官网：[站内文档](https://hongmaple0820.github.io/scale-engine/#learn) · [更新日志](https://hongmaple0820.github.io/scale-engine/#changelog) · [更新路线图](https://hongmaple0820.github.io/scale-engine/#roadmap) · [在线留言（GitHub + Gitee）](https://hongmaple0820.github.io/scale-engine/#guestbook)
 
 ## 给 Agent 的最短用法
 
@@ -303,6 +304,7 @@ make verify PROFILE=default
 | 平台 | 链接 | 说明 |
 |------|------|------|
 | 作者官网 | https://scale-os.hongmaple.top/ | 开源生态、知识库与商业授权入口 |
+| 项目官网 | https://hongmaple0820.github.io/scale-engine/ | 在线静态官网、教程与更新日志 |
 | GitHub | https://github.com/hongmaple0820/scale-engine | 源码、Issues、PR |
 | Gitee | https://gitee.com/hongmaple/scale-engine | 国内镜像与反馈 |
 | npm | https://www.npmjs.com/package/@hongmaple0820/scale-engine | CLI 包下载 |

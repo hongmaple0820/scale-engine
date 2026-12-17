@@ -201,6 +201,11 @@
 - **doctor 本地静态检查**：`scale doctor` 的 Node 版本检查改为读取 `package.json` 的 `engines.node` 最低版本（`>=22.12.0`）并给出升级命令；原生绑定诊断显式输出当前 Node ABI，遇到 `NODE_MODULE_VERSION` 不匹配时给出 `npm rebuild better-sqlite3` 与 C++ 构建工具修复建议。
 - **测试**：docs-health 新增版本段缺失、日期漂移、路线图 zh/en 键不一致、标题未同步 ROADMAP.md、非法状态、筛选控件缺失 6 条负向断言；Doctor 与 EnvironmentDoctor 覆盖 `engines.node` 失败、ABI 不匹配消息，`interactiveBrand` 覆盖筛选控件可访问性标记。
 
+### README 顶部署名与官网区分（2026-12-17）
+
+- **作者官网 / 项目官网分开标注**：按 [`magpie-plugin-pack`](https://github.com/hongmaple0820/magpie-plugin-pack) 的样板重写 `README.md` / `README.en.md` 顶部信息块为三行——作者 + 上游仓库、许可证、作者官网 + 项目官网 + 商业授权；作者名链接到作者官网 `https://scale-os.hongmaple.top/`，项目官网明确写成 `https://hongmaple0820.github.io/scale-engine/`，联系表也补上独立的项目官网行。纠正了此前只有作者官网、容易把两者混为一谈的问题。
+- **规范与门禁同步**：`open-source-upgrade-prompt.md` 升 v1.9，R2 写明三行样板、作者官网与项目官网不得混用及英文对应词；`site-release-sync` 校验两份 README 顶部 30 行的作者官网 / 项目官网标签与 URL、上游仓库标签，并禁止错误作者名；`docsHealth.test.ts` 新增 2 条负向测试（缺项目官网标签、作者官网 URL 写错）。
+
 ### 站内文档中心、在线留言与访问统计（2026-12-15）
 
 - **站内文档阅读器（`#doc/<slug>`）**：官网不再把 Markdown 与协议甩给 GitHub 页面展示。新增 [`scripts/docs/render-markdown.mjs`](scripts/docs/render-markdown.mjs)（零新增依赖，白名单清洗标签 / 去事件属性与 `javascript:`，改写站内 `#doc/<slug>` 链接、仓库根图片走 `raw.githubusercontent`）与 [`scripts/docs/build-pages.mjs`](scripts/docs/build-pages.mjs)（把教程 3 篇、指南 2 篇、`README.md`、`ROADMAP.md`、`CHANGELOG.md`、`LICENSE` 预渲染成 `docs/docs-manifest.js` + `docs/pages/<slug>.js`，带内容哈希并自动清理过期页面）。

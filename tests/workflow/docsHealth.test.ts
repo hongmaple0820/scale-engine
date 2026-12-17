@@ -364,6 +364,30 @@ describe('site release sync and command contract gates', () => {
     expect(report.failures.some(failure => failure.message.includes('website brand icon is stale relative to assets/brand/scale-engine-icon.svg'))).toBe(true)
   })
 
+  it('README 顶部缺少项目官网标注时阻断', async () => {
+    const dir = makeSiteProject()
+    const readme = readFileSync(join(dir, 'README.md'), 'utf8')
+    write(dir, 'README.md', readme.replace('**项目官网：**', '**官网：**'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('README.md header must label 项目官网 with https://hongmaple0820.github.io/scale-engine/'))).toBe(true)
+  })
+
+  it('README 顶部作者官网地址写错时阻断', async () => {
+    const dir = makeSiteProject()
+    const readme = readFileSync(join(dir, 'README.en.md'), 'utf8')
+    write(dir, 'README.en.md', readme.replaceAll('https://scale-os.hongmaple.top/', 'https://wrong.example/'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('README.en.md header must label Author Website with https://scale-os.hongmaple.top/'))).toBe(true)
+  })
+
   it('CHANGELOG.md 缺少当前版本段时阻断版本三方一致', async () => {
     const dir = makeSiteProject()
     const path = join(dir, 'CHANGELOG.md')

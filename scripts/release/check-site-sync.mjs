@@ -62,6 +62,14 @@ const MILESTONE_I18N_KEYS = [
   'milestoneProgress', 'milestoneView', 'milestoneNote',
 ]
 
+// README 顶部必须把作者官网与项目官网分开标注（样板：magpie-plugin-pack）。
+const AUTHOR_SITE = 'https://scale-os.hongmaple.top/'
+const PROJECT_SITE = 'https://hongmaple0820.github.io/scale-engine/'
+const README_HEADER_RULES = [
+  { file: 'README.md', authorLabel: '作者官网', projectLabel: '项目官网', upstreamLabel: '上游仓库' },
+  { file: 'README.en.md', authorLabel: 'Author Website', projectLabel: 'Project Website', upstreamLabel: 'Upstream' },
+]
+
 function readText(root, relPath) {
   return readFileSync(join(root, relPath), 'utf8').replace(/^\uFEFF/, '')
 }
@@ -390,6 +398,29 @@ export function checkSiteSync(rootInput = process.cwd()) {
   if (!html.includes('id="guestbook"')) fail('docs/index.html must include the guestbook section (#guestbook)', 'docs/index.html')
   if (!html.includes('data-version')) {
     fail('docs/index.html must bind the version via [data-version]', 'docs/index.html')
+  }
+
+  // README 头部信息块：作者官网 / 项目官网 / 上游仓库必须各自标注并按统一常量写对 URL。
+  for (const rule of README_HEADER_RULES) {
+    let header = ''
+    try {
+      header = read(rule.file).split(/\r?\n/).slice(0, 30).join('\n')
+    } catch {
+      fail(`readme header cannot be read: ${rule.file}`, rule.file)
+      continue
+    }
+    if (!header.includes(rule.authorLabel) || !header.includes(AUTHOR_SITE)) {
+      fail(`${rule.file} header must label ${rule.authorLabel} with ${AUTHOR_SITE}`, rule.file)
+    }
+    if (!header.includes(rule.projectLabel) || !header.includes(PROJECT_SITE)) {
+      fail(`${rule.file} header must label ${rule.projectLabel} with ${PROJECT_SITE}`, rule.file)
+    }
+    if (!header.includes(rule.upstreamLabel)) {
+      fail(`${rule.file} header must list the upstream repository (${rule.upstreamLabel})`, rule.file)
+    }
+    if (/huangmaple|黄枫/i.test(header)) {
+      fail(`${rule.file} header must not use the wrong author name huangmaple`, rule.file)
+    }
   }
   // 官网 logo 必须使用 assets/brand 的官方品牌图标，不能退回占位横线或旧版本。
   const brandIcon = 'assets/brand/scale-engine-icon.svg'
