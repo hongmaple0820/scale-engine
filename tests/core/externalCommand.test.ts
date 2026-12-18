@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { externalCommandExists, resolveExternalCommandPath, runExternalCommandSync } from '../../src/core/ExternalCommand.js'
 
@@ -8,6 +9,14 @@ afterEach(() => {
 })
 
 describe('ExternalCommand', () => {
+  it('resolves node and rejects missing binaries in-process for default runtime', () => {
+    const resolved = resolveExternalCommandPath('node')
+    expect(resolved).toBeTruthy()
+    expect(resolved ? existsSync(resolved) : false).toBe(true)
+    expect(resolveExternalCommandPath('definitely-nonexistent-scale-cli-binary-9f8a')).toBeNull()
+    expect(externalCommandExists('definitely-nonexistent-scale-cli-binary-9f8a')).toBe(false)
+  })
+
   it('resolves the first lookup hit for an external command', () => {
     Object.defineProperty(process, 'platform', { value: 'win32' })
     const execFileSync = vi.fn(() => 'C:\\tools\\gbrain.cmd\r\nC:\\backup\\gbrain.cmd\r\n')

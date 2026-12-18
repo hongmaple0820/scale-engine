@@ -1,6 +1,6 @@
 import * as childProcess from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { extname } from 'node:path'
+import { accessSync, constants as fsConstants, existsSync, statSync } from 'node:fs'
+import { delimiter, extname, join } from 'node:path'
 
 type CommandRuntime = {
   execFileSync: typeof childProcess.execFileSync
@@ -12,10 +12,78 @@ const DEFAULT_RUNTIME: CommandRuntime = {
   spawnSync: childProcess.spawnSync,
 }
 
+function isExecutableFile(candidate: string): boolean {
+  try {
+    if (!existsSync(candidate) || !statSync(candidate).isFile()) return false
+    if (process.platform !== 'win32') {
+      accessSync(candidate, fsConstants.X_OK)
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
+function windowsExtensions(): string[] {
+  const raw = process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD'
+  return raw.split(';').map(ext => ext.trim()).filter(Boolean)
+}
+
+function matchInDir(dir: string, cmd: string): string | null {
+  if (process.platform === 'win32') {
+    const exts = windowsExtensions()
+    if (extname(cmd)) {
+      const exact = join(dir, cmd)
+      if (isExecutableFile(exact)) return exact
+      for (const ext of exts) {
+        const candidate = join(dir, `${cmd}${ext}`)
+        if (isExecutableFile(candidate)) return candidate
+      }
+      return null
+    }
+    for (const ext of exts) {
+      const candidate = join(dir, `${cmd}${ext}`)
+      if (isExecutableFile(candidate)) return candidate
+    }
+    const bare = join(dir, cmd)
+    return isExecutableFile(bare) ? bare : null
+  }
+  const candidate = join(dir, cmd)
+  return isExecutableFile(candidate) ? candidate : null
+}
+
+function resolveCommandOnPath(command: string): string | null {
+  const trimmed = command.trim().replace(/^"+|"+$/g, '')
+  if (!trimmed) return null
+
+  if (/[\\/]/.test(trimmed)) {
+    if (isExecutableFile(trimmed)) return trimmed
+    if (process.platform === 'win32' && !extname(trimmed)) {
+      for (const ext of windowsExtensions()) {
+        const candidate = `${trimmed}${ext}`
+        if (isExecutableFile(candidate)) return candidate
+      }
+    }
+    return null
+  }
+
+  const rawPath = process.env.PATH ?? process.env.Path ?? ''
+  for (const rawDir of rawPath.split(delimiter)) {
+    const dir = rawDir.trim().replace(/^"+|"+$/g, '')
+    if (!dir) continue
+    const hit = matchInDir(dir, trimmed)
+    if (hit) return hit
+  }
+  return null
+}
+
 export function resolveExternalCommandPath(
   command: string,
   runtime: CommandRuntime = DEFAULT_RUNTIME,
 ): string | null {
+  if (runtime === DEFAULT_RUNTIME) {
+    return resolveCommandOnPath(command)
+  }
   try {
     const lookup = process.platform === 'win32' ? 'where.exe' : 'which'
     const output = runtime.execFileSync(lookup, [command], {
