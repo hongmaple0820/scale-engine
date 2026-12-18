@@ -1,0 +1,64 @@
+name: Deploy to Cloudflare Pages
+
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - "docs/**"
+      - ".github/workflows/deploy-cloudflare-pages.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: "cloudflare-pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy docs to Cloudflare Pages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check Cloudflare Secrets
+        id: cf_check
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CF_TOKEN" ] || [ -z "$CF_ACCOUNT" ]; then
+            echo "::error::缺少 CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID，请在本地运行 scripts/setup-secrets.cmd 初始化（不得静默跳过）。"
+            exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to Cloudflare Pages
+        if: steps.cf_check.outputs.ready == 'true'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy docs --project-name=scale-engine
+
+      - name: Bind custom domain (optional)
+        if: ${{ vars.CLOUDFLARE_PAGES_DOMAIN != '' }}
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages domain add ${{ vars.CLOUDFLARE_PAGES_DOMAIN }} --project-name=scale-engine
+
+      - name: Verify HTTPS 200
+        env:
+          CF_DOMAIN: ${{ vars.CLOUDFLARE_PAGES_DOMAIN }}
+        run: |
+          URL="https://scale-engine.pages.dev/"
+          if [ -n "$CF_DOMAIN" ]; then URL="https://${CF_DOMAIN}/"; fi
+          for attempt in $(seq 1 10); do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' -L "$URL" || echo 000)
+            if [ "$code" = "200" ]; then echo "Verified $URL -> HTTP 200"; exit 0; fi
+            echo "Waiting for $URL (attempt ${attempt}/10, HTTP ${code})..."
+            sleep 6
+          done
+          echo "::error::$URL did not return HTTP 200 in time"
+          exit 1

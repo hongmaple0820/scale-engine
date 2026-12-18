@@ -96,6 +96,12 @@ scale cortex inject --minimal
 - 静态官网只发布 `docs/`，所以 `docs/assets/scale-engine-icon.svg` 是品牌源文件的同步副本；更新品牌图标后两份文件保持一致，`docs:health` 的 `site-release-sync` 会比对两者并在缺失、过时或页面未引用时失败。
 - 完整字标 `assets/brand/scale-engine-logo.svg` 用于 README / 文档封面；96px 以下只用图标，不带字标。
 
+## 双托管官网部署（GitHub Pages + Cloudflare Pages）
+
+- 推送 `master`/`main` 且改动 `docs/**` 时，同时触发 GitHub Pages（`.github/workflows/docs.yml`）与 Cloudflare Pages（`.github/workflows/deploy-cloudflare-pages.yml`）。
+- 首次启用 Cloudflare Pages 自动部署前，运行 `scripts/setup-secrets.cmd`（底层 `scripts/setup-secrets.mjs`）交互式加密写入 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`（缺失 Secrets 时 Actions 会明确失败并提示初始化，不静默跳过）。
+- 本地按需双端同步可运行 `scripts/release-both.cmd` / `deploy-site.ps1` / `node scripts/deploy-site.mjs --target both`（无 Wrangler 配置时默认选用 `cf` CLI，有 `wrangler.toml`/`wrangler.jsonc` 时走 `wrangler`，支持 `--domain` 与 `--pages-domain` 分开绑定）。
+
 ## 常见误区
 
 - `make gate-workflow` 通过，不代表代码质量通过。
