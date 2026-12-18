@@ -45,8 +45,7 @@ function matchInDir(dir: string, cmd: string): string | null {
       const candidate = join(dir, `${cmd}${ext}`)
       if (isExecutableFile(candidate)) return candidate
     }
-    const bare = join(dir, cmd)
-    return isExecutableFile(bare) ? bare : null
+    return null
   }
   const candidate = join(dir, cmd)
   return isExecutableFile(candidate) ? candidate : null

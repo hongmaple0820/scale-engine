@@ -175,7 +175,7 @@ async function waitForStudioActions(
   trigger: () => Promise<void>,
 ): Promise<void> {
   await Promise.all([
-    ...actions.map(action => page.waitForResponse(res => isStudioActionResponse(res, action))),
+    ...actions.map(action => page.waitForResponse(res => isStudioActionResponse(res, action), { timeout: 45_000 })),
     trigger(),
   ])
 }
@@ -303,8 +303,8 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
 
     try {
       // 1. Home diagnose & Alt+1..4 global domain shortcuts
-      await page.goto(`${baseUrl}/#home`, { waitUntil: 'networkidle' })
-      await page.getByTestId('home-score-hero').waitFor({ state: 'visible' })
+      await page.goto(`${baseUrl}/#home`, { waitUntil: 'domcontentloaded' })
+      await page.getByTestId('home-score-hero').waitFor({ state: 'visible', timeout: 45_000 })
       await page.getByRole('button', { name: '重新体检' }).click()
       await page.getByTestId('home-domain-shortcuts').waitFor({ state: 'visible' })
       await assertCleanLayout(page)
@@ -361,12 +361,19 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
 
       // 4. All remaining Explorer subtabs
       for (const hash of ['#memory', '#prompts', '#agentos', '#workflow', '#topology', '#monitoring']) {
-        await page.goto(`${baseUrl}/${hash}`, { waitUntil: 'networkidle' })
+        await page.goto(`${baseUrl}/${hash}`, { waitUntil: 'domcontentloaded' })
+        await page.waitForFunction(expected => window.location.hash === expected, hash)
+        await page.locator('main.content').waitFor({ state: 'visible' })
         await assertCleanLayout(page)
       }
 
       // 5. Creative Center: Canvas create/rename/save/delete on real disk
-      await page.goto(`${baseUrl}/#canvas`, { waitUntil: 'networkidle' })
+      await page.goto(`${baseUrl}/#canvas`, { waitUntil: 'domcontentloaded' })
+      await page.getByTestId('canvas-title-input').waitFor({ state: 'visible' })
+      await page.waitForFunction(() => {
+        const btn = document.querySelector('[data-testid="canvas-new-btn"]') as HTMLButtonElement | null
+        return Boolean(btn && !btn.disabled)
+      })
       await waitForStudioAction(page, 'save_canvas', () => page.getByTestId('canvas-new-btn').click())
       await page.getByTestId('canvas-delete-btn').waitFor({ state: 'visible' })
       await page.waitForFunction(() => {
@@ -374,6 +381,10 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
         return Boolean(input?.value.includes('新创作画布'))
       })
       await page.getByTestId('canvas-title-input').fill('真实E2E画布')
+      await page.waitForFunction(() => {
+        const btn = document.querySelector('[data-testid="canvas-rename-btn"]') as HTMLButtonElement | null
+        return Boolean(btn && !btn.disabled)
+      })
       await waitForStudioAction(page, 'rename_canvas', () => page.getByTestId('canvas-rename-btn').click())
       await page.waitForFunction(() => {
         const sel = document.querySelector('[data-testid="canvas-selector"]') as HTMLSelectElement | null
@@ -388,7 +399,8 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
       await page.getByTestId('canvas-delete-btn').waitFor({ state: 'hidden' })
 
       // 6. Creative Center: Pose preset save, PNG save, send to ComfyUI
-      await page.goto(`${baseUrl}/#pose`, { waitUntil: 'networkidle' })
+      await page.goto(`${baseUrl}/#pose`, { waitUntil: 'domcontentloaded' })
+      await page.getByTestId('pose-custom-name-input').waitFor({ state: 'visible' })
       await page.getByTestId('pose-custom-name-input').fill('E2E回眸')
       await waitForStudioAction(page, 'save_pose_preset', () => page.getByTestId('pose-save-custom-btn').click())
       await page.getByRole('button', { name: /E2E回眸/ }).waitFor({ state: 'visible' })
@@ -402,18 +414,21 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
       await assertCleanLayout(page)
 
       // 7. AI Image enhance, Video dual code-video, WeChat draft persistence, Audio
-      await page.goto(`${baseUrl}/#image`, { waitUntil: 'networkidle' })
+      await page.goto(`${baseUrl}/#image`, { waitUntil: 'domcontentloaded' })
+      await page.getByTestId('image-prompt-input').waitFor({ state: 'visible' })
       await page.getByTestId('image-prompt-input').fill('极简科技工作室海报')
       await waitForStudioAction(page, 'enhance_content_prompt', () => page.getByTestId('image-enhance-btn').click())
       await page.getByText('已 AI 润色提示词').waitFor({ state: 'visible' })
       await assertCleanLayout(page)
 
-      await page.goto(`${baseUrl}/#video`, { waitUntil: 'networkidle' })
+      await page.goto(`${baseUrl}/#video`, { waitUntil: 'domcontentloaded' })
+      await page.getByTestId('video-mode-code').waitFor({ state: 'visible' })
       await page.getByTestId('video-mode-code').click()
       await page.getByTestId('code-video-track-view').waitFor({ state: 'visible' })
       await page.getByTestId('codevideo-track-art').click()
 
-      await page.goto(`${baseUrl}/#content`, { waitUntil: 'networkidle' })
+      await page.goto(`${baseUrl}/#content`, { waitUntil: 'domcontentloaded' })
+      await page.getByTestId('wechat-draft-path').waitFor({ state: 'visible' })
       await page.getByTestId('wechat-draft-path').fill('e2e-article.md')
       await page.getByTestId('wechat-draft-textarea').fill('# E2E 公众号测试\n\n正文内容')
       await waitForStudioAction(page, 'save_wechat_draft', () => page.getByTestId('wechat-save-draft-btn').click())
@@ -421,19 +436,24 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
         expect(existsSync(join(fixture.projectDir, '.scale', 'content', 'wechat', 'e2e-article.md'))).toBe(true)
       }, { timeout: 5000 })
 
-      await page.goto(`${baseUrl}/#audio`, { waitUntil: 'networkidle' })
+      await page.goto(`${baseUrl}/#audio`, { waitUntil: 'domcontentloaded' })
+      await page.locator('main.content').waitFor({ state: 'visible' })
       await assertCleanLayout(page)
 
       // 8. Settings Center: Providers, ComfyUI/WeChat settings, IM all 5 modals + in-app live confirm cancel + Outbox retry
-      await page.goto(`${baseUrl}/#settings`, { waitUntil: 'networkidle' })
+      await page.goto(`${baseUrl}/#settings`, { waitUntil: 'domcontentloaded' })
+      await page.getByTestId('settings-save-channel-btn').waitFor({ state: 'visible' })
       await waitForStudioAction(page, 'save_content_channel', () => page.getByTestId('settings-save-channel-btn').click())
       await page.getByText(/已加密保存/).waitFor({ state: 'visible' })
       for (const hash of ['#comfyui-settings', '#wechat-settings', '#sessions', '#governance', '#evolution', '#agents', '#workspace']) {
-        await page.goto(`${baseUrl}/${hash}`, { waitUntil: 'networkidle' })
+        await page.goto(`${baseUrl}/${hash}`, { waitUntil: 'domcontentloaded' })
+        await page.waitForFunction(expected => window.location.hash === expected, hash)
+        await page.locator('main.content').waitFor({ state: 'visible' })
         await assertCleanLayout(page)
       }
 
-      await page.goto(`${baseUrl}/#integrations`, { waitUntil: 'networkidle' })
+      await page.goto(`${baseUrl}/#integrations`, { waitUntil: 'domcontentloaded' })
+      await page.getByTestId('im-channel-guide-wecom').waitFor({ state: 'visible' })
       for (const kind of ['wecom', 'dingtalk', 'telegram', 'slack', 'discord']) {
         await page.getByTestId(`im-channel-guide-${kind}`).click()
         await page.getByTestId(`im-onboarding-modal-${kind}`).waitFor({ state: 'visible' })
