@@ -142,6 +142,8 @@
       pulseAria: 'Site traffic statistics', pulseTag: '[ SITE PULSE · VERCCOUNT ]',
       pulsePage: 'Page views', pulseVisits: 'Total visits', pulseVisitors: 'Visitors',
       pulseSrc: 'Stats by Vercount ↗', pulseUnavailable: 'Traffic stats are unavailable right now.',
+      jumpNav: 'Quick jump', jumpTop: 'Top', jumpBottom: 'Bottom',
+      jumpTopAria: 'Quick jump back to top', jumpBottomAria: 'Quick jump to bottom',
     },
     zh: {
       skipLink: '跳到主要内容',
@@ -275,6 +277,8 @@
       pulseAria: '站点访问统计', pulseTag: '[ 站点脉搏 · VERCCOUNT ]',
       pulsePage: '本页浏览', pulseVisits: '全站访问', pulseVisitors: '访客数',
       pulseSrc: '统计来源 Vercount ↗', pulseUnavailable: '访问统计暂不可用。',
+      jumpNav: '快速跳转', jumpTop: '顶部', jumpBottom: '底部',
+      jumpTopAria: '快速回到页面顶部', jumpBottomAria: '快速直达页面底部',
     },
   }
 
@@ -636,6 +640,44 @@
         }
       })
     }
+  }
+
+  /* 快速上到顶 / 快速下到底：固定悬浮按钮；到达边界弱化，尊重减动效偏好。 */
+  function bindQuickJump() {
+    var jumpTopBtn = document.getElementById('jumpTop')
+    var jumpBottomBtn = document.getElementById('jumpBottom')
+    if (!jumpTopBtn || !jumpBottomBtn) return
+    function prefersReducedMotion() {
+      return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    }
+    function pageBottom() {
+      return Math.max(
+        0,
+        Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0) - window.innerHeight
+      )
+    }
+    function syncQuickJump() {
+      var y = window.scrollY || document.documentElement.scrollTop || 0
+      jumpTopBtn.classList.toggle('is-at-edge', y <= 2)
+      jumpBottomBtn.classList.toggle('is-at-edge', pageBottom() - y <= 2)
+    }
+    function scrollToEdge(edge) {
+      var top = edge === 'top' ? 0 : pageBottom()
+      window.scrollTo({ top: top, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+      syncQuickJump()
+    }
+    jumpTopBtn.addEventListener('click', function () { scrollToEdge('top') })
+    jumpBottomBtn.addEventListener('click', function () { scrollToEdge('bottom') })
+    var ticking = false
+    window.addEventListener('scroll', function () {
+      if (ticking) return
+      ticking = true
+      var run = function () { ticking = false; syncQuickJump() }
+      if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(run)
+      else window.setTimeout(run, 80)
+    }, { passive: true })
+    window.addEventListener('resize', syncQuickJump)
+    syncQuickJump()
   }
 
   function bindToggles() {
@@ -1318,6 +1360,7 @@
     })
   }
 
+  bindQuickJump()
   bindToggles()
   bindRoadmapFilter()
   bindMilestones()

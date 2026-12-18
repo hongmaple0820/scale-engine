@@ -208,6 +208,38 @@ function checkNarrowNavDiscipline(siteCss) {
   return failures
 }
 
+// 快速上到顶 / 快速下到底：固定悬浮按钮、双语标签、减动效兼容、边界弱化与打印隐藏。
+function checkQuickJumpDiscipline(html, siteCss, siteJs) {
+  const failures = []
+  for (const id of ['quickJump', 'jumpTop', 'jumpBottom']) {
+    if (!html.includes(`id="${id}"`)) {
+      failures.push(`docs/index.html must provide the quick top/bottom jump control (#${id})`)
+    }
+  }
+  for (const key of ['data-i18n="jumpTop"', 'data-i18n="jumpBottom"']) {
+    if (!html.includes(key)) {
+      failures.push(`docs/index.html must localize the quick jump buttons (${key})`)
+    }
+  }
+  for (const token of ['jumpTopAria', 'jumpBottomAria', 'prefers-reduced-motion: reduce', 'window.scrollTo', "scrollToEdge('top')", "scrollToEdge('bottom')"]) {
+    if (!siteJs.includes(token)) {
+      failures.push(`docs/site.js must implement quick jump behavior (${token})`)
+    }
+  }
+  for (const cls of ['.quick-jump', '.quick-jump-btn', '.quick-jump-btn.is-at-edge']) {
+    if (!siteCss.includes(cls)) {
+      failures.push(`docs/site.css must style the quick jump controls (${cls})`)
+    }
+  }
+  if (!/@media\s+print\s*\{[\s\S]*?\.quick-jump\s*\{[^}]*display\s*:\s*none/i.test(siteCss)) {
+    failures.push('docs/site.css must hide the quick jump controls when printing')
+  }
+  if (!/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/i.test(siteCss)) {
+    failures.push('docs/site.css must respect prefers-reduced-motion for quick jump')
+  }
+  return failures
+}
+
 export function checkSiteSync(rootInput = process.cwd()) {
   const root = resolve(rootInput)
   const failures = []
@@ -242,6 +274,9 @@ export function checkSiteSync(rootInput = process.cwd()) {
 
   for (const message of checkNarrowNavDiscipline(siteCss)) {
     fail(message, 'docs/site.css')
+  }
+  for (const message of checkQuickJumpDiscipline(html, siteCss, siteJs)) {
+    fail(message, 'docs/index.html')
   }
 
   let releases = null

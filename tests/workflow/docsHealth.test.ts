@@ -215,6 +215,30 @@ describe('site release sync and command contract gates', () => {
     expect(report.failures.some(failure => failure.message.includes('horizontal-scroll fallback'))).toBe(true)
   })
 
+  it('官网缺少快速上到顶 / 下到底控件时阻断', async () => {
+    const dir = makeSiteProject()
+    const html = readFileSync(join(dir, 'docs/index.html'), 'utf8')
+    write(dir, 'docs/index.html', html.replace('id="jumpBottom"', 'id="jumpBottom-missing"'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('quick top/bottom jump control'))).toBe(true)
+  })
+
+  it('快速跳转缺少减动效或平滑滚动实现时阻断', async () => {
+    const dir = makeSiteProject()
+    const siteJs = readFileSync(join(dir, 'docs/site.js'), 'utf8')
+    write(dir, 'docs/site.js', siteJs.replace('prefers-reduced-motion: reduce', 'prefers-reduced-motion: no-preference'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(failure => failure.message.includes('quick jump behavior'))).toBe(true)
+  })
+
   it('导航锚点指向不存在的章节时阻断', async () => {
     const dir = makeSiteProject()
     const html = readFileSync(join(dir, 'docs/index.html'), 'utf8')

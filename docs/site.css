@@ -379,6 +379,42 @@ body.doc-open { overflow: hidden; }
 .gb-target-opt.is-active { border-color: var(--accent); color: var(--ink); background: var(--paper); }
 .gb-target-opt:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
 
+/* 快速上到顶 / 快速下到底：固定悬浮，层级低于阅读器（130）与灯箱（160）弹层 */
+.quick-jump {
+  position: fixed;
+  right: 18px;
+  bottom: 20px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.quick-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 62px;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: opacity 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+.quick-jump-btn:hover { border-color: var(--accent); background: var(--paper-2); }
+.quick-jump-btn:active { transform: translateY(1px); }
+.quick-jump-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.quick-jump-btn.is-at-edge { opacity: 0.45; }
+.quick-jump-icon { font-size: 0.86rem; line-height: 1; }
+.quick-jump-label { font-size: 0.68rem; white-space: nowrap; }
+
 @media (max-width: 1120px) {
   /* 9 个导航项在 1120px 以下单行放不下：换行到第二行横向滚动，任何宽度都能到达全部锚点，
      且不隐藏导航、不把整页撑出横向滚动条。 */
@@ -423,4 +459,14 @@ body.doc-open { overflow: hidden; }
   .doc-toolbar { flex-wrap: wrap; padding: 12px 14px; }
   .doc-body { padding: 18px 16px 40px; }
   .gb-board, .gb-form { padding: 16px; }
+  .quick-jump { right: 10px; bottom: 12px; gap: 5px; }
+  .quick-jump-btn { min-width: 34px; height: 34px; padding: 0 8px; }
+  .quick-jump-label { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .quick-jump-btn { transition: none; }
+}
+@media print {
+  .quick-jump { display: none; }
 }

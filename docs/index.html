@@ -8,7 +8,7 @@
   <meta property="og:title" content="SCALE Engine — Field Manual" />
   <meta property="og:description" content="Executable AI agent governance: workflow gates, evidence, skill/tool orchestration and traceable artifacts." />
   <link rel="icon" type="image/svg+xml" href="./assets/scale-engine-icon.svg" />
-  <link rel="stylesheet" href="./site.css?v=20261218a" />
+  <link rel="stylesheet" href="./site.css?v=20261218b" />
   <script>
     /* 首帧前套用已保存的主题与语言，避免闪烁。 */
     try {
@@ -420,7 +420,19 @@
     </div>
   </footer>
 
+  <!-- 快速上到顶 / 快速下到底：固定悬浮，键盘可达，尊重减动效偏好 -->
+  <nav id="quickJump" class="quick-jump" aria-label="Quick jump" data-i18n-aria-label="jumpNav">
+    <button id="jumpTop" type="button" class="quick-jump-btn" title="Back to top" aria-label="Back to top" data-i18n-title="jumpTopAria" data-i18n-aria-label="jumpTopAria">
+      <span class="quick-jump-icon mono" aria-hidden="true">↑</span>
+      <span class="quick-jump-label" data-i18n="jumpTop">Top</span>
+    </button>
+    <button id="jumpBottom" type="button" class="quick-jump-btn" title="Jump to bottom" aria-label="Jump to bottom" data-i18n-title="jumpBottomAria" data-i18n-aria-label="jumpBottomAria">
+      <span class="quick-jump-icon mono" aria-hidden="true">↓</span>
+      <span class="quick-jump-label" data-i18n="jumpBottom">Bottom</span>
+    </button>
+  </nav>
+
   <script src="./releases.js?v=20261215a"></script>
-  <script src="./site.js?v=20261215d"></script>
+  <script src="./site.js?v=20261218b"></script>
 </body>
 </html>
