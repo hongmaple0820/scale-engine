@@ -1,6 +1,6 @@
 import { defineCommand } from 'citty'
 import { existsSync, mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { InstinctExtractor } from '../cortex/InstinctExtractor.js'
 import { InstinctStore, proposeShieldPromotion } from '../cortex/InstinctStore.js'
 import { proposeSkillPromotion, writeSkillPromotionBundle } from '../cortex/SkillPromoter.js'
@@ -10,6 +10,11 @@ import { GovernanceMetricsCalculator } from '../cortex/GovernanceMetrics.js'
 import { candidateReviewSummary, formatRejectedCandidate, reviewInstinctCandidates, selectReviewedInstinctCandidates } from '../cortex/InstinctCandidateReview.js'
 import { cortexApplyCommand } from './cortexApplyCommand.js'
 import { cortexApproveCommand, cortexRejectCommand } from './cortexCandidateCommands.js'
+import {
+  formatMemloomSyncReport,
+  syncMemloomCortex,
+  type MemloomSyncDirection,
+} from '../cortex/MemloomBridge.js'
 // ---------------------------------------------------------------------------
 // scale cortex extract
 // ---------------------------------------------------------------------------
@@ -623,6 +628,68 @@ export const cortexPromoteCommand = defineCommand({
   },
 })
 
+// ---------------------------------------------------------------------------
+// scale cortex memloom-sync
+// ---------------------------------------------------------------------------
+
+const VALID_MEMLOOM_DIRECTIONS = new Set<MemloomSyncDirection>(['export', 'import', 'both'])
+
+export const cortexMemloomSyncCommand = defineCommand({
+  meta: {
+    name: 'memloom-sync',
+    description: 'Synchronize Cortex instincts with Memloom anti-rot memory records',
+  },
+  args: {
+    dir: { type: 'string', default: process.cwd(), description: 'Project directory' },
+    direction: { type: 'string', default: 'both', description: 'Sync direction: export, import, or both' },
+    'memloom-dir': { type: 'string', description: 'Optional override for Memloom memory directory' },
+    'min-confidence': { type: 'string', default: '0.7', description: 'Minimum confidence threshold (0-1)' },
+    'promote-skills': { type: 'boolean', default: false, description: 'Promote qualifying imported instincts into SKILL.md bundles' },
+    'skill-out-dir': { type: 'string', description: 'Optional output directory for promoted skill bundles' },
+    'dry-run': { type: 'boolean', default: false, description: 'Preview sync without writing files' },
+    json: { type: 'boolean', default: false, description: 'Output structured JSON report' },
+  },
+  run({ args }) {
+    const projectDir = resolve(String(args.dir ?? process.cwd()))
+    const rawDirection = String(args.direction ?? 'both').trim().toLowerCase()
+    if (!VALID_MEMLOOM_DIRECTIONS.has(rawDirection as MemloomSyncDirection)) {
+      const message = `Invalid --direction "${rawDirection}". Expected export, import, or both.`
+      if (args.json) {
+        console.log(JSON.stringify({ ok: false, error: message }, null, 2))
+      } else {
+        console.error(message)
+      }
+      process.exitCode = 1
+      return
+    }
+    const direction = rawDirection as MemloomSyncDirection
+    const parsedConf = parseFloat(String(args['min-confidence'] ?? '0.7'))
+    const minConfidence = Number.isFinite(parsedConf) ? Math.max(0, Math.min(1, parsedConf)) : 0.7
+    const memloomDirArg = typeof args['memloom-dir'] === 'string' && args['memloom-dir'].trim()
+      ? resolve(projectDir, args['memloom-dir'].trim())
+      : undefined
+    const skillOutDirArg = typeof args['skill-out-dir'] === 'string' && args['skill-out-dir'].trim()
+      ? resolve(projectDir, args['skill-out-dir'].trim())
+      : undefined
+
+    const report = syncMemloomCortex({
+      projectDir,
+      direction,
+      memloomDir: memloomDirArg,
+      minConfidence,
+      promoteSkills: args['promote-skills'] === true,
+      skillOutDir: skillOutDirArg,
+      dryRun: args['dry-run'] === true,
+    })
+
+    if (args.json) {
+      console.log(JSON.stringify(report, null, 2))
+      return
+    }
+    console.log(formatMemloomSyncReport(report))
+  },
+})
+
 export const cortexCommand = defineCommand({
   meta: {
     name: 'cortex',
@@ -634,6 +701,7 @@ export const cortexCommand = defineCommand({
     metrics: cortexMetricsCommand,
     evolve: cortexEvolveCommand,
     promote: cortexPromoteCommand,
+    'memloom-sync': cortexMemloomSyncCommand,
     approve: cortexApproveCommand,
     reject: cortexRejectCommand,
     verify: cortexVerifyCommand,

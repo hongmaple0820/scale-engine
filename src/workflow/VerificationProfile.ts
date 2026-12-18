@@ -33,6 +33,9 @@ export interface VerificationPolicy {
   ecosystemReadinessGate?: VerificationEcosystemReadinessGateMode
   ecosystemReadinessPacks?: string[]
   ecosystemReadinessSkillScope?: VerificationEcosystemReadinessSkillScope
+  orchContractGate?: VerificationEngineeringStandardsGateMode
+  e2eAciGate?: VerificationEngineeringStandardsGateMode
+  skillsLockGate?: VerificationEngineeringStandardsGateMode
 }
 
 export interface VerificationMatrix {
@@ -78,6 +81,9 @@ export const DEFAULT_VERIFICATION_POLICY: VerificationPolicy = {
   ecosystemReadinessGate: 'warn',
   ecosystemReadinessPacks: ['full'],
   ecosystemReadinessSkillScope: 'required',
+  orchContractGate: 'warn',
+  e2eAciGate: 'warn',
+  skillsLockGate: 'warn',
 }
 
 export function loadVerificationMatrix(
@@ -201,6 +207,9 @@ export function resolveVerificationPolicy(matrix: VerificationMatrix | null | un
     ecosystemReadinessGate: normalizeEngineeringStandardsGate(policy.ecosystemReadinessGate) ?? DEFAULT_VERIFICATION_POLICY.ecosystemReadinessGate,
     ecosystemReadinessPacks: normalizeEcosystemReadinessPacks(policy.ecosystemReadinessPacks),
     ecosystemReadinessSkillScope: normalizeEcosystemReadinessSkillScope(policy.ecosystemReadinessSkillScope) ?? DEFAULT_VERIFICATION_POLICY.ecosystemReadinessSkillScope,
+    orchContractGate: normalizeEngineeringStandardsGate(policy.orchContractGate) ?? DEFAULT_VERIFICATION_POLICY.orchContractGate,
+    e2eAciGate: normalizeEngineeringStandardsGate(policy.e2eAciGate) ?? DEFAULT_VERIFICATION_POLICY.e2eAciGate,
+    skillsLockGate: normalizeEngineeringStandardsGate(policy.skillsLockGate) ?? DEFAULT_VERIFICATION_POLICY.skillsLockGate,
   }
 }
 

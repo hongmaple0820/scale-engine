@@ -18,6 +18,7 @@ import { inspectRequiredWorkflowSkills } from '../skills/SkillDoctor.js'
 import { WorkflowEngine } from '../workflow/WorkflowEngine.js'
 import { WorkflowArtifactWriter } from '../workflow/WorkflowArtifactWriter.js'
 import { resolveVerificationTargets, type VerificationArtifactGateMode, type VerificationEngineeringStandardsGateMode, type VerificationPolicy } from '../workflow/VerificationProfile.js'
+import { evaluateNextGenVerifyGates, formatNextGenVerifyGateSummary } from '../workflow/NextGenVerifyGates.js'
 import { EvidenceStore } from '../workflow/EvidenceStore.js'
 import { ReviewStore, type ReviewFinding, type ReviewRecord, type ReviewMode, type ContextIsolationProof } from '../workflow/ReviewStore.js'
 import { JudgePromptStore, LlmJudge } from '../review/LlmJudge.js'
@@ -1274,6 +1275,9 @@ export const phaseVerify = defineCommand({
     profile: { type: 'string', description: 'Verification profile from .scale/verification.json' },
     service: { type: 'string', description: 'Service name from .scale/verification.json' },
     'artifact-gate': { type: 'string', description: 'Task artifact policy override: off, warn, or block' },
+    'orch-gate': { type: 'string', description: 'Orchestrator governance contract gate override: off, warn, or block' },
+    'e2e-gate': { type: 'string', description: 'E2E/ACI test hygiene gate override: off, warn, or block' },
+    'skills-lock-gate': { type: 'string', description: 'Skills lockfile verification gate override: off, warn, or block' },
     'require-artifacts': { type: 'boolean', default: false, description: 'Fail verification when required M/L/CRITICAL artifacts are incomplete' },
     'require-installed-skills': { type: 'boolean', default: false, description: 'Fail verification when required workflow skills are not installed locally' },
     'tool-gate': { type: 'string', description: 'Tool evidence policy override: off, advisory, evidence-required, or block' },
@@ -1501,6 +1505,16 @@ export const phaseVerify = defineCommand({
       evaluateConstraints(spec?.payload.constraints, spec?.payload.verificationSurface, boundaryEnforced)
     const boundaryBlocked = boundaryEnforced &&
       countBoundaryBlockers(boundaryEnforcement, constraintCoverage) > 0
+    const nextGenGates = evaluateNextGenVerifyGates({
+      projectDir: PROJECT_DIR,
+      scaleDir: SCALE_DIR,
+      policy: resolvedVerification.policy,
+      cliModes: {
+        orchContract: args['orch-gate'],
+        e2eAci: args['e2e-gate'],
+        skillsLock: args['skills-lock-gate'],
+      },
+    })
 
     // Attempt FSM transition to COMPLETED
     // Guards: build_passed, lint_passed, tests_passed, open workflow tasks, and optional artifact policy.
@@ -1515,6 +1529,7 @@ export const phaseVerify = defineCommand({
       !(skillGate?.blocked ?? false) &&
       !skillInstallationBlocked &&
       !engineeringStandards.blocked &&
+      !nextGenGates.blocked &&
       !(toolEvidenceGate?.blocked ?? false) &&
       !boundaryBlocked &&
       !workflowOpenTasksBlocked
@@ -1548,6 +1563,8 @@ export const phaseVerify = defineCommand({
       console.log('\n   Skill installation gate blocked completion - required workflow skills are missing')
     } else if (!args.json && engineeringStandards.blocked) {
       console.log('\n   Engineering standards gate blocked completion - fix blocking standards findings')
+    } else if (!args.json && nextGenGates.blocked) {
+      console.log('\n   Next-gen verify gates blocked completion - fix blocking contract/E2E/skills-lock findings')
     } else if (!args.json && toolEvidenceGate?.blocked) {
       console.log('\n   Tool evidence gate blocked completion - required tools need passed execution evidence')
     } else if (!args.json && boundaryBlocked) {
@@ -1610,7 +1627,7 @@ export const phaseVerify = defineCommand({
     }
     await store.update(args['task-id'], { payload: finalPayload })
     const metricGateStatus =
-      (finalArtifactGate.blocked || finalSkillGate?.blocked || skillInstallationBlocked || engineeringStandards.blocked || finalToolEvidenceGate?.blocked || boundaryBlocked || workflowOpenTasksBlocked)
+      (finalArtifactGate.blocked || finalSkillGate?.blocked || skillInstallationBlocked || engineeringStandards.blocked || nextGenGates.blocked || finalToolEvidenceGate?.blocked || boundaryBlocked || workflowOpenTasksBlocked)
       ? 'blocked'
       : undefined
     const metricRecord = await recordVerificationMetric({
@@ -1678,6 +1695,7 @@ export const phaseVerify = defineCommand({
       artifactCheck,
       artifactGate: finalArtifactGate,
       engineeringStandards,
+      nextGenGates,
       skillGate: finalSkillGate,
       toolEvidenceGate: finalToolEvidenceGate,
       workflowOpenTasks: {
@@ -1721,6 +1739,7 @@ export const phaseVerify = defineCommand({
       if (engineeringStandards.blocked) {
         console.log(`   Engineering standards blockers: ${engineeringStandards.findings.filter(finding => finding.severity === 'fail').length}`)
       }
+      console.log(`   ${formatNextGenVerifyGateSummary(nextGenGates).replace(/\n/g, '\n   ')}`)
       if (finalToolEvidenceGate?.blocked) {
         console.log(`   Tool evidence gaps: ${finalToolEvidenceGate.missing.length} missing, ${finalToolEvidenceGate.failed.length} failed, ${finalToolEvidenceGate.skipped.length} skipped`)
       }

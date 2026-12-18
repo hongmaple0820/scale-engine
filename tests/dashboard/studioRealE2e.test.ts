@@ -5,7 +5,7 @@ import { createServer as createNetServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { DashboardServer } from '../../src/dashboard/DashboardServer.js'
 
 const nodeRequire = createRequire(import.meta.url)
@@ -155,6 +155,37 @@ async function assertCleanLayout(page: import('playwright').Page): Promise<void>
   expect(audit.brokenImgs).toEqual([])
   expect(audit.overflowX).toBe(false)
   expect(audit.emptyText).toBe(false)
+}
+
+function isStudioActionResponse(res: import('playwright').Response, action: string): boolean {
+  if (!res.url().includes('/api/app/action') || res.request().method() !== 'POST' || !res.ok()) {
+    return false
+  }
+  try {
+    const body = res.request().postDataJSON() as { action?: unknown } | null
+    return body?.action === action
+  } catch {
+    return false
+  }
+}
+
+async function waitForStudioActions(
+  page: import('playwright').Page,
+  actions: string[],
+  trigger: () => Promise<void>,
+): Promise<void> {
+  await Promise.all([
+    ...actions.map(action => page.waitForResponse(res => isStudioActionResponse(res, action))),
+    trigger(),
+  ])
+}
+
+async function waitForStudioAction(
+  page: import('playwright').Page,
+  action: string,
+  trigger: () => Promise<void>,
+): Promise<void> {
+  await waitForStudioActions(page, [action], trigger)
 }
 
 interface McpRpcResponse {
@@ -316,9 +347,11 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
       await page.getByTestId('doc-create-btn').click()
       await page.getByTestId('doc-new-path-input').fill('docs/e2e-created.md')
       await page.getByTestId('doc-editor-textarea').fill('# Created By E2E\n\nPersisted.')
-      await page.getByTestId('doc-save-btn').click()
-      await page.waitForTimeout(300)
-      expect(existsSync(join(fixture.projectDir, 'docs', 'e2e-created.md'))).toBe(true)
+      await waitForStudioAction(page, 'save_document', () => page.getByTestId('doc-save-btn').click())
+      await page.getByTestId('doc-new-path-input').waitFor({ state: 'hidden' })
+      await vi.waitFor(() => {
+        expect(existsSync(join(fixture.projectDir, 'docs', 'e2e-created.md'))).toBe(true)
+      }, { timeout: 5000 })
 
       await page.getByTestId('explorer-view-toggle').getByText('媒体资产画廊').click()
       await page.getByTestId('asset-gallery-grid').waitFor({ state: 'visible' })
@@ -334,24 +367,34 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
 
       // 5. Creative Center: Canvas create/rename/save/delete on real disk
       await page.goto(`${baseUrl}/#canvas`, { waitUntil: 'networkidle' })
-      await page.getByTestId('canvas-new-btn').click()
-      await page.waitForTimeout(250)
+      await waitForStudioAction(page, 'save_canvas', () => page.getByTestId('canvas-new-btn').click())
+      await page.getByTestId('canvas-delete-btn').waitFor({ state: 'visible' })
+      await page.waitForFunction(() => {
+        const input = document.querySelector('[data-testid="canvas-title-input"]') as HTMLInputElement | null
+        return Boolean(input?.value.includes('新创作画布'))
+      })
       await page.getByTestId('canvas-title-input').fill('真实E2E画布')
-      await page.getByTestId('canvas-rename-btn').click()
-      await page.waitForTimeout(250)
-      await page.getByTestId('canvas-save-btn').click()
-      await page.waitForTimeout(250)
-      const canvasFiles = readdirSync(join(fixture.projectDir, '.scale', 'content', 'canvas')).filter(f => f.endsWith('.json'))
-      expect(canvasFiles.length).toBeGreaterThanOrEqual(2)
-      await page.getByTestId('canvas-delete-btn').click()
-      await page.waitForTimeout(250)
+      await waitForStudioAction(page, 'rename_canvas', () => page.getByTestId('canvas-rename-btn').click())
+      await page.waitForFunction(() => {
+        const sel = document.querySelector('[data-testid="canvas-selector"]') as HTMLSelectElement | null
+        return Boolean(sel?.selectedOptions[0]?.textContent?.includes('真实E2E画布'))
+      })
+      await waitForStudioAction(page, 'save_canvas', () => page.getByTestId('canvas-save-btn').click())
+      await vi.waitFor(() => {
+        const canvasFiles = readdirSync(join(fixture.projectDir, '.scale', 'content', 'canvas')).filter(f => f.endsWith('.json'))
+        expect(canvasFiles.length).toBeGreaterThanOrEqual(2)
+      }, { timeout: 5000 })
+      await waitForStudioActions(page, ['delete_canvas', 'load_canvas'], () => page.getByTestId('canvas-delete-btn').click())
+      await page.getByTestId('canvas-delete-btn').waitFor({ state: 'hidden' })
 
       // 6. Creative Center: Pose preset save, PNG save, send to ComfyUI
       await page.goto(`${baseUrl}/#pose`, { waitUntil: 'networkidle' })
       await page.getByTestId('pose-custom-name-input').fill('E2E回眸')
-      await page.getByTestId('pose-save-custom-btn').click()
-      await page.waitForTimeout(250)
-      expect(existsSync(join(fixture.projectDir, '.scale', 'content', 'poses', 'presets.json'))).toBe(true)
+      await waitForStudioAction(page, 'save_pose_preset', () => page.getByTestId('pose-save-custom-btn').click())
+      await page.getByRole('button', { name: /E2E回眸/ }).waitFor({ state: 'visible' })
+      await vi.waitFor(() => {
+        expect(existsSync(join(fixture.projectDir, '.scale', 'content', 'poses', 'presets.json'))).toBe(true)
+      }, { timeout: 5000 })
       await page.getByTestId('pose-send-comfy-btn').click()
       await page.getByTestId('comfyui-studio-view').waitFor({ state: 'visible' })
       const poseFiles = readdirSync(join(fixture.projectDir, '.scale', 'media', 'poses')).filter(f => f.endsWith('.png'))
@@ -361,8 +404,8 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
       // 7. AI Image enhance, Video dual code-video, WeChat draft persistence, Audio
       await page.goto(`${baseUrl}/#image`, { waitUntil: 'networkidle' })
       await page.getByTestId('image-prompt-input').fill('极简科技工作室海报')
-      await page.getByTestId('image-enhance-btn').click()
-      await page.waitForTimeout(250)
+      await waitForStudioAction(page, 'enhance_content_prompt', () => page.getByTestId('image-enhance-btn').click())
+      await page.getByText('已 AI 润色提示词').waitFor({ state: 'visible' })
       await assertCleanLayout(page)
 
       await page.goto(`${baseUrl}/#video`, { waitUntil: 'networkidle' })
@@ -373,17 +416,18 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
       await page.goto(`${baseUrl}/#content`, { waitUntil: 'networkidle' })
       await page.getByTestId('wechat-draft-path').fill('e2e-article.md')
       await page.getByTestId('wechat-draft-textarea').fill('# E2E 公众号测试\n\n正文内容')
-      await page.getByTestId('wechat-save-draft-btn').click()
-      await page.waitForTimeout(250)
-      expect(existsSync(join(fixture.projectDir, '.scale', 'content', 'wechat', 'e2e-article.md'))).toBe(true)
+      await waitForStudioAction(page, 'save_wechat_draft', () => page.getByTestId('wechat-save-draft-btn').click())
+      await vi.waitFor(() => {
+        expect(existsSync(join(fixture.projectDir, '.scale', 'content', 'wechat', 'e2e-article.md'))).toBe(true)
+      }, { timeout: 5000 })
 
       await page.goto(`${baseUrl}/#audio`, { waitUntil: 'networkidle' })
       await assertCleanLayout(page)
 
       // 8. Settings Center: Providers, ComfyUI/WeChat settings, IM all 5 modals + in-app live confirm cancel + Outbox retry
       await page.goto(`${baseUrl}/#settings`, { waitUntil: 'networkidle' })
-      await page.getByTestId('settings-save-channel-btn').click()
-      await page.waitForTimeout(250)
+      await waitForStudioAction(page, 'save_content_channel', () => page.getByTestId('settings-save-channel-btn').click())
+      await page.getByText(/已加密保存/).waitFor({ state: 'visible' })
       for (const hash of ['#comfyui-settings', '#wechat-settings', '#sessions', '#governance', '#evolution', '#agents', '#workspace']) {
         await page.goto(`${baseUrl}/${hash}`, { waitUntil: 'networkidle' })
         await assertCleanLayout(page)
@@ -406,8 +450,8 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
         await page.locator(`[data-testid="im-onboarding-modal-${kind}"] .drawer-head button`).click()
       }
       await page.getByTestId('im-outbox-row').first().waitFor({ state: 'visible' })
-      await page.locator('[data-testid^="im-outbox-retry-"]').first().click()
-      await page.waitForTimeout(250)
+      await waitForStudioAction(page, 'retry_im_outbox', () => page.locator('[data-testid^="im-outbox-retry-"]').first().click())
+      await page.getByText('Outbox 已完成预演重试').waitFor({ state: 'visible' })
 
       expect(httpErrors).toEqual([])
       expect(pageErrors).toEqual([])

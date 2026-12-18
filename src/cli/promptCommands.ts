@@ -6,6 +6,15 @@ import { sharpenPrompt } from '../prompts/PromptSharpener.js'
 import { buildBroSummary } from '../prompts/CrossSessionBrief.js'
 import { createArenaPlan } from '../prompts/ArenaWorkflow.js'
 import { getDefaultPromptCatalog } from '../prompts/PromptCatalog.js'
+import {
+  comparePromptVariants,
+  evaluateDualLayerPrompt,
+  formatDualLayerEvalReport,
+  formatPromptCompareReport,
+  loadCandidateVariantFromFile,
+  loadDualLayerSpecFromFile,
+  loadSkillEvalSpecFromDir,
+} from '../prompts/DualLayerPromptEval.js'
 import { printJsonOrText, resolveRepoDir, splitCsv } from './cliUtils.js'
 
 export const promptCommand = defineCommand({
@@ -201,6 +210,52 @@ export const promptCommand = defineCommand({
         for (const item of items) {
           console.log(`${item.id} [${item.kind}/${item.phase}] - ${item.title}`)
         }
+      },
+    }),
+
+    eval: defineCommand({
+      meta: { name: 'eval', description: 'Run dual-layer trigger + behavioral prompt evaluation and optional A/B comparison' },
+      args: {
+        spec: { type: 'string', description: 'Path to DualLayerPromptSpec JSON file' },
+        'skill-dir': { type: 'string', description: 'Skill directory containing SKILL.md and evals/triggers.json' },
+        compare: { type: 'string', description: 'Candidate spec, SKILL.md, or prompt file for A/B comparison' },
+        'min-score': { type: 'string', default: '80', description: 'Minimum overallScore (0-100) to pass' },
+        json: { type: 'boolean', default: false, description: 'Print JSON output' },
+      },
+      run({ args }) {
+        const specArg = args.spec ? String(args.spec).trim() : ''
+        const skillDirArg = args['skill-dir'] ? String(args['skill-dir']).trim() : ''
+        if (!specArg && !skillDirArg) {
+          throw new Error('Provide either --spec <jsonPath> or --skill-dir <dir>.')
+        }
+
+        const minScore = Number(args['min-score'] ?? '80')
+        if (!Number.isFinite(minScore) || minScore < 0 || minScore > 100) {
+          throw new Error(`Invalid --min-score "${String(args['min-score'])}"; expected a number between 0 and 100.`)
+        }
+
+        const baselineSpec = skillDirArg
+          ? loadSkillEvalSpecFromDir(skillDirArg)
+          : loadDualLayerSpecFromFile(specArg)
+
+        const compareArg = args.compare ? String(args.compare).trim() : ''
+        if (compareArg) {
+          const candidate = loadCandidateVariantFromFile(compareArg)
+          const comparison = comparePromptVariants(baselineSpec, candidate, { minScore })
+          const ok = comparison.verdict !== 'reject' && comparison.candidate.passed
+          printJsonOrText(Boolean(args.json), comparison, () => {
+            console.log(formatPromptCompareReport(comparison))
+          })
+          process.exitCode = ok ? 0 : 1
+          return
+        }
+
+        const report = evaluateDualLayerPrompt(baselineSpec, { minScore })
+        const ok = report.passed
+        printJsonOrText(Boolean(args.json), report, () => {
+          console.log(formatDualLayerEvalReport(report))
+        })
+        process.exitCode = ok ? 0 : 1
       },
     }),
   },

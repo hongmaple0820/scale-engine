@@ -1338,7 +1338,9 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
 
     for (const hash of ['#overview', '#documents', '#agentos', '#monitoring', '#knowledge', '#prompts', '#content', '#standards', '#evolution', '#workspace']) {
       await page.evaluate((h) => { window.location.hash = h }, hash)
-      await page.waitForTimeout(40)
+      await page.waitForFunction((expected) => window.location.hash === expected, hash)
+      await page.locator('main.content').waitFor({ state: 'visible' })
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())))
     }
     expect(pageErrors).toEqual([])
   }, 60000)
