@@ -10,11 +10,11 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **1. ACI 代码搜索与定位** | SWE-agent (NeurIPS'24)、Agentless | 广度收敛 (`files_with_matches`/CodeGraph) → `quick_outline` 骨架 → `<=200` 行并行切片 → 带内联校验的批量编辑 | `agy-fast` (`batch_search` / `quick_outline` / `apply_edits`)、`agentic-workflow-and-swarm` | 探索轮次从 15+ 降至 2–3 轮；上下文消耗下降 70%+ |
 | **2. 跨 OS 电脑控制** | OSWorld (NeurIPS'24)、OmniParser、Agent S | L1 语义树（UIA/AX/DOM）→ L2 SoM ID 定位 → L3 DPI 锁定坐标兜底；绝不绕过人机校验 | `computer-use-and-e2e`（`references/perception-and-grounding.md`） | 告别跨屏与 DPI 缩放盲点偏移 |
-| **3. E2E 与视觉缓存卫生** | OSWorld Execution Eval、Agent S | 后置状态断言（DOM/HTTP/DB/文件）；禁 `waitForTimeout`；`>150k` tok 批量截图委派子 Agent 回传纯文本 | `scripts/e2e-aci-audit.mjs`、`computer-use-and-e2e` | 消除假阳性 E2E 与 3–7× TTFT 缓存雪崩 |
+| **3. E2E 与视觉缓存卫生** | OSWorld Execution Eval、Agent S | 后置状态断言（DOM/HTTP/DB/文件）；禁 `waitForTimeout`；`>150k` tok 批量截图委派子 Agent 回传纯文本 | `scale qa audit`、`scale qa evidence`、`computer-use-and-e2e` | 消除假阳性 E2E 与 3–7× TTFT 缓存雪崩 |
 | **4. UI 设计与窄屏纪律** | 工程手册风 + iOS 26 液态玻璃三层材质 | 单强调色防紫蓝霓虹；`390px` 导航禁 `display:none`；浅深×中英四组合回归；单层 `backdrop-filter` | `fe-design-discipline`（`scripts/fe-design-audit.mjs`）、`check-site-sync.mjs` | 零 AI 模板味，移动端零横向溢出 |
 | **5. 三层认知-程序化记忆** | CoALA、MemGPT、HippoRAG、A-MEM、Voyager | 情节日志 → Memloom `file#Symbol` 反腐烂语义图谱 → 高置信度本能晋升为可执行 Skill | `scale cortex extract` → `scale cortex promote --to-skill`（`SkillPromoter.ts`） | 经验不再停留在一次性总结文档，自动固化为可执行技能与负向门禁 |
 | **6. 编译型提示词工程** | DSPy MIPROv2、TextGrad、pstack 2.0 | `align → reframe → sharpen → /bro → arena` 五原语 + 触发边界/坏样本反例驱动修订 | `scale define`、`scale prompt optimize`、`evals/triggers.json` | 提示词可量化回归，零关键词堆砌 |
-| **7. 反 MAST 多 Agent 协作** | MAST (1,600 轨迹 14 类失效分类) | Lane 文件互斥表 + 结构化 Handoff 契约 + 作者/`@verifier` 读写分离独立审校 | `TEAM_ORCHESTRATION_PLAYBOOK.md`、`workflow-contract-audit.mjs` | 预防多写者覆写冲突与同上下文自审放行 |
+| **7. 反 MAST 多 Agent 协作** | MAST (1,600 轨迹 14 类失效分类) | Lane 文件互斥表 + 结构化 Handoff 契约 + 作者/`@verifier` 读写分离独立审校 | `scale orch audit`（`SwarmContractAudit.ts`）、`TEAM_ORCHESTRATION_PLAYBOOK.md` | 预防多写者覆写冲突与同上下文自审放行 |
 | **8. Skills 插件化治理** | 纠错倒金字塔 + 插件隔离分发 | `maple-skills` 插件隔离 500+ 扁平噪声；`.scale/skills.lock.json` SHA-256 锁定；包质量审计 | `scale skill audit`、`scale skill lock`、`scale doctor skills` | 消除宿主上下文截断，技能版本与哈希可复现 |
 
 ---
@@ -55,4 +55,13 @@ scale skill audit --dir . --check-lock
 
 # 4. 诊断全局技能目录是否超出 150 个导致宿主截断
 scale doctor skills
+
+# 5. 运行仓库治理与反 MAST 多 Agent 协作契约审计
+scale orch audit --dir . --json
+scale orch audit --dir . --contract "<swarm-contract.json>" --strict --json
+
+# 6. 运行 E2E ACI 脚本静态审计与脱敏失败证据包生成/校验
+scale qa audit --dir tests --json
+scale qa evidence --scaffold "<bundle-dir>" --target "http://localhost:3000" --step "login" --error "timeout" --json
+scale qa evidence --validate "<bundle-dir>" --json
 ```

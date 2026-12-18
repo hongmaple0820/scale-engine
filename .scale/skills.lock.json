@@ -1,0 +1,40 @@
+{
+  "schemaVersion": "1.0.0",
+  "skills": [
+    {
+      "id": "code-reviewer",
+      "name": "code-reviewer",
+      "version": "0.0.0",
+      "sha256": "2da5aad6f88cfea08e8301a478422f1f3fcea1c71d0d868760415c32b1694b15",
+      "source": "~/.agents/skills/code-reviewer"
+    },
+    {
+      "id": "impeccable",
+      "name": "impeccable",
+      "version": "4.7.1",
+      "sha256": "55f036d54eedfeabb890ba2c4db0d9295d6b46ae53e249f98e270f1c6794ea80",
+      "source": "~/.agents/skills/impeccable"
+    },
+    {
+      "id": "security-review",
+      "name": "security-review",
+      "version": "0.0.0",
+      "sha256": "8cd029a9bdd8fdf35425039d41e896e343bf75063c4540365e3773c1e3d4009d",
+      "source": "~/.agents/skills/security-review"
+    },
+    {
+      "id": "turix-cua",
+      "name": "turix-mac",
+      "version": "0.0.0",
+      "sha256": "71548a07888289915858b78af2d7098331951b4edcf149806ec768439e1f4a4b",
+      "source": "~/.agents/skills/turix-cua"
+    },
+    {
+      "id": "web-access",
+      "name": "web-access",
+      "version": "2.4.0",
+      "sha256": "49c54bbea0b1b6119f194a438f3f65cd11073708abf03007816551c3ea4ba275",
+      "source": "~/.agents/skills/web-access"
+    }
+  ]
+}

@@ -1,8 +1,23 @@
 import { defineCommand } from 'citty'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import type { UserFlow } from '../capabilities/BrowserQACapability.js'
 import { BrowserDaemon } from '../qa/BrowserDaemon.js'
+import { auditE2eAciDirectory, formatE2eAciReport } from '../qa/E2eAciAudit.js'
+import {
+  createFailureEvidenceBundle,
+  validateFailureEvidenceBundle,
+  type FailureEvidencePlatform,
+} from '../qa/FailureEvidenceBundle.js'
 import { logger } from '../core/logger.js'
+
+function isBoolFlag(value: unknown): boolean {
+  return value === true || value === 'true' || value === '1'
+}
+
+function writeLine(text: string): void {
+  process.stdout.write(`${text}\n`)
+}
 
 async function loadQAEngine() {
   const { BrowserQACapability } = await import('../capabilities/BrowserQACapability.js')
@@ -24,19 +39,18 @@ export const qaE2eCommand = defineCommand({
     const flowPath = (args.flow as string) ?? join(flowDir, 'default.json')
 
     const engine = await loadQAEngine()
-    let flow: any
+    let flow: UserFlow
 
     if (existsSync(flowPath)) {
-      flow = JSON.parse(readFileSync(flowPath, 'utf-8'))
+      flow = JSON.parse(readFileSync(flowPath, 'utf-8')) as UserFlow
     } else {
       // Generate a default quick-smoke flow
       flow = {
         name: 'Quick Smoke',
-        baseUrl,
         steps: [
-          { type: 'navigate', url: baseUrl },
-          { type: 'wait', selector: 'body' },
-          { type: 'screenshot', fullPage: false },
+          { action: 'navigate', value: baseUrl },
+          { action: 'wait', target: 'body' },
+          { action: 'screenshot' },
         ],
       }
       if (!existsSync(flowDir)) mkdirSync(flowDir, { recursive: true })
@@ -44,7 +58,7 @@ export const qaE2eCommand = defineCommand({
 
     // Try Playwright direct mode first
     const report = await engine.runWithPlaywright(flow)
-    console.log(JSON.stringify(report, null, 2))
+    writeLine(JSON.stringify(report, null, 2))
     logger.info({ passed: report.passed, steps: report.steps?.length ?? 0 }, 'QA E2E complete')
   },
 })
@@ -61,7 +75,7 @@ export const qaDaemonCommand = defineCommand({
     switch (action) {
       case 'start': {
         const r = await daemon.start()
-        console.log(`Daemon started (PID ${r.pid})`)
+        writeLine(`Daemon started (PID ${r.pid})`)
         // Keep alive
         process.on('SIGINT', () => { void daemon.stop(); process.exit(0) })
         process.on('SIGTERM', () => { void daemon.stop(); process.exit(0) })
@@ -69,21 +83,123 @@ export const qaDaemonCommand = defineCommand({
       }
       case 'stop': {
         await daemon.stop()
-        console.log('Daemon stopped')
+        writeLine('Daemon stopped')
         break
       }
       case 'status': {
         const s = daemon.status()
-        console.log(s.running ? `Running (PID ${s.pid})` : 'Not running')
+        writeLine(s.running ? `Running (PID ${s.pid})` : 'Not running')
         break
       }
       default:
-        console.log('Usage: scale qa daemon <start|stop|status>')
+        writeLine('Usage: scale qa daemon <start|stop|status>')
     }
   },
 })
 
+export const qaAuditCommand = defineCommand({
+  meta: { name: 'audit', description: 'Audit E2E, Playwright, and CUA scripts against ACI quality gates' },
+  args: {
+    dir: { type: 'string', default: process.cwd(), description: 'Directory to audit (default: cwd)' },
+    strict: { type: 'boolean', default: false, description: 'Fail on warnings as well as errors' },
+    'allow-empty': { type: 'boolean', default: false, description: 'Pass when no E2E/ACI scripts are found' },
+    json: { type: 'boolean', default: false, description: 'Output machine-readable JSON' },
+  },
+  run({ args }) {
+    const targetDir = resolve(String(args.dir ?? process.cwd()))
+    const strict = isBoolFlag(args.strict)
+    const allowEmpty = isBoolFlag(args['allow-empty'])
+    const jsonMode = isBoolFlag(args.json)
+
+    const report = auditE2eAciDirectory(targetDir, { strict, allowEmpty })
+    if (jsonMode) {
+      writeLine(JSON.stringify(report, null, 2))
+    } else {
+      writeLine(formatE2eAciReport(report))
+    }
+    process.exitCode = report.ok ? 0 : 1
+  },
+})
+
+const VALID_PLATFORMS = new Set<FailureEvidencePlatform>(['browser', 'win32', 'darwin', 'linux'])
+
+export const qaEvidenceCommand = defineCommand({
+  meta: { name: 'evidence', description: 'Scaffold or validate a QA failure evidence bundle' },
+  args: {
+    validate: { type: 'string', description: 'Validate an existing failure evidence bundle directory' },
+    scaffold: { type: 'string', description: 'Scaffold a new failure evidence bundle directory' },
+    target: { type: 'string', default: 'http://localhost:3000', description: 'Target URL or app identifier (for --scaffold)' },
+    step: { type: 'string', default: 'unknown-step', description: 'Failed step name (for --scaffold)' },
+    error: { type: 'string', default: 'QA check failed', description: 'Failure error message (for --scaffold)' },
+    platform: { type: 'string', default: 'browser', description: 'Platform: browser|win32|darwin|linux (for --scaffold)' },
+    json: { type: 'boolean', default: false, description: 'Output machine-readable JSON' },
+  },
+  run({ args }) {
+    const jsonMode = isBoolFlag(args.json)
+    const validateDir = typeof args.validate === 'string' && args.validate.trim().length > 0
+      ? args.validate.trim()
+      : undefined
+    const scaffoldDir = typeof args.scaffold === 'string' && args.scaffold.trim().length > 0
+      ? args.scaffold.trim()
+      : undefined
+
+    if (validateDir && scaffoldDir) {
+      const msg = 'Specify either --validate <bundleDir> or --scaffold <outputDir>, not both.'
+      writeLine(jsonMode ? JSON.stringify({ ok: false, error: msg }, null, 2) : msg)
+      process.exitCode = 1
+      return
+    }
+
+    if (validateDir) {
+      const result = validateFailureEvidenceBundle(validateDir)
+      if (jsonMode) {
+        writeLine(JSON.stringify(result, null, 2))
+      } else {
+        writeLine(`Evidence Bundle Validation: ${result.ok ? 'PASS' : 'FAIL'} (${result.bundleDir})`)
+        for (const err of result.errors) writeLine(`  [ERROR] ${err}`)
+        for (const warn of result.warnings) writeLine(`  [WARN] ${warn}`)
+      }
+      process.exitCode = result.ok ? 0 : 1
+      return
+    }
+
+    if (scaffoldDir) {
+      const rawPlatform = String(args.platform ?? 'browser').trim()
+      if (!VALID_PLATFORMS.has(rawPlatform as FailureEvidencePlatform)) {
+        const msg = `Invalid --platform "${rawPlatform}". Expected one of: browser, win32, darwin, linux.`
+        writeLine(jsonMode ? JSON.stringify({ ok: false, error: msg }, null, 2) : msg)
+        process.exitCode = 1
+        return
+      }
+      const bundle = createFailureEvidenceBundle(scaffoldDir, {
+        target: String(args.target ?? 'http://localhost:3000'),
+        failedStep: String(args.step ?? 'unknown-step'),
+        error: String(args.error ?? 'QA check failed'),
+        platform: rawPlatform as FailureEvidencePlatform,
+      })
+      const payload = { ok: true, ...bundle }
+      if (jsonMode) {
+        writeLine(JSON.stringify(payload, null, 2))
+      } else {
+        writeLine(`Evidence bundle scaffolded at ${bundle.bundleDir}`)
+        writeLine(`Manifest: ${bundle.manifestPath}`)
+      }
+      process.exitCode = 0
+      return
+    }
+
+    const usage = 'Usage: scale qa evidence --validate <bundleDir> | --scaffold <outputDir> [--target <url>] [--step <name>] [--error <msg>] [--platform <browser|win32|darwin|linux>] [--json]'
+    writeLine(jsonMode ? JSON.stringify({ ok: false, error: usage }, null, 2) : usage)
+    process.exitCode = 1
+  },
+})
+
 export const qaCommand = defineCommand({
-  meta: { name: 'qa', description: 'Browser QA — E2E, visual regression, daemon management' },
-  subCommands: { e2e: qaE2eCommand, daemon: qaDaemonCommand },
+  meta: { name: 'qa', description: 'Browser QA — E2E, visual regression, daemon management, ACI audit & evidence' },
+  subCommands: {
+    e2e: qaE2eCommand,
+    daemon: qaDaemonCommand,
+    audit: qaAuditCommand,
+    evidence: qaEvidenceCommand,
+  },
 })

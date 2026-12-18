@@ -1,7 +1,16 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { defineCommand } from 'citty'
 import { OrchestratorDaemon } from '../orchestrator/OrchestratorDaemon.js'
 import { PolicyLoader } from '../orchestrator/PolicyLoader.js'
 import { runStableHashPrecheck } from '../orchestrator/StableHashPrecheck.js'
+import {
+  auditRepoGovernanceContract,
+  auditSwarmContract,
+  formatSwarmContractReport,
+  type CombinedOrchAuditReport,
+  type SwarmContractSpec,
+} from '../orchestrator/SwarmContractAudit.js'
 import { logger } from '../core/logger.js'
 
 // ---------------------------------------------------------------------------
@@ -167,6 +176,104 @@ export const orchPrecheckCommand = defineCommand({
 })
 
 // ---------------------------------------------------------------------------
+// scale orch audit
+// ---------------------------------------------------------------------------
+
+export const orchAuditCommand = defineCommand({
+  meta: {
+    name: 'audit',
+    description: 'Audit repository governance and Anti-MAST multi-agent swarm contracts',
+  },
+  args: {
+    dir: { type: 'string', default: process.cwd(), description: 'Project directory' },
+    contract: { type: 'string', description: 'Optional path to swarm contract JSON file' },
+    'max-tokens': { type: 'string', default: '1500', description: 'Max always-on token budget' },
+    strict: { type: 'boolean', default: false, description: 'Treat warnings as errors' },
+    json: { type: 'boolean', default: false, description: 'Output JSON report' },
+  },
+  async run({ args }) {
+    const projectDir = resolve(String(args.dir ?? process.cwd()))
+    const parsedMaxTokens = Number.parseInt(String(args['max-tokens'] ?? '1500'), 10)
+    const maxTokens = Number.isFinite(parsedMaxTokens) && parsedMaxTokens > 0 ? parsedMaxTokens : 1500
+    const strict = Boolean(args.strict)
+
+    const repoReport = auditRepoGovernanceContract(projectDir, { maxTokens, strict })
+    const contractArg = typeof args.contract === 'string' && args.contract.trim().length > 0
+      ? args.contract.trim()
+      : undefined
+
+    if (!contractArg) {
+      if (args.json) {
+        console.log(JSON.stringify(repoReport, null, 2))
+      } else {
+        console.log(formatSwarmContractReport(repoReport))
+      }
+      process.exitCode = repoReport.ok ? 0 : 1
+      return
+    }
+
+    const contractPath = resolve(projectDir, contractArg)
+    let swarmReport
+    if (!existsSync(contractPath)) {
+      swarmReport = {
+        ok: false,
+        strict,
+        laneCount: 0,
+        handoffCount: 0,
+        findings: [
+          {
+            ruleId: 'contract-file-readable',
+            severity: 'error' as const,
+            file: contractPath,
+            message: `Swarm contract file not found: ${contractPath}`,
+          },
+        ],
+        errors: 1,
+        warnings: 0,
+      }
+    } else {
+      try {
+        const parsed = JSON.parse(readFileSync(contractPath, 'utf-8')) as SwarmContractSpec
+        swarmReport = auditSwarmContract(parsed, { strict })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        swarmReport = {
+          ok: false,
+          strict,
+          laneCount: 0,
+          handoffCount: 0,
+          findings: [
+            {
+              ruleId: 'contract-file-readable',
+              severity: 'error' as const,
+              file: contractPath,
+              message: `Invalid swarm contract JSON: ${message}`,
+            },
+          ],
+          errors: 1,
+          warnings: 0,
+        }
+      }
+    }
+
+    const combined: CombinedOrchAuditReport = {
+      ok: repoReport.ok && swarmReport.ok,
+      projectDir,
+      strict,
+      repo: repoReport,
+      swarm: swarmReport,
+    }
+
+    if (args.json) {
+      console.log(JSON.stringify(combined, null, 2))
+    } else {
+      console.log(formatSwarmContractReport(combined))
+    }
+    process.exitCode = combined.ok ? 0 : 1
+  },
+})
+
+// ---------------------------------------------------------------------------
 // scale orch (parent)
 // ---------------------------------------------------------------------------
 
@@ -181,5 +288,6 @@ export const orchCommand = defineCommand({
     status: orchStatusCommand,
     log: orchLogCommand,
     precheck: orchPrecheckCommand,
+    audit: orchAuditCommand,
   },
 })
