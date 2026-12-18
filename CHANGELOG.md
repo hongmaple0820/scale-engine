@@ -184,6 +184,19 @@
 - 相关发现（未处理，建议另开任务）：`src/shield/PolicyCompiler.ts patchClaudeSettings` 也向
   `.claude/settings.json` 写平铺 `{type, command}` hook 条目，Shield 子系统有独立测试面，本次不动。
 
+## 0.61.0 - 2026-12-18
+
+### 新增
+
+- **下一代工作流门禁与验证并网**：新增 `scale orch audit`（`src/orchestrator/SwarmContractAudit.ts` 反 MAST 协作契约与常驻规则预算门禁）、`scale qa audit` / `scale qa evidence`（`E2eAciAudit.ts` / `FailureEvidenceBundle.ts` 实现 OSWorld/ACI E2E 反模式静态审计与脱敏失败取证包）、`scale skill audit --package-dir` / `scale skill lock`（`.scale/skills.lock.json` 确定性 SHA-256 哈希锁与 `>150` 扁平目录过载预警），并通过 `src/workflow/NextGenVerifyGates.ts` 与 `VerificationProfile` 统一接入 `scale verify`（`--orch-gate` / `--e2e-gate` / `--skills-lock-gate`）。
+- **三层记忆-进化与编译型提示词闭环**：新增 `scale cortex promote --to-skill`（`src/cortex/SkillPromoter.ts` 自动脱敏晋升本能为可执行 Skill）、`scale cortex memloom-sync`（`src/cortex/MemloomBridge.ts` 双向同步 Memloom `file#Symbol` 反腐烂记忆并串联晋升）与 `scale prompt eval`（`src/prompts/DualLayerPromptEval.ts` 双语触发 Recall/Precision/F1 + 行为 Rubric + A/B 变体对比）。
+- **架构文档与伴生技能库协同**：新增 `docs/workflow/NEXT_GEN_WORKFLOW_ARCHITECTURE.md`，对齐并注册 `hongmaple0820/skills`（`maple-skills` 插件），去除 `END_TO_END_PROJECT_PLAYBOOK.md` 冗余内容与本机路径硬编码。
+
+### 修复
+
+- **Dashboard E2E 零硬编码等待**：清零 `tests/dashboard/studioRealE2e.test.ts` 与 `studioV2Ui.test.ts` 中全部 11 处 `page.waitForTimeout`，改为 `/api/app/action` 响应断言、磁盘状态与哈希/DOM 事件等待，`scale qa audit --dir tests/dashboard --strict` 达成 0 错误 0 警告并通过真实 Playwright 套件。
+- **类型与 lint 清理**：消除 `src/cli/qaCommands.ts` 预存 `any` 与告警。
+
 ## 0.60.0 - 2026-12-17
 
 ### 新增

@@ -8,8 +8,8 @@
  */
 window.SCALE_RELEASES = {
   product: 'SCALE Engine',
-  current: '0.60.0',
-  lastUpdated: '2026-12-17',
+  current: '0.61.0',
+  lastUpdated: '2026-12-18',
   roadmap: {
     now: [
       {
@@ -116,10 +116,42 @@ window.SCALE_RELEASES = {
   },
   changelog: [
     {
+      version: '0.61.0',
+      date: '2026-12-18',
+      zh: {
+        tag: '当前版本',
+        added: [
+          '下一代工作流门禁与验证并网：新增 scale orch audit（反 MAST 协作契约与常驻规则预算门禁）、scale qa audit / scale qa evidence（OSWorld/ACI E2E 反模式审计与脱敏失败取证包）、scale skill audit --package-dir / scale skill lock（.scale/skills.lock.json SHA-256 锁定与过载预警），并通过 NextGenVerifyGates 接入 scale verify。',
+          '三层记忆-进化与编译型提示词闭环：新增 scale cortex promote --to-skill、scale cortex memloom-sync（Memloom file#Symbol 双向同步与晋升）及 scale prompt eval（双语触发 + 行为 Rubric + A/B 对比）。',
+          '新增 NEXT_GEN_WORKFLOW_ARCHITECTURE.md，对接 hongmaple0820/skills（maple-skills 插件）并清除 END_TO_END_PROJECT_PLAYBOOK.md 冗余与本机路径硬编码。',
+        ],
+        changed: [
+          'VerificationProfile 扩展 orchContractGate、e2eAciGate、skillsLockGate 可配置门禁策略（off / warn / block）。',
+        ],
+        fixed: [
+          '清零 tests/dashboard 中 studioRealE2e.test.ts 与 studioV2Ui.test.ts 全部 11 处 page.waitForTimeout 硬编码等待，达成 scale qa audit --strict 0 错误 0 警告；顺带消除 src/cli/qaCommands.ts 预存 any 与告警。',
+        ],
+      },
+      en: {
+        tag: 'Current',
+        added: [
+          'Next-gen workflow gates & verify integration: added scale orch audit (Anti-MAST collaboration contract & resident token budget gate), scale qa audit / scale qa evidence (OSWorld/ACI E2E static audit & redacted failure evidence bundles), scale skill audit --package-dir / scale skill lock (.scale/skills.lock.json SHA-256 locking & root overload warnings), wired into scale verify via NextGenVerifyGates.',
+          'Three-tier memory-evolution & compiled prompt loop: added scale cortex promote --to-skill, scale cortex memloom-sync (bidirectional Memloom file#Symbol bridge), and scale prompt eval (bilingual trigger + behavior rubric + A/B comparator).',
+          'Added NEXT_GEN_WORKFLOW_ARCHITECTURE.md, registered hongmaple0820/skills (maple-skills plugin), and deduplicated END_TO_END_PROJECT_PLAYBOOK.md without hardcoded local paths.',
+        ],
+        changed: [
+          'Extended VerificationProfile with configurable orchContractGate, e2eAciGate, and skillsLockGate policies (off / warn / block).',
+        ],
+        fixed: [
+          'Eliminated all 11 hardcoded page.waitForTimeout calls across studioRealE2e.test.ts and studioV2Ui.test.ts with API/state waits (passing scale qa audit --strict with 0 errors and 0 warnings), and removed pre-existing any warnings in src/cli/qaCommands.ts.',
+        ],
+      },
+    },
+    {
       version: '0.60.0',
       date: '2026-12-17',
       zh: {
-        tag: '当前版本',
+        tag: '稳定版',
         added: [
           '统一 PromptCatalog 至 27 条模板（含 5 条内容创作与 2 条代码库清理模板），新增共享变量引擎 templateVars.ts 与提示词通过率遥测 PromptTelemetryStore.ts。',
           'pstack 2.0 升级与 Studio v6 交互工作台上线：新增 4 轴单问采访（align）、动效术语升维（reframe）、会话级 /bro 摘要与 evaluateArenaCandidates，暴露 scale_prompt_workbench MCP 工具与 PstackWorkbench.tsx。',
@@ -134,7 +166,7 @@ window.SCALE_RELEASES = {
         ],
       },
       en: {
-        tag: 'Current',
+        tag: 'Stable',
         added: [
           'Unified PromptCatalog to 27 templates (including 5 content creation and 2 codebase-hygiene prompts), backed by shared templateVars.ts interpolation and PromptTelemetryStore.ts pass-rate tracking.',
           'Shipped pstack 2.0 and the Studio v6 interactive PstackWorkbench UI: 4-axis single-question align interview, motion-domain reframe dictionary, session-aware /bro catchup, evaluateArenaCandidates, and the scale_prompt_workbench MCP tool.',
