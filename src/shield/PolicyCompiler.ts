@@ -498,21 +498,23 @@ function check(input) {
             'C:\\\\Program Files\\\\Git\\\\cmd\\\\git.exe',
             'D:\\\\Program Files\\\\Git\\\\cmd\\\\git.exe',
           ].filter(Boolean)));
-          let gitBin = 'git';
+          let gitStatus = null;
           for (const candidate of gitCandidates) {
-            if (candidate === 'git' || fs.existsSync(candidate)) {
-              const probe = cp.spawnSync(candidate, ['--version'], { encoding: 'utf-8', windowsHide: true, timeout: 5000 });
-              if (!probe.error && probe.status === 0) { gitBin = candidate; break; }
+            if (path.isAbsolute(candidate) && !fs.existsSync(candidate)) continue;
+            const res = cp.spawnSync(candidate, ['status', '--porcelain'], {
+              cwd: input.cwd || process.cwd(),
+              encoding: 'utf-8',
+              windowsHide: true,
+              timeout: 15000,
+            });
+            gitStatus = res;
+            if (!(res.error && res.error.code === 'ENOENT')) {
+              break;
             }
           }
-          const gitStatus = cp.spawnSync(gitBin, ['status', '--porcelain'], {
-            cwd: input.cwd || process.cwd(),
-            encoding: 'utf-8',
-            windowsHide: true,
-            timeout: 5000,
-          });
-          if (gitStatus.error) {
-            process.stderr.write('[SCALE SHIELD WARN] dirty-tree check skipped: ' + (gitStatus.error.message || String(gitStatus.error)) + '\\n');
+          if (!gitStatus || gitStatus.error) {
+            const errMsg = gitStatus && gitStatus.error ? (gitStatus.error.message || String(gitStatus.error)) : 'git binary not found';
+            process.stderr.write('[SCALE SHIELD WARN] dirty-tree check skipped: ' + errMsg + '\\n');
             break;
           }
           const lines = String(gitStatus.stdout || '').split(/\\r?\\n/).filter(l => l.trim().length > 0);

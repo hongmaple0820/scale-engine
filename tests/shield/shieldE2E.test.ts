@@ -34,7 +34,7 @@ function runHookScript(
 ): { exitCode: number; stderr: string; stdout: string } {
   const result = spawnSync(process.execPath, [hookPath, JSON.stringify(input)], {
     encoding: 'utf-8',
-    timeout: 15000,
+    timeout: 30000,
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'pipe'],
     env: envOverrides ? { ...process.env, ...envOverrides } : process.env,
@@ -486,6 +486,7 @@ describe('Shield Stop hook — dirty worktree', () => {
     expect(script).toContain('ProgramFiles')
     expect(script).toContain('LOCALAPPDATA')
     expect(script).toContain('GIT_BIN')
+    expect(script).not.toContain("'--version'")
 
     const prevGitBin = process.env.GIT_BIN
     process.env.GIT_BIN = gitBin
