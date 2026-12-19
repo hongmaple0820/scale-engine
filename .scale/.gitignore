@@ -6,3 +6,5 @@ evidence/
 state/
 hooks/*.sh
 audit/
+content/
+cache/
