@@ -6,13 +6,23 @@ import { resolve } from 'node:path'
 import {
   collectSkillHubRoots,
   invalidateSkillHubCache,
+  listTrashSkills,
+  planAndCleanDuplicates,
   readUnifiedSkill,
+  restoreSkillFromTrash,
   saveUnifiedSkill,
   scanUnifiedSkills,
   syncSkillAcrossPlatforms,
   toggleUnifiedSkill,
   uninstallUnifiedSkill,
 } from '../skills/SkillHubManager.js'
+import {
+  batchUpdateSkills,
+  checkForUpdates,
+  getSkillUpdatePolicy,
+  readSkillLedger,
+  updateSkillUpdatePolicy,
+} from '../skills/SkillLedger.js'
 import { SkillMarketClient } from '../skills/SkillMarketClient.js'
 import {
   composeSkillWorkflow,
@@ -26,6 +36,8 @@ import {
 } from '../skills/SkillOutcomeStore.js'
 import type {
   ComposedSkillWorkflow,
+  SkillBatchUpdateResult,
+  SkillDedupeResult,
   SkillHubSummarySnapshot,
   SkillMarketInstallResult,
   SkillMarketItem,
@@ -36,9 +48,15 @@ import type {
   SkillOutcomeRecord,
   SkillOutcomeStats,
   SkillPlaybookDraft,
+  SkillRootScope,
   SkillSaveResult,
   SkillSyncResult,
+  SkillTrashItem,
+  SkillTrashRestoreResult,
   SkillUninstallPreviewResult,
+  SkillUpdateCheckIntervalHours,
+  SkillUpdateCheckResult,
+  SkillUpdatePolicy,
 } from '../shared/skillHubTypes.js'
 
 export interface SkillHubScopeOptions {
@@ -64,11 +82,16 @@ export function collectSkillHubSnapshot(options: SkillHubScopeOptions = {}): Ski
   const outcomeTopSkills = scaleAbs
     ? computeSkillOutcomeStats(scaleAbs).skills.slice(0, 10)
     : []
+  const trashCount = listTrashSkills(options.homeDir).length
+  const ledger = readSkillLedger(options.homeDir)
 
   return {
     ...scan,
     marketSources,
     outcomeTopSkills,
+    trashCount,
+    trackedSkillCount: Object.keys(ledger.entries).length,
+    updatePolicy: ledger.updatePolicy,
   }
 }
 
@@ -235,6 +258,125 @@ export function listSkillOutcomes(
   const scaleAbs = resolve(projectDir, scaleDir ?? '.scale')
   const stats = computeSkillOutcomeStats(scaleAbs, options)
   return { skills: stats.skills, totalRecords: stats.totalRecords }
+}
+
+export function listSkillTrash(options: { homeDir?: string } = {}): SkillTrashItem[] {
+  return listTrashSkills(options.homeDir)
+}
+
+export function restoreSkillTrash(
+  options: SkillHubScopeOptions & {
+    trashName: string
+    targetPlatformId: string
+    overwrite?: boolean
+  },
+): SkillTrashRestoreResult {
+  const roots = collectSkillHubRoots(options)
+  return restoreSkillFromTrash({
+    trashName: options.trashName,
+    targetPlatformId: options.targetPlatformId,
+    overwrite: options.overwrite,
+    roots,
+    homeDir: options.homeDir,
+  })
+}
+
+export function dedupeSkills(
+  options: SkillHubScopeOptions & {
+    dryRun?: boolean
+    keepScopePriority?: SkillRootScope[]
+    keepPlatform?: string
+    slugs?: string[]
+    maxSkillsPerRoot?: number
+  } = {},
+): SkillDedupeResult {
+  return planAndCleanDuplicates({
+    dryRun: options.dryRun ?? true,
+    keepScopePriority: options.keepScopePriority,
+    keepPlatform: options.keepPlatform,
+    slugs: options.slugs,
+    projectDir: options.projectDir,
+    scaleDir: options.scaleDir,
+    homeDir: options.homeDir,
+    maxSkillsPerRoot: options.maxSkillsPerRoot,
+  })
+}
+
+export async function checkMarketSkillUpdates(
+  options: SkillHubScopeOptions & {
+    offlineOnly?: boolean
+    forceRefresh?: boolean
+    sourceId?: string
+    marketItems?: SkillMarketItem[]
+  } = {},
+): Promise<SkillUpdateCheckResult> {
+  const scan = scanUnifiedSkills({
+    projectDir: options.projectDir,
+    scaleDir: options.scaleDir,
+    homeDir: options.homeDir,
+    forceRefresh: true,
+  })
+  let marketItems = options.marketItems
+  if (!marketItems) {
+    const market = new SkillMarketClient({ homeDir: options.homeDir })
+    const res = await market.search({
+      sourceId: options.sourceId,
+      offlineOnly: Boolean(options.offlineOnly),
+      forceRefresh: Boolean(options.forceRefresh),
+      installedSkills: scan.skills,
+      limit: 200,
+    })
+    marketItems = res.items
+  }
+  return checkForUpdates({
+    marketItems,
+    installedSkills: scan.skills,
+    homeDir: options.homeDir,
+    recordCheckTimestamp: true,
+  })
+}
+
+export async function batchUpdateMarketSkills(
+  options: SkillHubScopeOptions & {
+    slugs?: string[]
+    force?: boolean
+    targetPlatformIds?: string[]
+    offlineOnly?: boolean
+    forceRefresh?: boolean
+    updateLock?: boolean
+    marketItems?: SkillMarketItem[]
+  } = {},
+): Promise<SkillBatchUpdateResult> {
+  return batchUpdateSkills({
+    slugs: options.slugs,
+    force: options.force,
+    targetPlatformIds: options.targetPlatformIds,
+    projectDir: options.projectDir ?? undefined,
+    scaleDir: options.scaleDir,
+    homeDir: options.homeDir,
+    offlineOnly: options.offlineOnly,
+    forceRefresh: options.forceRefresh,
+    updateLock: options.updateLock,
+    marketItems: options.marketItems,
+  })
+}
+
+export function readSkillUpdatePolicy(options: { homeDir?: string } = {}): SkillUpdatePolicy {
+  return getSkillUpdatePolicy(options.homeDir)
+}
+
+export function saveSkillUpdatePolicy(options: {
+  homeDir?: string
+  autoCheck?: boolean
+  checkIntervalHours?: SkillUpdateCheckIntervalHours
+}): SkillUpdatePolicy {
+  return updateSkillUpdatePolicy(
+    {
+      ...(typeof options.autoCheck === 'boolean' ? { autoCheck: options.autoCheck } : {}),
+      ...(options.checkIntervalHours !== undefined ? { checkIntervalHours: options.checkIntervalHours } : {}),
+    },
+    options.homeDir,
+  )
 }
 
 export { invalidateSkillHubCache }

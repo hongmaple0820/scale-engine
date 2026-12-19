@@ -4,15 +4,22 @@
 import { saveStudioPlaybook } from './PlaybookRegistry.js'
 import {
   addMarketSource,
+  batchUpdateMarketSkills,
   buildPlaybookFromWorkflow,
+  checkMarketSkillUpdates,
   collectSkillHubSnapshot,
   composeTaskSkills,
+  dedupeSkills,
   installMarketSkill,
+  listSkillTrash,
   logSkillOutcome,
   previewMarketSkill,
   readSkillContent,
+  readSkillUpdatePolicy,
   removeMarketSource,
+  restoreSkillTrash,
   saveSkillContent,
+  saveSkillUpdatePolicy,
   searchSkillMarket,
   syncSkillToPlatforms,
   toggleMarketSource,
@@ -24,6 +31,8 @@ import type {
   ComposedSkillWorkflow,
   SkillMarketItem,
   SkillMarketSourceKind,
+  SkillRootScope,
+  SkillUpdateCheckIntervalHours,
 } from '../shared/skillHubTypes.js'
 
 export interface SkillHubActionContext {
@@ -39,6 +48,19 @@ function asTrimmed(value: unknown): string | undefined {
 function asStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return []
   return value.map(item => String(item ?? '').trim()).filter(Boolean)
+}
+
+const VALID_SCOPES = new Set<SkillRootScope>(['project', 'universal', 'agent', 'plugin'])
+
+function asScopePriority(value: unknown): SkillRootScope[] | undefined {
+  const list = asStringArray(value).filter((s): s is SkillRootScope => VALID_SCOPES.has(s as SkillRootScope))
+  return list.length > 0 ? list : undefined
+}
+
+function asCheckInterval(value: unknown): SkillUpdateCheckIntervalHours | undefined {
+  const num = typeof value === 'number' ? value : Number(value)
+  if (num === 6 || num === 24 || num === 168) return num
+  return undefined
 }
 
 export async function handleSkillHubAppAction(
@@ -140,6 +162,62 @@ export async function handleSkillHubAppAction(
     return { ok: uninstallPreview.ok, action, uninstallPreview, skillHub, error: uninstallPreview.error }
   }
 
+  if (action === 'skill_hub_trash_list') {
+    const trashItems = listSkillTrash({ homeDir: ctx.homeDir })
+    return { ok: true, action, trashItems }
+  }
+
+  if (action === 'skill_hub_trash_restore') {
+    const trashName = asTrimmed(args.trashName)
+    const targetPlatformId = asTrimmed(args.targetPlatformId)
+    if (!trashName || !targetPlatformId) {
+      throw new Error('trashName and targetPlatformId are required')
+    }
+    const trashRestore = restoreSkillTrash({
+      ...scope,
+      trashName,
+      targetPlatformId,
+      overwrite: Boolean(args.overwrite),
+    })
+    const trashItems = listSkillTrash({ homeDir: ctx.homeDir })
+    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true })
+    return {
+      ok: trashRestore.ok,
+      action,
+      trashRestore,
+      trashItems,
+      skillHub,
+      error: trashRestore.error,
+    }
+  }
+
+  if (action === 'skill_hub_dedupe_preview') {
+    const slugs = asStringArray(args.slugs)
+    const dedupeResult = dedupeSkills({
+      ...scope,
+      dryRun: true,
+      keepScopePriority: asScopePriority(args.keepScopePriority),
+      keepPlatform: asTrimmed(args.keepPlatform),
+      slugs: slugs.length > 0 ? slugs : undefined,
+      maxSkillsPerRoot: typeof args.maxSkillsPerRoot === 'number' ? args.maxSkillsPerRoot : undefined,
+    })
+    return { ok: dedupeResult.ok, action, dedupeResult }
+  }
+
+  if (action === 'skill_hub_dedupe_apply') {
+    const slugs = asStringArray(args.slugs)
+    const dedupeResult = dedupeSkills({
+      ...scope,
+      dryRun: false,
+      keepScopePriority: asScopePriority(args.keepScopePriority),
+      keepPlatform: asTrimmed(args.keepPlatform),
+      slugs: slugs.length > 0 ? slugs : undefined,
+      maxSkillsPerRoot: typeof args.maxSkillsPerRoot === 'number' ? args.maxSkillsPerRoot : undefined,
+    })
+    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true })
+    return { ok: dedupeResult.ok, action, dedupeResult, skillHub }
+  }
+
   if (action === 'skill_market_search') {
     const marketSearch = await searchSkillMarket({
       ...scope,
@@ -212,6 +290,47 @@ export async function handleSkillHubAppAction(
     const sources = removeMarketSource({ homeDir: ctx.homeDir, id })
     const skillHub = collectSkillHubSnapshot({ ...scope })
     return { ok: true, action, sources, skillHub }
+  }
+
+  if (action === 'skill_market_check_updates') {
+    const updateCheck = await checkMarketSkillUpdates({
+      ...scope,
+      offlineOnly: Boolean(args.offlineOnly),
+      forceRefresh: Boolean(args.forceRefresh),
+      sourceId: asTrimmed(args.sourceId),
+    })
+    const skillHub = collectSkillHubSnapshot({ ...scope })
+    return { ok: updateCheck.ok, action, updateCheck, skillHub }
+  }
+
+  if (action === 'skill_market_batch_update') {
+    const slugs = asStringArray(args.slugs)
+    const targetPlatformIds = asStringArray(args.targetPlatformIds)
+    const batchUpdate = await batchUpdateMarketSkills({
+      ...scope,
+      slugs: slugs.length > 0 ? slugs : undefined,
+      force: Boolean(args.force),
+      targetPlatformIds: targetPlatformIds.length > 0 ? targetPlatformIds : undefined,
+      offlineOnly: Boolean(args.offlineOnly),
+      forceRefresh: Boolean(args.forceRefresh),
+      updateLock: args.updateLock !== false,
+    })
+    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true })
+    return { ok: batchUpdate.ok, action, batchUpdate, skillHub }
+  }
+
+  if (action === 'skill_market_update_policy') {
+    const hasAutoCheck = typeof args.autoCheck === 'boolean'
+    const interval = asCheckInterval(args.checkIntervalHours)
+    const updatePolicy = hasAutoCheck || interval !== undefined
+      ? saveSkillUpdatePolicy({
+          homeDir: ctx.homeDir,
+          autoCheck: hasAutoCheck ? (args.autoCheck as boolean) : undefined,
+          checkIntervalHours: interval,
+        })
+      : readSkillUpdatePolicy({ homeDir: ctx.homeDir })
+    const skillHub = collectSkillHubSnapshot({ ...scope })
+    return { ok: true, action, updatePolicy, skillHub }
   }
 
   if (action === 'skill_compose') {

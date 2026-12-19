@@ -723,3 +723,39 @@ export * from './env/EnvBridge.js'
 export * from './plugins/SharedKernel.js'
 export * from './plugins/PluginRegistry.js'
 export * from './plugins/PluginLifecycleManager.js'
+
+// P0–P3 Runtime Upgrades: Skills Lifecycle, Token Slim 2.0, Hybrid CUA, Zero-CLI AST RepoMap & Search Router
+export {
+  readSkillLedger,
+  checkForUpdates,
+  batchUpdateSkills,
+} from './skills/SkillLedger.js'
+export {
+  resolveMcpToolProfile,
+  measureMcpSchemaTokens,
+} from './api/mcpToolProfiles.js'
+export {
+  compressToolOutput,
+} from './context/OutputSpillCompressor.js'
+export {
+  batchReadFileRanges,
+  fastParallelSearch,
+  quickCodeOutline,
+} from './tools/FastLocalBatchTools.js'
+export {
+  tryInstantShortcut,
+  FrameChangeGate,
+  dedupePerceptionElements,
+  ComputerSafetyGuard,
+} from './capabilities/ComputerControlProtocol.js'
+export {
+  WinNativeMcpBridge,
+  FreefallMcpBridge,
+} from './capabilities/WinNativeBridge.js'
+export {
+  buildAstRepoMap,
+  queryAstRepoMap,
+} from './codegraph/AstRepoMap.js'
+export {
+  UnifiedSearchRouter,
+} from './capabilities/SearchCapability.js'

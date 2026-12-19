@@ -240,6 +240,135 @@ export interface SkillHubSummarySnapshot {
   duplicates: SkillHubDuplicateGroup[]
   marketSources: SkillMarketSourceEntry[]
   outcomeTopSkills: SkillOutcomeStats[]
+  trashCount?: number
+  trackedSkillCount?: number
+  updatePolicy?: SkillUpdatePolicy
+}
+
+export type SkillUpdateCheckIntervalHours = 6 | 24 | 168
+
+export interface SkillUpdatePolicy {
+  autoCheck: boolean
+  checkIntervalHours: SkillUpdateCheckIntervalHours
+  lastCheckedAt?: string
+}
+
+export interface SkillLedgerEntry {
+  slug: string
+  sourceId: string
+  sourceKind: SkillMarketSourceKind
+  repoOrUrl: string
+  skillMdUrl?: string
+  installedVersion?: string
+  installedSha256: string
+  installedAt: string
+  platforms: string[]
+}
+
+export interface SkillLedgerDocument {
+  version: 1
+  entries: Record<string, SkillLedgerEntry>
+  updatePolicy: SkillUpdatePolicy
+}
+
+export type SkillUpdateStatus = 'up-to-date' | 'update-available' | 'modified-locally'
+
+export interface SkillUpdateCheckItem {
+  slug: string
+  status: SkillUpdateStatus
+  sourceId: string
+  sourceKind: SkillMarketSourceKind
+  repoOrUrl: string
+  skillMdUrl?: string
+  installedVersion?: string
+  latestVersion?: string
+  installedSha256: string
+  localSha256?: string
+  remoteSha256?: string
+  platforms: string[]
+  localModifiedPlatforms: string[]
+  marketItem?: SkillMarketItem
+  reason: string
+}
+
+export interface SkillUpdateCheckResult {
+  ok: boolean
+  checkedAt: string
+  totalTracked: number
+  upToDateCount: number
+  updateAvailableCount: number
+  modifiedLocallyCount: number
+  items: SkillUpdateCheckItem[]
+  policy: SkillUpdatePolicy
+}
+
+export interface SkillBatchUpdateItemResult {
+  slug: string
+  status: 'updated' | 'skipped-up-to-date' | 'skipped-modified-locally' | 'blocked' | 'not-found' | 'error'
+  installedTargets: Array<{ platformId: string; rootDir: string; skillMdPath: string; sha256: string }>
+  skippedTargets: Array<{ platformId: string; reason: string }>
+  findings?: SkillMarketAuditFinding[]
+  error?: string
+}
+
+export interface SkillBatchUpdateResult {
+  ok: boolean
+  checkedAt: string
+  updatedCount: number
+  skippedCount: number
+  blockedCount: number
+  errorCount: number
+  results: SkillBatchUpdateItemResult[]
+}
+
+export interface SkillTrashItem {
+  trashName: string
+  slug: string
+  trashPath: string
+  removedAt: string
+  fileCount: number
+  hasSkillMd: boolean
+  sha256?: string
+  description?: string
+}
+
+export interface SkillTrashRestoreResult {
+  ok: boolean
+  trashName: string
+  slug: string
+  targetPlatformId: string
+  restoredDir: string
+  skillMdPath: string
+  fileCount: number
+  error?: string
+}
+
+export interface SkillDedupeActionItem {
+  slug: string
+  keepPlatformId: string
+  keepPlatformLabel: string
+  keepRootDir: string
+  removePlatformId: string
+  removePlatformLabel: string
+  removeRootDir: string
+  removeSkillDir: string
+  hasContentDrift: boolean
+  action: 'trash' | 'skip-conflict' | 'skip-readonly' | 'skip-symlink'
+  reason: string
+  trashPath?: string
+}
+
+export interface SkillDedupeResult {
+  ok: boolean
+  dryRun: boolean
+  totalDuplicateGroups: number
+  plannedRemovals: number
+  removedCount: number
+  skippedConflictCount: number
+  skippedOtherCount: number
+  actions: SkillDedupeActionItem[]
+  overloadedRootsBefore: number
+  overloadedRootsAfter: number
 }
 
 export interface SkillUninstallPreviewResult {

@@ -242,3 +242,14 @@ scale skill outcome --skills impeccable,webapp-testing --domain ui --success --g
 ```
 
 对应 MCP 工具：`skill_hub_list`、`skill_market_search`、`skill_compose_workflow`。
+
+## P0–P3 运行时效能与原生能力升级
+
+- **P0 — Skills 全生命周期与云市场 SWR 秒开**（`SkillLedger`、`SkillHubManager`、`SkillMarketClient`、`SkillMarketPanel`）：
+  - 云市场挂载采用 SWR（先读本地缓存秒开并静默刷新远端）；`~/.scale/skill-ledger.json` 持久化来源与哈希，支持 `up-to-date` / `update-available` / `modified-locally` 三向更新检测与批量更新（保留本地改写且绝不绕过安全审计阻断）；`SkillHubManager` 提供回收站恢复（含路径穿越/符号链接/覆盖保护）与安全去重治理。
+- **P1 — Token Slim 2.0、大输出溢出压缩与本地批处理工具**（`mcpToolProfiles`、`OutputSpillCompressor`、`FastLocalBatchTools`）：
+  - MCP Server 支持 `SCALE_MCP_PROFILE=slim`（或 `toolProfile: 'slim'`）延迟加载，将默认暴露面收敛为 6 个常驻核心工具 + `scale_tool_search`（中英双语检索完整 `inputSchema`）+ `scale_tool_dispatch`（默认仍为 `full`）；`compressToolOutput()` 在超过阈值时将原始大输出落盘至 `spill-*.log` 并提取错误/堆栈/摘要；`scale_fast_batch` 统一提供并行范围读取（`batchReadFileRanges`）、并行检索（`fastParallelSearch`）与多语言代码大纲（`quickCodeOutline`）。
+- **P2 — 混合桌面控制 CUA**（`ComputerControlProtocol`、`WinNativeBridge`、`ComputerCapability`）：
+  - 优先使用 UIA/Accessibility Tree 并通过 `dedupePerceptionElements()`（IoU 去重）融合视觉框；`tryInstantShortcut()` 实现 1ms 本地快捷旁路（含非浏览器保护）；`FrameChangeGate` 以 SHA-256 过滤静态帧；`ComputerSafetyGuard` 强制高风险动作确认、坐标边界校验与 1000ms 内双击 `Esc` 急停；`recordCuaClockTrace()` 将 6 段时钟遥测写入 `.scale/telemetry/cua-clocks.jsonl`，并通过 `WinNativeMcpBridge` / `FreefallMcpBridge` 解耦底层传输（默认离线安全干跑）。
+- **P3 — 零 CLI 内置 AST RepoMap 与多源搜索路由器**（`AstRepoMap`、`CodeIntelligence`、`SearchCapability`）：
+  - `buildAstRepoMap()` / `queryAstRepoMap()` 基于 `@typescript-eslint/typescript-estree` 与 Python/Go/Rust 提取器构建文件依赖图并执行确定性迭代 PageRank（`damping=0.85`, 20 轮，支持 `focusFiles`/`query` 个性化加权与严格 `maxTokens` 预算），作为内置 `ast-repomap` 提供者接入 `CodeIntelligence`；`UnifiedSearchRouter` 按查询意图自动路由 Context7（库文档）、Exa/Tavily（代码研究）与 DuckDuckGo/Tavily（通用检索），附带 SSRF/HTTPS 校验、HTML-to-Text 字节限流提取、URL 去重、引用元信息与 `.scale/cache/search/` 30 分钟磁盘缓存。

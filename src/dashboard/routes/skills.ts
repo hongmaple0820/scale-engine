@@ -3,15 +3,22 @@
 import { homedir } from 'node:os'
 import {
   addMarketSource,
+  batchUpdateMarketSkills,
+  checkMarketSkillUpdates,
   collectSkillHubSnapshot,
   composeTaskSkills,
+  dedupeSkills,
   installMarketSkill,
   listSkillOutcomes,
+  listSkillTrash,
   logSkillOutcome,
   previewMarketSkill,
   readSkillContent,
+  readSkillUpdatePolicy,
   removeMarketSource,
+  restoreSkillTrash,
   saveSkillContent,
+  saveSkillUpdatePolicy,
   searchSkillMarket,
   syncSkillToPlatforms,
   toggleMarketSource,
@@ -19,15 +26,40 @@ import {
   uninstallSkill,
 } from '../SkillHubFacade.js'
 import type { DashboardRouteContext } from './types.js'
-import type { SkillMarketItem, SkillMarketSourceKind } from '../../shared/skillHubTypes.js'
+import type {
+  SkillMarketItem,
+  SkillMarketSourceKind,
+  SkillRootScope,
+  SkillUpdateCheckIntervalHours,
+} from '../../shared/skillHubTypes.js'
+
+const VALID_SCOPES = new Set<SkillRootScope>(['project', 'universal', 'agent', 'plugin'])
+
+function parseScopePriorityParam(raw: unknown): SkillRootScope[] | undefined {
+  const parts = Array.isArray(raw)
+    ? raw.map(v => String(v ?? '').trim())
+    : typeof raw === 'string'
+      ? raw.split(',').map(s => s.trim())
+      : []
+  const valid = parts.filter((p): p is SkillRootScope => VALID_SCOPES.has(p as SkillRootScope))
+  return valid.length > 0 ? valid : undefined
+}
+
+function parseIntervalParam(raw: unknown): SkillUpdateCheckIntervalHours | undefined {
+  const num = typeof raw === 'number' ? raw : Number(raw)
+  if (num === 6 || num === 24 || num === 168) return num
+  return undefined
+}
 
 export function registerSkillRoutes(ctx: DashboardRouteContext): void {
   const { app } = ctx
 
+  const resolveRouteHome = () => process.env.SCALE_HOME?.trim() || homedir()
+
   const scope = (forceRefresh = false) => ({
     projectDir: ctx.getProjectDir(),
     scaleDir: ctx.getScaleDir(),
-    homeDir: homedir(),
+    homeDir: resolveRouteHome(),
     forceRefresh,
   })
 
@@ -110,6 +142,76 @@ export function registerSkillRoutes(ctx: DashboardRouteContext): void {
     return c.json(result, result.ok ? 200 : 400)
   })
 
+  app.get('/api/skills/hub/trash', (c) => {
+    const items = listSkillTrash({ homeDir: resolveRouteHome() })
+    return c.json({ ok: true, total: items.length, items })
+  })
+
+  const restoreTrashBody = (body: { trashName?: string; targetPlatformId?: string; overwrite?: boolean }) => {
+    if (!body.trashName || !body.targetPlatformId) {
+      return { status: 400 as const, payload: { error: 'trashName and targetPlatformId are required' } }
+    }
+    const result = restoreSkillTrash({
+      ...scope(),
+      trashName: body.trashName,
+      targetPlatformId: body.targetPlatformId,
+      overwrite: Boolean(body.overwrite),
+    })
+    return { status: result.ok ? (200 as const) : (400 as const), payload: result }
+  }
+
+  app.post('/api/skills/hub/trash', async (c) => {
+    const body = await c.req.json<{ trashName?: string; targetPlatformId?: string; overwrite?: boolean }>().catch(() => ({} as { trashName?: string; targetPlatformId?: string; overwrite?: boolean }))
+    const out = restoreTrashBody(body)
+    return c.json(out.payload, out.status)
+  })
+
+  app.post('/api/skills/hub/trash/restore', async (c) => {
+    const body = await c.req.json<{ trashName?: string; targetPlatformId?: string; overwrite?: boolean }>().catch(() => ({} as { trashName?: string; targetPlatformId?: string; overwrite?: boolean }))
+    const out = restoreTrashBody(body)
+    return c.json(out.payload, out.status)
+  })
+
+  app.get('/api/skills/hub/dedupe', (c) => {
+    const keepPlatform = c.req.query('keepPlatform')?.trim() || undefined
+    const keepScopePriority = parseScopePriorityParam(c.req.query('keepScopePriority'))
+    const slugsRaw = c.req.query('slugs')
+    const slugs = slugsRaw ? slugsRaw.split(',').map(s => s.trim()).filter(Boolean) : undefined
+    const result = dedupeSkills({
+      ...scope(),
+      dryRun: true,
+      keepPlatform,
+      keepScopePriority,
+      slugs,
+    })
+    return c.json(result)
+  })
+
+  app.post('/api/skills/hub/dedupe', async (c) => {
+    const body = await c.req.json<{
+      dryRun?: boolean
+      keepScopePriority?: SkillRootScope[]
+      keepPlatform?: string
+      slugs?: string[]
+      maxSkillsPerRoot?: number
+    }>().catch(() => ({} as {
+      dryRun?: boolean
+      keepScopePriority?: SkillRootScope[]
+      keepPlatform?: string
+      slugs?: string[]
+      maxSkillsPerRoot?: number
+    }))
+    const result = dedupeSkills({
+      ...scope(),
+      dryRun: body.dryRun ?? true,
+      keepScopePriority: parseScopePriorityParam(body.keepScopePriority),
+      keepPlatform: body.keepPlatform?.trim() || undefined,
+      slugs: Array.isArray(body.slugs) ? body.slugs : undefined,
+      maxSkillsPerRoot: typeof body.maxSkillsPerRoot === 'number' ? body.maxSkillsPerRoot : undefined,
+    })
+    return c.json(result)
+  })
+
   app.get('/api/skills/market/sources', (c) => {
     return c.json({ ok: true, sources: collectSkillHubSnapshot(scope()).marketSources })
   })
@@ -118,15 +220,15 @@ export function registerSkillRoutes(ctx: DashboardRouteContext): void {
     const body = await c.req.json<{ action?: string; id?: string; kind?: SkillMarketSourceKind; label?: string; location?: string; enabled?: boolean }>().catch(() => ({} as { action?: string; id?: string; kind?: SkillMarketSourceKind; label?: string; location?: string; enabled?: boolean }))
     try {
       if (body.action === 'remove' && body.id) {
-        return c.json({ ok: true, sources: removeMarketSource({ homeDir: homedir(), id: body.id }) })
+        return c.json({ ok: true, sources: removeMarketSource({ homeDir: resolveRouteHome(), id: body.id }) })
       }
       if (body.action === 'toggle' && body.id && typeof body.enabled === 'boolean') {
-        return c.json({ ok: true, sources: toggleMarketSource({ homeDir: homedir(), id: body.id, enabled: body.enabled }) })
+        return c.json({ ok: true, sources: toggleMarketSource({ homeDir: resolveRouteHome(), id: body.id, enabled: body.enabled }) })
       }
       if (!body.kind || !body.label || !body.location) {
         return c.json({ error: 'kind, label, and location are required' }, 400)
       }
-      const source = addMarketSource({ homeDir: homedir(), kind: body.kind, label: body.label, location: body.location, id: body.id })
+      const source = addMarketSource({ homeDir: resolveRouteHome(), kind: body.kind, label: body.label, location: body.location, id: body.id })
       return c.json({ ok: true, source })
     } catch (err) {
       return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
@@ -176,6 +278,76 @@ export function registerSkillRoutes(ctx: DashboardRouteContext): void {
     }
   })
 
+  app.get('/api/skills/market/updates', async (c) => {
+    const result = await checkMarketSkillUpdates({
+      ...scope(),
+      offlineOnly: c.req.query('offline') === '1' || c.req.query('offline') === 'true',
+      forceRefresh: c.req.query('refresh') === '1' || c.req.query('refresh') === 'true',
+      sourceId: c.req.query('sourceId') ?? undefined,
+    })
+    return c.json(result)
+  })
+
+  app.get('/api/skills/market/updates/policy', (c) => {
+    return c.json({ ok: true, policy: readSkillUpdatePolicy({ homeDir: resolveRouteHome() }) })
+  })
+
+  app.post('/api/skills/market/updates/policy', async (c) => {
+    const body = await c.req.json<{ autoCheck?: boolean; checkIntervalHours?: number }>().catch(() => ({} as { autoCheck?: boolean; checkIntervalHours?: number }))
+    const policy = saveSkillUpdatePolicy({
+      homeDir: resolveRouteHome(),
+      autoCheck: typeof body.autoCheck === 'boolean' ? body.autoCheck : undefined,
+      checkIntervalHours: parseIntervalParam(body.checkIntervalHours),
+    })
+    return c.json({ ok: true, policy })
+  })
+
+  app.post('/api/skills/market/updates', async (c) => {
+    const body = await c.req.json<{
+      action?: string
+      autoCheck?: boolean
+      checkIntervalHours?: number
+      slugs?: string[]
+      force?: boolean
+      targetPlatformIds?: string[]
+      offlineOnly?: boolean
+      forceRefresh?: boolean
+      updateLock?: boolean
+    }>().catch(() => ({} as {
+      action?: string
+      autoCheck?: boolean
+      checkIntervalHours?: number
+      slugs?: string[]
+      force?: boolean
+      targetPlatformIds?: string[]
+      offlineOnly?: boolean
+      forceRefresh?: boolean
+      updateLock?: boolean
+    }))
+    if (body.action === 'policy') {
+      const policy = saveSkillUpdatePolicy({
+        homeDir: resolveRouteHome(),
+        autoCheck: typeof body.autoCheck === 'boolean' ? body.autoCheck : undefined,
+        checkIntervalHours: parseIntervalParam(body.checkIntervalHours),
+      })
+      return c.json({ ok: true, policy })
+    }
+    try {
+      const result = await batchUpdateMarketSkills({
+        ...scope(),
+        slugs: Array.isArray(body.slugs) ? body.slugs : undefined,
+        force: Boolean(body.force),
+        targetPlatformIds: Array.isArray(body.targetPlatformIds) ? body.targetPlatformIds : undefined,
+        offlineOnly: Boolean(body.offlineOnly),
+        forceRefresh: Boolean(body.forceRefresh),
+        updateLock: body.updateLock !== false,
+      })
+      return c.json(result, result.ok ? 200 : 400)
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : String(err) }, 400)
+    }
+  })
+
   app.post('/api/skills/compose', async (c) => {
     const body = await c.req.json<{ task?: string; level?: 'S' | 'M' | 'L' | 'CRITICAL'; files?: string[]; services?: string[]; phase?: string; maxSkills?: number; includeMarketSuggestions?: boolean }>().catch(() => ({} as { task?: string; level?: 'S' | 'M' | 'L' | 'CRITICAL'; files?: string[]; services?: string[]; phase?: string; maxSkills?: number; includeMarketSuggestions?: boolean }))
     if (!body.task?.trim()) return c.json({ error: 'task is required' }, 400)
@@ -188,7 +360,7 @@ export function registerSkillRoutes(ctx: DashboardRouteContext): void {
       maxSkills: body.maxSkills,
       projectDir: ctx.getProjectDir(),
       scaleDir: ctx.getScaleDir(),
-      homeDir: homedir(),
+      homeDir: resolveRouteHome(),
       includeMarketSuggestions: body.includeMarketSuggestions,
     })
     return c.json({ ok: true, workflow })

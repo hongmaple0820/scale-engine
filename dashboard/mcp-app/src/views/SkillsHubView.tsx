@@ -5,7 +5,10 @@ import { SkillMarketPanel } from '../components/SkillMarketPanel'
 import { Switch } from '../components/Switch'
 import type {
   AppActionResponse,
+  SkillDedupeResult,
   SkillHubSummarySnapshot,
+  SkillRootScope,
+  SkillTrashItem,
   SkillUninstallPreviewResult,
   StudioAppState,
   UnifiedInstalledSkill,
@@ -31,6 +34,14 @@ export function SkillsHubView({ state, busy, onRunAction, onToast }: SkillsHubVi
   const [syncOverwrite, setSyncOverwrite] = useState(false)
   const [uninstallPreview, setUninstallPreview] = useState<{ skill: UnifiedInstalledSkill; preview: SkillUninstallPreviewResult } | null>(null)
   const [uninstallPermanent, setUninstallPermanent] = useState(false)
+  const [trashOpen, setTrashOpen] = useState(false)
+  const [trashItems, setTrashItems] = useState<SkillTrashItem[]>([])
+  const [trashTargetPlatform, setTrashTargetPlatform] = useState('universal')
+  const [trashOverwrite, setTrashOverwrite] = useState(false)
+  const [dedupeOpen, setDedupeOpen] = useState(false)
+  const [dedupePreview, setDedupePreview] = useState<SkillDedupeResult | null>(null)
+  const [dedupePriorityPreset, setDedupePriorityPreset] = useState<'project-first' | 'universal-first' | 'agent-first'>('project-first')
+  const [dedupeKeepPlatform, setDedupeKeepPlatform] = useState('')
 
   const hub: SkillHubSummarySnapshot = state.skillHub ?? {
     generatedAt: '',
@@ -124,6 +135,62 @@ export function SkillsHubView({ state, busy, onRunAction, onToast }: SkillsHubVi
     if (res.ok) setUninstallPreview(null)
   }
 
+  const scopePriorityForPreset = (preset: 'project-first' | 'universal-first' | 'agent-first'): SkillRootScope[] => {
+    if (preset === 'universal-first') return ['universal', 'project', 'agent', 'plugin']
+    if (preset === 'agent-first') return ['agent', 'universal', 'project', 'plugin']
+    return ['project', 'universal', 'agent', 'plugin']
+  }
+
+  const openTrashDrawer = async () => {
+    setTrashOpen(true)
+    if (writableRoots.length > 0 && !writableRoots.some(r => r.platformId === trashTargetPlatform)) {
+      setTrashTargetPlatform(writableRoots[0]!.platformId)
+    }
+    const res = await onRunAction('skill_hub_trash_list', {})
+    if (res.trashItems) setTrashItems(res.trashItems)
+  }
+
+  const handleRestoreTrash = async (item: SkillTrashItem) => {
+    const res = await onRunAction(
+      'skill_hub_trash_restore',
+      {
+        trashName: item.trashName,
+        targetPlatformId: trashTargetPlatform,
+        overwrite: trashOverwrite,
+      },
+      `已恢复 ${item.slug} 到 ${trashTargetPlatform}`,
+    )
+    if (res.trashItems) setTrashItems(res.trashItems)
+  }
+
+  const runDedupePreview = async (
+    preset = dedupePriorityPreset,
+    keepPlatform = dedupeKeepPlatform,
+  ) => {
+    const res = await onRunAction('skill_hub_dedupe_preview', {
+      keepScopePriority: scopePriorityForPreset(preset),
+      keepPlatform: keepPlatform || undefined,
+    })
+    if (res.dedupeResult) setDedupePreview(res.dedupeResult)
+  }
+
+  const openDedupeDrawer = async () => {
+    setDedupeOpen(true)
+    await runDedupePreview(dedupePriorityPreset, dedupeKeepPlatform)
+  }
+
+  const handleApplyDedupe = async () => {
+    const res = await onRunAction(
+      'skill_hub_dedupe_apply',
+      {
+        keepScopePriority: scopePriorityForPreset(dedupePriorityPreset),
+        keepPlatform: dedupeKeepPlatform || undefined,
+      },
+      '已完成冗余技能去重治理（已移入可恢复回收站）',
+    )
+    if (res.dedupeResult) setDedupePreview(res.dedupeResult)
+  }
+
   return (
     <div data-testid="skills-hub-view" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <div class="card">
@@ -153,6 +220,24 @@ export function SkillsHubView({ state, busy, onRunAction, onToast }: SkillsHubVi
             {hub.overloadedRootCount > 0 ? (
               <span class="pill pill-warn num">{`超载目录 ${hub.overloadedRootCount}`}</span>
             ) : null}
+            <button
+              type="button"
+              class={`btn btn-sm ${hub.duplicateCount > 0 || hub.overloadedRootCount > 0 ? 'btn-soft' : 'btn-ghost'}`}
+              data-testid="skills-dedupe-btn"
+              disabled={busy}
+              onClick={() => void openDedupeDrawer()}
+            >
+              {`去重治理${hub.duplicateCount > 0 ? ` (${hub.duplicateCount})` : ''}`}
+            </button>
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              data-testid="skills-trash-btn"
+              disabled={busy}
+              onClick={() => void openTrashDrawer()}
+            >
+              {`回收站${hub.trashCount ? ` (${hub.trashCount})` : ''}`}
+            </button>
             <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => void onRunAction('skill_hub_refresh', {}, '已重新扫描全部平台技能目录')}>
               重扫
             </button>
@@ -244,6 +329,8 @@ export function SkillsHubView({ state, busy, onRunAction, onToast }: SkillsHubVi
         <SkillMarketPanel
           sources={hub.marketSources}
           roots={hub.roots}
+          updatePolicy={hub.updatePolicy}
+          trackedSkillCount={hub.trackedSkillCount}
           busy={busy}
           onRunAction={onRunAction}
           onToast={onToast}
@@ -351,6 +438,183 @@ export function SkillsHubView({ state, busy, onRunAction, onToast }: SkillsHubVi
             </label>
           </div>
         ) : null}
+      </Drawer>
+
+      <Drawer
+        open={trashOpen}
+        title={`技能回收站 (${trashItems.length})`}
+        onClose={() => setTrashOpen(false)}
+        footer={(
+          <>
+            <button type="button" class="btn btn-ghost" disabled={busy} onClick={() => void openTrashDrawer()}>
+              刷新回收站
+            </button>
+            <button type="button" class="btn btn-primary" onClick={() => setTrashOpen(false)}>
+              完成
+            </button>
+          </>
+        )}
+      >
+        <div data-testid="skills-trash-drawer" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div class="row-sub">卸载或去重移入 ~/.scale/skills-trash/ 的技能可随时恢复到任意可写平台目录。</div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <label class="field-label" style={{ margin: 0 }}>恢复目标平台</label>
+            <select
+              class="select"
+              style={{ width: '220px' }}
+              value={trashTargetPlatform}
+              onChange={e => setTrashTargetPlatform((e.target as HTMLSelectElement).value)}
+            >
+              {writableRoots.map(r => (
+                <option key={r.id} value={r.platformId}>{r.label}</option>
+              ))}
+            </select>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}>
+              <input type="checkbox" checked={trashOverwrite} onChange={e => setTrashOverwrite((e.target as HTMLInputElement).checked)} />
+              <span>允许覆盖同名目录</span>
+            </label>
+          </div>
+
+          <div class="list">
+            {trashItems.length === 0 ? (
+              <div class="row-sub">回收站为空，暂无可恢复技能。</div>
+            ) : (
+              trashItems.map(item => (
+                <div key={item.trashName} class="row-card" data-testid={`trash-row-${item.slug}`}>
+                  <div class="row-main">
+                    <div class="row-title">
+                      <span class="mono">{item.slug}</span>
+                      <span class="pill pill-neutral num">{`${item.fileCount} 文件`}</span>
+                      {!item.hasSkillMd ? <span class="pill pill-warn">无 SKILL.md</span> : null}
+                    </div>
+                    {item.description ? <div class="row-sub">{item.description}</div> : null}
+                    <div class="row-sub mono">
+                      {`${item.removedAt.slice(0, 19).replace('T', ' ')}${item.sha256 ? ` · ${item.sha256.slice(0, 10)}…` : ''}`}
+                    </div>
+                  </div>
+                  <div class="row-actions">
+                    <button
+                      type="button"
+                      class="btn btn-primary btn-sm"
+                      disabled={busy || !trashTargetPlatform}
+                      onClick={() => void handleRestoreTrash(item)}
+                    >
+                      恢复
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </Drawer>
+
+      <Drawer
+        open={dedupeOpen}
+        title="重复与超载治理预览"
+        onClose={() => setDedupeOpen(false)}
+        footer={(
+          <>
+            <button type="button" class="btn btn-ghost" onClick={() => setDedupeOpen(false)}>取消</button>
+            <button
+              type="button"
+              class="btn btn-primary"
+              data-testid="skills-dedupe-apply-btn"
+              disabled={busy || !dedupePreview || dedupePreview.plannedRemovals === 0}
+              onClick={() => void handleApplyDedupe()}
+            >
+              {dedupePreview ? `移入回收站 (${dedupePreview.plannedRemovals})` : '移入回收站'}
+            </button>
+          </>
+        )}
+      >
+        <div data-testid="skills-dedupe-drawer" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div class="row-sub">
+            安全将内容一致的冗余副本移入可恢复回收站，帮助控制单目录 ≤150 技能上限；内容漂移/冲突副本默认受保护跳过，除非显式指定保留平台。
+          </div>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            <select
+              class="select"
+              style={{ width: '220px' }}
+              value={dedupePriorityPreset}
+              onChange={e => {
+                const next = (e.target as HTMLSelectElement).value as 'project-first' | 'universal-first' | 'agent-first'
+                setDedupePriorityPreset(next)
+                void runDedupePreview(next, dedupeKeepPlatform)
+              }}
+            >
+              <option value="project-first">优先保留：项目 &gt; 通用 &gt; 宿主 &gt; 插件</option>
+              <option value="universal-first">优先保留：通用 &gt; 项目 &gt; 宿主 &gt; 插件</option>
+              <option value="agent-first">优先保留：宿主 &gt; 通用 &gt; 项目 &gt; 插件</option>
+            </select>
+            <select
+              class="select"
+              style={{ width: '210px' }}
+              value={dedupeKeepPlatform}
+              onChange={e => {
+                const next = (e.target as HTMLSelectElement).value
+                setDedupeKeepPlatform(next)
+                void runDedupePreview(dedupePriorityPreset, next)
+              }}
+            >
+              <option value="">自动策略（保护漂移冲突副本）</option>
+              {activeRoots.map(r => (
+                <option key={r.id} value={r.platformId}>{`强制保留：${r.label}`}</option>
+              ))}
+            </select>
+            <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => void runDedupePreview()}>
+              刷新预览
+            </button>
+          </div>
+
+          {dedupePreview ? (
+            <>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                <span class="pill pill-neutral num">{`重复组 ${dedupePreview.totalDuplicateGroups}`}</span>
+                <span class={`pill pill-${dedupePreview.plannedRemovals > 0 ? 'accent' : 'neutral'} num`}>
+                  {`${dedupePreview.dryRun ? '待清理' : '已清理'} ${dedupePreview.dryRun ? dedupePreview.plannedRemovals : dedupePreview.removedCount}`}
+                </span>
+                <span class={`pill pill-${dedupePreview.skippedConflictCount > 0 ? 'warn' : 'neutral'} num`}>
+                  {`冲突受保护 ${dedupePreview.skippedConflictCount}`}
+                </span>
+                <span class={`pill pill-${dedupePreview.overloadedRootsAfter < dedupePreview.overloadedRootsBefore ? 'ok' : 'neutral'} num`}>
+                  {`超载目录 ${dedupePreview.overloadedRootsBefore} → ${dedupePreview.overloadedRootsAfter}`}
+                </span>
+              </div>
+
+              <div class="list">
+                {dedupePreview.actions.length === 0 ? (
+                  <div class="row-sub">当前不存在可治理的重复技能副本。</div>
+                ) : (
+                  dedupePreview.actions.map(act => {
+                    const tone = act.action === 'trash' ? 'accent' : act.action === 'skip-conflict' ? 'warn' : 'neutral'
+                    const label = act.action === 'trash'
+                      ? (dedupePreview.dryRun ? '将移入回收站' : '已移入回收站')
+                      : act.action === 'skip-conflict'
+                        ? '冲突保护'
+                        : act.action === 'skip-symlink'
+                          ? 'Symlink 跳过'
+                          : '只读跳过'
+                    return (
+                      <div key={`${act.slug}:${act.removeSkillDir}`} class="row-card">
+                        <div class="row-main">
+                          <div class="row-title">
+                            <span class="mono">{act.slug}</span>
+                            <span class={`pill pill-${tone}`}>{label}</span>
+                            <span class="row-sub">{`保留 ${act.keepPlatformLabel} · 处理 ${act.removePlatformLabel}`}</span>
+                          </div>
+                          <div class="row-sub">{act.reason}</div>
+                        </div>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            </>
+          ) : (
+            <div class="row-sub">正在计算重复副本治理方案…</div>
+          )}
+        </div>
       </Drawer>
     </div>
   )

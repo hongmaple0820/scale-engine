@@ -49,6 +49,16 @@ import { buildBroSummary } from '../prompts/CrossSessionBrief.js'
 import { createArenaPlan, scoreArenaResults, type ArenaRunResult } from '../prompts/ArenaWorkflow.js'
 import { auditRepoRules, buildShieldPromotionSnippets } from '../prompts/RulesAuditor.js'
 import { getDefaultPromptCatalog, type CatalogKind } from '../prompts/PromptCatalog.js'
+import { FAST_BATCH_MCP_TOOL, handleFastBatchToolCall } from '../tools/FastLocalBatchTools.js'
+import {
+  buildSlimMcpTools,
+  measureMcpSchemaTokens,
+  resolveMcpToolProfile,
+  searchMcpTools,
+  type McpToolProfile,
+} from './mcpToolProfiles.js'
+
+export { measureMcpSchemaTokens, type McpToolProfile }
 
 // ============================================================================
 // MCP Tool Definitions
@@ -93,14 +103,16 @@ export class ScaleMCPServer {
   private scaleDir: string
   private projectDir: string
   private openDashboardDeps?: OpenCommandDeps
+  private toolProfile: McpToolProfile
 
   constructor(
     scaleDir: string = '.scale',
-    options: { projectDir?: string; openDashboardDeps?: OpenCommandDeps } = {},
+    options: { projectDir?: string; openDashboardDeps?: OpenCommandDeps; toolProfile?: McpToolProfile } = {},
   ) {
     this.scaleDir = scaleDir
     this.projectDir = options.projectDir ?? process.cwd()
     this.openDashboardDeps = options.openDashboardDeps
+    this.toolProfile = resolveMcpToolProfile(options.toolProfile)
     const eventsDir = join(scaleDir, 'events')
     const artifactsDir = join(scaleDir, 'artifacts')
     for (const d of [eventsDir, artifactsDir]) {
@@ -151,7 +163,16 @@ export class ScaleMCPServer {
     })
   }
 
+  getToolProfile(): McpToolProfile {
+    return this.toolProfile
+  }
+
   getTools(): MCPTool[] {
+    const allTools = this.getAllTools()
+    return this.toolProfile === 'slim' ? buildSlimMcpTools(allTools) : allTools
+  }
+
+  getAllTools(): MCPTool[] {
     return [
       {
         name: 'scale_create',
@@ -807,6 +828,7 @@ export class ScaleMCPServer {
           required: ['mode'],
         },
       },
+      FAST_BATCH_MCP_TOOL,
       ...MEDIA_MCP_TOOLS,
     ]
   }
@@ -1345,6 +1367,29 @@ export class ScaleMCPServer {
           default:
             throw new Error(`Unsupported workbench mode: ${mode}`)
         }
+      }
+
+      case 'scale_fast_batch': {
+        return handleFastBatchToolCall(args, this.projectDir)
+      }
+
+      case 'scale_tool_search': {
+        const query = optionalString(args.query) ?? ''
+        const limit = typeof args.limit === 'number' && Number.isFinite(args.limit) ? args.limit : undefined
+        return searchMcpTools(this.getAllTools(), { query, limit })
+      }
+
+      case 'scale_tool_dispatch': {
+        const targetTool = requiredString(args.tool, 'tool')
+        if (targetTool === 'scale_tool_dispatch') {
+          throw new Error('Recursive scale_tool_dispatch calls are not allowed.')
+        }
+        const rawArgs = args.arguments
+        if (rawArgs !== undefined && (typeof rawArgs !== 'object' || rawArgs === null || Array.isArray(rawArgs))) {
+          throw new Error('arguments must be an object when provided.')
+        }
+        const toolArgs = mcpRecord(rawArgs)
+        return this.handleToolCall(targetTool, toolArgs)
       }
 
       default:

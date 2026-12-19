@@ -41,12 +41,18 @@ import type {
 } from '../../../src/shared/hostDiscoveryTypes.js'
 import type {
   ComposedSkillWorkflow,
+  SkillBatchUpdateResult,
+  SkillDedupeResult,
   SkillHubSummarySnapshot,
   SkillMarketInstallResult,
   SkillMarketPreview,
   SkillMarketSearchResult,
   SkillSyncResult,
+  SkillTrashItem,
+  SkillTrashRestoreResult,
   SkillUninstallPreviewResult,
+  SkillUpdateCheckResult,
+  SkillUpdatePolicy,
 } from '../../../src/shared/skillHubTypes.js'
 export type * from '../../../src/shared/imTypes.js'
 export type * from '../../../src/shared/contentStudioTypes.js'
@@ -662,6 +668,7 @@ export interface StudioAppState {
   imHub?: ImHubSnapshot
   contextDiet?: ContextDietReport
   playbooks?: StudioPlaybookItem[]
+  skillHub?: SkillHubSummarySnapshot
 }
 
 export interface KnowledgeMemoryItem {
@@ -1035,7 +1042,6 @@ export interface AppActionResponse {
   comfyRun?: ComfyUiRunResult
   contextDiet?: ContextDietReport
   playbooks?: StudioPlaybookItem[]
-  skillHub?: SkillHubSummarySnapshot
   recallReport?: MemoryHubRecallReport
   qr?: {
     ok: boolean
@@ -1131,6 +1137,12 @@ export interface AppActionResponse {
   composedWorkflow?: ComposedSkillWorkflow
   uninstallPreview?: SkillUninstallPreviewResult
   syncResult?: SkillSyncResult
+  trashItems?: SkillTrashItem[]
+  trashRestore?: SkillTrashRestoreResult
+  dedupeResult?: SkillDedupeResult
+  updateCheck?: SkillUpdateCheckResult
+  batchUpdate?: SkillBatchUpdateResult
+  updatePolicy?: SkillUpdatePolicy
   findingsCount?: number
   [key: string]: unknown
 }

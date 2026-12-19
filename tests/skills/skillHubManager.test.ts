@@ -5,7 +5,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   collectSkillHubRoots,
   invalidateSkillHubCache,
+  listTrashSkills,
+  planAndCleanDuplicates,
   readUnifiedSkill,
+  restoreSkillFromTrash,
   saveUnifiedSkill,
   scanUnifiedSkills,
   syncSkillAcrossPlatforms,
@@ -151,5 +154,126 @@ describe('SkillHubManager', () => {
     expect(existsSync(join(applied.trashPath, 'SKILL.md'))).toBe(true)
     // Codex copy remains untouched
     expect(existsSync(join(codexSkills, 'sync-me', 'SKILL.md'))).toBe(true)
+  })
+
+  it('lists trash entries and restores skills safely with overwrite protection and traversal blocking', () => {
+    const agentsSkills = join(homeDir, '.agents', 'skills')
+    const codexSkills = join(homeDir, '.codex', 'skills')
+    mkdirSync(codexSkills, { recursive: true })
+    writeSkill(agentsSkills, 'trash-demo', '---\nname: trash-demo\ndescription: Recoverable skill\n---\n# Recoverable', {
+      'references/guide.md': '# Guide',
+    })
+
+    const roots = collectSkillHubRoots({ projectDir, homeDir })
+    const removed = uninstallUnifiedSkill({ rootDir: agentsSkills, slug: 'trash-demo', dryRun: false, homeDir, roots })
+    expect(removed.ok).toBe(true)
+
+    const trash = listTrashSkills(homeDir)
+    expect(trash).toHaveLength(1)
+    expect(trash[0]?.slug).toBe('trash-demo')
+    expect(trash[0]?.hasSkillMd).toBe(true)
+    expect(trash[0]?.fileCount).toBe(2)
+
+    const badTraversal = restoreSkillFromTrash({
+      trashName: '../outside',
+      targetPlatformId: 'universal',
+      roots,
+      homeDir,
+    })
+    expect(badTraversal.ok).toBe(false)
+
+    // Pre-create conflicting copy in codex to test overwrite protection
+    writeSkill(codexSkills, 'trash-demo', '---\nname: trash-demo\ndescription: Existing\n---\n# Existing')
+    const blockedNoOverwrite = restoreSkillFromTrash({
+      trashName: trash[0]!.trashName,
+      targetPlatformId: 'codex',
+      overwrite: false,
+      roots,
+      homeDir,
+    })
+    expect(blockedNoOverwrite.ok).toBe(false)
+    expect(listTrashSkills(homeDir)).toHaveLength(1)
+
+    const restored = restoreSkillFromTrash({
+      trashName: trash[0]!.trashName,
+      targetPlatformId: 'codex',
+      overwrite: true,
+      roots,
+      homeDir,
+    })
+    expect(restored.ok).toBe(true)
+    expect(readFileSync(join(codexSkills, 'trash-demo', 'SKILL.md'), 'utf-8')).toContain('# Recoverable')
+    expect(existsSync(join(codexSkills, 'trash-demo', 'references', 'guide.md'))).toBe(true)
+    expect(listTrashSkills(homeDir)).toHaveLength(0)
+  })
+
+  it('plans and cleans redundant duplicates into trash while protecting drifted copies and reducing overloaded roots', () => {
+    const projectSkills = join(projectDir, '.scale', 'skills')
+    const agentsSkills = join(homeDir, '.agents', 'skills')
+    const claudeSkills = join(homeDir, '.claude', 'skills')
+
+    const identicalA = '---\nname: dup-a\ndescription: Identical A\n---\n# A'
+    const identicalB = '---\nname: dup-b\ndescription: Identical B\n---\n# B'
+    writeSkill(projectSkills, 'dup-a', identicalA)
+    writeSkill(agentsSkills, 'dup-a', identicalA)
+    writeSkill(claudeSkills, 'dup-a', identicalA)
+
+    writeSkill(projectSkills, 'dup-b', identicalB)
+    writeSkill(agentsSkills, 'dup-b', identicalB)
+
+    // Drifted duplicate (must be protected unless keepPlatform is specified)
+    writeSkill(projectSkills, 'drift-c', '---\nname: drift-c\ndescription: Project version\n---\n# Project Drift')
+    writeSkill(agentsSkills, 'drift-c', '---\nname: drift-c\ndescription: Universal version\n---\n# Universal Drift')
+
+    // With maxSkillsPerRoot=2, agentsSkills (3 skills) and projectSkills (3 skills) are overloaded
+    const preview = planAndCleanDuplicates({
+      dryRun: true,
+      keepScopePriority: ['project', 'universal', 'agent', 'plugin'],
+      projectDir,
+      homeDir,
+      maxSkillsPerRoot: 2,
+    })
+    expect(preview.ok).toBe(true)
+    expect(preview.dryRun).toBe(true)
+    expect(preview.totalDuplicateGroups).toBe(3)
+    expect(preview.plannedRemovals).toBe(3) // dup-a (agents + claude) + dup-b (agents)
+    expect(preview.removedCount).toBe(0)
+    expect(preview.skippedConflictCount).toBe(1) // drift-c protected
+    expect(preview.overloadedRootsBefore).toBe(2)
+    expect(preview.overloadedRootsAfter).toBe(1) // agents drops from 3 -> 1
+
+    const applied = planAndCleanDuplicates({
+      dryRun: false,
+      keepScopePriority: ['project', 'universal', 'agent', 'plugin'],
+      projectDir,
+      homeDir,
+      maxSkillsPerRoot: 2,
+    })
+    expect(applied.ok).toBe(true)
+    expect(applied.removedCount).toBe(3)
+    expect(applied.skippedConflictCount).toBe(1)
+    expect(applied.overloadedRootsAfter).toBe(1)
+    expect(existsSync(join(projectSkills, 'dup-a', 'SKILL.md'))).toBe(true)
+    expect(existsSync(join(agentsSkills, 'dup-a', 'SKILL.md'))).toBe(false)
+    expect(existsSync(join(claudeSkills, 'dup-a', 'SKILL.md'))).toBe(false)
+    // Both copies of drifted skill remain untouched
+    expect(existsSync(join(projectSkills, 'drift-c', 'SKILL.md'))).toBe(true)
+    expect(existsSync(join(agentsSkills, 'drift-c', 'SKILL.md'))).toBe(true)
+    // All 3 removed copies are recoverable in trash
+    expect(listTrashSkills(homeDir)).toHaveLength(3)
+
+    // Explicit keepPlatform allows resolving drifted duplicate into trash
+    const resolveDrift = planAndCleanDuplicates({
+      dryRun: false,
+      keepPlatform: 'project',
+      slugs: ['drift-c'],
+      projectDir,
+      homeDir,
+      maxSkillsPerRoot: 2,
+    })
+    expect(resolveDrift.removedCount).toBe(1)
+    expect(existsSync(join(projectSkills, 'drift-c', 'SKILL.md'))).toBe(true)
+    expect(existsSync(join(agentsSkills, 'drift-c', 'SKILL.md'))).toBe(false)
+    expect(listTrashSkills(homeDir)).toHaveLength(4)
   })
 })

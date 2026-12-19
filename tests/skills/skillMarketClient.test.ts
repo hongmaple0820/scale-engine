@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { invalidateSkillHubCache, scanUnifiedSkills } from '../../src/skills/SkillHubManager.js'
+import { readSkillLedger } from '../../src/skills/SkillLedger.js'
 import { SkillMarketClient } from '../../src/skills/SkillMarketClient.js'
 import { validateMarketUrl } from '../../src/skills/SkillMarketFetch.js'
 
@@ -135,6 +136,7 @@ describe('SkillMarketClient & SkillMarketFetch', () => {
     expect(evilRes.ok).toBe(false)
     expect(evilRes.blocked).toBe(true)
     expect(existsSync(join(homeDir, '.agents', 'skills', 'evil-installer'))).toBe(false)
+    expect(readSkillLedger(homeDir).entries['evil-installer']).toBeUndefined()
 
     const safeItem = {
       slug: 'clean-helper',
@@ -156,6 +158,9 @@ describe('SkillMarketClient & SkillMarketFetch', () => {
     expect(installRes.ok).toBe(true)
     expect(installRes.installedTargets).toHaveLength(2)
     expect(readFileSync(join(projectDir, '.scale', 'skills', 'clean-helper', 'SKILL.md'), 'utf-8')).toContain('# Clean Helper')
+    const ledgerEntry = readSkillLedger(homeDir).entries['clean-helper']
+    expect(ledgerEntry).toBeDefined()
+    expect(ledgerEntry?.platforms).toEqual(['project', 'universal'])
 
     const scan = scanUnifiedSkills({ projectDir, homeDir, forceRefresh: true })
     const search = await client.search({ query: 'clean-helper', offlineOnly: true, installedSkills: scan.skills })

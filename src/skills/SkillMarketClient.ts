@@ -22,6 +22,7 @@ import {
   type FetchLike,
 } from './SkillMarketFetch.js'
 import { evaluateSkillInstallSafety, SKILL_REPOSITORY } from './SkillRepository.js'
+import { recordSkillInstall } from './SkillLedger.js'
 import { buildSkillsLock } from './SkillsAudit.js'
 import type {
   SkillMarketAuditFinding,
@@ -946,7 +947,20 @@ export class SkillMarketClient {
       })
     }
 
-    if (installedTargets.length > 0) invalidateSkillHubCache()
+    if (installedTargets.length > 0) {
+      invalidateSkillHubCache()
+      recordSkillInstall({
+        slug,
+        sourceId: options.item.sourceId,
+        sourceKind: options.item.sourceKind,
+        repoOrUrl: options.item.repoOrUrl,
+        skillMdUrl: options.item.skillMdUrl,
+        installedVersion: options.item.version,
+        installedSha256: preview.verifiedSha256,
+        platforms: installedTargets.map(t => t.platformId),
+        homeDir: this.home,
+      })
+    }
 
     let lockUpdated = false
     if (

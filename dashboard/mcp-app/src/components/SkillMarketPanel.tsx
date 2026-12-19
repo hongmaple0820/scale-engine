@@ -1,7 +1,8 @@
-import { useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { Drawer } from './Drawer'
 import type {
   AppActionResponse,
+  SkillBatchUpdateResult,
   SkillMarketInstallResult,
   SkillMarketItem,
   SkillMarketPreview,
@@ -9,11 +10,16 @@ import type {
   SkillMarketSourceEntry,
   SkillMarketSourceKind,
   SkillRootInventory,
+  SkillUpdateCheckIntervalHours,
+  SkillUpdateCheckResult,
+  SkillUpdatePolicy,
 } from '../types'
 
 interface SkillMarketPanelProps {
   sources: SkillMarketSourceEntry[]
   roots: SkillRootInventory[]
+  updatePolicy?: SkillUpdatePolicy
+  trackedSkillCount?: number
   busy: boolean
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
   onToast: (text: string, tone?: 'ok' | 'error') => void
@@ -29,12 +35,21 @@ const CATEGORIES = [
   ['content-creation', '内容创作'],
 ] as const
 
-export function SkillMarketPanel({ sources, roots, busy, onRunAction, onToast }: SkillMarketPanelProps) {
+export function SkillMarketPanel({
+  sources,
+  roots,
+  updatePolicy,
+  trackedSkillCount = 0,
+  busy,
+  onRunAction,
+  onToast,
+}: SkillMarketPanelProps) {
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
   const [sourceId, setSourceId] = useState('')
   const [offlineOnly, setOfflineOnly] = useState(false)
   const [searchResult, setSearchResult] = useState<SkillMarketSearchResult | null>(null)
+  const [revalidating, setRevalidating] = useState(false)
   const [preview, setPreview] = useState<SkillMarketPreview | null>(null)
   const [installTargets, setInstallTargets] = useState<string[]>(['universal'])
   const [overwrite, setOverwrite] = useState(false)
@@ -42,10 +57,62 @@ export function SkillMarketPanel({ sources, roots, busy, onRunAction, onToast }:
   const [newKind, setNewKind] = useState<SkillMarketSourceKind>('github')
   const [newLabel, setNewLabel] = useState('')
   const [newLocation, setNewLocation] = useState('')
+  const [policy, setPolicy] = useState<SkillUpdatePolicy>(
+    updatePolicy ?? { autoCheck: true, checkIntervalHours: 24 },
+  )
+  const [updateCheck, setUpdateCheck] = useState<SkillUpdateCheckResult | null>(null)
+  const [batchResult, setBatchResult] = useState<SkillBatchUpdateResult | null>(null)
+  const [forceOverwriteLocal, setForceOverwriteLocal] = useState(false)
+
+  const offlineOnlyRef = useRef(offlineOnly)
+  offlineOnlyRef.current = offlineOnly
+  const requestSeqRef = useRef(0)
+
+  useEffect(() => {
+    if (updatePolicy) setPolicy(updatePolicy)
+  }, [updatePolicy])
+
+  // SWR Auto-Load: instant offline cache + bundled catalog render (<20ms),
+  // followed by silent background remote revalidation unless offlineOnly is enabled.
+  useEffect(() => {
+    let cancelled = false
+    const seq = ++requestSeqRef.current
+
+    const runInitialSwr = async () => {
+      const cachedRes = await onRunAction('skill_market_search', { offlineOnly: true })
+      if (cancelled || requestSeqRef.current !== seq) return
+      if (cachedRes.marketSearch) {
+        setSearchResult(cachedRes.marketSearch)
+      }
+
+      if (offlineOnlyRef.current) return
+      setRevalidating(true)
+      try {
+        const remoteRes = await onRunAction('skill_market_search', {
+          offlineOnly: false,
+          forceRefresh: false,
+        })
+        if (!cancelled && requestSeqRef.current === seq && remoteRes.marketSearch) {
+          setSearchResult(remoteRes.marketSearch)
+        }
+      } finally {
+        if (!cancelled && requestSeqRef.current === seq) {
+          setRevalidating(false)
+        }
+      }
+    }
+
+    void runInitialSwr()
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const writableRoots = roots.filter(r => r.writable)
 
   const handleSearch = async (forceRefresh = false) => {
+    const seq = ++requestSeqRef.current
+    setRevalidating(false)
     const res = await onRunAction('skill_market_search', {
       query: query.trim() || undefined,
       category: category === 'all' ? undefined : category,
@@ -53,8 +120,58 @@ export function SkillMarketPanel({ sources, roots, busy, onRunAction, onToast }:
       offlineOnly,
       forceRefresh,
     })
-    if (res.marketSearch) {
+    if (requestSeqRef.current === seq && res.marketSearch) {
       setSearchResult(res.marketSearch)
+    }
+  }
+
+  const handleCheckUpdates = async () => {
+    const res = await onRunAction('skill_market_check_updates', {
+      offlineOnly,
+      forceRefresh: !offlineOnly,
+    })
+    if (res.updateCheck) {
+      setUpdateCheck(res.updateCheck)
+      setPolicy(res.updateCheck.policy)
+      onToast(
+        `检查完成：可更新 ${res.updateCheck.updateAvailableCount} · 本地修改 ${res.updateCheck.modifiedLocallyCount} · 最新 ${res.updateCheck.upToDateCount}`,
+      )
+    }
+  }
+
+  const handleBatchUpdate = async (slugs?: string[]) => {
+    const res = await onRunAction('skill_market_batch_update', {
+      slugs,
+      force: forceOverwriteLocal,
+      offlineOnly,
+      forceRefresh: !offlineOnly,
+    })
+    if (res.batchUpdate) {
+      setBatchResult(res.batchUpdate)
+      const tone = res.batchUpdate.blockedCount > 0 || res.batchUpdate.errorCount > 0 ? 'error' : 'ok'
+      onToast(
+        `批量更新完成：成功 ${res.batchUpdate.updatedCount} · 跳过 ${res.batchUpdate.skippedCount} · 阻断 ${res.batchUpdate.blockedCount}`,
+        tone,
+      )
+      const recheck = await onRunAction('skill_market_check_updates', { offlineOnly: true })
+      if (recheck.updateCheck) setUpdateCheck(recheck.updateCheck)
+    }
+  }
+
+  const handlePolicyChange = async (next: { autoCheck?: boolean; checkIntervalHours?: SkillUpdateCheckIntervalHours }) => {
+    const merged: SkillUpdatePolicy = {
+      ...policy,
+      ...(typeof next.autoCheck === 'boolean' ? { autoCheck: next.autoCheck } : {}),
+      ...(next.checkIntervalHours !== undefined ? { checkIntervalHours: next.checkIntervalHours } : {}),
+    }
+    setPolicy(merged)
+    const res = await onRunAction(
+      'skill_market_update_policy',
+      { autoCheck: merged.autoCheck, checkIntervalHours: merged.checkIntervalHours },
+      '已更新技能自动检查策略',
+    )
+    if (res.updatePolicy) {
+      setPolicy(res.updatePolicy)
     }
   }
 
@@ -141,6 +258,135 @@ export function SkillMarketPanel({ sources, roots, busy, onRunAction, onToast }:
         </div>
       </div>
 
+      <div class="card" data-testid="skill-market-updates-bar">
+        <div class="toolbar" style={{ flexWrap: 'wrap', gap: '8px', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: '13px' }}>技能溯源账本与自动更新</strong>
+            <span class="pill pill-neutral num">{`已追踪 ${updateCheck?.totalTracked ?? trackedSkillCount}`}</span>
+            {updateCheck ? (
+              <>
+                <span class="pill pill-ok num">{`最新 ${updateCheck.upToDateCount}`}</span>
+                <span class={`pill pill-${updateCheck.updateAvailableCount > 0 ? 'accent' : 'neutral'} num`}>
+                  {`可更新 ${updateCheck.updateAvailableCount}`}
+                </span>
+                {updateCheck.modifiedLocallyCount > 0 ? (
+                  <span class="pill pill-warn num">{`本地修改保护 ${updateCheck.modifiedLocallyCount}`}</span>
+                ) : null}
+              </>
+            ) : null}
+            {policy.lastCheckedAt ? (
+              <span class="row-sub mono">{`上次检查: ${policy.lastCheckedAt.slice(0, 19).replace('T', ' ')}`}</span>
+            ) : null}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}>
+              <input
+                type="checkbox"
+                data-testid="market-autocheck-toggle"
+                checked={policy.autoCheck}
+                disabled={busy}
+                onChange={e => void handlePolicyChange({ autoCheck: (e.target as HTMLInputElement).checked })}
+              />
+              <span>自动检查</span>
+            </label>
+            <select
+              class="select"
+              style={{ width: '96px' }}
+              value={String(policy.checkIntervalHours)}
+              disabled={busy}
+              onChange={e => void handlePolicyChange({ checkIntervalHours: Number((e.target as HTMLSelectElement).value) as SkillUpdateCheckIntervalHours })}
+            >
+              <option value="6">每 6 小时</option>
+              <option value="24">每 24 小时</option>
+              <option value="168">每 7 天</option>
+            </select>
+            <button
+              type="button"
+              class="btn btn-soft btn-sm"
+              data-testid="market-check-updates-btn"
+              disabled={busy}
+              onClick={() => void handleCheckUpdates()}
+            >
+              检查更新
+            </button>
+            <button
+              type="button"
+              class="btn btn-primary btn-sm"
+              data-testid="market-batch-update-btn"
+              disabled={busy || (updateCheck ? updateCheck.updateAvailableCount === 0 && (!forceOverwriteLocal || updateCheck.modifiedLocallyCount === 0) : trackedSkillCount === 0)}
+              onClick={() => void handleBatchUpdate()}
+            >
+              {updateCheck ? `批量更新 (${updateCheck.updateAvailableCount})` : '批量更新'}
+            </button>
+          </div>
+        </div>
+
+        {updateCheck && updateCheck.items.length > 0 ? (
+          <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            {updateCheck.modifiedLocallyCount > 0 ? (
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}>
+                <input
+                  type="checkbox"
+                  checked={forceOverwriteLocal}
+                  onChange={e => setForceOverwriteLocal((e.target as HTMLInputElement).checked)}
+                />
+                <span>允许强制覆盖本地已修改技能 (force=true)；安全审计阻断项永不绕过</span>
+              </label>
+            ) : null}
+            <div class="list">
+              {updateCheck.items.map(entry => {
+                const badgeClass = entry.status === 'up-to-date'
+                  ? 'pill-ok'
+                  : entry.status === 'update-available'
+                    ? 'pill-accent'
+                    : 'pill-warn'
+                const badgeLabel = entry.status === 'up-to-date'
+                  ? '最新'
+                  : entry.status === 'update-available'
+                    ? '可更新'
+                    : '本地已改'
+                return (
+                  <div key={entry.slug} class="row-card" data-testid={`update-row-${entry.slug}`}>
+                    <div class="row-main">
+                      <div class="row-title">
+                        <span class="mono">{entry.slug}</span>
+                        <span class={`pill ${badgeClass}`}>{badgeLabel}</span>
+                        <span class="pill pill-neutral">{entry.sourceId}</span>
+                        {entry.installedVersion || entry.latestVersion ? (
+                          <span class="row-sub mono">{`${entry.installedVersion ?? '?'} → ${entry.latestVersion ?? entry.installedVersion ?? '?'}`}</span>
+                        ) : null}
+                      </div>
+                      <div class="row-sub">{entry.reason}</div>
+                    </div>
+                    <div class="row-actions">
+                      {entry.status === 'update-available' || (entry.status === 'modified-locally' && forceOverwriteLocal) ? (
+                        <button
+                          type="button"
+                          class="btn btn-soft btn-sm"
+                          disabled={busy}
+                          onClick={() => void handleBatchUpdate([entry.slug])}
+                        >
+                          {entry.status === 'modified-locally' ? '强制更新' : '更新'}
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        {batchResult && (batchResult.blockedCount > 0 || batchResult.errorCount > 0) ? (
+          <div class="row-sub" style={{ color: 'var(--warn, #d97706)', marginTop: '8px' }}>
+            {batchResult.results
+              .filter(r => r.status === 'blocked' || r.status === 'error')
+              .map(r => `[${r.slug}] ${r.status}: ${r.error ?? '已阻止'}`)
+              .join(' · ')}
+          </div>
+        ) : null}
+      </div>
+
       <div class="card">
         <div class="toolbar" style={{ flexWrap: 'wrap', gap: '8px' }}>
           <input
@@ -170,6 +416,16 @@ export function SkillMarketPanel({ sources, roots, busy, onRunAction, onToast }:
           </button>
         </div>
 
+        {revalidating ? (
+          <div
+            data-testid="market-swr-indicator"
+            class="row-sub"
+            style={{ marginTop: '8px', opacity: 0.8, fontSize: '12px' }}
+          >
+            已从缓存秒开，正在静默刷新云端...
+          </div>
+        ) : null}
+
         {searchResult?.errors.length ? (
           <div class="row-sub" style={{ color: 'var(--warn, #d97706)', marginTop: '8px' }}>
             {searchResult.errors.map(e => `[${e.sourceId}] ${e.error}`).join(' · ')}
@@ -178,7 +434,7 @@ export function SkillMarketPanel({ sources, roots, busy, onRunAction, onToast }:
 
         <div class="list" style={{ marginTop: '10px' }}>
           {!searchResult ? (
-            <div class="row-sub">点击「检索市场」加载云端与内置精选技能目录（离线环境自动回退到本地精选源与缓存）。</div>
+            <div class="row-sub">正在从本地缓存与内置精选目录秒开加载技能列表…</div>
           ) : searchResult.items.length === 0 ? (
             <div class="row-sub">未找到匹配技能，可尝试清空关键词或勾选/取消「仅离线」。</div>
           ) : (

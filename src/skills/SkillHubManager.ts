@@ -21,11 +21,15 @@ import yaml from 'js-yaml'
 import { GLOBAL_AGENT_REGISTRY } from '../adapters/GlobalAgentRegistry.js'
 import { parseSkillFrontmatter } from './SkillFrontmatter.js'
 import type {
+  SkillDedupeActionItem,
+  SkillDedupeResult,
   SkillHubDuplicateGroup,
   SkillRootInventory,
   SkillRootScope,
   SkillSaveResult,
   SkillSyncResult,
+  SkillTrashItem,
+  SkillTrashRestoreResult,
   SkillUninstallPreviewResult,
   UnifiedInstalledSkill,
 } from '../shared/skillHubTypes.js'
@@ -706,7 +710,11 @@ export function uninstallUnifiedSkill(options: {
   }
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-  const trashPath = join(home, '.scale', 'skills-trash', `${stamp}-${slug}`)
+  const trashRoot = join(home, '.scale', 'skills-trash')
+  let trashPath = join(trashRoot, `${stamp}-${slug}`)
+  if (existsSync(trashPath)) {
+    trashPath = join(trashRoot, `${stamp}--${randomUUID().slice(0, 6)}-${slug}`)
+  }
   const fileCount = countFilesRecursive(skillDir)
   const preservedNotice = permanent
     ? '永久删除后不可恢复，其它平台副本不受影响。'
@@ -744,4 +752,474 @@ export function sanitizeRelativeCompanionPath(relPath: string): string | null {
 export function relativeSkillDisplayPath(skillMdPath: string, baseDir: string): string {
   const rel = relative(baseDir, skillMdPath)
   return rel && !rel.startsWith('..') ? rel.replace(/\\/g, '/') : skillMdPath.replace(/\\/g, '/')
+}
+
+const TRASH_NAME_RE = /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})(?:-(\d{3}))?Z(?:--[a-z0-9]+)?-(.+)$/i
+
+function parseTrashFolderName(trashName: string, fallbackIso: string): { slug: string; removedAt: string } {
+  const match = trashName.match(TRASH_NAME_RE)
+  if (match) {
+    const [, datePart, hh, mm, ss, ms, slugPart] = match
+    const removedAt = `${datePart}T${hh}:${mm}:${ss}${ms ? `.${ms}` : ''}Z`
+    return { slug: slugPart!, removedAt }
+  }
+  return { slug: trashName, removedAt: fallbackIso }
+}
+
+export function listTrashSkills(homeDir?: string): SkillTrashItem[] {
+  const home = resolveHome(homeDir)
+  const trashRoot = join(home, '.scale', 'skills-trash')
+  if (!existsSync(trashRoot) || !isDirectoryEntry(trashRoot)) {
+    return []
+  }
+
+  let entries
+  try {
+    entries = readdirSync(trashRoot, { withFileTypes: true })
+  } catch {
+    return []
+  }
+
+  const items: SkillTrashItem[] = []
+  for (const entry of entries) {
+    if (entry.name.startsWith('.')) continue
+    const trashPath = join(trashRoot, entry.name)
+    if (isSymbolicLinkEntry(trashPath)) continue
+    if (!entry.isDirectory() && !isDirectoryEntry(trashPath)) continue
+
+    try {
+      const stat = statSync(trashPath)
+      const parsed = parseTrashFolderName(entry.name, stat.mtime.toISOString())
+      const skillMdPath = join(trashPath, 'SKILL.md')
+      const hasSkillMd = existsSync(skillMdPath)
+      let sha256: string | undefined
+      let description: string | undefined
+      if (hasSkillMd) {
+        try {
+          const content = readFileSync(skillMdPath, 'utf-8')
+          sha256 = sha256Hex(content)
+          const meta = parseLenientSkillMeta(content, parsed.slug)
+          if (meta.description) description = meta.description
+        } catch {
+          // keep basic trash metadata if SKILL.md is unreadable
+        }
+      }
+      items.push({
+        trashName: entry.name,
+        slug: parsed.slug,
+        trashPath,
+        removedAt: parsed.removedAt,
+        fileCount: countFilesRecursive(trashPath),
+        hasSkillMd,
+        ...(sha256 ? { sha256 } : {}),
+        ...(description ? { description } : {}),
+      })
+    } catch {
+      // skip unreadable trash entry
+    }
+  }
+
+  items.sort((a, b) => b.removedAt.localeCompare(a.removedAt) || a.trashName.localeCompare(b.trashName))
+  return items
+}
+
+export interface RestoreSkillFromTrashOptions {
+  trashName: string
+  targetPlatformId: string
+  overwrite?: boolean
+  roots?: SkillRootInventory[]
+  projectDir?: string | null
+  scaleDir?: string
+  homeDir?: string
+}
+
+export function restoreSkillFromTrash(options: RestoreSkillFromTrashOptions): SkillTrashRestoreResult {
+  const trashName = options.trashName.trim()
+  const targetPlatformId = options.targetPlatformId.trim()
+  const home = resolveHome(options.homeDir)
+  const trashRoot = join(home, '.scale', 'skills-trash')
+
+  if (
+    !trashName
+    || trashName.includes('..')
+    || trashName.includes('/')
+    || trashName.includes('\\')
+    || trashName.includes('\0')
+  ) {
+    return {
+      ok: false,
+      trashName,
+      slug: '',
+      targetPlatformId,
+      restoredDir: '',
+      skillMdPath: '',
+      fileCount: 0,
+      error: `Invalid trashName: ${options.trashName}`,
+    }
+  }
+
+  const trashPath = resolve(trashRoot, trashName)
+  if (!isPathInsideRoot(trashPath, trashRoot) || normalizeForCompare(trashPath) === normalizeForCompare(trashRoot)) {
+    return {
+      ok: false,
+      trashName,
+      slug: '',
+      targetPlatformId,
+      restoredDir: '',
+      skillMdPath: '',
+      fileCount: 0,
+      error: `Trash path escapes trash directory: ${trashName}`,
+    }
+  }
+
+  if (!existsSync(trashPath) || !isDirectoryEntry(trashPath)) {
+    return {
+      ok: false,
+      trashName,
+      slug: '',
+      targetPlatformId,
+      restoredDir: '',
+      skillMdPath: '',
+      fileCount: 0,
+      error: `Trash entry not found: ${trashName}`,
+    }
+  }
+
+  if (isSymbolicLinkEntry(trashPath)) {
+    return {
+      ok: false,
+      trashName,
+      slug: '',
+      targetPlatformId,
+      restoredDir: '',
+      skillMdPath: '',
+      fileCount: 0,
+      error: 'Refusing to restore symlinked trash directory.',
+    }
+  }
+
+  const parsed = parseTrashFolderName(trashName, new Date().toISOString())
+  const slug = parsed.slug
+  if (!isValidSlug(slug)) {
+    return {
+      ok: false,
+      trashName,
+      slug,
+      targetPlatformId,
+      restoredDir: '',
+      skillMdPath: '',
+      fileCount: 0,
+      error: `Invalid skill slug in trash entry: ${slug}`,
+    }
+  }
+
+  const roots = options.roots ?? collectSkillHubRoots({
+    projectDir: options.projectDir,
+    scaleDir: options.scaleDir,
+    homeDir: home,
+  })
+  const targetRoot = resolveWritableRootForPlatform(targetPlatformId, roots)
+  if (!targetRoot) {
+    return {
+      ok: false,
+      trashName,
+      slug,
+      targetPlatformId,
+      restoredDir: '',
+      skillMdPath: '',
+      fileCount: 0,
+      error: `Target platform root not found or read-only: ${targetPlatformId}`,
+    }
+  }
+
+  const restoredDir = join(targetRoot.rootDir, slug)
+  const skillMdPath = join(restoredDir, 'SKILL.md')
+  if (existsSync(restoredDir)) {
+    if (!options.overwrite) {
+      return {
+        ok: false,
+        trashName,
+        slug,
+        targetPlatformId: targetRoot.platformId,
+        restoredDir,
+        skillMdPath,
+        fileCount: 0,
+        error: `Target skill already exists at ${restoredDir} (pass overwrite=true to replace)`,
+      }
+    }
+    if (isSymbolicLinkEntry(restoredDir)) {
+      return {
+        ok: false,
+        trashName,
+        slug,
+        targetPlatformId: targetRoot.platformId,
+        restoredDir,
+        skillMdPath,
+        fileCount: 0,
+        error: 'Refusing to overwrite symlinked target skill directory.',
+      }
+    }
+    rmSync(restoredDir, { recursive: true, force: true })
+  }
+
+  const fileCount = countFilesRecursive(trashPath)
+  mkdirSync(dirname(restoredDir), { recursive: true })
+  try {
+    renameSync(trashPath, restoredDir)
+  } catch {
+    copyDirSafe(trashPath, restoredDir)
+    rmSync(trashPath, { recursive: true, force: true })
+  }
+
+  invalidateSkillHubCache()
+  return {
+    ok: true,
+    trashName,
+    slug,
+    targetPlatformId: targetRoot.platformId,
+    restoredDir,
+    skillMdPath,
+    fileCount,
+  }
+}
+
+export interface PlanAndCleanDuplicatesOptions {
+  dryRun?: boolean
+  keepScopePriority?: SkillRootScope[]
+  keepPlatform?: string
+  slugs?: string[]
+  projectDir?: string | null
+  scaleDir?: string
+  homeDir?: string
+  maxSkillsPerRoot?: number
+}
+
+const DEFAULT_KEEP_SCOPE_PRIORITY: readonly SkillRootScope[] = ['project', 'universal', 'agent', 'plugin']
+
+export function planAndCleanDuplicates(options: PlanAndCleanDuplicatesOptions = {}): SkillDedupeResult {
+  const dryRun = options.dryRun ?? true
+  const maxSkills = options.maxSkillsPerRoot ?? DEFAULT_MAX_SKILLS_PER_ROOT
+  const priorityList: readonly SkillRootScope[] =
+    options.keepScopePriority && options.keepScopePriority.length > 0
+      ? options.keepScopePriority
+      : DEFAULT_KEEP_SCOPE_PRIORITY
+  const explicitKeep = options.keepPlatform?.trim().toLowerCase()
+  const slugFilter = options.slugs && options.slugs.length > 0
+    ? new Set(options.slugs.map(s => s.trim().toLowerCase()).filter(Boolean))
+    : null
+
+  const beforeScan = scanUnifiedSkills({
+    projectDir: options.projectDir,
+    scaleDir: options.scaleDir,
+    homeDir: options.homeDir,
+    forceRefresh: true,
+    maxSkillsPerRoot: maxSkills,
+  })
+  const overloadedRootsBefore = beforeScan.overloadedRootCount
+
+  const rootByPath = new Map<string, SkillRootInventory>()
+  for (const root of beforeScan.roots) {
+    rootByPath.set(normalizeForCompare(root.rootDir), root)
+  }
+
+  const bySlug = new Map<string, UnifiedInstalledSkill[]>()
+  for (const skill of beforeScan.skills) {
+    const key = skill.slug.toLowerCase()
+    if (slugFilter && !slugFilter.has(key)) continue
+    const bucket = bySlug.get(key)
+    if (bucket) bucket.push(skill)
+    else bySlug.set(key, [skill])
+  }
+
+  const scopeRank = (scope: SkillRootScope): number => {
+    const idx = priorityList.indexOf(scope)
+    return idx === -1 ? priorityList.length : idx
+  }
+
+  const matchesExplicitKeep = (skill: UnifiedInstalledSkill): boolean => {
+    if (!explicitKeep) return false
+    const root = rootByPath.get(normalizeForCompare(skill.rootDir))
+    return (
+      skill.platformId.toLowerCase() === explicitKeep
+      || skill.platformLabel.toLowerCase() === explicitKeep
+      || (root?.id.toLowerCase() === explicitKeep)
+    )
+  }
+
+  const actions: SkillDedupeActionItem[] = []
+  let totalDuplicateGroups = 0
+  let plannedRemovals = 0
+  let removedCount = 0
+  let skippedConflictCount = 0
+  let skippedOtherCount = 0
+  const plannedRemovalsPerRoot = new Map<string, number>()
+
+  for (const group of bySlug.values()) {
+    const distinctRoots = new Set(group.map(s => normalizeForCompare(s.rootDir)))
+    if (distinctRoots.size < 2) continue
+    totalDuplicateGroups += 1
+
+    const shaSet = new Set(group.map(s => s.sha256))
+    const hasContentDrift = shaSet.size > 1
+    const explicitMatched = explicitKeep ? group.some(matchesExplicitKeep) : false
+
+    const sorted = [...group].sort((a, b) => {
+      if (explicitKeep) {
+        const am = matchesExplicitKeep(a) ? 0 : 1
+        const bm = matchesExplicitKeep(b) ? 0 : 1
+        if (am !== bm) return am - bm
+      }
+      const sr = scopeRank(a.scope) - scopeRank(b.scope)
+      if (sr !== 0) return sr
+      const en = (a.enabled ? 0 : 1) - (b.enabled ? 0 : 1)
+      if (en !== 0) return en
+      const aOver = rootByPath.get(normalizeForCompare(a.rootDir))?.overloaded ? 1 : 0
+      const bOver = rootByPath.get(normalizeForCompare(b.rootDir))?.overloaded ? 1 : 0
+      if (aOver !== bOver) return aOver - bOver
+      return a.platformId.localeCompare(b.platformId)
+    })
+
+    const keeper = sorted[0]!
+    const keeperDirKey = normalizeForCompare(keeper.skillDir)
+
+    for (const candidate of sorted.slice(1)) {
+      if (normalizeForCompare(candidate.skillDir) === keeperDirKey) continue
+
+      if (hasContentDrift && !explicitMatched) {
+        skippedConflictCount += 1
+        actions.push({
+          slug: candidate.slug,
+          keepPlatformId: keeper.platformId,
+          keepPlatformLabel: keeper.platformLabel,
+          keepRootDir: keeper.rootDir,
+          removePlatformId: candidate.platformId,
+          removePlatformLabel: candidate.platformLabel,
+          removeRootDir: candidate.rootDir,
+          removeSkillDir: candidate.skillDir,
+          hasContentDrift: true,
+          action: 'skip-conflict',
+          reason: '检测到内容漂移/版本冲突，默认保护跳过；请显式指定 keepPlatform 确认保留版本后再清理。',
+        })
+        continue
+      }
+
+      if (candidate.isSymlink) {
+        skippedOtherCount += 1
+        actions.push({
+          slug: candidate.slug,
+          keepPlatformId: keeper.platformId,
+          keepPlatformLabel: keeper.platformLabel,
+          keepRootDir: keeper.rootDir,
+          removePlatformId: candidate.platformId,
+          removePlatformLabel: candidate.platformLabel,
+          removeRootDir: candidate.rootDir,
+          removeSkillDir: candidate.skillDir,
+          hasContentDrift,
+          action: 'skip-symlink',
+          reason: '符号链接副本跳过清理。',
+        })
+        continue
+      }
+
+      if (!candidate.editable) {
+        skippedOtherCount += 1
+        actions.push({
+          slug: candidate.slug,
+          keepPlatformId: keeper.platformId,
+          keepPlatformLabel: keeper.platformLabel,
+          keepRootDir: keeper.rootDir,
+          removePlatformId: candidate.platformId,
+          removePlatformLabel: candidate.platformLabel,
+          removeRootDir: candidate.rootDir,
+          removeSkillDir: candidate.skillDir,
+          hasContentDrift,
+          action: 'skip-readonly',
+          reason: `目标目录只读 (${candidate.platformLabel})，跳过清理。`,
+        })
+        continue
+      }
+
+      const uninstallRes = uninstallUnifiedSkill({
+        rootDir: candidate.rootDir,
+        slug: candidate.slug,
+        dryRun,
+        permanent: false,
+        homeDir: options.homeDir,
+        roots: beforeScan.roots,
+      })
+
+      if (!uninstallRes.ok) {
+        skippedOtherCount += 1
+        actions.push({
+          slug: candidate.slug,
+          keepPlatformId: keeper.platformId,
+          keepPlatformLabel: keeper.platformLabel,
+          keepRootDir: keeper.rootDir,
+          removePlatformId: candidate.platformId,
+          removePlatformLabel: candidate.platformLabel,
+          removeRootDir: candidate.rootDir,
+          removeSkillDir: candidate.skillDir,
+          hasContentDrift,
+          action: 'skip-readonly',
+          reason: uninstallRes.error ?? '移入回收站失败。',
+        })
+        continue
+      }
+
+      plannedRemovals += 1
+      const rootKey = normalizeForCompare(candidate.rootDir)
+      if (candidate.enabled) {
+        plannedRemovalsPerRoot.set(rootKey, (plannedRemovalsPerRoot.get(rootKey) ?? 0) + 1)
+      }
+      if (!dryRun && uninstallRes.removed) {
+        removedCount += 1
+      }
+      actions.push({
+        slug: candidate.slug,
+        keepPlatformId: keeper.platformId,
+        keepPlatformLabel: keeper.platformLabel,
+        keepRootDir: keeper.rootDir,
+        removePlatformId: candidate.platformId,
+        removePlatformLabel: candidate.platformLabel,
+        removeRootDir: candidate.rootDir,
+        removeSkillDir: candidate.skillDir,
+        hasContentDrift,
+        action: 'trash',
+        reason: hasContentDrift
+          ? `按显式保留平台 ${keeper.platformLabel} 清理漂移副本并移入可恢复回收站`
+          : `与 ${keeper.platformLabel} 内容完全一致，安全移入可恢复回收站`,
+        trashPath: uninstallRes.trashPath,
+      })
+    }
+  }
+
+  let overloadedRootsAfter = overloadedRootsBefore
+  if (dryRun) {
+    overloadedRootsAfter = beforeScan.roots.filter(r => {
+      const removedHere = plannedRemovalsPerRoot.get(normalizeForCompare(r.rootDir)) ?? 0
+      return Math.max(0, r.skillCount - removedHere) > maxSkills
+    }).length
+  } else if (removedCount > 0) {
+    const afterScan = scanUnifiedSkills({
+      projectDir: options.projectDir,
+      scaleDir: options.scaleDir,
+      homeDir: options.homeDir,
+      forceRefresh: true,
+      maxSkillsPerRoot: maxSkills,
+    })
+    overloadedRootsAfter = afterScan.overloadedRootCount
+  }
+
+  return {
+    ok: true,
+    dryRun,
+    totalDuplicateGroups,
+    plannedRemovals,
+    removedCount,
+    skippedConflictCount,
+    skippedOtherCount,
+    actions,
+    overloadedRootsBefore,
+    overloadedRootsAfter,
+  }
 }

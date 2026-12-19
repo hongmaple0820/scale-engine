@@ -4,8 +4,37 @@ import * as childProcess from 'node:child_process'
 import { estimateTokens } from '../context/ContextBudget.js'
 import { externalCommandExists, runExternalCommandSync } from '../core/ExternalCommand.js'
 import { resolvePathWithinRoots } from '../core/pathSafety.js'
+import {
+  buildAstRepoMap,
+  computeAstBlastRadius,
+  queryAstRepoMap,
+  type AstBlastRadiusEntry,
+  type AstRepoMapEdge,
+  type AstRepoMapLanguage,
+  type AstRepoMapOptions,
+  type AstRepoMapRankedFile,
+  type AstRepoMapResult,
+  type AstRepoMapSymbol,
+  type AstRepoMapSymbolKind,
+  type QueryAstRepoMapOptions,
+} from './AstRepoMap.js'
 
-export type CodeIntelligenceProviderType = 'external-cli' | 'artifact'
+export {
+  buildAstRepoMap,
+  computeAstBlastRadius,
+  queryAstRepoMap,
+  type AstBlastRadiusEntry,
+  type AstRepoMapEdge,
+  type AstRepoMapLanguage,
+  type AstRepoMapOptions,
+  type AstRepoMapRankedFile,
+  type AstRepoMapResult,
+  type AstRepoMapSymbol,
+  type AstRepoMapSymbolKind,
+  type QueryAstRepoMapOptions,
+}
+
+export type CodeIntelligenceProviderType = 'external-cli' | 'artifact' | 'builtin'
 export type CodeIntelligenceCapability = 'symbols' | 'callers' | 'callees' | 'impact' | 'context' | 'summary' | 'module-map'
 
 export interface CodeIntelligenceProviderConfig {
@@ -242,6 +271,14 @@ const DEFAULT_GITNEXUS_PROVIDER: CodeIntelligenceProviderConfig = {
   serveCommand: GITNEXUS_SERVE_COMMAND,
 }
 
+const DEFAULT_AST_REPOMAP_PROVIDER: CodeIntelligenceProviderConfig = {
+  id: 'ast-repomap',
+  type: 'builtin',
+  enabled: true,
+  capabilities: ['symbols', 'impact', 'context', 'summary', 'module-map'],
+  source: 'builtin://scale-engine/ast-repomap',
+}
+
 let execFileSyncImpl: typeof childProcess.execFileSync = childProcess.execFileSync
 const commandExistsCache = new Map<string, boolean>()
 
@@ -258,10 +295,11 @@ export function defaultCodeIntelligenceConfig(): CodeIntelligenceConfig {
       { ...DEFAULT_GRAPHIFY_PROVIDER },
       { ...DEFAULT_CRG_PROVIDER },
       { ...DEFAULT_GITNEXUS_PROVIDER },
+      { ...DEFAULT_AST_REPOMAP_PROVIDER },
     ],
     fallback: {
       enabled: true,
-      tools: ['internal-scan', 'rg', 'read'],
+      tools: ['ast-repomap', 'internal-scan', 'rg', 'read'],
     },
   }
 }
@@ -307,7 +345,7 @@ export function loadCodeIntelligenceConfig(projectDir = process.cwd(), scaleDir 
           : [],
         fallback: {
           enabled: parsed.fallback?.enabled !== false,
-          tools: Array.isArray(parsed.fallback?.tools) ? parsed.fallback.tools.map(String) : ['internal-scan', 'rg', 'read'],
+          tools: Array.isArray(parsed.fallback?.tools) ? parsed.fallback.tools.map(String) : ['ast-repomap', 'internal-scan', 'rg', 'read'],
         },
       },
     }
@@ -819,6 +857,8 @@ function runCodeGraphQuery(options: {
   const status = inspectCodeIntelligence({ projectDir, scaleDir: options.scaleDir })
   const available = status.providers.find(provider => provider.available && provider.type === 'artifact')
   const externalAvailable = status.providers.find(provider => provider.available && provider.type === 'external-cli')
+  const builtinAvailable = status.providers.find(provider => provider.available && provider.type === 'builtin')
+  const hasExternalOrArtifactConfig = status.providers.some(provider => provider.type === 'artifact' || provider.type === 'external-cli')
   const warnings: string[] = []
   let hits: CodeGraphHit[] = []
   let provider: string | undefined
@@ -844,10 +884,21 @@ function runCodeGraphQuery(options: {
     const crgQuery = queryExternalCRG({ projectDir, query })
     if (crgQuery) {
       hits = crgQuery.hits
-      provider = externalAvailable.id
+      provider = hits.length > 0 && hits[0].provider === 'ast-repomap' ? 'ast-repomap' : externalAvailable.id
       warnings.push(...crgQuery.warnings)
       if (hits.length === 0) warnings.push(`Provider code-review-graph returned no hits for "${query}".`)
     }
+  } else if (builtinAvailable && status.configExists && (!hasExternalOrArtifactConfig || !status.fallback.enabled)) {
+    hits = dedupeHits(
+      queryAstRepoMap({
+        projectDir,
+        query,
+        limit: 30,
+        includeImpact: options.mode === 'impact',
+      }).filter(hit => existsOrLooksLikePath(projectDir, hit.file)),
+    )
+    provider = builtinAvailable.id
+    if (hits.length === 0) warnings.push(`Provider ${builtinAvailable.id} returned no hits for "${query}".`)
   } else if (externalAvailable) {
     if (externalAvailable.id === 'codegraph' && !status.projectIndexExists) {
       warnings.push('CodeGraph CLI is installed, but this project has no .codegraph/ index yet; run codegraph init -i to enable upstream graph queries.')
@@ -859,8 +910,21 @@ function runCodeGraphQuery(options: {
   if (hits.length === 0 && status.fallback.enabled) {
     fallbackUsed = true
     provider = undefined
-    hits = fallbackSourceScan(projectDir, query)
-    warnings.push('Used internal source scan fallback because no graph provider produced hits.')
+    const astHits = dedupeHits(
+      queryAstRepoMap({
+        projectDir,
+        query,
+        limit: 30,
+        includeImpact: options.mode === 'impact',
+      }).filter(hit => existsOrLooksLikePath(projectDir, hit.file)),
+    )
+    if (astHits.length > 0) {
+      hits = astHits
+      warnings.push('Used built-in ast-repomap fallback because no external graph provider produced hits.')
+    } else {
+      hits = fallbackSourceScan(projectDir, query)
+      warnings.push('Used internal source scan fallback because no graph provider produced hits.')
+    }
   } else if (hits.length === 0) {
     warnings.push('Fallback is disabled by code-intelligence policy.')
   }
@@ -944,6 +1008,20 @@ function providerStatus(projectDir: string): (provider: CodeIntelligenceProvider
         available,
         capabilities,
         reason: available ? `command available: ${provider.command}${readinessSuffix}` : `command not found: ${provider.command ?? '(missing)'}`,
+        source: provider.source,
+        installHint: provider.installHint,
+        projectInitHint: provider.projectInitHint,
+        serveCommand: provider.serveCommand,
+      }
+    }
+    if (provider.type === 'builtin') {
+      return {
+        id: provider.id,
+        type: provider.type,
+        enabled,
+        available: true,
+        capabilities,
+        reason: 'built-in zero-CLI AST RepoMap provider is always available',
         source: provider.source,
         installHint: provider.installHint,
         projectInitHint: provider.projectInitHint,
@@ -1238,7 +1316,9 @@ function hydrateProviderConfig(provider: CodeIntelligenceProviderConfig): CodeIn
         ? DEFAULT_CRG_PROVIDER
         : provider.id === 'gitnexus'
           ? DEFAULT_GITNEXUS_PROVIDER
-          : undefined
+          : provider.id === 'ast-repomap'
+            ? DEFAULT_AST_REPOMAP_PROVIDER
+            : undefined
   return {
     ...(defaults ?? {}),
     ...provider,
@@ -1397,95 +1477,208 @@ export function queryExternalCRG(options: {
   projectDir: string
   query: string
 }): { hits: CodeGraphHit[]; warnings: string[] } | null {
-  // code-review-graph exposes search via MCP tools, not CLI query.
-  // Use detect-changes as a proxy for graph availability, and fall through
-  // to the artifact provider (SQLite graph) for actual search.
-  if (!crgCommandExists()) return null
-  // Verify graph exists
-  const output = runCRGCommand(['status'], options.projectDir)
-  if (!output || !output.includes('Nodes:')) return { hits: [], warnings: ['code-review-graph graph not built; run code-review-graph build'] }
-  // CRG search is MCP-only; return empty hits so the caller falls through to artifact or fallback
-  return { hits: [], warnings: ['code-review-graph search is available via MCP tools only; use code-review-graph serve or code-review-graph mcp'] }
+  const projectDir = resolve(options.projectDir)
+  const warnings: string[] = []
+  if (!crgCommandExists()) {
+    warnings.push('code-review-graph CLI unavailable; used built-in ast-repomap provider.')
+  } else {
+    const output = runCRGCommand(['status'], projectDir)
+    if (!output || !output.includes('Nodes:')) {
+      warnings.push('code-review-graph graph not built; used built-in ast-repomap provider.')
+    } else {
+      warnings.push('code-review-graph search is MCP-only; used built-in ast-repomap provider.')
+    }
+  }
+  const hits = dedupeHits(
+    queryAstRepoMap({
+      projectDir,
+      query: options.query,
+      limit: 20,
+      includeImpact: true,
+    }).filter(hit => existsOrLooksLikePath(projectDir, hit.file)),
+  )
+  return { hits, warnings }
 }
 
 export function detectChangesCRG(options: {
   projectDir: string
   baseRef?: string
 }): CRGDetectChangesResult | null {
-  if (!crgCommandExists()) return null
-  const args = ['detect-changes']
-  if (options.baseRef) args.push('--base', options.baseRef)
-  const output = runCRGCommand(args, options.projectDir)
-  if (!output) return null
-  try {
-    const parsed = JSON.parse(output) as {
-      changed_functions?: Array<{ name?: string; file?: string; line?: number }>
-      affected_flows?: Array<{ name?: string; files?: string[] }>
-      test_gaps?: Array<{ function?: string; file?: string }>
-      review_priorities?: Array<{ file?: string; reason?: string }>
-      context_savings?: { saved_tokens?: number; saved_percent?: number }
-    }
-    const changedFiles: string[] = []
-    const affectedSymbols: Array<{ symbol: string; file: string; reason: string }> = []
-    const affectedTests: string[] = []
+  const projectDir = resolve(options.projectDir)
+  if (crgCommandExists()) {
+    const args = ['detect-changes']
+    if (options.baseRef) args.push('--base', options.baseRef)
+    const output = runCRGCommand(args, projectDir)
+    if (output) {
+      try {
+        const parsed = JSON.parse(output) as {
+          changed_functions?: Array<{ name?: string; file?: string; line?: number }>
+          affected_flows?: Array<{ name?: string; files?: string[] }>
+          test_gaps?: Array<{ function?: string; file?: string }>
+          review_priorities?: Array<{ file?: string; reason?: string }>
+          context_savings?: { saved_tokens?: number; saved_percent?: number }
+        }
+        const changedFiles: string[] = []
+        const affectedSymbols: Array<{ symbol: string; file: string; reason: string }> = []
+        const affectedTests: string[] = []
 
-    for (const fn of parsed.changed_functions ?? []) {
-      const file = normalizeManifestPath(fn.file)
-      if (file && !changedFiles.includes(file)) changedFiles.push(file)
-      if (fn.name && file) affectedSymbols.push({ symbol: fn.name, file, reason: 'changed function' })
-    }
-    for (const gap of parsed.test_gaps ?? []) {
-      const file = normalizeManifestPath(gap.file)
-      if (file) affectedTests.push(file)
-    }
-    for (const priority of parsed.review_priorities ?? []) {
-      const file = normalizeManifestPath(priority.file)
-      if (file && !changedFiles.includes(file)) changedFiles.push(file)
-    }
+        for (const fn of parsed.changed_functions ?? []) {
+          const file = normalizeManifestPath(fn.file)
+          if (file && !changedFiles.includes(file)) changedFiles.push(file)
+          if (fn.name && file) affectedSymbols.push({ symbol: fn.name, file, reason: 'changed function' })
+        }
+        for (const gap of parsed.test_gaps ?? []) {
+          const file = normalizeManifestPath(gap.file)
+          if (file) affectedTests.push(file)
+        }
+        for (const priority of parsed.review_priorities ?? []) {
+          const file = normalizeManifestPath(priority.file)
+          if (file && !changedFiles.includes(file)) changedFiles.push(file)
+        }
 
-    return {
-      changedFiles,
-      affectedSymbols,
-      affectedTests,
-      blastRadiusFiles: changedFiles,
-      provider: 'code-review-graph',
+        return {
+          changedFiles,
+          affectedSymbols,
+          affectedTests,
+          blastRadiusFiles: changedFiles,
+          provider: 'code-review-graph',
+        }
+      } catch {
+        // Fall through to built-in AstRepoMap analysis below
+      }
     }
-  } catch {
-    return null
   }
+
+  return detectChangesWithAstRepoMap(projectDir, options.baseRef)
 }
 
 export function reviewContextCRG(options: {
   projectDir: string
   files?: string[]
 }): CRGReviewContext | null {
-  if (!crgCommandExists()) return null
-  // Use detect-changes for token savings overview
-  const output = runCRGCommand(['detect-changes'], options.projectDir)
-  if (!output) return null
-  try {
-    const parsed = JSON.parse(output) as {
-      changed_functions?: Array<{ file?: string }>
-      context_savings?: { saved_tokens?: number; saved_percent?: number }
-    }
-    const files = (parsed.changed_functions ?? [])
-      .map(fn => normalizeManifestPath(fn.file))
-      .filter(Boolean)
-    const savedTokens = parsed.context_savings?.saved_tokens ?? 0
-    const savedPercent = parsed.context_savings?.saved_percent ?? 0
-    const naiveCorpus = savedTokens > 0 && savedPercent > 0 && savedPercent < 100
-      ? Math.round(savedTokens / (1 - savedPercent / 100))
-      : savedTokens > 0 ? savedTokens + 70 : 0
-    const graphQuery = naiveCorpus > savedTokens ? naiveCorpus - savedTokens : 70
-    const reduction = naiveCorpus > 0 ? Math.round(naiveCorpus / graphQuery) : 1
+  const projectDir = resolve(options.projectDir)
+  if (crgCommandExists()) {
+    // Use detect-changes for token savings overview
+    const output = runCRGCommand(['detect-changes'], projectDir)
+    if (output) {
+      try {
+        const parsed = JSON.parse(output) as {
+          changed_functions?: Array<{ file?: string }>
+          context_savings?: { saved_tokens?: number; saved_percent?: number }
+        }
+        const files = (parsed.changed_functions ?? [])
+          .map(fn => normalizeManifestPath(fn.file))
+          .filter(Boolean)
+        const savedTokens = parsed.context_savings?.saved_tokens ?? 0
+        const savedPercent = parsed.context_savings?.saved_percent ?? 0
+        const naiveCorpus = savedTokens > 0 && savedPercent > 0 && savedPercent < 100
+          ? Math.round(savedTokens / (1 - savedPercent / 100))
+          : savedTokens > 0 ? savedTokens + 70 : 0
+        const graphQuery = naiveCorpus > savedTokens ? naiveCorpus - savedTokens : 70
+        const reduction = naiveCorpus > 0 ? Math.round(naiveCorpus / graphQuery) : 1
 
-    return {
-      files,
-      blastRadius: [],
-      tokenSavings: { naiveCorpus, graphQuery, reduction },
-      provider: 'code-review-graph',
+        return {
+          files,
+          blastRadius: [],
+          tokenSavings: { naiveCorpus, graphQuery, reduction },
+          provider: 'code-review-graph',
+        }
+      } catch {
+        // Fall through to built-in AstRepoMap analysis below
+      }
     }
+  }
+
+  return reviewContextWithAstRepoMap(projectDir, options.files)
+}
+
+function detectChangesWithAstRepoMap(projectDir: string, baseRef?: string): CRGDetectChangesResult | null {
+  const changedFiles = detectGitChangedFiles(projectDir, baseRef)
+  const repoMap = buildAstRepoMap({
+    projectDir,
+    focusFiles: changedFiles.length > 0 ? changedFiles : undefined,
+    maxTokens: 4000,
+  })
+  if (repoMap.files.length === 0 && changedFiles.length === 0) return null
+
+  const seedFiles = changedFiles.length > 0
+    ? changedFiles
+    : repoMap.rankedFiles.slice(0, 5).map(entry => entry.file)
+  const blastEntries = computeAstBlastRadius(repoMap, seedFiles)
+  const blastRadiusFiles = unique([...seedFiles, ...blastEntries.map(entry => entry.file)])
+  const seedSet = new Set(seedFiles)
+  const affectedSymbols = repoMap.symbols
+    .filter(sym => seedSet.has(sym.file))
+    .slice(0, 50)
+    .map(sym => ({
+      symbol: sym.name,
+      file: sym.file,
+      reason: changedFiles.length > 0 ? `changed ${sym.kind} (AST RepoMap)` : `top-ranked ${sym.kind} (AST RepoMap)`,
+    }))
+  const affectedTests = blastRadiusFiles.filter(file => /\.(test|spec)\.[^./]+$/i.test(file))
+
+  return {
+    changedFiles,
+    affectedSymbols,
+    affectedTests,
+    blastRadiusFiles,
+    provider: 'ast-repomap',
+  }
+}
+
+function reviewContextWithAstRepoMap(projectDir: string, focusFiles?: string[]): CRGReviewContext | null {
+  const normalizedFocus = (focusFiles ?? []).map(normalizeManifestPath).filter(Boolean)
+  const repoMap = buildAstRepoMap({
+    projectDir,
+    focusFiles: normalizedFocus.length > 0 ? normalizedFocus : undefined,
+    maxTokens: 4000,
+  })
+  if (repoMap.files.length === 0) return null
+
+  const seeds = normalizedFocus.length > 0
+    ? normalizedFocus
+    : repoMap.rankedFiles.slice(0, 8).map(entry => entry.file)
+  const blastEntries = computeAstBlastRadius(repoMap, seeds)
+  const selectedFiles = unique([...seeds, ...blastEntries.map(entry => entry.file)])
+
+  let naiveCorpus = 0
+  for (const file of repoMap.files) {
+    naiveCorpus += estimateProjectFileTokens(projectDir, file)
+  }
+  const graphQuery = Math.max(1, repoMap.estimatedTokens)
+  const reduction = naiveCorpus > 0 ? Math.max(1, Math.round(naiveCorpus / graphQuery)) : 1
+
+  return {
+    files: selectedFiles,
+    blastRadius: blastEntries.map(entry => ({
+      file: entry.file,
+      impact: entry.impact,
+      confidence: entry.confidence,
+    })),
+    tokenSavings: {
+      naiveCorpus,
+      graphQuery,
+      reduction,
+    },
+    provider: 'ast-repomap',
+  }
+}
+
+function detectGitChangedFiles(projectDir: string, baseRef?: string): string[] {
+  const args = baseRef ? ['diff', '--name-only', baseRef] : ['diff', '--name-only', 'HEAD']
+  try {
+    const raw = execFileSyncImpl('git', args, {
+      encoding: 'utf8',
+      cwd: projectDir,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    return unique(
+      String(raw)
+        .split(/\r?\n/)
+        .map(line => normalizeManifestPath(line))
+        .filter(file => Boolean(file) && existsOrLooksLikePath(projectDir, file)),
+    )
   } catch {
-    return null
+    return []
   }
 }
