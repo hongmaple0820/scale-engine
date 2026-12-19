@@ -6,6 +6,7 @@ import type {
   CreationPromptTemplate,
   InspirationCase,
   ModelCapabilitySpec,
+  ModelModality,
 } from './contentPresetsData.js'
 
 export type {
@@ -13,6 +14,7 @@ export type {
   CreationPromptTemplate,
   InspirationCase,
   ModelCapabilitySpec,
+  ModelModality,
 }
 
 /** 公众号排版预设主题标识（完整对齐 wewrite-publish / ai-social-media 14 套官方主题 + 兼容旧标识）。 */
@@ -62,9 +64,11 @@ export const WECHAT_THEME_CATALOG: readonly WechatThemeMeta[] = [
   { id: 'notebook-paper', label: '手账风', desc: '格线纸感 · 蓝黑圆珠笔标题与便签引用', accent: '#2c3a50', bg: '#fdfcf8' },
 ]
 
-/** 供应商请求协议偏好（兼容多种主流生图与本地网关协议）。 */
+/** 供应商请求协议偏好（兼容全模态主流云端与本地网关协议）。 */
 export type ChannelProtocolPreference =
   | 'auto'
+  | 'openai-chat'
+  | 'anthropic-messages'
   | 'images'
   | 'chat-completions'
   | 'google-native'
@@ -75,7 +79,7 @@ export type ChannelProtocolPreference =
 export interface ModelMapping {
   alias: string
   upstream: string
-  kind?: 'image' | 'video'
+  kind?: ModelModality
 }
 
 /** ComfyUI 工作流节点字段定义。 */
@@ -115,17 +119,24 @@ export interface ComfyUiRunResult {
   message: string
 }
 
-/** 内容创作多通道供应商脱敏配置（参考 dsh-imagegen-video 多通道架构，永不输出明文密钥）。 */
+/** 内容创作与全模态多通道供应商脱敏配置（永不输出明文密钥）。 */
 export interface ContentModelChannelView {
   id: string
   name: string
   presetId?: string
   protocol?: ChannelProtocolPreference
+  modalities?: ModelModality[]
   baseUrl: string
+  llmModel?: string
   model: string
   videoModel?: string
+  audioModel?: string
+  embeddingModel?: string
+  llmModels?: ModelMapping[]
   models?: ModelMapping[]
   videoModels?: ModelMapping[]
+  audioModels?: ModelMapping[]
+  embeddingModels?: ModelMapping[]
   allowLocal: boolean
   enabled: boolean
   discoveredModels?: string[]
@@ -140,16 +151,24 @@ export interface SaveContentModelChannelInput {
   name: string
   presetId?: string
   protocol?: ChannelProtocolPreference
+  modalities?: ModelModality[]
   baseUrl: string
+  llmModel?: string
   model: string
   videoModel?: string
+  audioModel?: string
+  embeddingModel?: string
+  llmModels?: ModelMapping[]
   models?: ModelMapping[]
   videoModels?: ModelMapping[]
+  audioModels?: ModelMapping[]
+  embeddingModels?: ModelMapping[]
   allowLocal?: boolean
   enabled?: boolean
   secretRef?: string
   secretPlaintext?: string
   activateFor?: 'image' | 'video' | 'both'
+  activateModalities?: ModelModality[]
 }
 
 /** 从供应商 `/models` 拉取可用模型列表的结果。 */
@@ -177,8 +196,11 @@ export interface StudioDiagnosticEntry {
 export interface ContentStudioSettingsSnapshot {
   configPath: string
   channels: ContentModelChannelView[]
+  activeLlmChannelId?: string
   activeImageChannelId?: string
   activeVideoChannelId?: string
+  activeAudioChannelId?: string
+  activeEmbeddingChannelId?: string
   image: {
     baseUrl: string
     model: string
@@ -278,7 +300,7 @@ export interface SaveContentStudioSettingsInput {
 /** 供应商连通性探测结果。 */
 export interface ContentProviderTestResult {
   ok: boolean
-  target: 'image' | 'speech' | 'music' | 'wechat'
+  target: 'llm' | 'image' | 'video' | 'audio' | 'embedding' | 'speech' | 'music' | 'wechat'
   latencyMs?: number
   status?: number
   message: string

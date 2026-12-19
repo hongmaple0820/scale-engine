@@ -1,11 +1,14 @@
 // SCALE Engine — Shared Multi-IM Contract Types
 // 单一数据源：供后端 ChannelAdapter / ImOnboardingFlows 与前端 MCP App Studio 共用，零 Node 运行时依赖。
 
-/** 支持的多 IM 通道类型（7 大主流平台）。 */
-export type ChannelKind = 'feishu' | 'wecom' | 'dingtalk' | 'telegram' | 'slack' | 'discord' | 'wechat-readonly'
+/** 支持的多 IM 通道类型（8 大主流平台，含 QQ 官方机器人 API v2）。 */
+export type ChannelKind = 'feishu' | 'qq' | 'wecom' | 'dingtalk' | 'telegram' | 'slack' | 'discord' | 'wechat-readonly'
+
+/** QQ 官方机器人事件接入模式（WebSocket 网关免公网 IP / Webhook Ed25519 回调）。 */
+export type QqTransportMode = 'websocket' | 'webhook'
 
 /** IM 通道接入鉴权方式。 */
-export type ChannelAuthMode = 'qr-oauth' | 'webhook' | 'bot-token' | 'local-readonly'
+export type ChannelAuthMode = 'qr-oauth' | 'qq-bot-v2' | 'webhook' | 'bot-token' | 'local-readonly'
 
 /** IM 自动化托管模式（渐进托管：关闭 / 仅观察 / 自动执行）。 */
 export type ImAcceptMode = 'off' | 'observe' | 'auto'
@@ -16,6 +19,7 @@ export type ImGroupTriggerMode = 'mention-only' | 'all-messages'
 /** IM 一键引导与自动绑定模式。 */
 export type ImOnboardingMode =
   | 'feishu-qr'
+  | 'qq-bot-v2'
   | 'telegram-deeplink'
   | 'discord-oauth'
   | 'slack-manifest'
@@ -64,8 +68,12 @@ export interface ChannelConfigEntry {
   /** 钉钉自定义机器人 HMAC-SHA256 加签密钥引用（仅存 $ENV_VAR 或 vault:<key>）。 */
   signSecretRef?: string
   signSecretHint?: string
-  /** Discord Application Client ID（非敏感公开 ID，用于一键生成 Bot 邀请链接）。 */
+  /** Discord Application Client ID 或 QQ 机器人 AppID（非敏感公开 ID）。 */
   appId?: string
+  /** QQ 官方机器人接入模式（websocket 免公网 IP / webhook Ed25519 验签回调）。 */
+  qqTransportMode?: QqTransportMode
+  /** QQ 官方机器人是否启用沙箱环境 (`sandbox.api.sgroup.qq.com`)。 */
+  qqSandbox?: boolean
   /** Telegram Bot 用户名（非敏感公开用户名，用于生成扫码绑定深链）。 */
   botUsername?: string
   targetId?: string

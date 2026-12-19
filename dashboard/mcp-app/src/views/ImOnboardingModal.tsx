@@ -328,6 +328,109 @@ function WebhookQuickSaveBox({
   )
 }
 
+function QqBotGuideBody({
+  kit,
+  existing,
+  busy,
+  onRunAction,
+}: {
+  kit: ImOnboardingKit | null
+  existing?: ChannelConfigEntry
+  busy: boolean
+  onRunAction: ImOnboardingModalProps['onRunAction']
+}) {
+  const [appId, setAppId] = useState(existing?.appId ?? '')
+  const [appSecret, setAppSecret] = useState('')
+  const [transportMode, setTransportMode] = useState<'websocket' | 'webhook'>(existing?.qqTransportMode ?? 'websocket')
+  const [sandbox, setSandbox] = useState(Boolean(existing?.qqSandbox))
+  const [targetId, setTargetId] = useState(existing?.targetId ?? '')
+  const [receipt, setReceipt] = useState<ImOutboxReceipt | null>(null)
+  const [confirmLive, setConfirmLive] = useState(false)
+
+  const handleSaveAndCheck = async (mode: 'save' | 'dry' | 'live') => {
+    setConfirmLive(false)
+    let channelId = existing?.id
+    if (appId.trim() || appSecret.trim()) {
+      const saved = await onRunAction('save_im_channel', {
+        kind: 'qq',
+        ...(existing?.id ? { id: existing.id } : {}),
+        appId: appId.trim(),
+        ...(appSecret.trim() ? { secretPlaintext: appSecret.trim() } : {}),
+        qqTransportMode: transportMode,
+        qqSandbox: sandbox,
+        ...(targetId.trim() ? { targetId: targetId.trim() } : {}),
+        enabled: true,
+      }, 'QQ 机器人配置已加密保存')
+      channelId = saved.channel?.id ?? channelId
+    }
+    if (mode === 'save' || !channelId) return
+    const res = await onRunAction('test_im_channel', {
+      channelId,
+      dryRun: mode === 'dry',
+      text: 'SCALE Studio QQ API v2 连通验收',
+    })
+    if (res.receipt) setReceipt(res.receipt)
+  }
+
+  return (
+    <div class="im-onboard-section" data-testid="qq-onboard-section">
+      <div class="im-onboard-qr-row">
+        <QrBox svg={kit?.qrSvg} caption="手机 QQ 扫码访问 QQ 开放平台 (q.qq.com)" />
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div class="field" style={{ marginBottom: 0 }}>
+            <span class="field-label">1. QQ 机器人 AppID</span>
+            <input class="input mono" data-testid="qq-onboard-appid" placeholder="在开发管理 → 开发设置获取 AppID" value={appId} onInput={e => setAppId((e.target as HTMLInputElement).value)} />
+          </div>
+          <div class="field" style={{ marginBottom: 0 }}>
+            <span class="field-label">{existing?.secretHint ? `2. AppSecret（已加密存储 ${existing.secretHint}，留空沿用）` : '2. AppSecret（加密存入本机 Vault）'}</span>
+            <input type="password" class="input mono" data-testid="qq-onboard-secret" placeholder="输入 QQ 机器人 AppSecret" value={appSecret} onInput={e => setAppSecret((e.target as HTMLInputElement).value)} />
+          </div>
+          <div class="row-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+            <div class="seg">
+              <button type="button" class="seg-btn" data-active={transportMode === 'websocket' ? 'true' : 'false'} onClick={() => setTransportMode('websocket')}>WebSocket 网关</button>
+              <button type="button" class="seg-btn" data-active={transportMode === 'webhook' ? 'true' : 'false'} onClick={() => setTransportMode('webhook')}>Webhook 回调</button>
+            </div>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12px' }}>
+              <input type="checkbox" checked={sandbox} onChange={e => setSandbox((e.target as HTMLInputElement).checked)} />
+              <span>沙箱环境</span>
+            </label>
+          </div>
+          <div class="field" style={{ marginBottom: 0 }}>
+            <span class="field-label">3. 目标群/用户 OpenID（可选：留空则实测鉴权与 Gateway 连通）</span>
+            <input class="input mono" placeholder="group_openid 或 user:<openid> 或 channel:<id>" value={targetId} onInput={e => setTargetId((e.target as HTMLInputElement).value)} />
+          </div>
+        </div>
+      </div>
+
+      {confirmLive ? (
+        <div class="row-actions" style={{ justifyContent: 'flex-end', padding: '6px 8px', border: '1px solid var(--line-1)', borderRadius: '8px', background: 'var(--surface-0)' }}>
+          <span class="row-sub">确认调用 QQ 官方 API v2 进行实时鉴权/发消息测试？</span>
+          <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => setConfirmLive(false)}>取消</button>
+          <button type="button" class="btn btn-danger btn-sm" data-testid="qq-confirm-live-btn" disabled={busy} onClick={() => void handleSaveAndCheck('live')}>确认实测</button>
+        </div>
+      ) : (
+        <div class="row-actions" style={{ justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          <button type="button" class="btn btn-ghost btn-sm" data-testid="qq-save-dry-btn" disabled={busy || (!appId.trim() && !existing?.id)} onClick={() => void handleSaveAndCheck('dry')}>
+            保存并预演
+          </button>
+          <button type="button" class="btn btn-soft btn-sm" data-testid="qq-save-live-btn" disabled={busy || (!appId.trim() && !existing?.id)} onClick={() => setConfirmLive(true)}>
+            实时鉴权/网关探测
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" data-testid="qq-save-btn" disabled={busy || !appId.trim()} onClick={() => void handleSaveAndCheck('save')}>
+            加密保存配置
+          </button>
+        </div>
+      )}
+      {receipt ? (
+        <div class="row-actions" data-testid="im-modal-receipt">
+          <span class={`pill pill-${receipt.status === 'sent' ? 'ok' : receipt.status === 'failed' ? 'error' : 'neutral'}`}>{receipt.status}</span>
+          <span class="row-sub">{receipt.error ? `${receipt.summary} · ${receipt.error}` : receipt.summary}</span>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 /** Multi-IM 一键跳转控制台、官方文档、扫码绑定与内联测试回执弹窗。 */
 export function ImOnboardingModal({
   target,
@@ -353,6 +456,13 @@ export function ImOnboardingModal({
     setKit(null)
     if (target) void loadKit()
   }, [target?.desc.kind])
+
+  useEffect(() => {
+    if (!target) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [Boolean(target)])
 
   if (!target) return null
   const kind = target.desc.kind
@@ -392,6 +502,7 @@ export function ImOnboardingModal({
           {(kit?.guideSteps ?? target.desc.setupSteps ?? []).map((s, i) => <li key={i}>{s}</li>)}
         </ol>
 
+        {kind === 'qq' ? <QqBotGuideBody kit={kit} existing={target.existing} busy={busy} onRunAction={onRunAction} /> : null}
         {kind === 'telegram' ? <TelegramGuideBody existing={target.existing} busy={busy} onRunAction={onRunAction} onToast={onToast} onBound={onClose} /> : null}
         {kind === 'discord' || kind === 'slack' ? <DiscordOrSlackGuideBody kind={kind} kit={kit} existing={target.existing} busy={busy} onRunAction={onRunAction} onRefreshKit={id => void loadKit(id)} /> : null}
         {kind === 'dingtalk' || kind === 'wecom' ? <WebhookQuickSaveBox kind={kind} kit={kit} existing={target.existing} busy={busy} onRunAction={onRunAction} onRefreshKit={(id, ag) => void loadKit(id, ag)} /> : null}

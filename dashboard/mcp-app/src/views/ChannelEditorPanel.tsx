@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import { CONTENT_PROVIDER_PRESETS, type ContentProviderPreset } from '../../../../src/shared/contentPresetsData.js'
+import {
+  CONTENT_PROVIDER_PRESETS,
+  MODEL_MODALITY_LABELS,
+  type ContentProviderPreset,
+  type ModelModality,
+} from '../../../../src/shared/contentPresetsData.js'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Icon } from '../components/Icon'
 import { PaginationBar } from '../components/PaginationBar'
@@ -24,43 +29,72 @@ interface ChannelDraft {
   name: string
   presetId: string
   protocol: ChannelProtocolPreference
+  modalities: ModelModality[]
   baseUrl: string
+  llmModel: string
   model: string
   videoModel: string
+  audioModel: string
+  embeddingModel: string
+  llmModels: ModelMapping[]
   models: ModelMapping[]
   videoModels: ModelMapping[]
+  audioModels: ModelMapping[]
+  embeddingModels: ModelMapping[]
   allowLocal: boolean
   secretRef: string
   secretPlaintext: string
-  activateFor: 'image' | 'video' | 'both'
+  activateModalities: ModelModality[]
 }
 
-type PresetCategory = 'all' | 'image' | 'video' | 'local'
+type PresetCategory = 'all' | ModelModality | 'local'
+
+const ALL_MODALITIES: readonly ModelModality[] = ['llm', 'image', 'video', 'audio', 'embedding']
 
 const PROTOCOL_OPTIONS: ReadonlyArray<{ id: ChannelProtocolPreference; label: string }> = [
   { id: 'auto', label: '自动识别 (Auto)' },
+  { id: 'openai-chat', label: 'OpenAI 全模态兼容 (/v1)' },
+  { id: 'anthropic-messages', label: 'Anthropic Messages (/v1/messages)' },
+  { id: 'google-native', label: 'Google Gemini Native' },
   { id: 'images', label: 'OpenAI /images/generations' },
   { id: 'chat-completions', label: 'Chat Completions 图生' },
-  { id: 'google-native', label: 'Google Gemini Native' },
   { id: 'qwen-draw', label: '通义万相 DashScope' },
   { id: 'comfyui', label: 'ComfyUI 本地节点图' },
 ]
 
-function toDraft(ch?: ContentModelChannelView): ChannelDraft {
+function toDraft(ch?: ContentModelChannelView, settings?: ContentStudioSettingsSnapshot): ChannelDraft {
+  const modalities: ModelModality[] = ch?.modalities?.length
+    ? [...ch.modalities]
+    : ['image']
+  const activeDefaults: ModelModality[] = []
+  if (ch && settings) {
+    if (settings.activeLlmChannelId === ch.id) activeDefaults.push('llm')
+    if (settings.activeImageChannelId === ch.id) activeDefaults.push('image')
+    if (settings.activeVideoChannelId === ch.id) activeDefaults.push('video')
+    if (settings.activeAudioChannelId === ch.id) activeDefaults.push('audio')
+    if (settings.activeEmbeddingChannelId === ch.id) activeDefaults.push('embedding')
+  }
   return {
     id: ch?.id ?? 'default',
     name: ch?.name ?? '默认主通道',
     presetId: ch?.presetId ?? '',
     protocol: ch?.protocol ?? 'auto',
+    modalities,
     baseUrl: ch?.baseUrl ?? 'https://api.openai.com/v1',
+    llmModel: ch?.llmModel ?? '',
     model: ch?.model ?? 'gpt-image-1',
     videoModel: ch?.videoModel ?? '',
+    audioModel: ch?.audioModel ?? '',
+    embeddingModel: ch?.embeddingModel ?? '',
+    llmModels: ch?.llmModels?.length ? [...ch.llmModels] : (ch?.llmModel ? [{ alias: ch.llmModel, upstream: ch.llmModel, kind: 'llm' }] : []),
     models: ch?.models?.length ? [...ch.models] : (ch?.model ? [{ alias: ch.model, upstream: ch.model, kind: 'image' }] : []),
     videoModels: ch?.videoModels?.length ? [...ch.videoModels] : (ch?.videoModel ? [{ alias: ch.videoModel, upstream: ch.videoModel, kind: 'video' }] : []),
+    audioModels: ch?.audioModels?.length ? [...ch.audioModels] : (ch?.audioModel ? [{ alias: ch.audioModel, upstream: ch.audioModel, kind: 'audio' }] : []),
+    embeddingModels: ch?.embeddingModels?.length ? [...ch.embeddingModels] : (ch?.embeddingModel ? [{ alias: ch.embeddingModel, upstream: ch.embeddingModel, kind: 'embedding' }] : []),
     allowLocal: Boolean(ch?.allowLocal),
     secretRef: ch?.secretRef ?? '',
     secretPlaintext: '',
-    activateFor: 'both',
+    activateModalities: activeDefaults.length > 0 ? activeDefaults : modalities,
   }
 }
 
@@ -88,12 +122,12 @@ function ModelMappingTable({
           <Icon name="plus" size={12} /><span>添加映射</span>
         </button>
       </div>
-      {rows.length === 0 ? <div class="row-sub">暂无映射，默认使用主模型</div> : null}
+      {rows.length === 0 ? <div class="row-sub">暂无映射，默认使用该模态主模型</div> : null}
       {rows.map((row, idx) => (
         <div key={idx} class="mapping-row">
           <input
             class="input mono"
-            placeholder="工作台别名 (如 flux-pro)"
+            placeholder="工作台别名 (如 claude-sonnet / flux-pro)"
             value={row.alias}
             onInput={e => onChange(rows.map((r, i) => (i === idx ? { ...r, alias: (e.target as HTMLInputElement).value } : r)))}
           />
@@ -117,11 +151,11 @@ function ModelMappingTable({
   )
 }
 
-/** 多供应商通道编辑器（复刻 dsh-imagegen-video SettingsCard：预设筛选、协议选择、生图/视频双映射表与模型发现）。 */
+/** 全模态模型与供应商统一配置中心：覆盖语言/多模态 LLM、图像、视频、语音音频与向量检索。 */
 export function ChannelEditorPanel({ settings, busy, onRunAction }: ChannelEditorPanelProps) {
   const [presetCat, setPresetCat] = useState<PresetCategory>('all')
-  const [mappingTab, setMappingTab] = useState<'image' | 'video'>('image')
-  const [draft, setDraft] = useState<ChannelDraft>(() => toDraft(settings.channels[0]))
+  const [mappingTab, setMappingTab] = useState<ModelModality>('image')
+  const [draft, setDraft] = useState<ChannelDraft>(() => toDraft(settings.channels[0], settings))
   const [discovered, setDiscovered] = useState<string[]>([])
   const [discoverQuery, setDiscoverQuery] = useState('')
   const [discoverPage, setDiscoverPage] = useState(1)
@@ -131,7 +165,7 @@ export function ChannelEditorPanel({ settings, busy, onRunAction }: ChannelEdito
 
   useEffect(() => {
     const matched = settings.channels.find(c => c.id === draft.id)
-    if (matched) setDraft(toDraft(matched))
+    if (matched) setDraft(toDraft(matched, settings))
   }, [settings.updatedAt])
 
   const filteredDiscovered = useMemo(() => {
@@ -142,36 +176,62 @@ export function ChannelEditorPanel({ settings, busy, onRunAction }: ChannelEdito
   const isExistingChannel = settings.channels.some(c => c.id === draft.id)
   const canDeleteChannel = isExistingChannel && settings.channels.length > 1
 
-  const handleDeleteChannel = async () => {
-    setConfirmDeleteChannel(false)
-    const id = draft.id
-    const res = await onRunAction('delete_content_channel', { channelId: id }, `已删除模型通道「${draft.name}」`)
-    if (res.ok !== false) {
-      const nextCh = settings.channels.find(c => c.id !== id)
-      setDraft(toDraft(nextCh))
-    }
-  }
-
   const filteredPresets = CONTENT_PROVIDER_PRESETS.filter(p => {
-    if (presetCat === 'video') return Boolean(p.defaultVideoModel)
+    if (presetCat === 'all') return true
     if (presetCat === 'local') return p.region === 'local'
-    return true
+    return p.modalities.includes(presetCat)
   })
 
   const applyPreset = (p: ContentProviderPreset) => {
+    const proto: ChannelProtocolPreference = p.id === 'anthropic'
+      ? 'anthropic-messages'
+      : p.id === 'gemini'
+        ? 'google-native'
+        : p.id === 'comfyui-local'
+          ? 'comfyui'
+          : 'openai-chat'
     setDraft(prev => ({
       ...prev,
       id: prev.id === 'default' ? p.id : prev.id,
       name: p.name,
       presetId: p.id,
-      protocol: p.id === 'gemini' ? 'google-native' : p.id === 'comfyui-local' ? 'comfyui' : 'auto',
+      protocol: proto,
+      modalities: [...p.modalities],
       baseUrl: p.baseUrl,
+      llmModel: p.defaultLlmModel ?? '',
       model: p.defaultImageModel,
       videoModel: p.defaultVideoModel ?? '',
-      models: [{ alias: p.defaultImageModel, upstream: p.defaultImageModel, kind: 'image' }],
+      audioModel: p.defaultAudioModel ?? '',
+      embeddingModel: p.defaultEmbeddingModel ?? '',
+      llmModels: p.defaultLlmModel ? [{ alias: p.defaultLlmModel, upstream: p.defaultLlmModel, kind: 'llm' }] : [],
+      models: p.defaultImageModel ? [{ alias: p.defaultImageModel, upstream: p.defaultImageModel, kind: 'image' }] : [],
       videoModels: p.defaultVideoModel ? [{ alias: p.defaultVideoModel, upstream: p.defaultVideoModel, kind: 'video' }] : [],
+      audioModels: p.defaultAudioModel ? [{ alias: p.defaultAudioModel, upstream: p.defaultAudioModel, kind: 'audio' }] : [],
+      embeddingModels: p.defaultEmbeddingModel ? [{ alias: p.defaultEmbeddingModel, upstream: p.defaultEmbeddingModel, kind: 'embedding' }] : [],
       allowLocal: Boolean(p.allowLocal),
+      activateModalities: [...p.modalities],
     }))
+    if (p.modalities.length > 0 && !p.modalities.includes(mappingTab)) {
+      setMappingTab(p.modalities[0]!)
+    }
+  }
+
+  const toggleModality = (mod: ModelModality) => {
+    setDraft(prev => {
+      const has = prev.modalities.includes(mod)
+      const nextMods = has ? prev.modalities.filter(m => m !== mod) : [...prev.modalities, mod]
+      const nextAct = has ? prev.activateModalities.filter(m => m !== mod) : prev.activateModalities
+      return { ...prev, modalities: nextMods.length > 0 ? nextMods : [mod], activateModalities: nextAct }
+    })
+  }
+
+  const toggleDefaultRoute = (mod: ModelModality) => {
+    setDraft(prev => {
+      const has = prev.activateModalities.includes(mod)
+      const nextAct = has ? prev.activateModalities.filter(m => m !== mod) : [...prev.activateModalities, mod]
+      const nextMods = !has && !prev.modalities.includes(mod) ? [...prev.modalities, mod] : prev.modalities
+      return { ...prev, modalities: nextMods, activateModalities: nextAct }
+    })
   }
 
   const handleDiscover = async () => {
@@ -192,11 +252,13 @@ export function ChannelEditorPanel({ settings, busy, onRunAction }: ChannelEdito
 
   const importSelectedModels = () => {
     const nextRows = selectedImport.map(id => ({ alias: id, upstream: id, kind: mappingTab }))
-    if (mappingTab === 'video') {
-      setDraft(prev => ({ ...prev, videoModel: selectedImport[0] || prev.videoModel, videoModels: [...prev.videoModels, ...nextRows] }))
-    } else {
-      setDraft(prev => ({ ...prev, model: selectedImport[0] || prev.model, models: [...prev.models, ...nextRows] }))
-    }
+    setDraft(prev => {
+      if (mappingTab === 'llm') return { ...prev, llmModel: selectedImport[0] || prev.llmModel, llmModels: [...prev.llmModels, ...nextRows] }
+      if (mappingTab === 'video') return { ...prev, videoModel: selectedImport[0] || prev.videoModel, videoModels: [...prev.videoModels, ...nextRows] }
+      if (mappingTab === 'audio') return { ...prev, audioModel: selectedImport[0] || prev.audioModel, audioModels: [...prev.audioModels, ...nextRows] }
+      if (mappingTab === 'embedding') return { ...prev, embeddingModel: selectedImport[0] || prev.embeddingModel, embeddingModels: [...prev.embeddingModels, ...nextRows] }
+      return { ...prev, model: selectedImport[0] || prev.model, models: [...prev.models, ...nextRows] }
+    })
     setDiscovered([])
   }
 
@@ -207,35 +269,87 @@ export function ChannelEditorPanel({ settings, busy, onRunAction }: ChannelEdito
         name: draft.name,
         presetId: draft.presetId || undefined,
         protocol: draft.protocol,
+        modalities: draft.modalities,
         baseUrl: draft.baseUrl,
-        model: draft.model,
-        ...(draft.videoModel.trim() ? { videoModel: draft.videoModel.trim() } : {}),
+        llmModel: draft.llmModel.trim(),
+        model: draft.model.trim(),
+        videoModel: draft.videoModel.trim(),
+        audioModel: draft.audioModel.trim(),
+        embeddingModel: draft.embeddingModel.trim(),
+        llmModels: draft.llmModels,
         models: draft.models,
         videoModels: draft.videoModels,
+        audioModels: draft.audioModels,
+        embeddingModels: draft.embeddingModels,
         allowLocal: draft.allowLocal,
-        activateFor: draft.activateFor,
+        activateModalities: draft.activateModalities,
         ...(draft.secretPlaintext.trim()
           ? { secretPlaintext: draft.secretPlaintext.trim() }
           : draft.secretRef.trim() ? { secretRef: draft.secretRef.trim() } : {}),
       },
-    }, `模型通道「${draft.name}」已加密保存`)
+    }, `全模态模型通道「${draft.name}」已加密保存`)
     setDraft(prev => ({ ...prev, secretPlaintext: '' }))
+  }
+
+  const handleDeleteChannel = async () => {
+    setConfirmDeleteChannel(false)
+    const id = draft.id
+    const res = await onRunAction('delete_content_channel', { channelId: id }, `已删除模型通道「${draft.name}」`)
+    if (res.ok !== false) {
+      const nextCh = settings.channels.find(c => c.id !== id)
+      setDraft(toDraft(nextCh, settings))
+    }
+  }
+
+  const mappingCountFor = (mod: ModelModality): number => {
+    if (mod === 'llm') return draft.llmModels.length
+    if (mod === 'video') return draft.videoModels.length
+    if (mod === 'audio') return draft.audioModels.length
+    if (mod === 'embedding') return draft.embeddingModels.length
+    return draft.models.length
+  }
+
+  const activeMappingRows = (): ModelMapping[] => {
+    if (mappingTab === 'llm') return draft.llmModels
+    if (mappingTab === 'video') return draft.videoModels
+    if (mappingTab === 'audio') return draft.audioModels
+    if (mappingTab === 'embedding') return draft.embeddingModels
+    return draft.models
+  }
+
+  const updateActiveMappings = (rows: ModelMapping[]) => {
+    setDraft(prev => {
+      const first = rows[0]?.upstream
+      if (mappingTab === 'llm') return { ...prev, llmModel: first || prev.llmModel, llmModels: rows }
+      if (mappingTab === 'video') return { ...prev, videoModel: first || prev.videoModel, videoModels: rows }
+      if (mappingTab === 'audio') return { ...prev, audioModel: first || prev.audioModel, audioModels: rows }
+      if (mappingTab === 'embedding') return { ...prev, embeddingModel: first || prev.embeddingModel, embeddingModels: rows }
+      return { ...prev, model: first || prev.model, models: rows }
+    })
   }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }} data-testid="settings-providers-panel">
       <div class="card">
         <div class="card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
-          <h3 class="card-title">主流供应商预设</h3>
-          <div class="seg">
-            {([['all', '全部'], ['image', '生图'], ['video', '视频'], ['local', '本地 ComfyUI']] as const).map(([id, lbl]) => (
+          <h3 class="card-title">全模态主流供应商预设</h3>
+          <div class="seg" data-testid="provider-modality-filter">
+            {([
+              ['all', '全部'],
+              ['llm', '语言/多模态'],
+              ['image', '生图'],
+              ['video', '视频'],
+              ['audio', '音频'],
+              ['embedding', '向量'],
+              ['local', '本地'],
+            ] as const).map(([id, lbl]) => (
               <button key={id} type="button" class="seg-btn" data-active={presetCat === id ? 'true' : 'false'} onClick={() => setPresetCat(id)}>{lbl}</button>
             ))}
           </div>
         </div>
         <div class="preset-chip-grid" data-testid="settings-preset-grid">
           {filteredPresets.map(p => (
-            <button key={p.id} type="button" class={`preset-chip ${draft.presetId === p.id ? 'active' : ''}`} onClick={() => applyPreset(p)}>
+            <button key={p.id} type="button" class={`preset-chip ${draft.presetId === p.id ? 'active' : ''}`} title={p.description} onClick={() => applyPreset(p)}>
               {p.name}
             </button>
           ))}
@@ -244,22 +358,25 @@ export function ChannelEditorPanel({ settings, busy, onRunAction }: ChannelEdito
 
       <div class="card">
         <div class="card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
-          <h3 class="card-title">{`模型通道配置 (${settings.channels.length})`}</h3>
+          <h3 class="card-title">{`模型通道与多模态默认路由 (${settings.channels.length})`}</h3>
           <div class="channel-list-pills">
             {settings.channels.map(ch => {
               const roles = [
+                settings.activeLlmChannelId === ch.id ? 'LLM' : '',
                 settings.activeImageChannelId === ch.id ? '图' : '',
                 settings.activeVideoChannelId === ch.id ? '视' : '',
+                settings.activeAudioChannelId === ch.id ? '音' : '',
+                settings.activeEmbeddingChannelId === ch.id ? 'Vec' : '',
               ].filter(Boolean).join('/')
               return (
                 <button
                   key={ch.id}
                   type="button"
                   class={`host-pill ${draft.id === ch.id ? 'active' : ''}`}
-                  onClick={() => setDraft(toDraft(ch))}
+                  onClick={() => setDraft(toDraft(ch, settings))}
                 >
                   <span>{ch.name}</span>
-                  {roles ? <span class="meta-kind">{`默认:${roles}`}</span> : null}
+                  {roles ? <span class="meta-kind">{roles}</span> : null}
                 </button>
               )
             })}
@@ -271,16 +388,23 @@ export function ChannelEditorPanel({ settings, busy, onRunAction }: ChannelEdito
                 id: `ch_${Date.now().toString(36)}`,
                 name: '新增通道',
                 presetId: '',
-                protocol: 'auto',
+                protocol: 'openai-chat',
+                modalities: ['llm', 'image'],
                 baseUrl: 'https://api.openai.com/v1',
+                llmModel: 'gpt-4.1',
                 model: 'gpt-image-1',
                 videoModel: '',
+                audioModel: '',
+                embeddingModel: '',
+                llmModels: [],
                 models: [],
                 videoModels: [],
+                audioModels: [],
+                embeddingModels: [],
                 allowLocal: false,
                 secretRef: '',
                 secretPlaintext: '',
-                activateFor: 'both',
+                activateModalities: ['llm'],
               })}
             >
               + 新建通道
@@ -309,6 +433,27 @@ export function ChannelEditorPanel({ settings, busy, onRunAction }: ChannelEdito
           </div>
         </div>
 
+        <div class="modality-matrix-strip" data-testid="channel-modality-routing">
+          <div class="row-actions" style={{ flexWrap: 'wrap', gap: '8px' }}>
+            <span class="field-label" style={{ margin: 0 }}>支持能力：</span>
+            {ALL_MODALITIES.map(mod => (
+              <label key={`cap-${mod}`} class={`filter-chip ${draft.modalities.includes(mod) ? 'active' : ''}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
+                <input type="checkbox" checked={draft.modalities.includes(mod)} onChange={() => toggleModality(mod)} />
+                <span>{MODEL_MODALITY_LABELS[mod]}</span>
+              </label>
+            ))}
+          </div>
+          <div class="row-actions" style={{ flexWrap: 'wrap', gap: '8px', marginTop: '6px' }}>
+            <span class="field-label" style={{ margin: 0 }}>设为默认：</span>
+            {ALL_MODALITIES.map(mod => (
+              <label key={`def-${mod}`} class={`filter-chip ${draft.activateModalities.includes(mod) ? 'active' : ''}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', cursor: 'pointer' }}>
+                <input type="checkbox" checked={draft.activateModalities.includes(mod)} onChange={() => toggleDefaultRoute(mod)} />
+                <span>{`默认${MODEL_MODALITY_LABELS[mod].split(' ')[0]}`}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+
         <div class="row-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap', marginTop: '10px' }}>
           <Switch checked={draft.allowLocal} label="允许本机地址 (127.0.0.1)" onChange={() => setDraft(prev => ({ ...prev, allowLocal: !prev.allowLocal }))} />
           <div class="row-actions" style={{ flexWrap: 'wrap' }}>
@@ -324,7 +469,7 @@ export function ChannelEditorPanel({ settings, busy, onRunAction }: ChannelEdito
               type="button"
               class="btn btn-ghost btn-sm"
               disabled={busy}
-              onClick={() => void onRunAction('test_content_provider', { target: 'image' }).then(r => r.providerTest && setTestResult(r.providerTest))}
+              onClick={() => void onRunAction('test_content_provider', { target: mappingTab, ...(isExistingChannel ? { channelId: draft.id } : {}) }).then(r => r.providerTest && setTestResult(r.providerTest))}
             >
               测试连通
             </button>
@@ -343,7 +488,7 @@ export function ChannelEditorPanel({ settings, busy, onRunAction }: ChannelEdito
         {discovered.length > 0 ? (
           <div class="mapping-table-box" style={{ marginTop: '10px' }}>
             <div class="row-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-              <span class="field-label">{`发现 ${filteredDiscovered.length} 个模型（勾选导入到${mappingTab === 'image' ? '生图' : '视频'}映射）`}</span>
+              <span class="field-label">{`发现 ${filteredDiscovered.length} 个模型（导入至「${MODEL_MODALITY_LABELS[mappingTab]}」）`}</span>
               <div class="row-actions">
                 {discovered.length > 16 ? (
                   <input
@@ -388,29 +533,26 @@ export function ChannelEditorPanel({ settings, busy, onRunAction }: ChannelEdito
         ) : null}
 
         <div style={{ marginTop: '14px' }}>
-          <div class="seg" style={{ marginBottom: '8px' }}>
-            <button type="button" class="seg-btn" data-testid="mapping-tab-image" data-active={mappingTab === 'image' ? 'true' : 'false'} onClick={() => setMappingTab('image')}>
-              {`生图模型映射 (${draft.models.length})`}
-            </button>
-            <button type="button" class="seg-btn" data-testid="mapping-tab-video" data-active={mappingTab === 'video' ? 'true' : 'false'} onClick={() => setMappingTab('video')}>
-              {`视频模型映射 (${draft.videoModels.length})`}
-            </button>
+          <div class="seg" style={{ marginBottom: '8px', flexWrap: 'wrap' }}>
+            {ALL_MODALITIES.map(mod => (
+              <button
+                key={mod}
+                type="button"
+                class="seg-btn"
+                data-testid={`mapping-tab-${mod}`}
+                data-active={mappingTab === mod ? 'true' : 'false'}
+                onClick={() => setMappingTab(mod)}
+              >
+                {`${MODEL_MODALITY_LABELS[mod]} (${mappingCountFor(mod)})`}
+              </button>
+            ))}
           </div>
-          {mappingTab === 'image' ? (
-            <ModelMappingTable
-              title="生图别名 → 上游真实模型映射"
-              rows={draft.models}
-              testIdPrefix="image-mapping"
-              onChange={models => setDraft(prev => ({ ...prev, model: models[0]?.upstream || prev.model, models }))}
-            />
-          ) : (
-            <ModelMappingTable
-              title="视频别名 → 上游真实模型映射"
-              rows={draft.videoModels}
-              testIdPrefix="video-mapping"
-              onChange={videoModels => setDraft(prev => ({ ...prev, videoModel: videoModels[0]?.upstream || prev.videoModel, videoModels }))}
-            />
-          )}
+          <ModelMappingTable
+            title={`${MODEL_MODALITY_LABELS[mappingTab]} · 别名 → 上游真实模型映射`}
+            rows={activeMappingRows()}
+            testIdPrefix={`${mappingTab}-mapping`}
+            onChange={updateActiveMappings}
+          />
         </div>
       </div>
 

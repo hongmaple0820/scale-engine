@@ -94,8 +94,8 @@ export class WebDavSyncDriver implements SyncRemoteDriver {
     let cur = this.baseUrl
     const mk = async (u: string) => {
       if (this.ensuredDirs.has(u)) return
-      const res = await fetch(u, { method: 'MKCOL', headers: this.headers() })
-      if (res.status === 201 || res.status === 405 || res.ok) {
+      const res = await fetch(u, { method: 'MKCOL', headers: this.headers(), signal: AbortSignal.timeout(15000) })
+      if (res.status === 200 || res.status === 201 || res.status === 204 || res.status === 301 || res.status === 405 || res.ok) {
         this.ensuredDirs.add(u)
         return
       }
@@ -114,7 +114,11 @@ export class WebDavSyncDriver implements SyncRemoteDriver {
     const res = await fetch(`${this.baseUrl}/`, {
       method: 'PROPFIND',
       headers: this.headers({ Depth: '0' }),
+      signal: AbortSignal.timeout(15000),
     })
+    if (res.status === 401 || res.status === 403) {
+      return { ok: false, detail: `WebDAV 鉴权失败 (HTTP ${res.status})，请核对账号与专用应用密码` }
+    }
     if (res.status === 404) {
       await this.ensureCollection('')
       return { ok: true, detail: `WebDAV 已连通并初始化目录：${this.baseUrl}` }
@@ -127,7 +131,7 @@ export class WebDavSyncDriver implements SyncRemoteDriver {
 
   async getObject(key: string): Promise<string | null> {
     const encoded = safeKeySegments(key).map(encodeURIComponent).join('/')
-    const res = await fetch(`${this.baseUrl}/${encoded}`, { method: 'GET', headers: this.headers() })
+    const res = await fetch(`${this.baseUrl}/${encoded}`, { method: 'GET', headers: this.headers(), signal: AbortSignal.timeout(15000) })
     if (res.status === 404) return null
     if (!res.ok) throw new Error(`WebDAV GET ${key} 失败: HTTP ${res.status}`)
     return res.text()
@@ -141,6 +145,7 @@ export class WebDavSyncDriver implements SyncRemoteDriver {
       method: 'PUT',
       headers: this.headers({ 'Content-Type': 'application/json; charset=utf-8' }),
       body: content,
+      signal: AbortSignal.timeout(15000),
     })
     if (!res.ok && res.status !== 201 && res.status !== 204) {
       throw new Error(`WebDAV PUT ${key} 失败: HTTP ${res.status}`)
@@ -198,9 +203,8 @@ export class S3SigV4SyncDriver implements SyncRemoteDriver {
   private signRequest(method: string, objectKey: string, payload: string) {
     const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '')
     const dateStamp = amzDate.slice(0, 8)
-    const canonicalUri = encodeRfc3986Path(
-      `${this.basePathPrefix}/${this.bucket}/${SYNC_NAMESPACE}/${safeKeySegments(objectKey).join('/')}`,
-    )
+    const rawPath = `${this.basePathPrefix}/${this.bucket}/${SYNC_NAMESPACE}/${safeKeySegments(objectKey).join('/')}`.replace(/\/{2,}/g, '/')
+    const canonicalUri = encodeRfc3986Path(rawPath)
     const url = new URL(`${this.endpointOrigin}${canonicalUri}`)
     const payloadHash = sha256Hex(payload)
     const canonicalHeaders = `host:${url.host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`
@@ -227,7 +231,7 @@ export class S3SigV4SyncDriver implements SyncRemoteDriver {
 
   async testConnection(): Promise<{ ok: boolean; detail: string }> {
     const signed = this.signRequest('GET', 'remote-manifest.json', '')
-    const res = await fetch(signed.url, { method: 'GET', headers: signed.headers })
+    const res = await fetch(signed.url, { method: 'GET', headers: signed.headers, signal: AbortSignal.timeout(15000) })
     if (res.ok || res.status === 404) {
       return { ok: true, detail: `S3/R2 SigV4 校验通过 (HTTP ${res.status}) · Bucket: ${this.bucket}` }
     }
@@ -237,7 +241,7 @@ export class S3SigV4SyncDriver implements SyncRemoteDriver {
 
   async getObject(key: string): Promise<string | null> {
     const signed = this.signRequest('GET', key, '')
-    const res = await fetch(signed.url, { method: 'GET', headers: signed.headers })
+    const res = await fetch(signed.url, { method: 'GET', headers: signed.headers, signal: AbortSignal.timeout(15000) })
     if (res.status === 404) return null
     if (!res.ok) throw new Error(`S3 GET ${key} 失败: HTTP ${res.status}`)
     return res.text()
@@ -249,6 +253,7 @@ export class S3SigV4SyncDriver implements SyncRemoteDriver {
       method: 'PUT',
       headers: { ...signed.headers, 'Content-Type': 'application/json; charset=utf-8' },
       body: content,
+      signal: AbortSignal.timeout(15000),
     })
     if (!res.ok) throw new Error(`S3 PUT ${key} 失败: HTTP ${res.status}`)
   }
@@ -304,7 +309,8 @@ export class GitSyncDriver implements SyncRemoteDriver {
       })
       return { ok: true, detail: `Git 远端可达 (${out.split('\n').filter(Boolean).length} refs)` }
     } catch (err) {
-      return { ok: false, detail: `Git 远端不可达：${String(err).slice(0, 140)}` }
+      const redacted = String(err).replace(/https:\/\/[^@\s]+@/gi, 'https://***@')
+      return { ok: false, detail: `Git 远端不可达：${redacted.slice(0, 140)}` }
     }
   }
 

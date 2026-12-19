@@ -47,6 +47,12 @@ describe('IM Onboarding Flows, QR Auto-Bind, Signing & Vault Auto-Encrypt', () =
 
     const feishuKit = buildChannelOnboardingKit('feishu')
     expect(feishuKit.consoleUrl).toBe('https://open.feishu.cn/app')
+
+    const qqKit = buildChannelOnboardingKit('qq', { appId: '102030' })
+    expect(qqKit.autoBindMode).toBe('qq-bot-v2')
+    expect(qqKit.consoleUrl).toBe('https://q.qq.com/')
+    expect(qqKit.actionUrl).toContain('102030')
+    expect(qqKit.qrSvg).toContain('<svg')
   })
 
   it('starts Telegram Deep-Link QR binding via getMe and auto-saves chat_id via getUpdates poll', async () => {

@@ -1780,15 +1780,21 @@ async function handleContentStudioConfigAndPublishAction(
   }
   if (action === 'test_content_provider') {
     const rawTarget = optionalTrimmedString(args.target)
-    const target = (rawTarget === 'speech' || rawTarget === 'music' || rawTarget === 'wechat') ? rawTarget : 'image'
-    const providerTest = await ContentStudio.testContentProviderConnection({ target, homeDir: ctx.homeDir })
+    const allowedTargets = new Set(['llm', 'image', 'video', 'audio', 'embedding', 'speech', 'music', 'wechat'])
+    const target = (rawTarget && allowedTargets.has(rawTarget) ? rawTarget : 'image') as
+      | 'llm' | 'image' | 'video' | 'audio' | 'embedding' | 'speech' | 'music' | 'wechat'
+    const providerTest = await ContentStudio.testContentProviderConnection({
+      target,
+      channelId: optionalTrimmedString(args.channelId),
+      homeDir: ctx.homeDir,
+    })
     ContentStudio.recordStudioDiagnostic({
       scope: target === 'wechat' ? 'wechat' : 'provider',
       level: providerTest.ok ? 'info' : 'warn',
       summary: providerTest.message,
       latencyMs: providerTest.latencyMs,
     })
-    return { ok: providerTest.ok, action, providerTest, state: collectScaleAppState(ctx) }
+    return { ok: providerTest.ok, action, providerTest, state: collectScaleAppState({ ...ctx, slim: true }) }
   }
   if (action === 'preview_wechat_html') {
     const markdown = typeof args.markdown === 'string' ? args.markdown : (typeof args.content === 'string' ? args.content : '')
@@ -2042,6 +2048,8 @@ async function handleImHubAppAction(
         signSecretRef: optionalTrimmedString(args.signSecretRef),
         signSecretPlaintext: optionalTrimmedString(args.signSecretPlaintext),
         appId: optionalTrimmedString(args.appId),
+        qqTransportMode: args.qqTransportMode === 'webhook' ? 'webhook' : args.qqTransportMode === 'websocket' ? 'websocket' : undefined,
+        qqSandbox: typeof args.qqSandbox === 'boolean' ? args.qqSandbox : undefined,
         botUsername: optionalTrimmedString(args.botUsername),
         homeDir: ctx.homeDir,
         targetId: optionalTrimmedString(args.targetId),

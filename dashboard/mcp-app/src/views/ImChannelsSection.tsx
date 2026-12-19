@@ -504,6 +504,8 @@ function ChannelConfigDrawer({
   const [prefix, setPrefix] = useState('/scale')
   const [signPlain, setSignPlain] = useState('')
   const [appId, setAppId] = useState('')
+  const [qqTransportMode, setQqTransportMode] = useState<'websocket' | 'webhook'>('websocket')
+  const [qqSandbox, setQqSandbox] = useState(false)
 
   useEffect(() => {
     if (!target) return
@@ -518,6 +520,8 @@ function ChannelConfigDrawer({
     setPrefix(existing?.commandPrefix ?? '/scale')
     setSignPlain('')
     setAppId(existing?.appId ?? '')
+    setQqTransportMode(existing?.qqTransportMode ?? 'websocket')
+    setQqSandbox(Boolean(existing?.qqSandbox))
   }, [target])
 
   const validEnvRef = credMode !== 'env' || !secretRef.trim() || /^\$[A-Z][A-Z0-9_]*$/.test(secretRef.trim())
@@ -529,7 +533,8 @@ function ChannelConfigDrawer({
     ...(credMode === 'vault' && secretPlaintext.trim() ? { secretPlaintext: secretPlaintext.trim() } : {}),
     ...(credMode === 'env' && secretRef.trim() ? { secretRef: secretRef.trim() } : {}),
     ...(target!.desc.kind === 'dingtalk' && signPlain.trim() ? { signSecretPlaintext: signPlain.trim() } : {}),
-    ...(target!.desc.kind === 'discord' && appId.trim() ? { appId: appId.trim() } : {}),
+    ...((target!.desc.kind === 'discord' || target!.desc.kind === 'qq') && appId.trim() ? { appId: appId.trim() } : {}),
+    ...(target!.desc.kind === 'qq' ? { qqTransportMode, qqSandbox } : {}),
     ...(targetId.trim() ? { targetId: targetId.trim() } : {}),
     commandPrefix: prefix.trim() || '/scale',
   })
@@ -599,6 +604,26 @@ function ChannelConfigDrawer({
               <span class="field-label">{target.existing?.signSecretHint ? `钉钉加签密钥（已存 ${target.existing.signSecretHint}，留空保持不变）` : '钉钉加签密钥（可选，SEC... 加密入 Vault）'}</span>
               <input type="password" class="input mono" placeholder="SEC..." value={signPlain} onInput={e => setSignPlain((e.target as HTMLInputElement).value)} />
             </div>
+          ) : null}
+          {target.desc.kind === 'qq' ? (
+            <>
+              <div class="field">
+                <span class="field-label">QQ 机器人 AppID（必填）</span>
+                <input class="input mono" data-testid="im-qq-appid-input" placeholder="例如 102030405" value={appId} onInput={e => setAppId((e.target as HTMLInputElement).value)} />
+              </div>
+              <div class="field">
+                <span class="field-label">事件接入模式（API v2）</span>
+                <div class="seg" style={{ width: 'fit-content' }}>
+                  <button type="button" class="seg-btn" data-active={qqTransportMode === 'websocket' ? 'true' : 'false'} onClick={() => setQqTransportMode('websocket')}>
+                    WebSocket 网关（免公网）
+                  </button>
+                  <button type="button" class="seg-btn" data-active={qqTransportMode === 'webhook' ? 'true' : 'false'} onClick={() => setQqTransportMode('webhook')}>
+                    Webhook（Ed25519 验签）
+                  </button>
+                </div>
+              </div>
+              <Switch checked={qqSandbox} label="使用 QQ 开放平台沙箱环境 (sandbox.api.sgroup.qq.com)" onChange={() => setQqSandbox(v => !v)} />
+            </>
           ) : null}
           {target.desc.kind === 'discord' ? (
             <div class="field"><span class="field-label">Discord Application Client ID</span><input class="input mono" placeholder="用于一键邀请 Bot" value={appId} onInput={e => setAppId((e.target as HTMLInputElement).value)} /></div>

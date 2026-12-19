@@ -12,9 +12,10 @@ import {
   setVaultSecret,
 } from '../security/CredentialVault.js'
 import { buildFeishuSendMessageCommand } from './FeishuChannelProvider.js'
-import type { ChannelAuthMode, ChannelCapabilities, ChannelConfigEntry, ChannelDescriptor, ChannelKind, ImAcceptMode, ImGovernancePolicy, ImGroupTriggerMode, ImOutboxReceipt } from '../shared/imTypes.js'
+import { dispatchQqBotMessage } from './QqBotClient.js'
+import type { ChannelAuthMode, ChannelCapabilities, ChannelConfigEntry, ChannelDescriptor, ChannelKind, ImAcceptMode, ImGovernancePolicy, ImGroupTriggerMode, ImOutboxReceipt, QqTransportMode } from '../shared/imTypes.js'
 
-export type { ChannelAuthMode, ChannelCapabilities, ChannelConfigEntry, ChannelDescriptor, ChannelKind, ImAcceptMode, ImGovernancePolicy, ImGroupTriggerMode, ImOutboxReceipt }
+export type { ChannelAuthMode, ChannelCapabilities, ChannelConfigEntry, ChannelDescriptor, ChannelKind, ImAcceptMode, ImGovernancePolicy, ImGroupTriggerMode, ImOutboxReceipt, QqTransportMode }
 
 /** 保存通道配置时的输入结构。 */
 export interface SaveChannelInput {
@@ -27,6 +28,8 @@ export interface SaveChannelInput {
   signSecretRef?: string
   signSecretPlaintext?: string
   appId?: string
+  qqTransportMode?: QqTransportMode
+  qqSandbox?: boolean
   botUsername?: string
   homeDir?: string
   targetId?: string
@@ -95,6 +98,27 @@ export const CHANNEL_DESCRIPTORS: Record<ChannelKind, ChannelDescriptor> = {
     docsUrl: 'https://open.feishu.cn/document/home/index',
     supportsQrBind: true,
     capabilities: { inbound: true, outbound: true, qrAuth: true, webhook: false },
+  },
+  qq: {
+    kind: 'qq',
+    name: 'QQ 官方机器人 (API v2)',
+    displayName: 'QQ 官方机器人',
+    description: '基于 QQ 开放平台 API v2（getAppAccessToken），支持 WebSocket 免公网网关与 Webhook Ed25519 回调双模接入。',
+    authMode: 'qq-bot-v2',
+    setupSteps: [
+      '扫码或一键打开 QQ 开放平台 (q.qq.com) 创建机器人，获取 AppID 与 AppSecret',
+      '配置 IP 白名单并选择 WebSocket（本机推荐免公网）或 Webhook（Ed25519 验签回调）模式',
+      '填入 AppID 与 AppSecret（自动加密入本机 Vault，或设 $QQ_BOT_SECRET）并执行连通校验',
+    ],
+    supportsOutbound: true,
+    supportsInboundCommands: true,
+    defaultSecretEnv: '$QQ_BOT_SECRET',
+    requiredSecretEnvHint: '$QQ_BOT_SECRET',
+    consoleUrl: 'https://q.qq.com/',
+    consoleLabel: '打开 QQ 开放平台',
+    docsUrl: 'https://bot.q.qq.com/wiki/develop/api-v2/',
+    supportsQrBind: true,
+    capabilities: { inbound: true, outbound: true, qrAuth: true, webhook: true },
   },
   wecom: {
     kind: 'wecom',
@@ -387,6 +411,8 @@ export function saveChannelConfig(options: {
     ...(signSecretRef ? { signSecretRef } : {}),
     ...(signSecretHint ? { signSecretHint } : {}),
     ...(options.channel.appId?.trim() || existing?.appId ? { appId: options.channel.appId?.trim() || existing?.appId } : {}),
+    ...(options.channel.qqTransportMode || existing?.qqTransportMode ? { qqTransportMode: options.channel.qqTransportMode ?? existing?.qqTransportMode } : {}),
+    ...(options.channel.qqSandbox !== undefined ? { qqSandbox: options.channel.qqSandbox } : existing?.qqSandbox !== undefined ? { qqSandbox: existing.qqSandbox } : {}),
     ...(options.channel.botUsername?.trim() || existing?.botUsername ? { botUsername: options.channel.botUsername?.trim() || existing?.botUsername } : {}),
     ...(options.channel.targetId?.trim() ? { targetId: options.channel.targetId.trim() } : existing?.targetId ? { targetId: existing.targetId } : {}),
     ...(options.channel.commandPrefix?.trim() ? { commandPrefix: options.channel.commandPrefix.trim() } : {}),
@@ -636,7 +662,83 @@ function createFeishuAdapter(deps: ChannelAdapterDeps): IChannelAdapter {
   }
 }
 
-function createWebhookAdapter(kind: Exclude<ChannelKind, 'feishu' | 'wechat-readonly'>, deps: ChannelAdapterDeps): IChannelAdapter {
+function createQqAdapter(deps: ChannelAdapterDeps): IChannelAdapter {
+  const env = deps.env ?? process.env
+  const homeDir = deps.homeDir ?? homedir()
+  const fetchImpl = deps.fetchImpl ?? fetch
+  const desc = CHANNEL_DESCRIPTORS.qq
+  return {
+    kind: 'qq',
+    displayName: desc.displayName,
+    capabilities: desc.capabilities,
+    async probeHealth(config): Promise<ChannelHealthResult> {
+      const secretRef = config.secretRef ?? desc.defaultSecretEnv
+      const hasSecret = Boolean(resolveMaskedOrVaultSecret(secretRef, { homeDir, env }))
+      const hasAppId = Boolean(config.appId?.trim() || env.QQ_BOT_APP_ID?.trim())
+      const healthy = config.enabled && hasAppId && hasSecret
+      const status = !config.enabled ? 'disabled' : healthy ? 'ready' : 'needs-config'
+      const modeLabel = (config.qqTransportMode ?? 'websocket') === 'webhook' ? 'Webhook' : 'WebSocket'
+      const summary = !config.enabled
+        ? 'QQ 官方机器人已停用'
+        : !hasAppId
+          ? '请先填写 QQ 机器人 AppID'
+          : !hasSecret
+            ? `未检测到 AppSecret，请填写加密保存或配置 ${secretRef ?? '$QQ_BOT_SECRET'}`
+            : `QQ 官方机器人 (${modeLabel}${config.qqSandbox ? ' · 沙箱' : ''}) 凭据已就绪`
+      return {
+        channelId: config.id,
+        kind: 'qq',
+        name: config.name,
+        enabled: config.enabled,
+        healthy,
+        status,
+        secretRef,
+        secretConfigured: hasSecret,
+        capabilities: desc.capabilities,
+        summary,
+      }
+    },
+    async dispatchTestMessage(config, input): Promise<ChannelDispatchResult> {
+      const dryRun = input.dryRun !== false
+      const secretRef = config.secretRef ?? desc.defaultSecretEnv
+      const appId = config.appId?.trim() || env.QQ_BOT_APP_ID?.trim() || ''
+      const clientSecret = resolveMaskedOrVaultSecret(secretRef, { homeDir, env }) || ''
+      if (!dryRun && (!appId || !clientSecret)) {
+        return {
+          ok: false,
+          channelId: config.id,
+          kind: 'qq',
+          dryRun: false,
+          dispatched: false,
+          blockedReason: '缺少 QQ 机器人 AppID 或 AppSecret',
+          summary: '实发中止：请先填写 QQ 开放平台 AppID 与 AppSecret',
+        }
+      }
+      const res = await dispatchQqBotMessage({
+        appId: appId || 'preview-app-id',
+        clientSecret,
+        targetId: input.targetId ?? config.targetId,
+        text: input.text,
+        sandbox: Boolean(config.qqSandbox),
+        transportMode: config.qqTransportMode ?? 'websocket',
+        dryRun,
+        fetchImpl,
+      })
+      return {
+        ok: res.ok,
+        channelId: config.id,
+        kind: 'qq',
+        dryRun,
+        dispatched: res.dispatched,
+        previewPayload: res.previewPayload,
+        ...(res.error ? { blockedReason: res.error } : {}),
+        summary: res.summary,
+      }
+    },
+  }
+}
+
+function createWebhookAdapter(kind: Exclude<ChannelKind, 'feishu' | 'qq' | 'wechat-readonly'>, deps: ChannelAdapterDeps): IChannelAdapter {
   const env = deps.env ?? process.env
   const homeDir = deps.homeDir ?? homedir()
   const fetchImpl = deps.fetchImpl ?? fetch
@@ -668,6 +770,9 @@ function createWebhookAdapter(kind: Exclude<ChannelKind, 'feishu' | 'wechat-read
       if (dryRun) {
         return { ok: true, channelId: config.id, kind, dryRun: true, dispatched: false, previewPayload: payload, summary: `${desc.displayName} 测试消息预演完成（未发送外部请求）` }
       }
+      if (kind === 'telegram' && !(input.targetId?.trim() || config.targetId?.trim())) {
+        return { ok: false, channelId: config.id, kind, dryRun: false, dispatched: false, blockedReason: '缺少 Telegram chat_id', summary: '实发中止：请先通过扫码绑定或手动填写 Telegram Chat ID' }
+      }
       const secretVal = resolveMaskedOrVaultSecret(secretRef, { homeDir, env })
       const signSecret = resolveMaskedOrVaultSecret(config.signSecretRef, { homeDir, env })
       const targetUrl = secretVal ? resolveDispatchTargetUrl(kind, secretVal, signSecret) : null
@@ -676,8 +781,12 @@ function createWebhookAdapter(kind: Exclude<ChannelKind, 'feishu' | 'wechat-read
       }
       try {
         const res = await fetchImpl(targetUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(5000) })
-        const body = await res.json().catch(() => null) as Record<string, unknown> | null
-        const check = evaluateWebhookResponse(res, body)
+        const rawText = await res.text().catch(() => '')
+        let body: Record<string, unknown> | null = null
+        if (rawText.trim().startsWith('{')) {
+          try { body = JSON.parse(rawText) as Record<string, unknown> } catch { body = null }
+        }
+        const check = evaluateWebhookResponse(res, body, rawText)
         return {
           ok: check.ok,
           channelId: config.id,
@@ -695,9 +804,17 @@ function createWebhookAdapter(kind: Exclude<ChannelKind, 'feishu' | 'wechat-read
   }
 }
 
-function evaluateWebhookResponse(res: Response, body: Record<string, unknown> | null): { ok: boolean; error?: string } {
+function evaluateWebhookResponse(res: Response, body: Record<string, unknown> | null, rawText = ''): { ok: boolean; error?: string } {
   if (!res.ok) {
-    const desc = typeof body?.errmsg === 'string' ? body.errmsg : typeof body?.description === 'string' ? body.description : `HTTP ${res.status}`
+    const desc = typeof body?.errmsg === 'string'
+      ? body.errmsg
+      : typeof body?.description === 'string'
+        ? body.description
+        : typeof body?.message === 'string'
+          ? body.message
+          : rawText.trim()
+            ? rawText.trim().slice(0, 140)
+            : `HTTP ${res.status}`
     return { ok: false, error: desc }
   }
   if (body && typeof body.errcode === 'number' && body.errcode !== 0) {
@@ -735,6 +852,7 @@ function createWechatReadonlyAdapter(deps: ChannelAdapterDeps): IChannelAdapter 
 /** 按通道类型获取统一通道适配器实例。 */
 export function getChannelAdapter(kind: ChannelKind, deps: ChannelAdapterDeps = {}): IChannelAdapter {
   if (kind === 'feishu') return createFeishuAdapter(deps)
+  if (kind === 'qq') return createQqAdapter(deps)
   if (kind === 'wechat-readonly') return createWechatReadonlyAdapter(deps)
   return createWebhookAdapter(kind, deps)
 }

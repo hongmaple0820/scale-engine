@@ -18,6 +18,7 @@ import type {
   ContentStudioSettingsSnapshot,
   DiscoverModelsResult,
   ModelMapping,
+  ModelModality,
   SaveContentModelChannelInput,
   SaveContentStudioSettingsInput,
   WechatThemeId,
@@ -56,11 +57,18 @@ interface RawContentModelChannel {
   name: string
   presetId?: string
   protocol?: ChannelProtocolPreference
+  modalities?: ModelModality[]
   baseUrl: string
+  llmModel?: string
   model: string
   videoModel?: string
+  audioModel?: string
+  embeddingModel?: string
+  llmModels?: ModelMapping[]
   models?: ModelMapping[]
   videoModels?: ModelMapping[]
+  audioModels?: ModelMapping[]
+  embeddingModels?: ModelMapping[]
   allowLocal?: boolean
   enabled?: boolean
   discoveredModels?: string[]
@@ -71,8 +79,11 @@ interface RawContentModelChannel {
 interface RawContentStudioConfigFile {
   schemaVersion: 1
   updatedAt?: string
+  activeLlmChannelId?: string
   activeImageChannelId?: string
   activeVideoChannelId?: string
+  activeAudioChannelId?: string
+  activeEmbeddingChannelId?: string
   channels?: RawContentModelChannel[]
   image?: {
     baseUrl?: string
@@ -355,6 +366,17 @@ function isCredentialConfigured(
   return Boolean(resolveMaskedOrVaultSecret(ref, { homeDir, env }))
 }
 
+function inferChannelModalities(ch: RawContentModelChannel): ModelModality[] {
+  if (Array.isArray(ch.modalities) && ch.modalities.length > 0) return ch.modalities
+  const out: ModelModality[] = []
+  if (ch.llmModel || ch.llmModels?.length) out.push('llm')
+  if (ch.model || ch.models?.length) out.push('image')
+  if (ch.videoModel || ch.videoModels?.length) out.push('video')
+  if (ch.audioModel || ch.audioModels?.length) out.push('audio')
+  if (ch.embeddingModel || ch.embeddingModels?.length) out.push('embedding')
+  return out.length > 0 ? out : ['image']
+}
+
 function toChannelView(
   ch: RawContentModelChannel,
   homeDir: string | undefined,
@@ -365,11 +387,18 @@ function toChannelView(
     name: ch.name,
     ...(ch.presetId ? { presetId: ch.presetId } : {}),
     ...(ch.protocol ? { protocol: ch.protocol } : {}),
+    modalities: inferChannelModalities(ch),
     baseUrl: ch.baseUrl,
+    ...(ch.llmModel ? { llmModel: ch.llmModel } : {}),
     model: ch.model,
     ...(ch.videoModel ? { videoModel: ch.videoModel } : {}),
+    ...(ch.audioModel ? { audioModel: ch.audioModel } : {}),
+    ...(ch.embeddingModel ? { embeddingModel: ch.embeddingModel } : {}),
+    ...(ch.llmModels?.length ? { llmModels: ch.llmModels } : {}),
     ...(ch.models?.length ? { models: ch.models } : {}),
     ...(ch.videoModels?.length ? { videoModels: ch.videoModels } : {}),
+    ...(ch.audioModels?.length ? { audioModels: ch.audioModels } : {}),
+    ...(ch.embeddingModels?.length ? { embeddingModels: ch.embeddingModels } : {}),
     allowLocal: Boolean(ch.allowLocal),
     enabled: ch.enabled !== false,
     ...(ch.discoveredModels?.length ? { discoveredModels: ch.discoveredModels } : {}),
@@ -422,8 +451,11 @@ export function getContentStudioSettingsSnapshot(
   return {
     configPath: contentStudioConfigPath(homeDir),
     channels: storedChannels,
+    activeLlmChannelId: raw.activeLlmChannelId ?? storedChannels.find(c => c.modalities?.includes('llm'))?.id,
     activeImageChannelId: raw.activeImageChannelId ?? storedChannels[0]?.id,
     activeVideoChannelId: raw.activeVideoChannelId ?? storedChannels[0]?.id,
+    activeAudioChannelId: raw.activeAudioChannelId ?? storedChannels.find(c => c.modalities?.includes('audio'))?.id,
+    activeEmbeddingChannelId: raw.activeEmbeddingChannelId ?? storedChannels.find(c => c.modalities?.includes('embedding'))?.id,
     image: {
       baseUrl: imageBaseUrl,
       model: imageModel,
@@ -618,11 +650,62 @@ export function resolveEffectiveWechatConfig(homeDir?: string, env: NodeJS.Proce
   }
 }
 
+/** 运行时解析已配置的大语言/多模态对话通道。 */
+export function resolveEffectiveLlmConfig(homeDir?: string, env: NodeJS.ProcessEnv = process.env): {
+  configured: boolean
+  baseUrl?: string
+  model?: string
+  apiKey?: string
+  protocol?: ChannelProtocolPreference
+  allowLocal: boolean
+} {
+  const raw = loadRawContentStudioConfig(homeDir)
+  const activeCh = (raw.channels ?? []).find(c => c.id === raw.activeLlmChannelId)
+    ?? (raw.channels ?? []).find(c => Boolean(c.llmModel || c.llmModels?.length || c.modalities?.includes('llm')))
+  const model = activeCh?.llmModel?.trim() || activeCh?.llmModels?.[0]?.upstream?.trim()
+  const baseUrl = activeCh?.baseUrl?.trim().replace(/\/+$/, '')
+  const apiKey = resolveMaskedOrVaultSecret(activeCh?.secretRef, { homeDir, env }) || env.OPENAI_API_KEY?.trim()
+  const allowLocal = Boolean(activeCh?.allowLocal)
+  return {
+    configured: Boolean(baseUrl && model && (apiKey || allowLocal)),
+    ...(baseUrl ? { baseUrl } : {}),
+    ...(model ? { model } : {}),
+    ...(apiKey ? { apiKey } : {}),
+    ...(activeCh?.protocol ? { protocol: activeCh.protocol } : {}),
+    allowLocal,
+  }
+}
+
+/** 运行时解析已配置的向量 / Embedding 通道。 */
+export function resolveEffectiveEmbeddingConfig(homeDir?: string, env: NodeJS.ProcessEnv = process.env): {
+  configured: boolean
+  baseUrl?: string
+  model?: string
+  apiKey?: string
+  allowLocal: boolean
+} {
+  const raw = loadRawContentStudioConfig(homeDir)
+  const activeCh = (raw.channels ?? []).find(c => c.id === raw.activeEmbeddingChannelId)
+    ?? (raw.channels ?? []).find(c => Boolean(c.embeddingModel || c.embeddingModels?.length || c.modalities?.includes('embedding')))
+  const model = activeCh?.embeddingModel?.trim() || activeCh?.embeddingModels?.[0]?.upstream?.trim()
+  const baseUrl = activeCh?.baseUrl?.trim().replace(/\/+$/, '')
+  const apiKey = resolveMaskedOrVaultSecret(activeCh?.secretRef, { homeDir, env }) || env.OPENAI_API_KEY?.trim()
+  const allowLocal = Boolean(activeCh?.allowLocal)
+  return {
+    configured: Boolean(baseUrl && model && (apiKey || allowLocal)),
+    ...(baseUrl ? { baseUrl } : {}),
+    ...(model ? { model } : {}),
+    ...(apiKey ? { apiKey } : {}),
+    allowLocal,
+  }
+}
+
 /**
- * 主动探测外部供应商连通性（OpenAI 兼容接口 / Suno 服务 / 微信公众平台 token）。
+ * 主动探测外部供应商连通性（支持全模态通道、Anthropic Messages、OpenAI 兼容接口、Suno 与微信公众平台）。
  */
 export async function testContentProviderConnection(options: {
-  target: 'image' | 'speech' | 'music' | 'wechat'
+  target: 'llm' | 'image' | 'video' | 'audio' | 'embedding' | 'speech' | 'music' | 'wechat'
+  channelId?: string
   homeDir?: string
   env?: NodeJS.ProcessEnv
   fetchImpl?: typeof fetch
@@ -630,25 +713,69 @@ export async function testContentProviderConnection(options: {
   const fetchFn = options.fetchImpl ?? fetch
   const started = Date.now()
   try {
-    if (options.target === 'image' || options.target === 'speech') {
-      const cfg = options.target === 'image'
-        ? resolveEffectiveImageConfig(options.homeDir, options.env)
-        : resolveEffectiveSpeechConfig(options.homeDir, options.env)
-      validateHttpEndpoint(cfg.baseUrl, cfg.allowLocal)
-      if (!cfg.apiKey) {
-        return { ok: false, target: options.target, message: '尚未配置 API Key，请先填写密钥或 $ENV_VAR 引用' }
+    if (options.channelId) {
+      const raw = loadRawContentStudioConfig(options.homeDir)
+      const ch = (raw.channels ?? []).find(c => c.id === options.channelId)
+      if (!ch) return { ok: false, target: options.target === 'wechat' ? 'wechat' : 'image', message: `未找到模型通道: ${options.channelId}` }
+      const baseUrl = ch.baseUrl.trim().replace(/\/+$/, '')
+      const allowLocal = Boolean(ch.allowLocal)
+      validateHttpEndpoint(baseUrl, allowLocal)
+      const apiKey = resolveMaskedOrVaultSecret(ch.secretRef, { homeDir: options.homeDir, env: options.env })
+      if (!apiKey && !allowLocal) {
+        return { ok: false, target: 'image', message: `通道「${ch.name}」尚未配置 API Key` }
       }
-      const res = await fetchFn(`${cfg.baseUrl}/models`, {
+      const headers: Record<string, string> = {}
+      if (ch.protocol === 'anthropic-messages') {
+        if (apiKey) headers['x-api-key'] = apiKey
+        headers['anthropic-version'] = '2023-06-01'
+      } else if (apiKey) {
+        headers.authorization = `Bearer ${apiKey}`
+      }
+      const res = await fetchFn(`${baseUrl}/models`, {
         method: 'GET',
-        headers: { authorization: `Bearer ${cfg.apiKey}` },
+        headers,
         signal: AbortSignal.timeout(8000),
       })
       return {
         ok: res.ok,
-        target: options.target,
+        target: 'image',
         status: res.status,
         latencyMs: Date.now() - started,
-        message: res.ok ? `连通正常 (${cfg.baseUrl}, HTTP ${res.status})` : `服务端返回 HTTP ${res.status}`,
+        message: res.ok ? `通道「${ch.name}」连通正常 (${baseUrl}, HTTP ${res.status})` : `通道「${ch.name}」返回 HTTP ${res.status}`,
+      }
+    }
+
+    if (options.target === 'llm' || options.target === 'embedding' || options.target === 'image' || options.target === 'video' || options.target === 'audio' || options.target === 'speech') {
+      const cfg = options.target === 'llm'
+        ? resolveEffectiveLlmConfig(options.homeDir, options.env)
+        : options.target === 'embedding'
+          ? resolveEffectiveEmbeddingConfig(options.homeDir, options.env)
+          : options.target === 'speech' || options.target === 'audio'
+            ? resolveEffectiveSpeechConfig(options.homeDir, options.env)
+            : resolveEffectiveImageConfig(options.homeDir, options.env)
+      const baseUrl = cfg.baseUrl ?? 'https://api.openai.com/v1'
+      validateHttpEndpoint(baseUrl, cfg.allowLocal)
+      if (!cfg.apiKey && !cfg.allowLocal) {
+        return { ok: false, target: options.target === 'speech' ? 'speech' : 'image', message: '尚未配置 API Key，请先填写密钥或 $ENV_VAR 引用' }
+      }
+      const headers: Record<string, string> = {}
+      if ('protocol' in cfg && cfg.protocol === 'anthropic-messages') {
+        if (cfg.apiKey) headers['x-api-key'] = cfg.apiKey
+        headers['anthropic-version'] = '2023-06-01'
+      } else if (cfg.apiKey) {
+        headers.authorization = `Bearer ${cfg.apiKey}`
+      }
+      const res = await fetchFn(`${baseUrl}/models`, {
+        method: 'GET',
+        headers,
+        signal: AbortSignal.timeout(8000),
+      })
+      return {
+        ok: res.ok,
+        target: options.target === 'speech' ? 'speech' : 'image',
+        status: res.status,
+        latencyMs: Date.now() - started,
+        message: res.ok ? `连通正常 (${baseUrl}, HTTP ${res.status})` : `服务端返回 HTTP ${res.status}`,
       }
     }
 
@@ -744,40 +871,57 @@ export function saveContentModelChannel(
     existing?.secretHint,
     options.homeDir,
   )
+  const cleanMap = (rows?: ModelMapping[]) => rows?.filter(m => m.alias.trim() && m.upstream.trim())
   const nextEntry: RawContentModelChannel = {
     id,
     name: input.name.trim() || id,
     ...(input.presetId?.trim() ? { presetId: input.presetId.trim() } : existing?.presetId ? { presetId: existing.presetId } : {}),
     ...(input.protocol ? { protocol: input.protocol } : existing?.protocol ? { protocol: existing.protocol } : {}),
+    ...(input.modalities?.length ? { modalities: [...new Set(input.modalities)] } : existing?.modalities?.length ? { modalities: existing.modalities } : {}),
     baseUrl,
-    model: input.model.trim() || 'gpt-image-1',
-    ...(input.videoModel?.trim() ? { videoModel: input.videoModel.trim() } : existing?.videoModel ? { videoModel: existing.videoModel } : {}),
-    ...(input.models !== undefined ? { models: input.models.filter(m => m.alias.trim() && m.upstream.trim()) } : existing?.models ? { models: existing.models } : {}),
-    ...(input.videoModels !== undefined ? { videoModels: input.videoModels.filter(m => m.alias.trim() && m.upstream.trim()) } : existing?.videoModels ? { videoModels: existing.videoModels } : {}),
+    ...(input.llmModel !== undefined ? (input.llmModel.trim() ? { llmModel: input.llmModel.trim() } : {}) : existing?.llmModel ? { llmModel: existing.llmModel } : {}),
+    model: input.model.trim(),
+    ...(input.videoModel !== undefined ? (input.videoModel.trim() ? { videoModel: input.videoModel.trim() } : {}) : existing?.videoModel ? { videoModel: existing.videoModel } : {}),
+    ...(input.audioModel !== undefined ? (input.audioModel.trim() ? { audioModel: input.audioModel.trim() } : {}) : existing?.audioModel ? { audioModel: existing.audioModel } : {}),
+    ...(input.embeddingModel !== undefined ? (input.embeddingModel.trim() ? { embeddingModel: input.embeddingModel.trim() } : {}) : existing?.embeddingModel ? { embeddingModel: existing.embeddingModel } : {}),
+    ...(input.llmModels !== undefined ? { llmModels: cleanMap(input.llmModels) } : existing?.llmModels ? { llmModels: existing.llmModels } : {}),
+    ...(input.models !== undefined ? { models: cleanMap(input.models) } : existing?.models ? { models: existing.models } : {}),
+    ...(input.videoModels !== undefined ? { videoModels: cleanMap(input.videoModels) } : existing?.videoModels ? { videoModels: existing.videoModels } : {}),
+    ...(input.audioModels !== undefined ? { audioModels: cleanMap(input.audioModels) } : existing?.audioModels ? { audioModels: existing.audioModels } : {}),
+    ...(input.embeddingModels !== undefined ? { embeddingModels: cleanMap(input.embeddingModels) } : existing?.embeddingModels ? { embeddingModels: existing.embeddingModels } : {}),
     allowLocal,
     enabled: input.enabled !== false,
     ...(existing?.discoveredModels ? { discoveredModels: existing.discoveredModels } : {}),
     ...cred,
   }
   const nextChannels = existing ? channels.map(c => (c.id === id ? nextEntry : c)) : [...channels, nextEntry]
-  const activateImg = input.activateFor === 'image' || input.activateFor === 'both' || !prev.activeImageChannelId
-  const activateVid = input.activateFor === 'video' || input.activateFor === 'both' || !prev.activeVideoChannelId
+  const actSet = new Set<ModelModality>(input.activateModalities ?? [])
+  if (input.activateFor === 'image' || input.activateFor === 'both') actSet.add('image')
+  if (input.activateFor === 'video' || input.activateFor === 'both') actSet.add('video')
+  const activateLlm = actSet.has('llm') || (!prev.activeLlmChannelId && Boolean(nextEntry.llmModel))
+  const activateImg = actSet.has('image') || (!prev.activeImageChannelId && Boolean(nextEntry.model))
+  const activateVid = actSet.has('video') || (!prev.activeVideoChannelId && Boolean(nextEntry.videoModel))
+  const activateAudio = actSet.has('audio') || (!prev.activeAudioChannelId && Boolean(nextEntry.audioModel))
+  const activateEmbed = actSet.has('embedding') || (!prev.activeEmbeddingChannelId && Boolean(nextEntry.embeddingModel))
 
   const next: RawContentStudioConfigFile = {
     ...prev,
     schemaVersion: 1,
     updatedAt: new Date().toISOString(),
     channels: nextChannels,
+    activeLlmChannelId: activateLlm ? id : prev.activeLlmChannelId,
     activeImageChannelId: activateImg ? id : prev.activeImageChannelId,
     activeVideoChannelId: activateVid ? id : prev.activeVideoChannelId,
-    ...(activateImg ? { image: { baseUrl: nextEntry.baseUrl, model: nextEntry.model, allowLocal, ...cred } } : {}),
+    activeAudioChannelId: activateAudio ? id : prev.activeAudioChannelId,
+    activeEmbeddingChannelId: activateEmbed ? id : prev.activeEmbeddingChannelId,
+    ...(activateImg && nextEntry.model ? { image: { baseUrl: nextEntry.baseUrl, model: nextEntry.model, allowLocal, ...cred } } : {}),
   }
   writeRawConfig(contentStudioConfigPath(options.homeDir), next)
   return getContentStudioSettingsSnapshot(options.homeDir, options.env)
 }
 
 /**
- * 删除指定的多模型供应商通道（保留至少一条默认兜底通道逻辑）。
+ * 删除指定的多模型供应商通道（自动重选受影响的各模态默认通道）。
  */
 export function deleteContentModelChannel(
   channelId: string,
@@ -790,8 +934,11 @@ export function deleteContentModelChannel(
     schemaVersion: 1,
     updatedAt: new Date().toISOString(),
     channels: nextChannels,
+    activeLlmChannelId: prev.activeLlmChannelId === channelId ? nextChannels.find(c => inferChannelModalities(c).includes('llm'))?.id : prev.activeLlmChannelId,
     activeImageChannelId: prev.activeImageChannelId === channelId ? nextChannels[0]?.id : prev.activeImageChannelId,
     activeVideoChannelId: prev.activeVideoChannelId === channelId ? nextChannels[0]?.id : prev.activeVideoChannelId,
+    activeAudioChannelId: prev.activeAudioChannelId === channelId ? nextChannels.find(c => inferChannelModalities(c).includes('audio'))?.id : prev.activeAudioChannelId,
+    activeEmbeddingChannelId: prev.activeEmbeddingChannelId === channelId ? nextChannels.find(c => inferChannelModalities(c).includes('embedding'))?.id : prev.activeEmbeddingChannelId,
   }
   writeRawConfig(contentStudioConfigPath(options.homeDir), next)
   return getContentStudioSettingsSnapshot(options.homeDir, options.env)

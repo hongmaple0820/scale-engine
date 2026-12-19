@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { getVaultSecret, setVaultSecret } from '../../src/security/CredentialVault.js'
 import { decryptOrPassThrough, encryptSyncPayload } from '../../src/sync/crypto.js'
-import { CloudSyncEngine } from '../../src/sync/CloudSyncEngine.js'
+import { CloudSyncEngine, tryThreeWayJsonMerge } from '../../src/sync/CloudSyncEngine.js'
 import {
   detectLocalCloudTargets,
   FolderSyncDriver,
@@ -216,5 +216,66 @@ describe('CloudSync drivers (WebDAV, S3 SigV4, Git bare repo, Folder)', () => {
     await drv.putObject('records/g.json', '{"git":true}')
     await drv.finalizePush('sync commit')
     expect(await drv.getObject('records/g.json')).toBe('{"git":true}')
+  })
+
+  it('performs lossless field-level 3-way JSON merge, rejects concurrent syncNow lock races, and redacts git tokens on errors', async () => {
+    const base = JSON.stringify({ theme: 'light', budget: { daily: 50, mode: 'threshold' }, a: 1 })
+    const local = JSON.stringify({ theme: 'dark', budget: { daily: 50, mode: 'threshold' }, a: 1 })
+    const remote = JSON.stringify({ theme: 'light', budget: { daily: 100, mode: 'threshold' }, a: 1 })
+    const merged = tryThreeWayJsonMerge(base, local, remote)
+    expect(merged.merged).toBe(true)
+    if (merged.merged) {
+      const parsed = JSON.parse(merged.content) as { theme: string; budget: { daily: number } }
+      expect(parsed.theme).toBe('dark')
+      expect(parsed.budget.daily).toBe(100)
+    }
+    const conflicting = tryThreeWayJsonMerge(base, local, JSON.stringify({ theme: 'sepia', budget: { daily: 50, mode: 'threshold' }, a: 1 }))
+    expect(conflicting.merged).toBe(false)
+
+    const sharedCloud = makeTemp('scale-sync-json-cloud-')
+    const homeA = makeTemp('scale-sync-json-a-')
+    const homeB = makeTemp('scale-sync-json-b-')
+    const cfgPathA = join(homeA, '.scale', 'content-studio.json')
+    const cfgPathB = join(homeB, '.scale', 'content-studio.json')
+    mkdirSync(join(homeA, '.scale'), { recursive: true })
+    writeFileSync(cfgPathA, JSON.stringify({ schemaVersion: 1, video: { mode: 'off' }, budget: { dailyBudgetCny: 50 } }, null, 2), 'utf-8')
+
+    const engA = new CloudSyncEngine(homeA)
+    engA.saveConfig({ provider: 'folder', enabled: true, folderPath: sharedCloud, e2eeEnabled: false })
+    await engA.syncNow({ direction: 'both' })
+
+    const engB = new CloudSyncEngine(homeB)
+    engB.saveConfig({ provider: 'folder', enabled: true, folderPath: sharedCloud, e2eeEnabled: false })
+    await engB.syncNow({ direction: 'both' })
+
+    writeFileSync(cfgPathA, JSON.stringify({ schemaVersion: 1, video: { mode: 'live' }, budget: { dailyBudgetCny: 50 } }, null, 2), 'utf-8')
+    await engA.syncNow({ direction: 'both' })
+
+    writeFileSync(cfgPathB, JSON.stringify({ schemaVersion: 1, video: { mode: 'off' }, budget: { dailyBudgetCny: 120 } }, null, 2), 'utf-8')
+    const resB = await engB.syncNow({ direction: 'both' })
+    expect(resB.conflictsCount).toBe(0)
+    const mergedCfgB = JSON.parse(readFileSync(cfgPathB, 'utf-8')) as { video: { mode: string }; budget: { dailyBudgetCny: number } }
+    expect(mergedCfgB.video.mode).toBe('live')
+    expect(mergedCfgB.budget.dailyBudgetCny).toBe(120)
+
+    let releaseSlow!: () => void
+    const slowDriver = {
+      provider: 'folder' as const,
+      testConnection: async () => ({ ok: true, detail: 'ok' }),
+      getObject: async () => {
+        await new Promise<void>(r => { releaseSlow = r })
+        return null
+      },
+      putObject: async () => {},
+    }
+    const p1 = engA.syncNow({ direction: 'pull', driver: slowDriver })
+    await expect(engA.syncNow({ direction: 'pull', driver: slowDriver })).rejects.toThrow(/正在执行/)
+    releaseSlow()
+    await p1
+
+    const badGit = new GitSyncDriver(makeTemp('scale-git-err-'), 'https://127.0.0.1:1/private/repo.git', 'main', 'ghp_super_secret_token_999')
+    const gitRes = await badGit.testConnection()
+    expect(gitRes.ok).toBe(false)
+    expect(gitRes.detail).not.toContain('ghp_super_secret_token_999')
   })
 })

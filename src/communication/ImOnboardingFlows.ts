@@ -102,6 +102,24 @@ export function buildChannelOnboardingKit(
     }
   }
 
+  if (kind === 'qq') {
+    const cleanAppId = options.appId?.trim()
+    const actionUrl = cleanAppId
+      ? `https://q.qq.com/qqbot/openclaw/login.html?appid=${encodeURIComponent(cleanAppId)}`
+      : 'https://q.qq.com/'
+    return {
+      kind,
+      displayName: desc.displayName,
+      autoBindMode: 'qq-bot-v2',
+      consoleUrl: 'https://q.qq.com/',
+      consoleLabel: '打开 QQ 开放平台管理端',
+      docsUrl: desc.docsUrl,
+      actionUrl,
+      qrSvg: buildQrSvgSafe('https://q.qq.com/'),
+      guideSteps: desc.setupSteps,
+    }
+  }
+
   if (kind === 'telegram') {
     const cleanUser = options.botUsername?.trim().replace(/^@/, '')
     const code = options.bindCode?.trim() || 'scale_bind'

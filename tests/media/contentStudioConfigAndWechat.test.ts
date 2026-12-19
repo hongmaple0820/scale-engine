@@ -8,7 +8,9 @@ import {
   discoverChannelModels,
   enhanceCreationPrompt,
   getContentStudioSettingsSnapshot,
+  resolveEffectiveEmbeddingConfig,
   resolveEffectiveImageConfig,
+  resolveEffectiveLlmConfig,
   saveContentModelChannel,
   saveContentStudioSettings,
   testContentProviderConnection,
@@ -225,8 +227,10 @@ describe('ContentStudioConfig & WechatMpClient', () => {
     expect(valid.ok).toBe(true)
   })
 
-  it('provides 11 provider presets, capability specs, multi-channel CRUD, /models discovery, and prompt enhance', async () => {
-    expect(CONTENT_PROVIDER_PRESETS).toHaveLength(11)
+  it('provides 15 full-modality provider presets, capability specs, multi-channel CRUD, /models discovery, and prompt enhance', async () => {
+    expect(CONTENT_PROVIDER_PRESETS.length).toBeGreaterThanOrEqual(15)
+    expect(CONTENT_PROVIDER_PRESETS.some(p => p.id === 'anthropic' && p.modalities.includes('llm'))).toBe(true)
+    expect(CONTENT_PROVIDER_PRESETS.some(p => p.id === 'ollama-local' && p.modalities.includes('embedding'))).toBe(true)
     expect(CREATION_PROMPT_TEMPLATES.length).toBeGreaterThanOrEqual(8)
     expect(INSPIRATION_CASES.length).toBeGreaterThanOrEqual(4)
 
@@ -243,13 +247,46 @@ describe('ContentStudioConfig & WechatMpClient', () => {
       id: 'sf-cn',
       name: '硅基流动',
       presetId: 'siliconflow',
+      modalities: ['llm', 'image', 'video', 'audio', 'embedding'],
       baseUrl: 'https://api.siliconflow.cn/v1',
+      llmModel: 'deepseek-ai/DeepSeek-V3',
       model: 'Kwai-Kolors/Kolors',
+      embeddingModel: 'BAAI/bge-m3',
       secretPlaintext: sampleKey,
-      activateFor: 'both',
+      activateModalities: ['llm', 'image', 'embedding'],
     }, { homeDir })
     expect(added.channels.some(c => c.id === 'sf-cn' && c.secretConfigured)).toBe(true)
+    expect(added.activeLlmChannelId).toBe('sf-cn')
     expect(added.activeImageChannelId).toBe('sf-cn')
+    expect(added.activeEmbeddingChannelId).toBe('sf-cn')
+    expect(resolveEffectiveLlmConfig(homeDir).model).toBe('deepseek-ai/DeepSeek-V3')
+    expect(resolveEffectiveEmbeddingConfig(homeDir).model).toBe('BAAI/bge-m3')
+
+    saveContentModelChannel({
+      id: 'claude-main',
+      name: 'Anthropic Claude',
+      presetId: 'anthropic',
+      protocol: 'anthropic-messages',
+      modalities: ['llm'],
+      baseUrl: 'https://api.anthropic.com/v1',
+      llmModel: 'claude-sonnet-4-6',
+      model: '',
+      secretPlaintext: 'sk-ant-demo-key-99999',
+      activateModalities: ['llm'],
+    }, { homeDir })
+    let capturedHeaders: Record<string, string> = {}
+    const antTest = await testContentProviderConnection({
+      target: 'llm',
+      channelId: 'claude-main',
+      homeDir,
+      fetchImpl: (async (_u: string | URL, init?: RequestInit) => {
+        capturedHeaders = (init?.headers ?? {}) as Record<string, string>
+        return new Response(JSON.stringify({ data: [] }), { status: 200 })
+      }) as unknown as typeof fetch,
+    })
+    expect(antTest.ok).toBe(true)
+    expect(capturedHeaders['x-api-key']).toBe('sk-ant-demo-key-99999')
+    expect(capturedHeaders['anthropic-version']).toBe('2023-06-01')
 
     const fetchModels = vi.fn(async () => new Response(JSON.stringify({
       data: [{ id: 'Kwai-Kolors/Kolors' }, { id: 'black-forest-labs/FLUX.1-dev' }],

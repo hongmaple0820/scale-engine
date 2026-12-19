@@ -17,6 +17,14 @@ import {
   sendChannelTestMessage,
 } from '../../src/communication/ChannelAdapter.js'
 import {
+  clearQqTokenCache,
+  dispatchQqBotMessage,
+  fetchQqAccessToken,
+  probeQqBotGateway,
+  signQqWebhookValidation,
+  verifyQqWebhookSignature,
+} from '../../src/communication/QqBotClient.js'
+import {
   generatePureTsQrMatrix,
   listFeishuChats,
   pollFeishuAuthStatus,
@@ -43,7 +51,7 @@ describe('ChannelAdapter & FeishuQrAuth', () => {
   })
 
   it('persists per-project masked env-ref channel configs, blocks plaintext secrets, and isolates projects', async () => {
-    expect(CHANNEL_KINDS).toEqual(['feishu', 'wecom', 'dingtalk', 'telegram', 'slack', 'discord', 'wechat-readonly'])
+    expect(CHANNEL_KINDS).toEqual(['feishu', 'qq', 'wecom', 'dingtalk', 'telegram', 'slack', 'discord', 'wechat-readonly'])
     expect(normalizeMaskedSecretRef('env:WECOM_WEBHOOK_URL')).toBe('$WECOM_WEBHOOK_URL')
     expect(() => normalizeMaskedSecretRef('https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=plaintext123')).toThrow('环境变量引用')
     expect(() => saveChannelConfig({
@@ -265,6 +273,116 @@ describe('ChannelAdapter & FeishuQrAuth', () => {
       })
       expect(updatedGov.acceptMode).toBe('auto')
       expect(updatedGov.allowedSenders).toEqual(['ou_alice', 'ou_bob'])
+    } finally {
+      if (existsSync(tmpHome)) rmSync(tmpHome, { recursive: true, force: true })
+    }
+  })
+
+  it('supports official QQ Bot API v2 auth, gateway probe, messaging, Ed25519 webhook verification, and Slack/Telegram edge guards', async () => {
+    clearQqTokenCache()
+    const tmpHome = mkdtempSync(join(tmpdir(), `scale-chan-qq-${Date.now()}-`))
+    try {
+      const botSecret = 'qq-bot-secret-2026'
+      const signed = signQqWebhookValidation(botSecret, 'plain_tok_123', '1735000000')
+      expect(signed.plain_token).toBe('plain_tok_123')
+      expect(signed.signature).toMatch(/^[0-9a-f]{128}$/)
+      expect(verifyQqWebhookSignature(botSecret, '1735000000', 'plain_tok_123', signed.signature)).toBe(true)
+      expect(verifyQqWebhookSignature(botSecret, '1735000000', 'tampered', signed.signature)).toBe(false)
+
+      let tokenCalls = 0
+      const qqFetch = vi.fn(async (input: string | URL) => {
+        const url = String(input)
+        if (url.includes('getAppAccessToken')) {
+          tokenCalls += 1
+          return new Response(JSON.stringify({ access_token: 'qq_tok_abc', expires_in: 7200 }), { status: 200 })
+        }
+        if (url.includes('/gateway/bot')) {
+          return new Response(JSON.stringify({ url: 'wss://api.sgroup.qq.com/websocket', shards: 1 }), { status: 200 })
+        }
+        if (url.includes('/v2/groups/grp_001/messages') || url.includes('/v2/users/usr_001/messages')) {
+          return new Response(JSON.stringify({ id: 'qq_msg_99' }), { status: 200 })
+        }
+        return new Response('not found', { status: 404 })
+      })
+
+      const t1 = await fetchQqAccessToken({ appId: '102030', clientSecret: botSecret, fetchImpl: qqFetch as unknown as typeof fetch })
+      const t2 = await fetchQqAccessToken({ appId: '102030', clientSecret: botSecret, fetchImpl: qqFetch as unknown as typeof fetch })
+      expect(t1.ok).toBe(true)
+      expect(t2.accessToken).toBe('qq_tok_abc')
+      expect(tokenCalls).toBe(1)
+
+      const gw = await probeQqBotGateway({ appId: '102030', clientSecret: botSecret, sandbox: true, fetchImpl: qqFetch as unknown as typeof fetch })
+      expect(gw.ok).toBe(true)
+      expect(gw.gatewayUrl).toContain('wss://')
+
+      const c2c = await dispatchQqBotMessage({
+        appId: '102030',
+        clientSecret: botSecret,
+        targetId: 'user:usr_001',
+        text: 'hello qq',
+        dryRun: false,
+        fetchImpl: qqFetch as unknown as typeof fetch,
+      })
+      expect(c2c.ok).toBe(true)
+      expect(c2c.dispatched).toBe(true)
+
+      const savedQq = saveChannelConfig({
+        projectDir: projA,
+        channel: {
+          id: 'qq-main',
+          kind: 'qq',
+          name: 'QQ 研发群',
+          appId: '102030',
+          secretPlaintext: botSecret,
+          qqTransportMode: 'websocket',
+          qqSandbox: false,
+          targetId: 'grp_001',
+          homeDir: tmpHome,
+        },
+      })
+      expect(savedQq.secretRef).toBe('vault:channel_qq-main')
+      expect(savedQq.qqTransportMode).toBe('websocket')
+
+      const statuses = await probeAllChannels({ projectDir: projA, deps: { homeDir: tmpHome } })
+      expect(statuses.find(s => s.channelId === 'qq-main')?.healthy).toBe(true)
+
+      const sentQq = await sendChannelTestMessage({
+        projectDir: projA,
+        channelId: 'qq-main',
+        text: 'QQ Group Live Ping',
+        dryRun: false,
+        deps: { homeDir: tmpHome, fetchImpl: qqFetch as unknown as typeof fetch },
+      })
+      expect(sentQq.ok).toBe(true)
+      expect(sentQq.dispatched).toBe(true)
+
+      saveChannelConfig({
+        projectDir: projA,
+        channel: { id: 'slack-err', kind: 'slack', secretPlaintext: 'https://hooks.slack.com/services/T0/B0/XX', homeDir: tmpHome },
+      })
+      const slackFail = await sendChannelTestMessage({
+        projectDir: projA,
+        channelId: 'slack-err',
+        text: 'test',
+        dryRun: false,
+        deps: { homeDir: tmpHome, fetchImpl: (async () => new Response('invalid_payload', { status: 400 })) as unknown as typeof fetch },
+      })
+      expect(slackFail.ok).toBe(false)
+      expect(slackFail.blockedReason).toContain('invalid_payload')
+
+      saveChannelConfig({
+        projectDir: projA,
+        channel: { id: 'tg-notarget', kind: 'telegram', secretPlaintext: '123456:AAFakeTelegramBotToken_9876543210', homeDir: tmpHome },
+      })
+      const tgNoTarget = await sendChannelTestMessage({
+        projectDir: projA,
+        channelId: 'tg-notarget',
+        text: 'test',
+        dryRun: false,
+        deps: { homeDir: tmpHome },
+      })
+      expect(tgNoTarget.ok).toBe(false)
+      expect(tgNoTarget.blockedReason).toContain('chat_id')
     } finally {
       if (existsSync(tmpHome)) rmSync(tmpHome, { recursive: true, force: true })
     }

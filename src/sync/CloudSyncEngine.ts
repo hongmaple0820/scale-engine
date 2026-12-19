@@ -2,7 +2,7 @@
 // Zero-config discovery + AES-256-GCM E2EE + automatic pre-pull rollback snapshots + conflict ledger.
 
 import { createHash, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { getVaultSecret, setVaultSecret } from '../security/CredentialVault.js'
@@ -109,11 +109,91 @@ function snippet(text: string, max = 380): string {
   return clean.length > max ? `${clean.slice(0, max)}…` : clean
 }
 
+function isPlainJsonObject(v: unknown): v is Record<string, unknown> {
+  return Boolean(v) && typeof v === 'object' && !Array.isArray(v)
+}
+
+function deepEqualJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+function mergeJsonObjectThreeWay(
+  base: Record<string, unknown>,
+  local: Record<string, unknown>,
+  remote: Record<string, unknown>,
+): { ok: true; value: Record<string, unknown> } | { ok: false } {
+  const keys = new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(remote)])
+  const merged: Record<string, unknown> = {}
+  for (const k of keys) {
+    const inBase = Object.prototype.hasOwnProperty.call(base, k)
+    const inLocal = Object.prototype.hasOwnProperty.call(local, k)
+    const inRemote = Object.prototype.hasOwnProperty.call(remote, k)
+    const bVal = base[k]
+    const lVal = local[k]
+    const rVal = remote[k]
+
+    const localSameAsBase = inLocal === inBase && (!inLocal || deepEqualJson(lVal, bVal))
+    const remoteSameAsBase = inRemote === inBase && (!inRemote || deepEqualJson(rVal, bVal))
+
+    if (localSameAsBase && !remoteSameAsBase) {
+      if (inRemote) merged[k] = rVal
+      continue
+    }
+    if (remoteSameAsBase && !localSameAsBase) {
+      if (inLocal) merged[k] = lVal
+      continue
+    }
+    if (inLocal === inRemote && (!inLocal || deepEqualJson(lVal, rVal))) {
+      if (inLocal) merged[k] = lVal
+      continue
+    }
+    if (inLocal && inRemote && isPlainJsonObject(lVal) && isPlainJsonObject(rVal)) {
+      const subBase = isPlainJsonObject(bVal) ? bVal : {}
+      const sub = mergeJsonObjectThreeWay(subBase, lVal, rVal)
+      if (!sub.ok) return { ok: false }
+      merged[k] = sub.value
+      continue
+    }
+    return { ok: false }
+  }
+  return { ok: true, value: merged }
+}
+
+/**
+ * 针对 JSON 配置记录的字段级三方合并（Base-Ancestor 3-Way JSON Merge）：
+ * 当两台设备修改了同一 JSON 文件的不同键时自动无冲突合并，修改同一键产生不同值时安全回退冲突账本。
+ */
+export function tryThreeWayJsonMerge(
+  baseContent: string | null,
+  localContent: string,
+  remoteContent: string,
+): { merged: true; content: string } | { merged: false } {
+  if (!baseContent) return { merged: false }
+  try {
+    const baseObj = JSON.parse(baseContent) as unknown
+    const localObj = JSON.parse(localContent) as unknown
+    const remoteObj = JSON.parse(remoteContent) as unknown
+    if (!isPlainJsonObject(baseObj) || !isPlainJsonObject(localObj) || !isPlainJsonObject(remoteObj)) {
+      return { merged: false }
+    }
+    const res = mergeJsonObjectThreeWay(baseObj, localObj, remoteObj)
+    if (!res.ok) return { merged: false }
+    return { merged: true, content: `${JSON.stringify(res.value, null, 2)}\n` }
+  } catch {
+    return { merged: false }
+  }
+}
+
+const activeSyncLocks = new Set<string>()
+const STALE_LOCK_MS = 60_000
+
 export class CloudSyncEngine {
   readonly homeDir: string
   readonly syncHome: string
   readonly configPath: string
   readonly basePath: string
+  readonly baseCacheDir: string
+  readonly lockPath: string
   readonly conflictsPath: string
   readonly lastReportPath: string
   readonly devicePath: string
@@ -124,10 +204,62 @@ export class CloudSyncEngine {
     this.syncHome = join(homeDir, '.scale', 'sync')
     this.configPath = join(homeDir, '.scale', 'cloud-sync.json')
     this.basePath = join(this.syncHome, 'base.json')
+    this.baseCacheDir = join(this.syncHome, 'base-cache')
+    this.lockPath = join(this.syncHome, '.sync.lock')
     this.conflictsPath = join(this.syncHome, 'conflicts.json')
     this.lastReportPath = join(this.syncHome, 'last-report.json')
     this.devicePath = join(this.syncHome, 'device.json')
     this.snapshotsDir = join(this.syncHome, 'snapshots')
+  }
+
+  private baseCacheFileFor(key: string): string {
+    return join(this.baseCacheDir, `${sha256(key)}.base`)
+  }
+
+  private readBaseSnapshot(key: string): string | null {
+    const fp = this.baseCacheFileFor(key)
+    if (!existsSync(fp)) return null
+    try { return readFileSync(fp, 'utf-8') } catch { return null }
+  }
+
+  private writeBaseSnapshot(key: string, content: string): void {
+    try {
+      mkdirSync(this.baseCacheDir, { recursive: true })
+      const fp = this.baseCacheFileFor(key)
+      const tmp = `${fp}.${randomUUID().slice(0, 6)}.tmp`
+      writeFileSync(tmp, content, 'utf-8')
+      renameSync(tmp, fp)
+    } catch { /* non-fatal cache write */ }
+  }
+
+  private acquireLock(): void {
+    if (activeSyncLocks.has(this.lockPath)) {
+      throw new Error('云同步任务正在执行中，请等待本次同步完成后再试')
+    }
+    mkdirSync(this.syncHome, { recursive: true })
+    if (existsSync(this.lockPath)) {
+      try {
+        const st = statSync(this.lockPath)
+        const raw = JSON.parse(readFileSync(this.lockPath, 'utf-8')) as { pid?: number }
+        let alive = false
+        if (typeof raw.pid === 'number' && raw.pid > 0) {
+          try { process.kill(raw.pid, 0); alive = true } catch { alive = false }
+        }
+        if (alive && Date.now() - st.mtimeMs < STALE_LOCK_MS) {
+          throw new Error(`另一进程 (PID ${raw.pid}) 正在执行云同步，已拦截并发写入冲突`)
+        }
+      } catch (err) {
+        if (err instanceof Error && err.message.includes('并发写入冲突')) throw err
+      }
+      rmSync(this.lockPath, { force: true })
+    }
+    writeFileSync(this.lockPath, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }), { flag: 'wx' })
+    activeSyncLocks.add(this.lockPath)
+  }
+
+  private releaseLock(): void {
+    activeSyncLocks.delete(this.lockPath)
+    try { rmSync(this.lockPath, { force: true }) } catch { /* ignore */ }
   }
 
   getDevice(): DeviceFile {
@@ -403,6 +535,20 @@ export class CloudSyncEngine {
     scaleDir?: string
     driver?: SyncRemoteDriver
   } = {}): Promise<CloudSyncReport> {
+    this.acquireLock()
+    try {
+      return await this.syncNowLocked(options)
+    } finally {
+      this.releaseLock()
+    }
+  }
+
+  private async syncNowLocked(options: {
+    direction?: 'both' | 'push' | 'pull'
+    projectDir?: string | null
+    scaleDir?: string
+    driver?: SyncRemoteDriver
+  }): Promise<CloudSyncReport> {
     const startMs = Date.now()
     const direction = options.direction ?? 'both'
     const cfg = this.getConfig()
@@ -456,6 +602,27 @@ export class CloudSyncEngine {
         const remoteContent = decryptOrPassThrough(rawRemote, passphrase)
 
         if (local && localChanged && remoteChanged) {
+          // Attempt lossless field-level 3-way merge for JSON configuration records before flagging a conflict
+          if (key.toLowerCase().endsWith('.json')) {
+            const jsonMerge = tryThreeWayJsonMerge(this.readBaseSnapshot(key), local.rec.content, remoteContent)
+            if (jsonMerge.merged) {
+              if (!snapshotId) {
+                snapshotId = this.createSnapshot('同步前自动备份', options.projectDir, options.scaleDir)
+              }
+              if (applyRemoteDomainRecord(key, jsonMerge.content, { homeDir: this.homeDir, projectDir: options.projectDir, scaleDir: options.scaleDir })) {
+                const mergedHash = sha256(jsonMerge.content)
+                pulled += 1
+                // Keep base.agreed pointing to remote hash so Push phase automatically uploads the merged result
+                base.agreed[key] = { rev: rMeta.rev, hash: rMeta.hash }
+                localMap.set(key, {
+                  rec: { key, domain: rMeta.domain, content: jsonMerge.content, bytes: Buffer.byteLength(jsonMerge.content, 'utf-8') },
+                  hash: mergedHash,
+                })
+                continue
+              }
+            }
+          }
+
           const conflictId = `cnf_${sha256(`${key}:${rMeta.hash}`).slice(0, 10)}`
           if (!conflicts.some(c => c.id === conflictId)) {
             conflicts.push({
@@ -482,6 +649,7 @@ export class CloudSyncEngine {
         if (applyRemoteDomainRecord(key, remoteContent, { homeDir: this.homeDir, projectDir: options.projectDir, scaleDir: options.scaleDir })) {
           pulled += 1
           base.agreed[key] = { rev: rMeta.rev, hash: rMeta.hash }
+          this.writeBaseSnapshot(key, remoteContent)
           localMap.set(key, {
             rec: { key, domain: rMeta.domain, content: remoteContent, bytes: Buffer.byteLength(remoteContent, 'utf-8') },
             hash: rMeta.hash,
@@ -520,6 +688,7 @@ export class CloudSyncEngine {
           bytes: localEntry.rec.bytes,
         }
         base.agreed[key] = { rev: nextRev, hash: localEntry.hash }
+        this.writeBaseSnapshot(key, localEntry.rec.content)
         pushed += 1
       }
 

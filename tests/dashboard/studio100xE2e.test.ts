@@ -313,6 +313,25 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       expect(existsSync(join(projectDir, '.scale', 'custom-standards.md'))).toBe(true)
       await waitForNoOverflow(page, 'standards-1440')
 
+      // 7c. Sprint 3 Full-Modality Provider Hub (#providers) & QQ Official Bot IM Matrix (#integrations)
+      await page.goto(`${baseUrl}/#providers`, { waitUntil: 'networkidle' })
+      await page.waitForSelector('[data-testid="provider-modality-filter"]')
+      await page.waitForSelector('[data-testid="channel-modality-routing"]')
+      await page.click('[data-testid="mapping-tab-llm"]')
+      await page.waitForSelector('[data-testid="llm-mapping-table"]')
+      await page.click('[data-testid="mapping-tab-audio"]')
+      await page.waitForSelector('[data-testid="audio-mapping-table"]')
+      await page.click('[data-testid="mapping-tab-embedding"]')
+      await page.waitForSelector('[data-testid="embedding-mapping-table"]')
+      await waitForNoOverflow(page, 'providers-1440')
+
+      await page.goto(`${baseUrl}/#integrations`, { waitUntil: 'networkidle' })
+      await page.waitForSelector('[data-testid="im-channel-card-qq"]')
+      await page.click('[data-testid="im-channel-guide-qq"]')
+      await page.waitForSelector('[data-testid="qq-onboard-section"]', { timeout: 8_000 })
+      await page.keyboard.press('Escape')
+      await waitForNoOverflow(page, 'integrations-1440')
+
       for (const routeHash of ['#home', '#skills', '#agents', '#sessions', '#documents', '#providers', '#standards', '#workspace', '#memory', '#prompts', '#learning', '#integrations', '#topology']) {
         await page.goto(`${baseUrl}/${routeHash}`, { waitUntil: 'networkidle' })
         const maxPillsPerItem = await page.evaluate(() => {

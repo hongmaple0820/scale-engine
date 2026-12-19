@@ -757,6 +757,8 @@ function registerImHubRoutes(app: Hono, options: StandardsApiOptions, homeDir: s
           signSecretRef: typeof body.signSecretRef === 'string' ? body.signSecretRef : undefined,
           signSecretPlaintext: typeof body.signSecretPlaintext === 'string' ? body.signSecretPlaintext : undefined,
           appId: typeof body.appId === 'string' ? body.appId : undefined,
+          qqTransportMode: body.qqTransportMode === 'webhook' ? 'webhook' : body.qqTransportMode === 'websocket' ? 'websocket' : undefined,
+          qqSandbox: typeof body.qqSandbox === 'boolean' ? body.qqSandbox : undefined,
           botUsername: typeof body.botUsername === 'string' ? body.botUsername : undefined,
           homeDir,
           targetId: typeof body.targetId === 'string' ? body.targetId : undefined,
