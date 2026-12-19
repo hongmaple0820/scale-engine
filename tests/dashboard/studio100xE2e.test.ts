@@ -370,11 +370,15 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
 
       for (const routeHash of ['#home', '#skills', '#agents', '#sessions', '#documents', '#providers', '#standards', '#workspace', '#memory', '#prompts', '#learning', '#integrations', '#topology', '#vault', '#academy']) {
         await page.goto(`${baseUrl}/${routeHash}`, { waitUntil: 'networkidle' })
-        const maxPillsPerItem = await page.evaluate(() => {
+        const audit = await page.evaluate(() => {
           const cards = Array.from(document.querySelectorAll('main.content .item-card, main.content .launch-card, main.content .row-card, main.content .provider-card, main.content .channel-card, main.content .ld-item-card'))
-          return cards.reduce((mx, el) => Math.max(mx, el.querySelectorAll('.pill').length), 0)
+          const maxPills = cards.reduce((mx, el) => Math.max(mx, el.querySelectorAll('.pill').length), 0)
+          const mainText = (document.querySelector('main.content') as HTMLElement | null)?.innerText ?? ''
+          const emojis = mainText.match(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B50}\u{2728}\u{26A0}\u{2705}\u{274C}]/gu) ?? []
+          return { maxPills, emojiCount: emojis.length }
         })
-        expect(maxPillsPerItem, `max pills per card/row on ${routeHash}`).toBeLessThanOrEqual(3)
+        expect(audit.maxPills, `max pills per card/row on ${routeHash}`).toBeLessThanOrEqual(3)
+        expect(audit.emojiCount, `zero emojis on ${routeHash}`).toBe(0)
       }
 
       // 8. Slim API payload & ETag 304 check
@@ -392,6 +396,15 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
           for (const hash of ['#home', '#skills', '#prompts', '#sync', '#pipeline', '#wechat', '#image', '#documents', '#providers', '#integrations', '#vault', '#academy']) {
             await page.goto(`${baseUrl}/${hash}`, { waitUntil: 'networkidle' })
             await waitForNoOverflow(page, `${hash}-${width}-${theme}`)
+            if (width === 390) {
+              const tinyActionBtns = await page.evaluate(() =>
+                Array.from(document.querySelectorAll('main.content button:not([role="switch"]):not(.switch)')).filter(b => {
+                  const rc = b.getBoundingClientRect()
+                  return rc.width > 0 && rc.height > 0 && rc.height < 32
+                }).length,
+              )
+              expect(tinyActionBtns, `zero <32px action buttons on ${hash} at 390px`).toBe(0)
+            }
           }
           // Mobile shell geometry gate: single-row <= 60px topbar, hidden desktop sidebar, full-width main, bottom nav + slide-out drawer!
           const mobileGeom = await page.evaluate(() => {

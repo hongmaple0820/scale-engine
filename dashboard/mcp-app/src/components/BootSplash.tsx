@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { Icon } from './Icon'
 import type { StudioAppState } from '../types'
 
 /** Minimum duration for the Studio boot choreography (>= 5s per product spec). */
@@ -275,7 +276,7 @@ export function BootSplash({
             return (
               <div key={st.id} class={`boot-stage-row ${done ? 'done' : active ? 'active' : 'pending'}`}>
                 <span class="boot-stage-indicator" aria-hidden="true">
-                  {done ? '✓' : active ? '●' : '○'}
+                  {done ? <Icon name="check" size={11} /> : <span class={`boot-stage-dot ${active ? 'active' : ''}`} />}
                 </span>
                 <span class="boot-stage-name">{st.label}</span>
                 <span class="boot-stage-detail mono">{st.detail}</span>

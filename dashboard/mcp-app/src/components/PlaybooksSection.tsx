@@ -20,7 +20,7 @@ const FALLBACK_PLAYBOOKS: readonly StudioPlaybookItem[] = [
   { id: 'memory', title: '全局记忆沉淀', summary: '检索多源记忆节点，沉淀踩坑与架构决策。', icon: 'book', domain: 'memory-prompts', subTab: 'memory', steps: ['检索记忆', '提炼决策'], promptTemplate: '梳理项目 {{projectDir}} 近期决策并沉淀。', builtin: true },
   { id: 'prompts', title: 'Prompt 结构化工坊', summary: '将零散需求提炼为带边界约束的工程化 Prompt。', icon: 'sparkles', domain: 'memory-prompts', subTab: 'prompts', steps: ['选定模板', '注入边界'], promptTemplate: '针对 {{projectDir}} 生成结构化 Prompt。', builtin: true },
   { id: 'content', title: '内容与多媒体工坊', summary: '公众号排版推草稿箱、AI 生图灯箱与导演分镜预规划。', icon: 'palette', domain: 'content', subTab: 'wechat', steps: ['配置供应商', '排版或分镜'], promptTemplate: '为项目 {{projectDir}} 规划内容发布物料。', builtin: true },
-  { id: 'governance', title: '通道协同与宿主同步', summary: '管理 7 大 IM 通道、L3 进化审核与多宿主同步。', icon: 'sliders', domain: 'channels-governance', subTab: 'agents', steps: ['IM 策略', '全宿主同步'], promptTemplate: '检查 {{projectDir}} 同步覆盖率与通道状态。', builtin: true },
+  { id: 'governance', title: '通道协同与宿主同步', summary: '管理 8 大 IM 通道、L3 进化审核与多宿主同步。', icon: 'sliders', domain: 'channels-governance', subTab: 'agents', steps: ['IM 策略', '全宿主同步'], promptTemplate: '检查 {{projectDir}} 同步覆盖率与通道状态。', builtin: true },
 ]
 
 function CreatePlaybookDrawer({

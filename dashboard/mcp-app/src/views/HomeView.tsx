@@ -134,7 +134,6 @@ function ActionableInboxPanel({
         <div class="row-actions">
           <span class="dot dot-ok" />
           <strong>当前无需人工介入</strong>
-          <span class="row-sub">无阻塞任务、待批费用或待审规范</span>
         </div>
         <span class="row-sub num">0 项待办</span>
       </div>

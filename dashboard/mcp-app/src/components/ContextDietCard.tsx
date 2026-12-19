@@ -44,7 +44,7 @@ export function ContextDietCard({ report, busy, onRefresh, onCopyPrompt, onDispa
 
       <div class="list" style={{ marginTop: '10px', gap: '6px' }}>
         {report.items.slice(0, 4).map(item => (
-          <div key={item.id} class="diet-row">
+          <div key={item.id} class="diet-row" title={item.tip}>
             <div class="row-main">
               <div class="row-title" style={{ justifyContent: 'space-between', width: '100%' }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
@@ -53,7 +53,6 @@ export function ContextDietCard({ report, busy, onRefresh, onCopyPrompt, onDispa
                 </span>
                 <span class="mono num">{`~${item.estimatedTokens}`}</span>
               </div>
-              <div class="row-sub">{item.tip}</div>
             </div>
           </div>
         ))}

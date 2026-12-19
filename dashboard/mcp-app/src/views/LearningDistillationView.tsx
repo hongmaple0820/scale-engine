@@ -165,9 +165,6 @@ function LearningHeroBanner({
             <Icon name="sparkles" size={16} />
             <h3 class="card-title">学习沉淀与额外 Token 开关中心</h3>
           </div>
-          <div class="row-sub" style={{ marginTop: '3px' }}>
-            统一管理 Skills 自进化归类整理、优质高频提示词去重优化及全部额外 Token 消耗硬门禁。
-          </div>
         </div>
         <div class="row-actions" style={{ flexWrap: 'wrap', gap: '10px' }}>
           <span class="row-sub">
@@ -261,10 +258,7 @@ function TokenControlsCard({
   return (
     <div class="card" data-testid="learning-token-controls-card">
       <div class="card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
-        <div>
-          <h3 class="card-title">额外 Token 消耗开关与预算护栏</h3>
-          <div class="row-sub">默认全部关闭，预算超限时自动降级为本地确定性模式。</div>
-        </div>
+        <h3 class="card-title">额外 Token 消耗开关与预算护栏</h3>
         <div class="row-actions" style={{ flexWrap: 'wrap' }}>
           {isDirty ? <span class="pill pill-warn">未保存</span> : null}
           {isDirty ? <button type="button" class="btn btn-ghost btn-sm" onClick={() => setTc(config.tokenControls)}>撤销</button> : null}
@@ -277,19 +271,15 @@ function TokenControlsCard({
 
       <div class="ld-switch-list">
         {TOKEN_SWITCH_ROWS.map(row => (
-          <div key={row.key} class="ld-switch-row">
+          <div key={row.key} class="ld-switch-row" title={row.hint}>
             <div style={{ minWidth: 0 }}>
-              <div class="row-title" style={{ fontSize: '12.5px' }}>{row.label}</div>
-              <div class="row-sub">{row.hint}</div>
+              <div class="row-title" style={{ fontSize: '13px' }}>{row.label}</div>
             </div>
             <Switch checked={tc[row.key]} testId={row.testId} onChange={() => setTc(v => ({ ...v, [row.key]: !v[row.key] }))} />
           </div>
         ))}
-        <div class="ld-switch-row">
-          <div>
-            <div class="row-title" style={{ fontSize: '12.5px' }}>优先本机零费用模型</div>
-            <div class="row-sub">开启 LLM 开关后仍优先尝试 Ollama / 本地端点，避免产生 API 账单。</div>
-          </div>
+        <div class="ld-switch-row" title="开启 LLM 开关后仍优先尝试 Ollama / 本地端点，避免产生 API 账单。">
+          <div class="row-title" style={{ fontSize: '13px' }}>优先本机零费用模型</div>
           <Switch checked={tc.preferLocalZeroCostModel} onChange={() => setTc(v => ({ ...v, preferLocalZeroCostModel: !v.preferLocalZeroCostModel }))} />
         </div>
       </div>

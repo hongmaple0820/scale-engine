@@ -256,7 +256,7 @@ export function CloudSyncView({ state, busy, onRunAction, onToast }: CloudSyncVi
 
         {snap.detectedTargets.length > 0 ? (
           <div style={{ marginTop: '8px' }}>
-            <div class="field-label" style={{ marginBottom: '6px' }}>自动发现（一键启用，少配置零操心）</div>
+            <div class="field-label" style={{ marginBottom: '6px' }}>自动发现</div>
             <div class="sync-quick-grid">
               {snap.detectedTargets.map(target => (
                 <div key={target.id} class="sync-domain-card">
@@ -283,7 +283,7 @@ export function CloudSyncView({ state, busy, onRunAction, onToast }: CloudSyncVi
       <div class="card">
         <div class="card-head">
           <h3 class="card-title">{`同步范围 (${enabledDomainCount}/${snap.domains.length} 项已选)`}</h3>
-          <span class="row-sub">默认只同步轻量配置与文稿（跳过大视频/图片/缓存）；API 密钥仅在 E2EE 开启时端到端加密传输</span>
+          <span class="meta-kind">轻量配置 + E2EE Vault</span>
         </div>
         <div class="sync-domain-grid">
           {snap.domains.map(d => {

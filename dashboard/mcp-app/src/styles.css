@@ -2714,9 +2714,26 @@ html, body, #app {
     -webkit-overflow-scrolling: touch;
   }
   .seg::-webkit-scrollbar { display: none; }
-  .seg-btn { min-height: 32px; flex-shrink: 0; }
+  .seg-btn { min-height: 34px; flex-shrink: 0; }
   .btn { min-height: 36px; }
   .btn-sm { min-height: 34px; padding: 6px 10px; }
+  .filter-chip,
+  .host-pill,
+  .cat-pill,
+  .param-pill,
+  .preset-chip,
+  .view-toggle-btn,
+  .page-btn,
+  .desk-insp-tab,
+  .doc-group-btn,
+  .doc-node,
+  .wizard-step,
+  .btn-icon-quiet,
+  button.pill,
+  main.content button:not([role="switch"]):not(.switch) {
+    min-height: 34px !important;
+  }
+  .btn-icon-quiet { min-width: 34px; }
   .input, .select { min-height: 38px; font-size: 14px; }
   .hero { flex-direction: column; align-items: stretch; gap: 12px; padding: 14px; }
   .row-card { flex-direction: column; align-items: stretch; gap: 8px; }
@@ -3078,8 +3095,22 @@ html, body, #app {
 .boot-stage-row.done { color: var(--ink-2); }
 .boot-stage-row.done .boot-stage-indicator { color: var(--ok); font-weight: 700; }
 .boot-stage-indicator {
-  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
   font-size: 11px;
+}
+.boot-stage-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink-3);
+}
+.boot-stage-dot.active {
+  background: var(--brand);
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px var(--brand-soft);
 }
 .boot-stage-name {
   overflow: hidden;
