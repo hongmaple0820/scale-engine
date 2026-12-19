@@ -1,6 +1,6 @@
 {
   "name": "@hongmaple0820/dsh-scale",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "SCALE Engine governance plugin for DeepSeek Harness — Shield (tool interception), Cortex (instinct injection), Evidence (runtime trail)",
   "type": "module",
   "main": "./lib/index.js",
@@ -17,9 +17,11 @@
   },
   "files": [
     "lib",
-    "assets/brand",
+    "assets",
     "cordis.patch.yml",
-    "README.md"
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/build-client.mjs",

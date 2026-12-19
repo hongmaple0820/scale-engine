@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 
-export const FALLBACK_SCALE_ENGINE_VERSION = '0.61.0'
+export const FALLBACK_SCALE_ENGINE_VERSION = '0.61.1'
 
 export interface ScaleEngineReleaseManifest {
   schemaVersion: number

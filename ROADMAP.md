@@ -1,6 +1,6 @@
 # 更新路线图 / Roadmap
 
-> 最后更新 / Last updated: 2026-12-16 · 当前版本 / Current version: `0.59.0`
+> 最后更新 / Last updated: 2026-12-19 · 当前版本 / Current version: `0.61.1`
 > 路线图表达**方向**而非承诺：条目可能随反馈调整优先级；已完成的能力一律回写到 [`CHANGELOG.md`](./CHANGELOG.md) 与官网 `#changelog`，不在这里长期保留「已完成」状态。
 > This roadmap expresses **direction, not a commitment**: priorities may shift with feedback. Anything shipped is written back to [`CHANGELOG.md`](./CHANGELOG.md) and the website `#changelog` instead of lingering here as "done".
 > 官网同步展示 / Website: <https://hongmaple0820.github.io/scale-engine/#roadmap>

@@ -184,6 +184,19 @@
 - 相关发现（未处理，建议另开任务）：`src/shield/PolicyCompiler.ts patchClaudeSettings` 也向
   `.claude/settings.json` 写平铺 `{type, command}` hook 条目，Shield 子系统有独立测试面，本次不动。
 
+## 0.61.1 - 2026-12-19
+
+### 新增
+
+- **伴生插件 R11 单一来源双语文档与门禁**：新增 `scripts/release/build-companion-docs.mjs` 自动生成 `@hongmaple0820/dsh-scale`、`@hongmaple0820/opencode-scale`、`@hongmaple0820/magpie-scale` 的双语 README、结构示意图 SVG、公众号二维码与同步 LICENSE；并在 `docs:health` 中新增 `companion-plugin-hygiene` 门禁（校验文档新鲜度、独立离线运行时存在与产物零本机路径泄漏）。
+- **交互式 CLI 升级与 30 秒宿主速查表**：`interactiveHub` 新增「同步 10 平台原生插件」与「打开 Unified Studio」入口，`CliBrand` 页脚补齐微信/QQ 群/公众号/X/B 站出口，`README.md` / `README.en.md` 置顶按宿主选入口对照表。
+
+### 修复
+
+- **修复 `@hongmaple0820/magpie-scale` 独立安装无法启动**：切换为 `runtimeMode: 'portable'`，真正打包 `dist/bin/offline/scale-mcp.mjs`、`scale-gate.mjs`、`scale-shield.mjs`；同时在 `portable` 模式下清空 `AgentPluginManifest.ts` 与 `opencode-scale` 中的本机路径硬编码（零路径泄漏）。
+- **修复 Shield Stop hook 在 Windows 并行测试下 `git ETIMEDOUT`**：移除冗余 `git --version` 探测循环，直接运行 `git status --porcelain`（仅在 `ENOENT` 时回退下一候选）。
+- **伴生子包齐发**：同步升版 `@hongmaple0820/dsh-scale@0.1.4`、`@hongmaple0820/opencode-scale@0.1.1`、`@hongmaple0820/magpie-scale@0.1.1`。
+
 ## 0.61.0 - 2026-12-18
 
 ### 新增

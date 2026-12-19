@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Build @hongmaple0820/opencode-scale standalone npm plugin package.
+// Build @hongmaple0820/opencode-scale standalone npm plugin package (portable offline fallback + zero path leak).
 
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -10,6 +10,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 const PKG_DIR = resolve(__dirname, '..')
 const REPO_ROOT = resolve(PKG_DIR, '../..')
 const DIST_DIR = join(PKG_DIR, 'dist')
+const LOCAL_PATH_RE = /[A-Za-z]:[\\/](?:project|Users|Program Files)\b/i
 
 function copyDirRecursive(src, dest) {
   if (!existsSync(src)) return
@@ -32,7 +33,7 @@ async function main() {
   rmSync(DIST_DIR, { recursive: true, force: true })
   mkdirSync(DIST_DIR, { recursive: true })
 
-  scaffoldOpenCodeShieldPlugin(DIST_DIR, REPO_ROOT)
+  scaffoldOpenCodeShieldPlugin(DIST_DIR, REPO_ROOT, { portable: true })
   copyDirRecursive(join(REPO_ROOT, 'standards', 'skills'), join(DIST_DIR, 'skills'))
   writeFileSync(
     join(DIST_DIR, 'index.mjs'),
@@ -51,7 +52,18 @@ async function main() {
       execFileSync(process.execPath, ['--check', target], { stdio: 'inherit' })
     }
   }
-  process.stdout.write(`[opencode-scale] built package dist -> ${DIST_DIR}\n`)
+
+  const shieldCore = join(DIST_DIR, 'scale-shield-core.mjs')
+  if (!existsSync(shieldCore)) {
+    throw new Error(`Standalone OpenCode shield core missing: ${shieldCore}`)
+  }
+  const shieldText = readFileSync(join(DIST_DIR, 'scale-shield.mjs'), 'utf-8')
+  const match = LOCAL_PATH_RE.exec(shieldText)
+  if (match) {
+    throw new Error(`Hardcoded local path leaked into scale-shield.mjs: ${match[0]}`)
+  }
+
+  process.stdout.write(`[opencode-scale] built portable package dist -> ${DIST_DIR}\n`)
 }
 
 main().catch((err) => {

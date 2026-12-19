@@ -1,6 +1,6 @@
 {
   "name": "@hongmaple0820/opencode-scale",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "SCALE Engine Shield & workflow governance plugin for OpenCode (shared core kernel with automatic offline fallback)",
   "type": "module",
   "main": "./dist/index.mjs",
@@ -11,7 +11,9 @@
   },
   "files": [
     "dist",
+    "assets",
     "README.md",
+    "README.zh-CN.md",
     "LICENSE"
   ],
   "scripts": {

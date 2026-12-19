@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" width="960" height="470" role="img" aria-label="@hongmaple0820/dsh-scale v0.1.4 — DeepSeek Harness（DSH） 插件示意图">
+  <rect width="960" height="470" fill="#f4efe3"/>
+  <rect x="18" y="18" width="924" height="434" rx="14" fill="#ece5d5" stroke="#cfc6b2" stroke-width="1.5"/>
+  <text x="40" y="60" font-family="Georgia,serif" font-size="22" font-weight="700" fill="#1c2b25">@hongmaple0820/dsh-scale v0.1.4 — DeepSeek Harness（DSH） 插件示意图</text>
+  <text x="40" y="88" font-family="ui-monospace,Consolas,monospace" font-size="12" fill="#1b4336">结构示意图 · 共享内核 + 安全回退 · 实际界面跟随宿主主题与语言自适应</text>
+  <line x1="40" y1="108" x2="920" y2="108" stroke="#cfc6b2" stroke-width="1"/>
+  <rect x="40" y="132" width="880" height="58" rx="8" fill="#ffffff" stroke="#cfc6b2" stroke-width="1.2"/>
+  <rect x="52" y="147" width="28" height="28" rx="6" fill="#1b4336"/>
+  <text x="66" y="166" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="13" fill="#f4efe3">01</text>
+  <text x="96" y="166" font-family="sans-serif" font-size="13" fill="#1c2b25">Shield 桥接（pwsh -> Bash、write -> Write、edit -> Edit、read </text>
+  <rect x="40" y="206" width="880" height="58" rx="8" fill="#ffffff" stroke="#cfc6b2" stroke-width="1.2"/>
+  <rect x="52" y="221" width="28" height="28" rx="6" fill="#1b4336"/>
+  <text x="66" y="240" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="13" fill="#f4efe3">02</text>
+  <text x="96" y="240" font-family="sans-serif" font-size="13" fill="#1c2b25">Cortex 桥接注入证据纪律契约与高置信本能</text>
+  <rect x="40" y="280" width="880" height="58" rx="8" fill="#ffffff" stroke="#cfc6b2" stroke-width="1.2"/>
+  <rect x="52" y="295" width="28" height="28" rx="6" fill="#1b4336"/>
+  <text x="66" y="314" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="13" fill="#f4efe3">03</text>
+  <text x="96" y="314" font-family="sans-serif" font-size="13" fill="#1c2b25">11 个白名单斜杠命令（含 /scale-preflight、/scale-verify、/scale-doct</text>
+  <rect x="40" y="354" width="880" height="58" rx="8" fill="#ffffff" stroke="#cfc6b2" stroke-width="1.2"/>
+  <rect x="52" y="369" width="28" height="28" rx="6" fill="#1b4336"/>
+  <text x="66" y="388" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-size="13" fill="#f4efe3">04</text>
+  <text x="96" y="388" font-family="sans-serif" font-size="13" fill="#1c2b25">Web 客户端半（./client）：41 张工具卡片 + conversation.session.heade</text>
+  <text x="40" y="438" font-family="ui-monospace,Consolas,monospace" font-size="11" fill="#4b5a53">SCALE Engine · by 鸿枫 (hongmaple) · Community License v2.0</text>
+  <text x="920" y="438" text-anchor="end" font-family="ui-monospace,Consolas,monospace" font-size="11" fill="#1b4336">https://hongmaple0820.github.io/scale-engine/</text>
+</svg>

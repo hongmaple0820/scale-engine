@@ -582,3 +582,44 @@ describe('site release sync and command contract gates', () => {
     expect(report.failures.some(failure => failure.message.includes('docs/site.js I18N.en is missing milestone mirror key: milestoneEmpty'))).toBe(true)
   })
 })
+
+describe('companion-plugin-hygiene gate', () => {
+  it('blocks stale companion README, missing offline runtime, and leaked local paths', async () => {
+    const dir = makeProject()
+    write(dir, 'LICENSE', 'SCALE Engine Community License v2.0\n')
+    write(dir, 'docs/assets/wechat-public.jpg', 'qr')
+    write(dir, 'packages/magpie-scale/package.json', JSON.stringify({ name: '@hongmaple0820/magpie-scale', version: '0.1.1' }))
+    write(dir, 'packages/dsh-scale/package.json', JSON.stringify({ name: '@hongmaple0820/dsh-scale', version: '0.1.4' }))
+    write(dir, 'packages/opencode-scale/package.json', JSON.stringify({ name: '@hongmaple0820/opencode-scale', version: '0.1.1' }))
+    // Deliberately leak a local machine path and omit offline/scale-mcp.mjs
+    const leaked = 'const fallback = "E:' + '/project/scale-engine/dist/api/mcpStdio.js"\n'
+    write(dir, 'packages/magpie-scale/dist/bin/scale-mcp.mjs', leaked)
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks: ['companion-plugin-hygiene'] })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(f => f.message.includes('missing generated companion doc/asset'))).toBe(true)
+    expect(report.failures.some(f => f.message.includes('missing standalone offline runtime'))).toBe(true)
+    expect(report.failures.some(f => f.message.includes('hardcoded local machine path leaked'))).toBe(true)
+  })
+
+  it('passes once companion docs and portable offline runtime are present and clean', async () => {
+    const dir = makeProject()
+    write(dir, 'LICENSE', 'SCALE Engine Community License v2.0\n')
+    write(dir, 'docs/assets/wechat-public.jpg', 'qr')
+    write(dir, 'packages/magpie-scale/package.json', JSON.stringify({ name: '@hongmaple0820/magpie-scale', version: '0.1.1' }))
+    write(dir, 'packages/dsh-scale/package.json', JSON.stringify({ name: '@hongmaple0820/dsh-scale', version: '0.1.4' }))
+    write(dir, 'packages/opencode-scale/package.json', JSON.stringify({ name: '@hongmaple0820/opencode-scale', version: '0.1.1' }))
+    const { buildOrCheckCompanionDocs } = await import('../../scripts/release/build-companion-docs.mjs')
+    buildOrCheckCompanionDocs(dir, { check: false })
+    write(dir, 'packages/magpie-scale/dist/bin/offline/scale-mcp.mjs', '// portable bundle\n'.padEnd(5000, 'x'))
+    write(dir, 'packages/opencode-scale/dist/scale-shield.mjs', 'export const ok = true\n')
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks: ['companion-plugin-hygiene'] })
+
+    expect(report.ok).toBe(true)
+    expect(report.failures).toEqual([])
+  })
+})

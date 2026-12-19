@@ -120,7 +120,7 @@ function scaffoldOnePlatform(spec, destDir, opts) {
       )
       break
     case 'opencode':
-      scaffoldOpenCodeShieldPlugin(destDir, ROOT)
+      scaffoldOpenCodeShieldPlugin(destDir, ROOT, { portable: true })
       copyDirRecursive(opts.skillsDir, join(destDir, 'skills'))
       writeFileSync(
         join(destDir, 'index.mjs'),

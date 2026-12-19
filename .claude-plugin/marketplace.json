@@ -25,7 +25,7 @@
       "name": "scale-engine",
       "source": "./plugins/scale-engine",
       "description": "SCALE Engine 提供可执行的工作流治理：FSM 状态机驱动开发流程，Shield 钩子在工具调用前后拦截风险，verify / release 门禁按 profile 校验质量，cortex 持续进化抽取并注入规则，全程产出可追溯工件。适用于 Claude Code、Codex、Cursor、Gemini 等宿主。 / SCALE Engine provides executable workflow governance: an FSM drives development flows, Shield hooks intercept risk around tool calls, verify / release gates check quality by profile, cortex continuously extracts and injects rules, and the whole run produces traceable artifacts. Works with Claude Code, Codex, Cursor, Gemini and other hosts.",
-      "version": "0.61.0",
+      "version": "0.61.1",
       "category": "developer-tools",
       "author": {
         "name": "hongmaple",

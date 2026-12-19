@@ -8,8 +8,8 @@
  */
 window.SCALE_RELEASES = {
   product: 'SCALE Engine',
-  current: '0.61.0',
-  lastUpdated: '2026-12-18',
+  current: '0.61.1',
+  lastUpdated: '2026-12-19',
   roadmap: {
     now: [
       {
@@ -116,10 +116,44 @@ window.SCALE_RELEASES = {
   },
   changelog: [
     {
+      version: '0.61.1',
+      date: '2026-12-19',
+      zh: {
+        tag: '当前版本',
+        added: [
+          '新增 scripts/release/build-companion-docs.mjs 单一来源生成器，为 dsh-scale / opencode-scale / magpie-scale 同步生成 R11 双语 README、结构示意图 SVG、二维码与 LICENSE。',
+          'docs:health 新增 companion-plugin-hygiene 门禁，校验子包文档新鲜度、离线运行时完备性与产物零本机路径泄漏。',
+          'interactiveHub 新增「安装/同步 10 平台原生插件」与「打开 Unified Studio」入口，README 置顶 30 秒按宿主速查表，CliBrand 页脚补齐社群出口。',
+        ],
+        changed: [
+          '同步升版伴生包：@hongmaple0820/dsh-scale@0.1.4、@hongmaple0820/opencode-scale@0.1.1、@hongmaple0820/magpie-scale@0.1.1。',
+        ],
+        fixed: [
+          '修复 @hongmaple0820/magpie-scale 独立安装缺失 offline/scale-mcp.mjs 导致的启动失败（切换 portable 模式），并清除 magpie-scale / opencode-scale 产物中的本机路径硬编码。',
+          '修复 Shield Stop hook 在 Windows 并行测试下因冗余 git --version 探测引发的 ETIMEDOUT。',
+        ],
+      },
+      en: {
+        tag: 'Current',
+        added: [
+          'Added scripts/release/build-companion-docs.mjs SSOT generator producing R11 bilingual READMEs, schematic SVGs, WeChat QR assets, and synced LICENSE files for dsh-scale, opencode-scale, and magpie-scale.',
+          'Added companion-plugin-hygiene gate to docs:health checking companion doc freshness, standalone offline runtimes, and zero hardcoded local paths.',
+          'Added native plugin sync and Studio launch actions to interactiveHub, a 30-second host selector table in READMEs, and community links in CliBrand footer.',
+        ],
+        changed: [
+          'Bumped companion packages together: @hongmaple0820/dsh-scale@0.1.4, @hongmaple0820/opencode-scale@0.1.1, and @hongmaple0820/magpie-scale@0.1.1.',
+        ],
+        fixed: [
+          'Fixed standalone @hongmaple0820/magpie-scale missing offline/scale-mcp.mjs (switched to portable mode) and stripped hardcoded local paths from magpie-scale and opencode-scale artifacts.',
+          'Fixed Shield Stop hook git ETIMEDOUT flake on Windows by removing redundant git --version probing.',
+        ],
+      },
+    },
+    {
       version: '0.61.0',
       date: '2026-12-18',
       zh: {
-        tag: '当前版本',
+        tag: '稳定版',
         added: [
           '下一代工作流门禁与验证并网：新增 scale orch audit（反 MAST 协作契约与常驻规则预算门禁）、scale qa audit / scale qa evidence（OSWorld/ACI E2E 反模式审计与脱敏失败取证包）、scale skill audit --package-dir / scale skill lock（.scale/skills.lock.json SHA-256 锁定与过载预警），并通过 NextGenVerifyGates 接入 scale verify。',
           '三层记忆-进化与编译型提示词闭环：新增 scale cortex promote --to-skill、scale cortex memloom-sync（Memloom file#Symbol 双向同步与晋升）及 scale prompt eval（双语触发 + 行为 Rubric + A/B 对比）。',
@@ -133,7 +167,7 @@ window.SCALE_RELEASES = {
         ],
       },
       en: {
-        tag: 'Current',
+        tag: 'Stable',
         added: [
           'Next-gen workflow gates & verify integration: added scale orch audit (Anti-MAST collaboration contract & resident token budget gate), scale qa audit / scale qa evidence (OSWorld/ACI E2E static audit & redacted failure evidence bundles), scale skill audit --package-dir / scale skill lock (.scale/skills.lock.json SHA-256 locking & root overload warnings), wired into scale verify via NextGenVerifyGates.',
           'Three-tier memory-evolution & compiled prompt loop: added scale cortex promote --to-skill, scale cortex memloom-sync (bidirectional Memloom file#Symbol bridge), and scale prompt eval (bilingual trigger + behavior rubric + A/B comparator).',

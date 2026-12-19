@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { dirname, extname, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { checkSiteSync } from '../release/check-site-sync.mjs'
+import { buildOrCheckCompanionDocs } from '../release/build-companion-docs.mjs'
 
 const DEFAULT_CORE_DOCS = [
   'README.md',
@@ -468,6 +469,59 @@ function checkCliCommandContract(root) {
   return { id: 'cli-command-contract', failures, detail }
 }
 
+const COMPANION_LOCAL_PATH_RE = /[A-Za-z]:[\\/](?:project|Users|Program Files)\b/i
+const COMPANION_TEXT_EXTS = new Set(['.js', '.mjs', '.cjs', '.json', '.md', '.txt', '.yml', '.yaml'])
+
+function scanDirForLocalPaths(dir, root, failures, id) {
+  if (!existsSync(dir)) return
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      scanDirForLocalPaths(full, root, failures, id)
+      continue
+    }
+    if (!COMPANION_TEXT_EXTS.has(extname(entry.name).toLowerCase())) continue
+    const text = readText(full)
+    const match = COMPANION_LOCAL_PATH_RE.exec(text)
+    if (match) {
+      failures.push({
+        id,
+        file: toDisplayPath(root, full),
+        message: `hardcoded local machine path leaked in distributed plugin artifact: ${match[0]}`,
+      })
+    }
+  }
+}
+
+function checkCompanionPluginHygiene(root) {
+  const failures = []
+  const docsResult = buildOrCheckCompanionDocs(root, { check: true })
+  for (const message of docsResult.errors) {
+    failures.push({ id: 'companion-plugin-hygiene', message })
+  }
+  const magpieDist = join(root, 'packages', 'magpie-scale', 'dist')
+  if (existsSync(magpieDist)) {
+    const offlineMcp = join(magpieDist, 'bin', 'offline', 'scale-mcp.mjs')
+    if (!existsSync(offlineMcp) || statSync(offlineMcp).size < 4096) {
+      failures.push({
+        id: 'companion-plugin-hygiene',
+        file: 'packages/magpie-scale/dist/bin/offline/scale-mcp.mjs',
+        message: 'magpie-scale dist is missing standalone offline runtime (run npm run build:subpackages)',
+      })
+    }
+    scanDirForLocalPaths(magpieDist, root, failures, 'companion-plugin-hygiene')
+  }
+  const opencodeDist = join(root, 'packages', 'opencode-scale', 'dist')
+  if (existsSync(opencodeDist)) {
+    scanDirForLocalPaths(opencodeDist, root, failures, 'companion-plugin-hygiene')
+  }
+  return {
+    id: 'companion-plugin-hygiene',
+    failures,
+    detail: { checkedFiles: docsResult.checkedFiles, packages: docsResult.packages },
+  }
+}
+
 const CHECKS = new Map([
   ['source-doc-health', checkSourceDocHealth],
   ['config-health', checkConfigHealth],
@@ -477,6 +531,7 @@ const CHECKS = new Map([
   ['markdown-link-health', checkMarkdownLinkHealth],
   ['site-release-sync', checkSiteSync],
   ['cli-command-contract', checkCliCommandContract],
+  ['companion-plugin-hygiene', checkCompanionPluginHygiene],
 ])
 
 export function runDocsHealth(options = {}) {

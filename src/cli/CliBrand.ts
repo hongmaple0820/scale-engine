@@ -106,6 +106,8 @@ export function renderBrandFooter(lang: CliBrandLang, styler?: CliStyler): strin
     `  ${s.dim(zh ? '更新日志' : 'Changelog')} ${SCALE_BRAND.changelogUrl}`,
     `  ${s.dim(zh ? '路线图' : 'Roadmap')} ${SCALE_BRAND.roadmapUrl}`,
     `  ${s.dim(zh ? '反馈' : 'Issues')} ${SCALE_BRAND.repoUrl}/issues ${s.dim('·')} ${SCALE_BRAND.email}`,
+    `  ${s.dim(zh ? '社群' : 'Community')} ${zh ? '微信' : 'WeChat'} ${SCALE_BRAND.wechat} ${s.dim('·')} QQ${zh ? '群' : ' Group'} ${SCALE_BRAND.qqGroup} (${zh ? '仅限技术交流' : 'tech only'}) ${s.dim('·')} ${zh ? '公众号' : 'MP'}「${SCALE_BRAND.wechatMp}」`,
+    `  ${s.dim(zh ? '动态' : 'Social')} X ${SCALE_BRAND.x} ${s.dim('·')} B${zh ? '站' : 'ilibili'} ${SCALE_BRAND.bilibili}`,
     s.dim(`  ${'─'.repeat(64)}`),
   ]
 }

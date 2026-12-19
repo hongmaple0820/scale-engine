@@ -3,16 +3,16 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.61.0-orange?style=flat-square" alt="version" />
+  <img src="https://img.shields.io/badge/version-0.61.1-orange?style=flat-square" alt="version" />
   <img src="https://img.shields.io/badge/platforms-23-blue?style=flat-square" alt="platforms" />
   <img src="https://img.shields.io/badge/agents-23-blue?style=flat-square" alt="agents" />
   <img src="https://img.shields.io/badge/tests-verified-brightgreen?style=flat-square" alt="tests" />
-  <img src="https://img.shields.io/badge/npm-0.61.0-cb3837?style=flat-square&logo=npm" alt="npm" />
+  <img src="https://img.shields.io/badge/npm-0.61.1-cb3837?style=flat-square&logo=npm" alt="npm" />
 </p>
 
 [![RepoStars](https://repostars.dev/api/embed?repo=hongmaple0820%2Fscale-engine&theme=copper)](https://repostars.dev/?repos=hongmaple0820%2Fscale-engine&theme=copper)
 
-# SCALE Engine v0.61.0
+# SCALE Engine v0.61.1
 
 > **作者：** 鸿枫 / [hongmaple](https://scale-os.hongmaple.top/) · **上游仓库：** [github.com/hongmaple0820/scale-engine](https://github.com/hongmaple0820/scale-engine)
 > **许可证：** [SCALE Engine 社区许可协议 v2.0](LICENSE)（使用发布的制品免费，含商业使用；源码商用需付费授权）
@@ -24,6 +24,17 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Community%20v2.0%20(%E5%88%B6%E5%93%81%E5%85%8D%E8%B4%B9)-10b981.svg" alt="License"/></a>
   <a href="https://hongmaple0820.github.io/scale-engine/"><img src="https://img.shields.io/badge/Website-GitHub%20Pages-6366f1.svg" alt="Docs Website"/></a>
 </p>
+
+## 30 秒按宿主选入口
+
+| 你使用的宿主平台 | 推荐安装命令（直接复制） | 内置面板 / 交互形态 |
+| :--- | :--- | :--- |
+| **通用 23 种 Agent**（Cursor / Gemini / Windsurf / Cline 等） | `npx -y @hongmaple0820/scale-engine@latest install --dir .` | `scale open` 本地浏览器 Unified Studio |
+| **DeepSeek Harness (DSH)** | `dsh plugin add @hongmaple0820/dsh-scale` | 原生 Web 插槽 + **41 张工具卡片**（含浮层面板） |
+| **Antigravity / Magpie / ZCode / Claude Code / CodeBuddy / WorkBuddy / Codex** | `scale plugin install --detected --apply` | **SEP-1865 MCP Apps**（`ui://scale/dashboard.html`，不支持时回退 `scale open`） |
+| **OpenCode / Orca** | `npm i @hongmaple0820/opencode-scale` / `scale plugin install orca --apply` | 原生 Shield 拦截钩子 + `scale open` |
+
+> **零参数交互式总入口**：直接运行 `npx -y @hongmaple0820/scale-engine@latest`，即可在终端菜单中完成项目接入、10 平台插件同步、打开 Studio、更新与安全卸载。
 
 ## 客户安装入口
 

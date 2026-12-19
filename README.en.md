@@ -3,16 +3,16 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.61.0-orange?style=flat-square" alt="version" />
+  <img src="https://img.shields.io/badge/version-0.61.1-orange?style=flat-square" alt="version" />
   <img src="https://img.shields.io/badge/platforms-23-blue?style=flat-square" alt="platforms" />
   <img src="https://img.shields.io/badge/agents-23-blue?style=flat-square" alt="agents" />
   <img src="https://img.shields.io/badge/tests-verified-brightgreen?style=flat-square" alt="tests" />
-  <img src="https://img.shields.io/badge/npm-0.61.0-cb3837?style=flat-square&logo=npm" alt="npm" />
+  <img src="https://img.shields.io/badge/npm-0.61.1-cb3837?style=flat-square&logo=npm" alt="npm" />
 </p>
 
 [![RepoStars](https://repostars.dev/api/embed?repo=hongmaple0820%2Fscale-engine&theme=copper)](https://repostars.dev/?repos=hongmaple0820%2Fscale-engine&theme=copper)
 
-# SCALE Engine v0.61.0
+# SCALE Engine v0.61.1
 
 > **Author:** 鸿枫 / [hongmaple](https://scale-os.hongmaple.top/) · **Upstream:** [github.com/hongmaple0820/scale-engine](https://github.com/hongmaple0820/scale-engine)
 > **License:** [SCALE Engine Community License v2.0](LICENSE) (published artifacts free including commercial use; commercial use of the source requires a paid license)
@@ -33,6 +33,15 @@ npm: https://www.npmjs.com/package/@hongmaple0820/scale-engine
 Language: [Chinese](README.md) | [English](README.en.md)
 Changelog: [CHANGELOG.md](CHANGELOG.md) · [Roadmap (ROADMAP.md)](ROADMAP.md)
 Project website: [Docs](https://hongmaple0820.github.io/scale-engine/#learn) · [Changelog](https://hongmaple0820.github.io/scale-engine/#changelog) · [Roadmap](https://hongmaple0820.github.io/scale-engine/#roadmap) · [Guestbook (GitHub + Gitee)](https://hongmaple0820.github.io/scale-engine/#guestbook)
+
+## 30-Second Host Selector
+
+| Host Platform | Recommended Command | Embedded Panel / Surface |
+| :--- | :--- | :--- |
+| **All 23 coding agents** (Cursor / Gemini / Windsurf / Cline, etc.) | `npx -y @hongmaple0820/scale-engine@latest install --dir .` | `scale open` local Unified Studio |
+| **DeepSeek Harness (DSH)** | `dsh plugin add @hongmaple0820/dsh-scale` | Native Web UI slots + **41 tool cards** |
+| **Antigravity / Magpie / ZCode / Claude Code / CodeBuddy / WorkBuddy / Codex** | `scale plugin install --detected --apply` | **SEP-1865 MCP Apps** (`ui://scale/dashboard.html`; fallback `scale open`) |
+| **OpenCode / Orca** | `npm i @hongmaple0820/opencode-scale` / `scale plugin install orca --apply` | Native Shield hook + `scale open` |
 
 ## Shortest Agent-First Setup
 

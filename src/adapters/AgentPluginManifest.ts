@@ -165,6 +165,7 @@ export function installPluginRuntimeEntries(
   packageRoot: string,
   targetDir: string,
   mode: 'shared' | 'portable' = 'shared',
+  portable = false,
 ): {
   mcpPath: string
   gatePath: string
@@ -183,7 +184,7 @@ export function installPluginRuntimeEntries(
     mcpDest,
     buildThinKernelBridgeScript('mcpStdio', {
       offlineFallbackRelPath: './offline/scale-mcp.mjs',
-      hardcodedFallbackPath: runtime.mcpFile,
+      hardcodedFallbackPath: portable ? undefined : runtime.mcpFile,
       isGate: false,
     }),
     'utf-8',
@@ -192,7 +193,7 @@ export function installPluginRuntimeEntries(
     gateDest,
     buildThinKernelBridgeScript('antigravityGate', {
       offlineFallbackRelPath: './offline/scale-gate.mjs',
-      hardcodedFallbackPath: runtime.gateFile,
+      hardcodedFallbackPath: portable ? undefined : runtime.gateFile,
       isGate: true,
     }),
     'utf-8',
@@ -201,7 +202,7 @@ export function installPluginRuntimeEntries(
     shieldLoaderDest,
     buildThinShieldModuleScript({
       offlineFallbackRelPath: './offline/scale-shield.mjs',
-      hardcodedFallbackPath: runtime.shieldFile,
+      hardcodedFallbackPath: portable ? undefined : runtime.shieldFile,
     }),
     'utf-8',
   )
@@ -236,6 +237,7 @@ export function copyBundledRuntimeIntoPlugin(
   packageRoot: string,
   targetDir: string,
   runtimeMode?: 'shared' | 'portable',
+  portable = false,
 ): {
   mcpPath: string
   gatePath: string
@@ -251,7 +253,7 @@ export function copyBundledRuntimeIntoPlugin(
   let standalone = runtime.hasBundledMcp && runtime.hasBundledGate
 
   if (runtimeMode === 'shared') {
-    const installed = installPluginRuntimeEntries(packageRoot, targetDir, 'shared')
+    const installed = installPluginRuntimeEntries(packageRoot, targetDir, 'shared', portable)
     mcpDest = installed.mcpPath
     gateDest = installed.gatePath
     standalone = false
@@ -259,7 +261,7 @@ export function copyBundledRuntimeIntoPlugin(
     syncRuntimeBinary(runtime.mcpFile, mcpDest, runtime.hasBundledMcp, false)
     syncRuntimeBinary(runtime.gateFile, gateDest, runtime.hasBundledGate, true)
     if (runtimeMode === 'portable') {
-      installPluginRuntimeEntries(packageRoot, targetDir, 'portable')
+      installPluginRuntimeEntries(packageRoot, targetDir, 'portable', portable)
     }
   }
 
@@ -449,7 +451,7 @@ function copySkillsIntoBundle(skillsSourceDir: string | undefined, targetSkillsD
 /** 在目标目录装配 Antigravity 原生插件包（含 plugin.json、mcp_config.json、hooks.json、bin/、skills/ 与 assets/logo.svg）。 */
 export function scaffoldAntigravityPluginBundle(targetDir: string, options: PluginBundleScaffoldOptions): void {
   const scaleDir = options.scaleDir ?? '.scale'
-  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir, options.runtimeMode)
+  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir, options.runtimeMode, Boolean(options.portable))
 
   const manifest: Record<string, unknown> = {
     name: 'scale-engine',
@@ -511,7 +513,7 @@ export function scaffoldClaudePluginBundle(targetDir: string, options: PluginBun
   mkdirSync(pluginMetaDir, { recursive: true })
   mkdirSync(hooksDir, { recursive: true })
 
-  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir, options.runtimeMode)
+  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir, options.runtimeMode, Boolean(options.portable))
   const version = options.version ?? '0.58.0'
   const manifest = buildClaudePluginManifest({ packageRoot: options.packageRoot, version, scaleDir })
   writeFileSync(join(pluginMetaDir, 'plugin.json'), JSON.stringify(manifest, null, 2), 'utf-8')
@@ -565,7 +567,7 @@ export function scaffoldZCodePluginBundle(targetDir: string, options: PluginBund
   const pluginMetaDir = join(targetDir, '.zcode-plugin')
   mkdirSync(pluginMetaDir, { recursive: true })
 
-  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir, options.runtimeMode)
+  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir, options.runtimeMode, Boolean(options.portable))
   const mcpRef = options.portable ? './bin/scale-mcp.mjs' : forwardSlashPath(copied.mcpPath)
   const mcpPayload = buildMcpJsonPayload(options.packageRoot, scaleDir, mcpRef)
 
@@ -595,7 +597,7 @@ export function scaffoldCodexPluginBundle(targetDir: string, options: PluginBund
   const pluginMetaDir = join(targetDir, '.codex-plugin')
   mkdirSync(pluginMetaDir, { recursive: true })
 
-  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir, options.runtimeMode)
+  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir, options.runtimeMode, Boolean(options.portable))
   const mcpRef = options.portable ? './bin/scale-mcp.mjs' : forwardSlashPath(copied.mcpPath)
   const mcpPayload = buildMcpJsonPayload(options.packageRoot, scaleDir, mcpRef)
 
@@ -627,7 +629,7 @@ export function scaffoldCodeBuddyPluginBundle(targetDir: string, options: Plugin
   mkdirSync(pluginMetaDir, { recursive: true })
   mkdirSync(hooksDir, { recursive: true })
 
-  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir, options.runtimeMode)
+  const copied = copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir, options.runtimeMode, Boolean(options.portable))
   const mcpRef = options.portable ? './bin/scale-mcp.mjs' : forwardSlashPath(copied.mcpPath)
   const gateRef = options.portable ? './bin/scale-gate.mjs' : forwardSlashPath(copied.gatePath)
   const mcpPayload = buildMcpJsonPayload(options.packageRoot, scaleDir, mcpRef)
@@ -671,7 +673,7 @@ export function scaffoldOrcaPluginBundle(targetDir: string, options: PluginBundl
   const srcDir = join(targetDir, 'src')
   mkdirSync(srcDir, { recursive: true })
   const version = options.version ?? '0.60.0'
-  copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir, options.runtimeMode ?? 'shared')
+  copyBundledRuntimeIntoPlugin(options.packageRoot, targetDir, options.runtimeMode ?? 'shared', Boolean(options.portable))
 
   const manifest = {
     manifestVersion: 2,
@@ -915,8 +917,13 @@ export function mergeOpenCodeMcpConfig(
 /**
  * 生成 OpenCode 原生插件 `plugins/scale-shield.mjs`，优先加载同目录离线核心模块 `scale-shield-core.mjs`。
  */
-export function buildOpenCodeShieldPluginScript(packageRoot: string): string {
-  const shieldPath = forwardSlashPath(resolve(packageRoot, 'dist', 'shield', 'ProtectedPaths.js'))
+export function buildOpenCodeShieldPluginScript(
+  packageRoot: string,
+  options?: { portable?: boolean },
+): string {
+  const shieldPath = options?.portable
+    ? ''
+    : forwardSlashPath(resolve(packageRoot, 'dist', 'shield', 'ProtectedPaths.js'))
   return `// SCALE Engine — OpenCode Native Shield Plugin (Shared Kernel + Offline Fallback)
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -994,14 +1001,18 @@ export default ScaleShieldPlugin
 }
 
 /** 将 `scale-shield.mjs`（及离线核心 `scale-shield-core.mjs`）写入 OpenCode 插件目录并返回入口路径。 */
-export function scaffoldOpenCodeShieldPlugin(pluginsDir: string, packageRoot: string): string {
+export function scaffoldOpenCodeShieldPlugin(
+  pluginsDir: string,
+  packageRoot: string,
+  options?: { portable?: boolean },
+): string {
   mkdirSync(pluginsDir, { recursive: true })
   const runtime = resolveBundledRuntimeFiles(packageRoot)
   if (runtime.hasBundledShield) {
     copyFileSync(runtime.shieldFile, join(pluginsDir, 'scale-shield-core.mjs'))
   }
   const pluginPath = join(pluginsDir, 'scale-shield.mjs')
-  writeFileSync(pluginPath, buildOpenCodeShieldPluginScript(packageRoot), 'utf-8')
+  writeFileSync(pluginPath, buildOpenCodeShieldPluginScript(packageRoot, options), 'utf-8')
   return pluginPath
 }
 
@@ -1030,19 +1041,21 @@ export function scaffoldMagpieLibraryPluginBundle(
 ): { bundleDir: string; importCommand: string; mcpAddCommand: string } {
   const scaleDir = options.scaleDir ?? '.scale'
   scaffoldClaudePluginBundle(bundleDir, { ...options, scaleDir })
-  const magpieBin = resolveMagpieExecutable()
+  const isPortable = Boolean(options.portable)
+  const magpieBin = isPortable ? null : resolveMagpieExecutable()
   const cliRef = magpieBin ? `"${magpieBin}"` : 'magpie'
-  const mcpStdioEntry = options.portable
+  const mcpStdioEntry = isPortable
     ? './bin/scale-mcp.mjs'
     : forwardSlashPath(join(bundleDir, 'bin', 'scale-mcp.mjs'))
-  const importCommand = `${cliRef} library plugin import "${bundleDir}" agents=none`
+  const bundleRef = isPortable ? '.' : bundleDir
+  const importCommand = `${cliRef} library plugin import "${bundleRef}" agents=none`
   const mcpAddCommand = `${cliRef} library mcp add scale node "${mcpStdioEntry}" env=SCALE_DIR=${scaleDir}`
 
   writeFileSync(
     join(bundleDir, 'magpie-import.json'),
     JSON.stringify(
       {
-        bundleDir,
+        bundleDir: bundleRef,
         magpieExecutable: magpieBin,
         importCommand,
         mcpAddCommand,

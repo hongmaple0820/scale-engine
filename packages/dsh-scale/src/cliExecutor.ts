@@ -70,7 +70,7 @@ export function runScaleCli(
     return Promise.resolve({
       ok: false,
       exitCode: null,
-      output: 'scale CLI not found: @hongmaple0820/scale-engine is not installed (or dist/ not built) next to dsh-scale',
+      output: 'scale CLI not found: install @hongmaple0820/scale-engine (e.g. npm install @hongmaple0820/scale-engine) alongside @hongmaple0820/dsh-scale',
     })
   }
 

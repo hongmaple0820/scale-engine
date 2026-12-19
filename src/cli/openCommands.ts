@@ -175,7 +175,7 @@ function browserCommand(url: string): { file: string; args: string[]; label: str
   return null
 }
 
-function renderOpenReport(report: OpenCommandReport): void {
+export function renderOpenReport(report: OpenCommandReport): void {
   console.log('SCALE Agent OS')
   console.log(`  Dashboard: ${report.url}`)
   console.log(`  Service: ${report.dashboard.status}`)

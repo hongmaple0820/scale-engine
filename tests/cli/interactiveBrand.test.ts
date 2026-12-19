@@ -45,11 +45,14 @@ describe('interactive CLI branding (R7)', () => {
     expect(en).toContain('Author')
   })
 
-  it('footer exposes changelog and roadmap links', () => {
+  it('footer exposes changelog, roadmap, and community channels', () => {
     const footer = renderBrandFooter('zh', noColorStyler()).join('\n')
     expect(footer).toContain('#changelog')
     expect(footer).toContain('#roadmap')
     expect(footer).toContain('2496155694@qq.com')
+    expect(footer).toContain('mapleCx330')
+    expect(footer).toContain('628043364')
+    expect(footer).toContain('鸿枫技术栈')
   })
 
   it('steps are numbered with a total, and status markers do not depend on color', () => {
