@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Icon } from '../components/Icon'
+import { PaginationBar } from '../components/PaginationBar'
 import { EmptyState } from '../components/StateNotice'
 import { UniversalFilePreview } from '../components/UniversalFilePreview'
+import { ViewModeToggle } from '../components/ViewModeToggle'
 import { buildPartitionedDocTree } from '../utils/docTree'
+import { paginateItems, readPageSizePref, readViewPref, saveViewPref, type ViewMode } from '../utils/pagination'
 import type {
   AppActionResponse,
   AssetDispatchTarget,
@@ -69,7 +73,7 @@ function DocTreeGroupSection({
           <Icon name={isCollapsed ? 'folder' : 'folderOpen'} size={13} />
           <span>{grp.label}</span>
         </span>
-        <span class="pill pill-neutral num">{grp.items.length}</span>
+        <span class="row-sub num">{grp.items.length}</span>
       </button>
       {!isCollapsed && grp.items.length > 0 ? (
         <div class="doc-tree-items">
@@ -191,7 +195,7 @@ function MarkdownPaneHeader({
           <span class="mono" style={{ color: 'var(--ink-1)', fontWeight: 600 }}>{activePath}</span>
         )}
         {dirty ? <span class="pill pill-warn">未保存</span> : null}
-        {!editable && !creating ? <span class="pill pill-neutral">只读预览</span> : null}
+        {!editable && !creating ? <span class="row-sub">只读</span> : null}
       </div>
       <div class="row-actions">
         {editable || creating ? (
@@ -268,7 +272,7 @@ function MarkdownSplitPane({
       <div class="doc-editor-pane" data-testid="doc-editor-empty">
         <div class="drawer-body" style={{ alignItems: 'center', justifyContent: 'center', color: 'var(--ink-3)' }}>
           <Icon name="file" size={24} />
-          <span>从左侧选择 Markdown（含内联图）、PDF、SVG、图片或音视频资产进行全能预览与画布流转</span>
+          <span>从左侧选择文件进行预览或编辑</span>
         </div>
       </div>
     )
@@ -294,7 +298,18 @@ function MarkdownSplitPane({
       />
       <div class={`doc-split-body ${effectiveMode === 'split' ? '' : 'single'}`}>
         {effectiveMode !== 'preview' ? (
-          <textarea class="doc-textarea" data-testid="doc-editor-textarea" value={content} onInput={e => onContentChange((e.target as HTMLTextAreaElement).value)} />
+          <textarea
+            class="doc-textarea"
+            data-testid="doc-editor-textarea"
+            value={content}
+            onInput={e => onContentChange((e.target as HTMLTextAreaElement).value)}
+            onKeyDown={e => {
+              if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                e.preventDefault()
+                onSave()
+              }
+            }}
+          />
         ) : null}
         {effectiveMode !== 'edit' ? (
           <UniversalFilePreview
@@ -458,27 +473,89 @@ function AssetGalleryGrid({
   onSelectDoc: (doc: ProjectDocItem) => void
   onDispatchAsset?: (target: AssetDispatchTarget, payload: { path: string; dataUri?: string; kind?: string }) => void
 }) {
-  const mediaItems = items.filter(d => ['image', 'svg', 'pdf', 'video', 'audio'].includes(d.kind ?? ''))
+  const [galleryView, setGalleryView] = useState<ViewMode>(() => readViewPref('scale.view.asset-gallery', ['grid', 'list', 'table'] as const, 'grid'))
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(() => readPageSizePref('scale.pageSize.asset-gallery', 12))
+  const mediaItems = useMemo(() => items.filter(d => ['image', 'svg', 'pdf', 'video', 'audio'].includes(d.kind ?? '')), [items])
+  const paged = useMemo(() => paginateItems(mediaItems, page, pageSize), [mediaItems, page, pageSize])
+
   if (mediaItems.length === 0) {
     return (
       <div style={{ padding: '16px' }}>
-        <EmptyState icon="image" title="暂无媒体与 PDF 资产" description="支持扫描工作区根目录、assets/、docs/ 与 .scale/media/ 下的图片、SVG、PDF、音视频。" />
+        <EmptyState icon="image" title="暂无媒体与 PDF 资产" description="在工作区 docs/、assets/ 或 .scale/media/ 添加图片、SVG、PDF 或音视频后自动呈现。" />
       </div>
     )
   }
   return (
-    <div class="asset-gallery-grid" data-testid="asset-gallery-grid">
-      {mediaItems.map(doc => (
-        <GalleryThumbCard
-          key={doc.path}
-          doc={doc}
-          selected={selectedPath === doc.path}
-          projectDir={projectDir}
-          onRunAction={onRunAction}
-          onSelectDoc={onSelectDoc}
-          onDispatchAsset={onDispatchAsset}
+    <div class="card" style={{ paddingBottom: '6px' }}>
+      <div class="card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
+        <h3 class="card-title">{`媒体与 PDF 资产 (${mediaItems.length})`}</h3>
+        <ViewModeToggle
+          value={galleryView}
+          onChange={m => { setGalleryView(m); saveViewPref('scale.view.asset-gallery', m) }}
+          testId="asset-gallery-view-toggle"
         />
-      ))}
+      </div>
+      {galleryView === 'table' ? (
+        <div class="table-wrap" data-testid="asset-gallery-table">
+          <table class="data-table">
+            <thead><tr><th>名称</th><th>类型</th><th>大小</th><th>路径</th><th style={{ textAlign: 'right' }}>操作</th></tr></thead>
+            <tbody>
+              {paged.items.map(doc => (
+                <tr key={doc.path} class={selectedPath === doc.path ? 'selected' : ''}>
+                  <td style={{ fontWeight: 600 }}>{doc.name}</td>
+                  <td class="mono">{(doc.kind ?? 'file').toUpperCase()}</td>
+                  <td class="mono num">{formatBytes(doc.bytes)}</td>
+                  <td class="cell-desc mono" title={doc.path}>{doc.path}</td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <button type="button" class="btn btn-soft btn-sm" onClick={() => onSelectDoc(doc)}>预览</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : galleryView === 'list' ? (
+        <div class="list" data-testid="asset-gallery-list">
+          {paged.items.map(doc => (
+            <div key={doc.path} class={`row-card ${selectedPath === doc.path ? 'selected' : ''}`}>
+              <div class="row-main">
+                <div class="row-title">
+                  <Icon name={resolveDocIcon(doc.kind)} size={14} />
+                  <span>{doc.name}</span>
+                  <span class="row-sub mono">{`${(doc.kind ?? 'file').toUpperCase()} · ${formatBytes(doc.bytes)}`}</span>
+                </div>
+                <div class="row-sub mono">{doc.path}</div>
+              </div>
+              <button type="button" class="btn btn-soft btn-sm" onClick={() => onSelectDoc(doc)}>预览</button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div class="asset-gallery-grid" data-testid="asset-gallery-grid">
+          {paged.items.map(doc => (
+            <GalleryThumbCard
+              key={doc.path}
+              doc={doc}
+              selected={selectedPath === doc.path}
+              projectDir={projectDir}
+              onRunAction={onRunAction}
+              onSelectDoc={onSelectDoc}
+              onDispatchAsset={onDispatchAsset}
+            />
+          ))}
+        </div>
+      )}
+      <PaginationBar
+        page={paged.page}
+        pageSize={paged.pageSize}
+        total={paged.total}
+        onPageChange={setPage}
+        onPageSizeChange={n => { setPageSize(n); setPage(1); saveViewPref('scale.pageSize.asset-gallery', String(n)) }}
+        pageSizeOptions={[12, 24, 48]}
+        testId="asset-gallery-pagination"
+        unitLabel="个资产"
+      />
     </div>
   )
 }
@@ -497,8 +574,11 @@ function ProjectDocTreeSubView({
   onToast?: (text: string, tone?: 'ok' | 'error') => void
 }) {
   const [filter, setFilter] = useState('')
-  const [viewMode, setViewMode] = useState<'tree' | 'gallery'>('tree')
+  const [viewMode, setViewMode] = useState<'tree' | 'table' | 'gallery'>('tree')
+  const [tablePage, setTablePage] = useState(1)
+  const [tablePageSize, setTablePageSize] = useState(() => readPageSizePref('scale.pageSize.docs-table', 24))
   const [collapsed, setCollapsed] = useState<Record<ProjectDocGroup, boolean>>({ root: false, docs: false, assets: false, reports: false, content: false })
+  const [pendingNav, setPendingNav] = useState<{ kind: 'open'; doc: ProjectDocItem } | { kind: 'new' } | null>(null)
   const editor = useDocEditorController(onRunAction)
   const defaultSession = state.integrations.sessions[0]
   const groups = useMemo(
@@ -506,18 +586,36 @@ function ProjectDocTreeSubView({
     [state.knowledge.documents, state.knowledge.docTree, filter],
   )
   const allItems = useMemo(() => groups.flatMap(g => g.items), [groups])
+  const pagedTable = useMemo(() => paginateItems(allItems, tablePage, tablePageSize), [allItems, tablePage, tablePageSize])
+  const isDirty = (editor.editable || editor.creating) && editor.content !== editor.savedContent
+
+  const requestOpenDoc = (doc: ProjectDocItem) => {
+    if (isDirty && doc.path !== editor.selectedPath) {
+      setPendingNav({ kind: 'open', doc })
+      return
+    }
+    void editor.openDoc(doc)
+  }
+
+  const requestStartNew = () => {
+    if (isDirty) {
+      setPendingNav({ kind: 'new' })
+      return
+    }
+    editor.startNewDoc()
+  }
 
   const handleQuoteEdit = (instruction: string, dispatch: boolean) => {
     if (dispatch && defaultSession) {
       void onRunAction(
         'send_control_message',
         { sessionId: defaultSession.sessionId, text: instruction, dryRun: defaultSession.mode === 'dry-run' },
-        `已将精准定位指令派发给会话 ${defaultSession.name}`,
+        `已将修改指令派发给会话 ${defaultSession.name}`,
       )
       return
     }
     void navigator?.clipboard?.writeText(instruction).then(() => {
-      onToast?.('已复制精准修改指令（可直接发给 Agent）', 'ok')
+      onToast?.('已复制修改指令', 'ok')
     }).catch(() => {})
   }
 
@@ -551,12 +649,13 @@ function ProjectDocTreeSubView({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', height: '100%' }}>
-      <div class="row-actions" style={{ justifyContent: 'space-between' }}>
+      <div class="row-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
         <div class="seg" data-testid="explorer-view-toggle">
           <button type="button" class="seg-btn" data-active={viewMode === 'tree' ? 'true' : 'false'} onClick={() => setViewMode('tree')}>文件树与预览</button>
+          <button type="button" class="seg-btn" data-testid="docs-view-table-btn" data-active={viewMode === 'table' ? 'true' : 'false'} onClick={() => setViewMode('table')}>文件表格</button>
           <button type="button" class="seg-btn" data-active={viewMode === 'gallery' ? 'true' : 'false'} onClick={() => setViewMode('gallery')}>媒体资产画廊</button>
         </div>
-        <span class="row-sub">{`共索引 ${allItems.length} 个项目文档与媒体资产`}</span>
+        <span class="row-sub num">{`共 ${allItems.length} 项文件`}</span>
       </div>
       {viewMode === 'gallery' ? (
         <div style={{ display: 'grid', gridTemplateColumns: editor.selectedPath ? 'minmax(0, 1fr) minmax(0, 1fr)' : '1fr', gap: '12px' }}>
@@ -565,10 +664,57 @@ function ProjectDocTreeSubView({
             selectedPath={editor.selectedPath}
             projectDir={state.workspace.activeDir ?? state.projectDir ?? undefined}
             onRunAction={onRunAction}
-            onSelectDoc={doc => void editor.openDoc(doc)}
+            onSelectDoc={requestOpenDoc}
             onDispatchAsset={onDispatchAsset}
           />
           {editor.selectedPath ? renderSplitPane() : null}
+        </div>
+      ) : viewMode === 'table' ? (
+        <div style={{ display: 'grid', gridTemplateColumns: editor.selectedPath || editor.creating ? 'minmax(0, 1fr) minmax(0, 1fr)' : '1fr', gap: '12px' }}>
+          <div class="card" style={{ paddingBottom: '6px' }} data-testid="docs-table-card">
+            <div class="card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
+              <input
+                class="input"
+                style={{ width: '240px' }}
+                placeholder="筛选文件名或路径…"
+                value={filter}
+                onInput={e => { setFilter((e.target as HTMLInputElement).value); setTablePage(1) }}
+              />
+              <button type="button" class="btn btn-primary btn-sm" onClick={requestStartNew}>
+                <Icon name="plus" size={13} /><span>新建文档</span>
+              </button>
+            </div>
+            <div class="table-wrap" data-testid="docs-table-view">
+              <table class="data-table">
+                <thead><tr><th>文件名</th><th>分区</th><th>类型</th><th>大小</th><th style={{ textAlign: 'right' }}>操作</th></tr></thead>
+                <tbody>
+                  {pagedTable.items.length === 0 ? (
+                    <tr><td colSpan={5} class="row-sub">未找到匹配文件</td></tr>
+                  ) : pagedTable.items.map(doc => (
+                    <tr key={doc.path} class={editor.selectedPath === doc.path ? 'selected' : ''}>
+                      <td style={{ fontWeight: 600 }} title={doc.path}>{doc.name}</td>
+                      <td class="row-sub">{doc.group}</td>
+                      <td class="mono">{(doc.kind ?? 'file').toUpperCase()}</td>
+                      <td class="mono num">{formatBytes(doc.bytes)}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <button type="button" class="btn btn-soft btn-sm" onClick={() => requestOpenDoc(doc)}>打开</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <PaginationBar
+              page={pagedTable.page}
+              pageSize={pagedTable.pageSize}
+              total={pagedTable.total}
+              onPageChange={setTablePage}
+              onPageSizeChange={n => { setTablePageSize(n); setTablePage(1); saveViewPref('scale.pageSize.docs-table', String(n)) }}
+              testId="docs-table-pagination"
+              unitLabel="个文件"
+            />
+          </div>
+          {editor.selectedPath || editor.creating ? renderSplitPane() : null}
         </div>
       ) : (
         <div class="doc-tree-shell">
@@ -579,12 +725,28 @@ function ProjectDocTreeSubView({
             collapsedGroups={collapsed}
             onFilterChange={setFilter}
             onToggleGroup={g => setCollapsed(prev => ({ ...prev, [g]: !prev[g] }))}
-            onSelectDoc={doc => void editor.openDoc(doc)}
-            onStartNewDoc={editor.startNewDoc}
+            onSelectDoc={requestOpenDoc}
+            onStartNewDoc={requestStartNew}
           />
           {renderSplitPane()}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingNav)}
+        title="放弃未保存的文档修改"
+        message="当前文档尚有未保存的内容，切换后将丢失本次编辑。确认继续吗？"
+        confirmLabel="放弃并切换"
+        danger
+        testId="doc-unsaved-confirm"
+        onCancel={() => setPendingNav(null)}
+        onConfirm={() => {
+          const next = pendingNav
+          setPendingNav(null)
+          if (next?.kind === 'open') void editor.openDoc(next.doc)
+          else if (next?.kind === 'new') editor.startNewDoc()
+        }}
+      />
     </div>
   )
 }

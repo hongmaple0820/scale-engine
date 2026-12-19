@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Drawer } from '../components/Drawer'
 import { PaginationBar } from '../components/PaginationBar'
 import { ViewModeToggle } from '../components/ViewModeToggle'
@@ -498,6 +498,25 @@ export function WorkspaceSubView({ state, busy, onRunAction }: SubViewProps) {
   const [source, setSource] = useState<'github-release' | 'npm'>(state.update.policy.source ?? 'github-release')
   const [autoCheck, setAutoCheck] = useState(state.update.policy.autoCheck)
   const [autoApply, setAutoApply] = useState(state.update.policy.autoApply)
+  const [findingView, setFindingView] = useState<ViewMode>(() => readViewPref('scale.view.ws-findings', ['list', 'table'] as const, 'list'))
+  const [findingPage, setFindingPage] = useState(1)
+  const [findingPageSize, setFindingPageSize] = useState(12)
+
+  useEffect(() => {
+    setWsInput(state.workspace.activeDir ?? state.projectDir ?? '')
+  }, [state.workspace.activeDir, state.projectDir])
+
+  useEffect(() => {
+    setChannel(state.update.policy.channel)
+    setSource(state.update.policy.source ?? 'github-release')
+    setAutoCheck(state.update.policy.autoCheck)
+    setAutoApply(state.update.policy.autoApply)
+  }, [state.update.policy.channel, state.update.policy.source, state.update.policy.autoCheck, state.update.policy.autoApply])
+
+  const pagedFindings = useMemo(
+    () => paginateItems(state.workspace.findings, findingPage, findingPageSize),
+    [state.workspace.findings, findingPage, findingPageSize],
+  )
 
   const runOfflinePreview = async () => {
     if (!archivePath.trim()) return
@@ -520,27 +539,38 @@ export function WorkspaceSubView({ state, busy, onRunAction }: SubViewProps) {
   }
 
   return (
-    <div class="list" style={{ gap: '12px' }}>
-      <div class="card">
-        <div class="card-head">
-          <h3 class="card-title">业务项目工作区与增量扫描</h3>
-          <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => void onRunAction('scan_workspace', {}, '已完成工作区增量门禁扫描')}>
-            增量门禁扫描
-          </button>
+    <div class="list" style={{ gap: '12px' }} data-testid="workspace-subview">
+      <div class="card" style={{ paddingBottom: '6px' }}>
+        <div class="card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
+          <h3 class="card-title">{`项目工作区与门禁扫描 (${state.workspace.findings.length})`}</h3>
+          <div class="row-actions">
+            {state.workspace.findings.length > 0 ? (
+              <ViewModeToggle
+                value={findingView}
+                modes={['list', 'table']}
+                onChange={m => { setFindingView(m); saveViewPref('scale.view.ws-findings', m) }}
+                testId="ws-findings-view-toggle"
+              />
+            ) : null}
+            <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => void onRunAction('scan_workspace', {}, '已完成工作区增量门禁扫描')}>
+              增量门禁扫描
+            </button>
+          </div>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <input class="input" style={{ flex: 1, minWidth: '220px' }} value={wsInput} placeholder="例如 F:\\maple\\my-project" onInput={e => setWsInput((e.target as HTMLInputElement).value)} />
-          <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => void onRunAction('set_workspace', { projectDir: wsInput.trim() }, '工作区已绑定并扫描')}>
+          <input class="input" style={{ flex: 1, minWidth: '220px' }} value={wsInput} placeholder="例如 E:\project\my-project" onInput={e => setWsInput((e.target as HTMLInputElement).value)} />
+          <button type="button" class="btn btn-primary btn-sm" disabled={busy || !wsInput.trim()} onClick={() => void onRunAction('set_workspace', { projectDir: wsInput.trim() }, '工作区已绑定并扫描')}>
             绑定并扫描
           </button>
         </div>
         {state.workspace.recentDirs.length > 0 ? (
-          <div class="row-actions" style={{ marginTop: '8px' }}>
+          <div class="row-actions" style={{ marginTop: '8px', flexWrap: 'wrap' }}>
             {state.workspace.recentDirs.map(dir => (
               <button
                 key={dir}
                 type="button"
-                class={`btn btn-sm ${dir === state.workspace.activeDir ? 'btn-primary' : 'btn-ghost'}`}
+                class={`filter-chip mono ${dir === state.workspace.activeDir ? 'active' : ''}`}
+                title={dir}
                 onClick={() => {
                   setWsInput(dir)
                   void onRunAction('set_workspace', { projectDir: dir }, '工作区已切换')
@@ -551,38 +581,70 @@ export function WorkspaceSubView({ state, busy, onRunAction }: SubViewProps) {
             ))}
           </div>
         ) : null}
-        <div class="list" style={{ marginTop: '10px' }}>
+        <div style={{ marginTop: '10px' }}>
           {state.workspace.findings.length === 0 ? (
-            <div class="row-card"><span class="row-sub">当前工作区增量门禁无阻断或告警</span></div>
-          ) : state.workspace.findings.map((f, idx) => (
-            <div key={`${f.ruleId}-${idx}`} class="row-card">
-              <div class="row-main">
-                <div class="row-title">
-                  <span class={`pill pill-${f.severity === 'block' ? 'error' : 'warn'}`}>{f.severity}</span>
-                  <span class="mono">{f.ruleId}</span>
-                </div>
-                <div class="row-sub">{`${f.message}${f.file ? ` (${f.file})` : ''}`}</div>
-              </div>
+            <div class="row-card" style={{ marginBottom: '6px' }}><span class="row-sub">当前工作区无阻断或告警项</span></div>
+          ) : findingView === 'table' ? (
+            <div class="table-wrap" data-testid="ws-findings-table">
+              <table class="data-table">
+                <thead><tr><th>级别</th><th>规则</th><th>文件</th><th>说明</th></tr></thead>
+                <tbody>
+                  {pagedFindings.items.map((f, idx) => (
+                    <tr key={`${f.ruleId}-${idx}`}>
+                      <td><span class={`pill pill-${f.severity === 'block' ? 'error' : 'warn'}`}>{f.severity === 'block' ? '阻断' : '告警'}</span></td>
+                      <td class="mono">{f.ruleId}</td>
+                      <td class="mono">{f.file ?? '—'}</td>
+                      <td class="cell-desc">{f.message}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          ))}
+          ) : (
+            <div class="list">
+              {pagedFindings.items.map((f, idx) => (
+                <div key={`${f.ruleId}-${idx}`} class="row-card">
+                  <div class="row-main">
+                    <div class="row-title">
+                      <span class={`pill pill-${f.severity === 'block' ? 'error' : 'warn'}`}>{f.severity === 'block' ? '阻断' : '告警'}</span>
+                      <span class="mono">{f.ruleId}</span>
+                    </div>
+                    <div class="row-sub">{`${f.message}${f.file ? ` (${f.file})` : ''}`}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {state.workspace.findings.length > 0 ? (
+            <PaginationBar
+              page={pagedFindings.page}
+              pageSize={pagedFindings.pageSize}
+              total={pagedFindings.total}
+              onPageChange={setFindingPage}
+              onPageSizeChange={n => { setFindingPageSize(n); setFindingPage(1) }}
+              pageSizeOptions={[12, 24, 48]}
+              testId="ws-findings-pagination"
+              unitLabel="条发现"
+            />
+          ) : null}
         </div>
       </div>
 
       <div class="card">
         <div class="card-head">
-          <h3 class="card-title">{`版本检查与更新策略 (v${state.version} · ${state.installMode})`}</h3>
+          <h3 class="card-title">{`版本检查与更新策略 (v${state.version})`}</h3>
           <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => void onRunAction('check_update', { channel, source }, '已完成远程版本检查')}>
-            立即检查更新
+            检查更新
           </button>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-          <select class="select" style={{ width: '130px' }} value={channel} onChange={e => setChannel((e.target as HTMLSelectElement).value as 'stable' | 'beta')}>
-            <option value="stable">stable</option>
-            <option value="beta">beta</option>
+          <select class="select" style={{ width: '140px' }} value={channel} onChange={e => setChannel((e.target as HTMLSelectElement).value as 'stable' | 'beta')}>
+            <option value="stable">稳定版 (stable)</option>
+            <option value="beta">测试版 (beta)</option>
           </select>
           <select class="select" style={{ width: '160px' }} value={source} onChange={e => setSource((e.target as HTMLSelectElement).value as 'github-release' | 'npm')}>
-            <option value="github-release">github-release</option>
-            <option value="npm">npm</option>
+            <option value="github-release">GitHub 发布源</option>
+            <option value="npm">npm 仓库</option>
           </select>
           <label style={{ display: 'flex', gap: '4px', alignItems: 'center', fontSize: '12px' }}>
             <input type="checkbox" checked={autoCheck} onChange={e => setAutoCheck((e.target as HTMLInputElement).checked)} />自动检查
