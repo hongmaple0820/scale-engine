@@ -36,45 +36,37 @@ interface ContentStudioViewProps {
 function ContentReadinessBar({
   state,
   onOpenConfig,
-  onOpenSettings,
   onOpenTemplates,
   onOpenDiagnostics,
 }: {
   state: StudioAppState
   onOpenConfig: () => void
-  onOpenSettings: () => void
   onOpenTemplates: () => void
   onOpenDiagnostics: () => void
 }) {
   const cs = state.contentStudio!
   const readyProviders = cs.providers.filter(p => p.enabled).length
-  const readyWechat = cs.wechat.installedSkills.filter(s => s.installed).length
-  const readyMotion = cs.motionSkills.filter(s => s.installed).length
   const configuredChannels = (cs.settings?.channels ?? []).filter(c => c.secretConfigured).length
 
   return (
-    <div class="readiness-strip" data-testid="content-readiness-bar">
-      <div class="row-actions">
-        <span class={`pill ${readyWechat > 0 ? 'pill-ok' : 'pill-warn'}`}>{`wewrite ${readyWechat}/${cs.wechat.totalSkills}`}</span>
-        <span class={`pill ${readyMotion > 0 ? 'pill-ok' : 'pill-neutral'}`}>{`huashu-motion ${readyMotion}/${cs.motionSkills.length}`}</span>
-        <span class={`pill ${configuredChannels > 0 || readyProviders > 0 ? 'pill-accent' : 'pill-warn'}`}>
-          {`通道 ${(cs.settings?.channels ?? []).length} (${configuredChannels} 已配密钥)`}
+    <div class="readiness-strip readiness-compact" data-testid="content-readiness-bar">
+      <div class="row-actions" style={{ gap: '10px', flexWrap: 'wrap' }}>
+        <span class="row-sub">
+          <span class={`dot ${configuredChannels > 0 || readyProviders > 0 ? 'dot-ok' : 'dot-warn'}`} style={{ marginRight: '5px' }} />
+          {`通道 ${configuredChannels}/${(cs.settings?.channels ?? []).length}`}
         </span>
-        <span class={`pill ${cs.settings?.wechat.secretConfigured ? 'pill-ok' : 'pill-neutral'}`}>{cs.settings?.wechat.secretConfigured ? '公众号已配凭据' : '公众号未配凭据'}</span>
-        <span class="pill pill-neutral num">{`日预算余 ¥${cs.budget.remainingCny.toFixed(2)}`}</span>
+        <span class="row-sub num">{`日预算余 ¥${cs.budget.remainingCny.toFixed(2)}`}</span>
+        <span class="row-sub">{cs.settings?.wechat.secretConfigured ? '公众号已鉴权' : '公众号未配凭据'}</span>
       </div>
-      <div class="row-actions">
+      <div class="row-actions" style={{ gap: '6px' }}>
         <button type="button" class="btn btn-ghost btn-sm" data-testid="content-templates-btn" onClick={onOpenTemplates}>
-          <Icon name="book" size={13} /><span>模板库</span>
+          <Icon name="book" size={13} /><span>模板</span>
         </button>
         <button type="button" class="btn btn-ghost btn-sm" data-testid="content-diagnostics-btn" onClick={onOpenDiagnostics}>
-          <Icon name="terminal" size={13} /><span>诊断面板</span>
-        </button>
-        <button type="button" class="btn btn-ghost btn-sm" data-testid="content-goto-settings-btn" onClick={onOpenSettings}>
-          <Icon name="sliders" size={13} /><span>完整配置中心</span>
+          <Icon name="terminal" size={13} /><span>诊断</span>
         </button>
         <button type="button" class="btn btn-soft btn-sm" data-testid="content-config-btn" onClick={onOpenConfig}>
-          <Icon name="settings" size={13} /><span>供应商与预算配置</span>
+          <Icon name="settings" size={13} /><span>通道与预算</span>
         </button>
       </div>
     </div>
@@ -104,15 +96,18 @@ export function ContentStudioView({
     return <KnowledgeView state={state} subTab="media" busy={busy} onRunAction={onRunAction} />
   }
 
+  const hasConfiguredProvider = (cs.settings?.channels ?? []).some(c => c.secretConfigured) || cs.providers.some(p => p.enabled)
+
   return (
     <>
-      <ContentReadinessBar
-        state={state}
-        onOpenConfig={() => setConfigOpen(true)}
-        onOpenSettings={onOpenSettings}
-        onOpenTemplates={() => setTplOpen(true)}
-        onOpenDiagnostics={() => setDiagOpen(true)}
-      />
+      {subTab !== 'wechat' ? (
+        <ContentReadinessBar
+          state={state}
+          onOpenConfig={() => setConfigOpen(true)}
+          onOpenTemplates={() => setTplOpen(true)}
+          onOpenDiagnostics={() => setDiagOpen(true)}
+        />
+      ) : null}
       {subTab === 'pipeline' ? (
         <EditorialPipelineView
           editorial={cs.editorial}
@@ -122,13 +117,36 @@ export function ContentStudioView({
           onToast={onToast}
         />
       ) : null}
-      {subTab === 'canvas' ? <CanvasWorkspaceView busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onRunAction={onRunAction} onToast={onToast} /> : null}
+      {subTab === 'canvas' ? (
+        <CanvasWorkspaceView
+          busy={busy}
+          pendingAsset={pendingAsset}
+          pinnedAnchors={cs.editorial?.anchors ?? []}
+          hasConfiguredProvider={hasConfiguredProvider}
+          onOpenSettings={onOpenSettings}
+          onConsumeAsset={onConsumeAsset}
+          onRunAction={onRunAction}
+          onToast={onToast}
+        />
+      ) : null}
       {subTab === 'pose' ? <PoseStudioView busy={busy} onRunAction={onRunAction} onDispatchAsset={onDispatchAsset} onToast={onToast} /> : null}
       {subTab === 'image' ? <ContentImageTrack state={state} cs={cs} busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onDispatchAsset={onDispatchAsset} onRunAction={onRunAction} onToast={onToast} /> : null}
       {subTab === 'comfyui' ? <ComfyUiStudioView cs={cs} busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onRunAction={onRunAction} onDispatchAsset={onDispatchAsset} onToast={onToast} /> : null}
       {subTab === 'video' ? <ContentVideoTrack state={state} cs={cs} busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onDispatchAsset={onDispatchAsset} onRunAction={onRunAction} onToast={onToast} /> : null}
       {subTab === 'audio' ? <ContentAudioTrack state={state} cs={cs} busy={busy} onRunAction={onRunAction} onToast={onToast} /> : null}
-      {subTab === 'wechat' ? <ContentWechatTrack state={state} cs={cs} busy={busy} pendingAsset={pendingAsset} activeEditorial={activeEditorial} onConsumeAsset={onConsumeAsset} onRunAction={onRunAction} onToast={onToast} /> : null}
+      {subTab === 'wechat' ? (
+        <ContentWechatTrack
+          state={state}
+          cs={cs}
+          busy={busy}
+          pendingAsset={pendingAsset}
+          activeEditorial={activeEditorial}
+          onSelectEditorial={setActiveEditorial}
+          onConsumeAsset={onConsumeAsset}
+          onRunAction={onRunAction}
+          onToast={onToast}
+        />
+      ) : null}
 
       <ContentConfigDrawer
         open={configOpen}

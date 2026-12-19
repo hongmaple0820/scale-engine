@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../components/Icon'
 import { Switch } from '../components/Switch'
 import {
@@ -82,6 +82,30 @@ export function CloudSyncView({ state, busy, onRunAction, onToast }: CloudSyncVi
   const [packText, setPackText] = useState('')
   const [packOpen, setPackOpen] = useState(false)
   const [runningKey, setRunningKey] = useState<string | null>(null)
+
+  useEffect(() => {
+    setProvider(cfg.provider)
+    setFolderPath(cfg.folderPath ?? '')
+    setEndpoint(cfg.endpoint ?? '')
+    setBucket(cfg.bucket ?? '')
+    setRegion(cfg.region ?? 'auto')
+    setRemoteUrl(cfg.remoteUrl ?? '')
+    setBranch(cfg.branch ?? 'main')
+    setE2eeEnabled(cfg.e2eeEnabled)
+    setAutoSyncOnChange(Boolean(cfg.autoSyncOnChange))
+    setDomains({ ...CLOUD_SYNC_DEFAULT_DOMAINS, ...cfg.domains })
+  }, [
+    cfg.provider,
+    cfg.folderPath,
+    cfg.endpoint,
+    cfg.bucket,
+    cfg.region,
+    cfg.remoteUrl,
+    cfg.branch,
+    cfg.e2eeEnabled,
+    cfg.autoSyncOnChange,
+    cfg.lastSyncedAt,
+  ])
 
   const runLocal = async (key: string, fn: () => Promise<void>) => {
     setRunningKey(key)

@@ -27,6 +27,13 @@ export interface EditorialMetrics {
   updatedAt: string
 }
 
+export interface EditorialAdaptationEntry {
+  text: string
+  score: number
+  pass: boolean
+  updatedAt: string
+}
+
 export interface EditorialItem {
   id: string
   title: string
@@ -43,6 +50,7 @@ export interface EditorialItem {
   gateScore?: number
   gatePass?: boolean
   notes?: string
+  adaptations?: Partial<Record<EditorialPlatformId, EditorialAdaptationEntry>>
   metrics?: EditorialMetrics
   createdAt: string
   updatedAt: string

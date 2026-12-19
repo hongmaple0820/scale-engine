@@ -1,6 +1,6 @@
 // 画布有向无环图（DAG）分层拓扑规划与执行引擎（借鉴 dsh-imagegen-video workflow-runner）。
 
-import type { AppActionResponse, CanvasDocument, CanvasEdge, CanvasNode } from '../types'
+import type { AppActionResponse, CanvasDocument, CanvasEdge, CanvasNode, IdentityAnchorItem } from '../types'
 
 export interface CanvasWorkflowStepLog {
   nodeId: string
@@ -48,20 +48,54 @@ export function planCanvasLayers(nodes: readonly CanvasNode[], edges: readonly C
   return layers
 }
 
+interface UpstreamCanvasContext {
+  prompts: string[]
+  mediaPaths: string[]
+  firstFrame?: string
+  lastFrame?: string
+  referenceImages: string[]
+}
+
 function gatherUpstreamContext(
   nodeId: string,
   nodes: readonly CanvasNode[],
   edges: readonly CanvasEdge[],
-): { prompts: string[]; mediaPaths: string[] } {
-  const upstreamIds = new Set(edges.filter(e => e.to === nodeId).map(e => e.from))
-  const upstream = nodes.filter(n => upstreamIds.has(n.id))
-  const prompts = upstream
-    .map(n => (n.outputText || n.prompt || '').trim())
-    .filter(Boolean)
-  const mediaPaths = upstream
-    .map(n => (n.outputUrl || n.mediaPath || '').trim())
-    .filter(Boolean)
-  return { prompts, mediaPaths }
+  pinnedAnchors: readonly IdentityAnchorItem[] = [],
+): UpstreamCanvasContext {
+  const byId = new Map(nodes.map(n => [n.id, n]))
+  const incoming = edges.filter(e => e.to === nodeId)
+  const prompts: string[] = []
+  const mediaPaths: string[] = []
+  const referenceImages: string[] = []
+  let firstFrame: string | undefined
+  let lastFrame: string | undefined
+
+  for (const edge of incoming) {
+    const src = byId.get(edge.from)
+    if (!src) continue
+    const txt = (src.outputText || src.prompt || '').trim()
+    const media = (src.outputUrl || src.mediaPath || '').trim()
+    const role = (edge.label || '').trim()
+    if (txt) prompts.push(txt)
+    if (media) {
+      mediaPaths.push(media)
+      if (role === '作为首帧') firstFrame = media
+      else if (role === '作为尾帧') lastFrame = media
+      else referenceImages.push(media)
+    }
+  }
+
+  for (const anc of pinnedAnchors) {
+    if (!anc.pinned) continue
+    if (anc.imageRef?.trim() && !referenceImages.includes(anc.imageRef.trim())) {
+      referenceImages.push(anc.imageRef.trim())
+    }
+    if (anc.notes?.trim()) {
+      prompts.push(`保持${anc.name}一致：${anc.notes.trim()}`)
+    }
+  }
+
+  return { prompts, mediaPaths, firstFrame, lastFrame, referenceImages }
 }
 
 async function resolveJobPreviewUrl(
@@ -81,7 +115,7 @@ async function resolveJobPreviewUrl(
 
 async function executeSingleCanvasNode(
   node: CanvasNode,
-  upstream: { prompts: string[]; mediaPaths: string[] },
+  upstream: UpstreamCanvasContext,
   onRunAction: (action: string, params: Record<string, unknown>) => Promise<AppActionResponse>,
 ): Promise<Partial<CanvasNode>> {
   const mergedPrompt = [node.prompt?.trim(), ...upstream.prompts].filter(Boolean).join('；')
@@ -98,6 +132,7 @@ async function executeSingleCanvasNode(
       aspectRatio: node.aspectRatio || '16:9',
       resolution: node.resolution || '1K',
       model: node.model || 'gpt-image-1',
+      ...(upstream.referenceImages.length > 0 ? { referenceImages: upstream.referenceImages } : {}),
     })
     return res.ok === false
       ? { status: 'error', error: res.error || '生图任务失败' }
@@ -110,6 +145,9 @@ async function executeSingleCanvasNode(
       aspectRatio: node.aspectRatio === '9:16' || node.aspectRatio === '1:1' ? node.aspectRatio : '16:9',
       durationSeconds: node.durationSeconds || 5,
       model: node.model || 'sora-2',
+      ...(upstream.firstFrame ? { firstFrameImage: upstream.firstFrame } : {}),
+      ...(upstream.lastFrame ? { lastFrameImage: upstream.lastFrame } : {}),
+      ...(upstream.referenceImages.length > 0 ? { referenceImages: upstream.referenceImages } : {}),
     })
     return res.ok === false
       ? { status: 'error', error: res.error || '视频任务失败' }
@@ -134,6 +172,7 @@ export async function runCanvasWorkflow(
   doc: CanvasDocument,
   onRunAction: (action: string, params: Record<string, unknown>) => Promise<AppActionResponse>,
   onUpdateNode: (nodeId: string, patch: Partial<CanvasNode>) => void,
+  pinnedAnchors: readonly IdentityAnchorItem[] = [],
 ): Promise<CanvasWorkflowStepLog[]> {
   const layers = planCanvasLayers(doc.nodes, doc.edges)
   const workingNodes = doc.nodes.map(n => ({ ...n }))
@@ -142,7 +181,7 @@ export async function runCanvasWorkflow(
   for (let layerIdx = 0; layerIdx < layers.length; layerIdx += 1) {
     for (const layerNode of layers[layerIdx]) {
       onUpdateNode(layerNode.id, { status: 'running', error: undefined })
-      const upstream = gatherUpstreamContext(layerNode.id, workingNodes, doc.edges)
+      const upstream = gatherUpstreamContext(layerNode.id, workingNodes, doc.edges, pinnedAnchors)
       try {
         const patch = await executeSingleCanvasNode(layerNode, upstream, onRunAction)
         const target = workingNodes.find(n => n.id === layerNode.id)

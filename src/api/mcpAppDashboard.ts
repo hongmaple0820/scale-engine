@@ -58,6 +58,15 @@ import { registerSkillHubReconcileListener, scheduleAsyncSkillHubReconcile } fro
 import { handleSkillHubAppAction } from '../dashboard/SkillHubAppActions.js'
 import { handleCloudSyncAppAction } from '../dashboard/CloudSyncAppActions.js'
 import { handleEditorialAppAction } from '../dashboard/EditorialAppActions.js'
+import {
+  collectEditorialSnapshot,
+  isCoverRefReadable,
+  listEditorialItems,
+  transitionEditorialItem,
+  updateEditorialItem,
+} from '../media/editorial/EditorialStore.js'
+import { runPublishingGate } from '../shared/writingLintAndGate.js'
+import type { EditorialPlatformId } from '../shared/editorialTypes.js'
 import { collectLearningDistillationSnapshot } from '../dashboard/LearningDistillationFacade.js'
 import { handleLearningDistillationAppAction } from '../dashboard/LearningDistillationAppActions.js'
 import { CloudSyncEngine } from '../sync/CloudSyncEngine.js'
@@ -1517,7 +1526,52 @@ function handleContentWechatAndPromptAction(
       throw new Error('projectDir, draftPath, and content are required')
     }
     const draft = ContentStudio.saveWechatDraftAction({ projectDir: activeDir, scaleDir: ctx.scaleDir, draftPath, content: args.content })
-    return { ok: true, action, draft, state: collectScaleAppState(ctx) }
+
+    // Closed-loop writeback: sync draft metadata, De-AI gate score & stage back to EditorialStore
+    let editorialItem: unknown = undefined
+    const items = listEditorialItems(activeDir, ctx.scaleDir)
+    const explicitId = optionalTrimmedString(args.editorialId)
+    const normalizedPath = draftPath.replace(/\\/g, '/').split('/').pop() ?? draftPath
+    const matched = explicitId
+      ? items.find(i => i.id === explicitId)
+      : items.find(i => i.draftPath && (i.draftPath === draftPath || i.draftPath.replace(/\\/g, '/').split('/').pop() === normalizedPath))
+    if (matched) {
+      const nextTitle = optionalTrimmedString(args.title) ?? matched.title
+      const nextDigest = typeof args.digest === 'string' ? args.digest : matched.digest
+      const nextPlatform = (optionalTrimmedString(args.platform) as EditorialPlatformId | undefined) ?? matched.platform
+      const nextCover = typeof args.coverRef === 'string' ? args.coverRef.trim() || undefined : matched.coverRef
+      const coverReadable = nextCover ? isCoverRefReadable(nextCover, activeDir) : false
+      const gate = runPublishingGate({
+        title: nextTitle,
+        digest: nextDigest,
+        body: args.content,
+        platform: nextPlatform,
+        hasCover: coverReadable,
+      })
+      const nextStage = matched.stage === 'idea'
+        ? (gate.pass ? 'ready' : 'drafting')
+        : (matched.stage === 'drafting' || matched.stage === 'review') && gate.pass
+          ? 'ready'
+          : matched.stage
+      editorialItem = updateEditorialItem({
+        projectDir: activeDir,
+        scaleDir: ctx.scaleDir,
+        id: matched.id,
+        patch: {
+          title: nextTitle,
+          digest: nextDigest,
+          platform: nextPlatform,
+          draftPath: normalizedPath,
+          ...(nextCover !== undefined ? { coverRef: nextCover } : {}),
+          gateScore: gate.score,
+          gatePass: gate.pass,
+          stage: nextStage,
+        },
+      })
+    }
+
+    const editorial = collectEditorialSnapshot(activeDir, ctx.scaleDir)
+    return { ok: true, action, draft, editorialItem, editorial, state: collectScaleAppState({ ...ctx, slim: true }) }
   }
   if (action === 'read_wechat_draft') {
     const draftPath = optionalTrimmedString(args.draftPath) ?? optionalTrimmedString(args.docPath)
@@ -1740,7 +1794,21 @@ async function handleContentStudioConfigAndPublishAction(
       confirmPush: args.confirmPush === true,
       homeDir: ctx.homeDir,
     })
-    return { ok: wechatPush.ok, action, wechatPush, wechatPreview: wechatPush.preview }
+    let editorial = undefined
+    const editorialId = optionalTrimmedString(args.editorialId)
+    if (editorialId && wechatPush.ok && !wechatPush.dryRun) {
+      try {
+        transitionEditorialItem({
+          projectDir: activeDir,
+          scaleDir: ctx.scaleDir,
+          id: editorialId,
+          stage: 'pushed',
+          mediaId: wechatPush.mediaId,
+        })
+        editorial = collectEditorialSnapshot(activeDir, ctx.scaleDir)
+      } catch { /* ignore if editorial item was deleted */ }
+    }
+    return { ok: wechatPush.ok, action, wechatPush, wechatPreview: wechatPush.preview, ...(editorial ? { editorial } : {}) }
   }
   if (action === 'plan_director_storyboard') {
     const idea = optionalTrimmedString(args.idea) ?? optionalTrimmedString(args.prompt) ?? ''

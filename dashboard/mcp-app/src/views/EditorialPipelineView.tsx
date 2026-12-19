@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'preact/hooks'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Drawer } from '../components/Drawer'
 import { Icon } from '../components/Icon'
 import { PaginationBar } from '../components/PaginationBar'
@@ -101,6 +102,7 @@ export function EditorialPipelineView({
   const [ancRole, setAncRole] = useState<'character' | 'product' | 'style'>('character')
   const [ancImageRef, setAncImageRef] = useState('')
   const [ancNotes, setAncNotes] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState<{ kind: 'item' | 'anchor'; id: string; title: string } | null>(null)
 
   const handleSaveAnchor = async () => {
     if (!ancName.trim() || !ancImageRef.trim()) return
@@ -354,7 +356,7 @@ export function EditorialPipelineView({
                       <div class="row-actions" style={{ justifyContent: 'flex-end' }}>
                         <button type="button" class="btn btn-soft btn-sm" onClick={() => onOpenInDesk(item)}>写稿</button>
                         <button type="button" class="btn btn-ghost btn-sm" onClick={() => openMetricsDrawer(item)}>复盘</button>
-                        <button type="button" class="btn btn-danger btn-sm" onClick={() => void onRunAction('editorial_delete', { id: item.id }, '已删除稿件')}>删</button>
+                        <button type="button" class="btn btn-danger btn-sm" data-testid={`editorial-delete-${item.id}`} onClick={() => setConfirmDelete({ kind: 'item', id: item.id, title: item.title })}>删</button>
                       </div>
                     </td>
                   </tr>
@@ -372,13 +374,14 @@ export function EditorialPipelineView({
                     <span class={`pill pill-${stageTone(item.stage)}`}>{EDITORIAL_STAGE_LABELS[item.stage]}</span>
                     <span>{item.title}</span>
                     {item.gateScore !== undefined ? <span class={`pill ${item.gatePass ? 'pill-ok' : 'pill-warn'} num`}>{`${item.gateScore}分`}</span> : null}
+                    {item.coverMissing ? <span class="pill pill-error">封面丢失</span> : null}
                   </div>
                   <div class="row-sub">{item.notes || item.digest || `更新于 ${item.updatedAt.slice(0, 16).replace('T', ' ')}`}</div>
                 </div>
                 <div class="row-actions">
                   <button type="button" class="btn btn-soft btn-sm" onClick={() => onOpenInDesk(item)}>进入稿件台</button>
                   <button type="button" class="btn btn-ghost btn-sm" onClick={() => openMetricsDrawer(item)}>数据复盘</button>
-                  <button type="button" class="btn btn-danger btn-sm" onClick={() => void onRunAction('editorial_delete', { id: item.id }, '已删除稿件')}>删除</button>
+                  <button type="button" class="btn btn-danger btn-sm" data-testid={`editorial-delete-${item.id}`} onClick={() => setConfirmDelete({ kind: 'item', id: item.id, title: item.title })}>删除</button>
                 </div>
               </div>
             ))}
@@ -514,12 +517,35 @@ export function EditorialPipelineView({
                 <button type="button" class="btn btn-soft btn-sm" disabled={busy} onClick={() => void onRunAction('anchor_toggle', { id: a.id, pinned: !a.pinned })}>
                   {a.pinned ? '取消钉选' : '钉选'}
                 </button>
-                <button type="button" class="btn btn-danger btn-sm" disabled={busy} onClick={() => void onRunAction('anchor_delete', { id: a.id }, '已删除身份锚点')}>删除</button>
+                <button type="button" class="btn btn-danger btn-sm" disabled={busy} onClick={() => setConfirmDelete({ kind: 'anchor', id: a.id, title: a.name })}>删除</button>
               </div>
             </div>
           ))}
         </div>
       </Drawer>
+
+      <ConfirmDialog
+        open={Boolean(confirmDelete)}
+        title={confirmDelete?.kind === 'anchor' ? '删除身份锚点' : '删除内容选题'}
+        message={confirmDelete?.kind === 'anchor'
+          ? `确认删除身份锚点「${confirmDelete.title}」？删除后将不再注入后续生图与视频生成。`
+          : `确认从流水线移除「${confirmDelete?.title ?? ''}」？（本地 .md 草稿文件仍保留在磁盘）`}
+        confirmLabel="确认删除"
+        danger
+        busy={busy}
+        testId="editorial-confirm-delete"
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={() => {
+          if (!confirmDelete) return
+          const target = confirmDelete
+          setConfirmDelete(null)
+          if (target.kind === 'anchor') {
+            void onRunAction('anchor_delete', { id: target.id }, '已删除身份锚点')
+          } else {
+            void onRunAction('editorial_delete', { id: target.id }, '已从流水线移除选题')
+          }
+        }}
+      />
     </div>
   )
 }

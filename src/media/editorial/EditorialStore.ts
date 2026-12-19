@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import {
   EDITORIAL_STAGE_ORDER,
+  type EditorialAdaptationEntry,
   type EditorialItem,
   type EditorialKpis,
   type EditorialMetrics,
@@ -95,6 +96,15 @@ export function saveEditorialItems(projectDir: string, items: EditorialItem[], s
   writeJsonAtomic(boardPath(projectDir, scaleDir), items)
 }
 
+function slugifyDraftName(title: string, idSuffix: string): string {
+  const cleaned = title
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}-]+/gu, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32)
+  return `${cleaned || 'post'}-${idSuffix}.md`
+}
+
 export function createEditorialItem(options: {
   projectDir: string
   scaleDir?: string
@@ -108,13 +118,27 @@ export function createEditorialItem(options: {
   const title = options.title.trim()
   if (!title) throw new Error('选题标题不能为空')
   const now = new Date().toISOString()
+  const shortId = randomUUID().slice(0, 8)
+  const draftPath = options.draftPath?.trim() || slugifyDraftName(title, shortId)
+
+  // Materialize a real Markdown draft file on disk so opening in Desk works immediately
+  const wechatDir = join(scaleRoot(options.projectDir, options.scaleDir), 'content', 'wechat')
+  const safeName = draftPath.replace(/\\/g, '/').split('/').pop() || slugifyDraftName(title, shortId)
+  const diskDraftPath = join(wechatDir, safeName.endsWith('.md') ? safeName : `${safeName}.md`)
+  if (!existsSync(diskDraftPath)) {
+    mkdirSync(wechatDir, { recursive: true })
+    const notesBlock = options.notes?.trim() ? `\n> 选题角度：${options.notes.trim()}\n` : ''
+    const starter = `# ${title}\n${notesBlock}\n在这里开始写正文……\n`
+    writeFileSync(diskDraftPath, starter, 'utf-8')
+  }
+
   const item: EditorialItem = {
-    id: `ed_${randomUUID().slice(0, 8)}`,
+    id: `ed_${shortId}`,
     title,
     digest: options.digest?.trim() ?? '',
     platform: options.platform ?? 'wechat',
     stage: 'idea',
-    draftPath: options.draftPath?.trim() || undefined,
+    draftPath: safeName.endsWith('.md') ? safeName : `${safeName}.md`,
     tags: (options.tags ?? []).map(t => t.trim()).filter(Boolean),
     notes: options.notes?.trim() || undefined,
     createdAt: now,
@@ -129,7 +153,7 @@ export function updateEditorialItem(options: {
   projectDir: string
   scaleDir?: string
   id: string
-  patch: Partial<Pick<EditorialItem, 'title' | 'digest' | 'platform' | 'draftPath' | 'coverRef' | 'tags' | 'notes' | 'gateScore' | 'gatePass' | 'mediaId' | 'publishUrl'>>
+  patch: Partial<Pick<EditorialItem, 'title' | 'digest' | 'platform' | 'stage' | 'draftPath' | 'coverRef' | 'tags' | 'notes' | 'gateScore' | 'gatePass' | 'mediaId' | 'publishUrl' | 'adaptations'>>
 }): EditorialItem {
   const items = listEditorialItems(options.projectDir, options.scaleDir)
   const idx = items.findIndex(i => i.id === options.id)
@@ -139,11 +163,27 @@ export function updateEditorialItem(options: {
     ...current,
     ...options.patch,
     title: options.patch.title !== undefined ? options.patch.title.trim() || current.title : current.title,
+    ...(options.patch.adaptations ? { adaptations: { ...(current.adaptations ?? {}), ...options.patch.adaptations } } : {}),
     updatedAt: new Date().toISOString(),
   }
   items[idx] = next
   saveEditorialItems(options.projectDir, items, options.scaleDir)
   return next
+}
+
+export function saveEditorialAdaptation(options: {
+  projectDir: string
+  scaleDir?: string
+  id: string
+  targetPlatform: EditorialPlatformId
+  entry: EditorialAdaptationEntry
+}): EditorialItem {
+  return updateEditorialItem({
+    projectDir: options.projectDir,
+    scaleDir: options.scaleDir,
+    id: options.id,
+    patch: { adaptations: { [options.targetPlatform]: options.entry } },
+  })
 }
 
 /**

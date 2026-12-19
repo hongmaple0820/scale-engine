@@ -256,74 +256,87 @@ function resolveSubTabItems(
   onSettingsSub: (tab: SettingsSubTab) => void,
 ): { active: string; items: Array<readonly [string, string]>; onSelect: (id: string) => void } | null {
   const pendingEvo = state.evolution.candidates.filter(c => c.status === 'pending-review').length
-  const installedCount = state.agents.filter(a => a.installed).length
   const promptTotal = state.knowledge.promptLibrary?.counts.total ?? state.knowledge.prompts.templates.length
+
+  // Only show concise contextual sub-tabs (2-5 items) for multi-mode clusters;
+  // top-level dedicated workspaces (home / skills / documents / pipeline / wechat / canvas / sync) need ZERO top subnav!
   if (domain === 'explorer') {
-    return {
-      active: explorerSub,
-      items: [
-        ['documents', `文件与资产 (${state.knowledge.documents.length})`],
-        ['memory', `多源记忆 (${state.knowledge.memoryHub?.availableCount ?? state.knowledge.memory.totalNodes})`],
-        ['prompts', `提示词库 · Prompt 工坊 (${promptTotal})`],
-        ['skills', `技能中心 (${state.skillHub?.uniqueSlugs ?? 0})`],
-        ['agentos', `AgentOS (${state.workflow.taskCounts.total})`],
-        ['workflow', `产物状态机 (${state.workflow.artifacts.length})`],
-        ['topology', '多会话拓扑'],
-        ['shield', `Shield (${state.commandCenter.totalObservations})`],
-      ],
-      onSelect: id => onExplorerSub(id as ExplorerSubTab),
+    if (explorerSub === 'memory' || explorerSub === 'prompts') {
+      return {
+        active: explorerSub,
+        items: [
+          ['memory', `多源记忆 (${state.knowledge.memoryHub?.availableCount ?? state.knowledge.memory.totalNodes})`],
+          ['prompts', `提示词工坊 (${promptTotal})`],
+        ],
+        onSelect: id => onExplorerSub(id as ExplorerSubTab),
+      }
     }
+    if (explorerSub === 'agentos' || explorerSub === 'workflow' || explorerSub === 'topology' || explorerSub === 'shield') {
+      return {
+        active: explorerSub,
+        items: [
+          ['agentos', `AgentOS (${state.workflow.taskCounts.total})`],
+          ['workflow', `产物状态机 (${state.workflow.artifacts.length})`],
+          ['topology', '多会话拓扑'],
+          ['shield', `Shield (${state.commandCenter.totalObservations})`],
+        ],
+        onSelect: id => onExplorerSub(id as ExplorerSubTab),
+      }
+    }
+    return null
   }
   if (domain === 'content') {
-    if (!state.contentStudio) {
-      return { active: 'media', items: [['media', `Media 工坊 (${state.knowledge.media.jobsCount})`]], onSelect: () => {} }
+    if (!state.contentStudio) return null
+    if (contentSub === 'image' || contentSub === 'video' || contentSub === 'comfyui' || contentSub === 'pose' || contentSub === 'audio') {
+      return {
+        active: contentSub,
+        items: [
+          ['image', 'AI 生图'],
+          ['video', '视频与分镜'],
+          ['comfyui', 'ComfyUI'],
+          ['pose', '3D 姿势库'],
+          ['audio', '音乐与配音'],
+        ],
+        onSelect: id => onContentSub(id as ContentSubTab),
+      }
     }
-    return {
-      active: contentSub,
-      items: [
-        ['pipeline', `自媒体流水线${state.contentStudio.editorial?.kpis.total ? ` (${state.contentStudio.editorial.kpis.total})` : ''}`],
-        ['canvas', '无限画布'],
-        ['pose', '姿势图库'],
-        ['image', 'AI 生图'],
-        ['comfyui', 'ComfyUI'],
-        ['video', '视频与分镜'],
-        ['wechat', `公众号 (${state.contentStudio.wechat.drafts.length})`],
-        ['audio', '音乐与配音'],
-      ],
-      onSelect: id => onContentSub(id as ContentSubTab),
-    }
+    return null
   }
   if (domain === 'settings') {
-    const enabledImCount = Math.max(
-      state.imHub?.channels.filter(c => c.enabled).length ?? 0,
-      state.integrations.feishuRoutes.length,
-    )
-    const ld = state.learningDistillation?.config
-    const hasLlmOn = ld ? (
-      ld.tokenControls.allowLlmSynthesis
-      || ld.tokenControls.allowLlmSkillMergeSplit
-      || ld.tokenControls.allowLlmPromptOptimization
-      || ld.tokenControls.allowSessionContextInjection
-      || ld.tokenControls.allowBackgroundReflexion
-    ) : false
-    const hasDistillOn = ld ? (ld.skillDistillation.enabled || ld.promptDistillation.enabled) : false
-    const learningLabel = hasLlmOn ? '学习沉淀 · LLM' : hasDistillOn ? '学习沉淀 · 0T ✓' : '学习沉淀 · 0T'
-    return {
-      active: settingsSub,
-      items: [
-        ['providers', `模型供应商 (${state.contentStudio?.settings?.channels.length ?? 0})`],
-        ['comfyui', 'ComfyUI'],
-        ['wechat', '公众号与预算'],
-        ['sync', `云同步${state.cloudSync?.pendingConflicts.length ? ` (${state.cloudSync.pendingConflicts.length}冲突)` : state.cloudSync?.config.enabled ? ' ✓' : ''}`],
-        ['learning', learningLabel],
-        ['im', `IM 通道 (${enabledImCount})`],
-        ['sessions', `Agent 控制队列 (${state.integrations.sessions.length})`],
-        ['governance', `规范与进化${pendingEvo > 0 ? ` (${pendingEvo})` : ''}`],
-        ['agents', `多平台插件 (${installedCount}/${state.agents.length})`],
-        ['workspace', '项目与发布'],
-      ],
-      onSelect: id => onSettingsSub(id as SettingsSubTab),
+    if (settingsSub === 'providers' || settingsSub === 'comfyui' || settingsSub === 'wechat' || settingsSub === 'im' || settingsSub === 'sessions') {
+      return {
+        active: settingsSub,
+        items: [
+          ['providers', `模型通道 (${state.contentStudio?.settings?.channels.length ?? 0})`],
+          ['wechat', '公众号与预算'],
+          ['comfyui', 'ComfyUI'],
+          ['im', 'IM 通道'],
+          ['sessions', `控制队列 (${state.integrations.sessions.length})`],
+        ],
+        onSelect: id => onSettingsSub(id as SettingsSubTab),
+      }
     }
+    if (settingsSub === 'governance' || settingsSub === 'learning') {
+      return {
+        active: settingsSub,
+        items: [
+          ['governance', `规范与进化${pendingEvo > 0 ? ` (${pendingEvo})` : ''}`],
+          ['learning', '学习沉淀与 Token 护栏'],
+        ],
+        onSelect: id => onSettingsSub(id as SettingsSubTab),
+      }
+    }
+    if (settingsSub === 'agents' || settingsSub === 'workspace') {
+      return {
+        active: settingsSub,
+        items: [
+          ['agents', `多宿主插件 (${state.agents.filter(a => a.installed).length}/${state.agents.length})`],
+          ['workspace', '项目与发版'],
+        ],
+        onSelect: id => onSettingsSub(id as SettingsSubTab),
+      }
+    }
+    return null
   }
   return null
 }
@@ -434,47 +447,212 @@ function DomainBody({
   )
 }
 
+interface SidebarNavItem {
+  id: string
+  label: string
+  icon: IconName
+  domain: PrimaryDomainId
+  subTab?: string
+  testId?: string
+  badge?: string
+  badgeTone?: 'neutral' | 'warn' | 'ok'
+  match: (r: RouteState) => boolean
+}
+
 function StudioSidebar({
-  domain,
+  route,
   collapsed,
   state,
   onToggleCollapse,
-  onSelectDomain,
+  onNavigate,
 }: {
-  domain: PrimaryDomainId
+  route: RouteState
   collapsed: boolean
   state: StudioAppState
   onToggleCollapse: () => void
-  onSelectDomain: (d: PrimaryDomainId) => void
+  onNavigate: (domain: WorkspaceDomainId, subTab?: string) => void
 }) {
   const pendingEvo = state.evolution.candidates.filter(c => c.status === 'pending-review').length
-  const docCount = state.knowledge.documents.length
-  const activeTaskCount = state.workflow.taskCounts.total
+  const editorialTotal = state.contentStudio?.editorial?.kpis.total ?? 0
+  const draftCount = state.contentStudio?.wechat.drafts.length ?? 0
+  const skillSlugs = state.skillHub?.uniqueSlugs ?? 0
+  const syncConflicts = state.cloudSync?.pendingConflicts.length ?? 0
+
+  const groups: ReadonlyArray<{ label: string; items: SidebarNavItem[] }> = [
+    {
+      label: '总览',
+      items: [
+        {
+          id: 'home',
+          label: '工作台',
+          icon: 'home',
+          domain: 'home',
+          testId: 'nav-domain-home',
+          badge: String(state.health.score),
+          badgeTone: state.health.score >= 85 ? 'ok' : 'warn',
+          match: r => r.domain === 'home',
+        },
+      ],
+    },
+    {
+      label: '内容创作',
+      items: [
+        {
+          id: 'pipeline',
+          label: '内容产线',
+          icon: 'kanban',
+          domain: 'content',
+          subTab: 'pipeline',
+          testId: 'nav-domain-content',
+          badge: editorialTotal > 0 ? String(editorialTotal) : undefined,
+          match: r => r.domain === 'content' && r.contentSub === 'pipeline',
+        },
+        {
+          id: 'wechat',
+          label: '稿件与排版',
+          icon: 'edit',
+          domain: 'content',
+          subTab: 'wechat',
+          badge: draftCount > 0 ? String(draftCount) : undefined,
+          match: r => r.domain === 'content' && r.contentSub === 'wechat',
+        },
+        {
+          id: 'media-hub',
+          label: '视觉与音视频',
+          icon: 'palette',
+          domain: 'content',
+          subTab: 'image',
+          match: r => r.domain === 'content' && ['image', 'video', 'comfyui', 'pose', 'audio'].includes(r.contentSub),
+        },
+        {
+          id: 'canvas',
+          label: '无限画布',
+          icon: 'layout',
+          domain: 'content',
+          subTab: 'canvas',
+          match: r => r.domain === 'content' && r.contentSub === 'canvas',
+        },
+      ],
+    },
+    {
+      label: '能力与资产',
+      items: [
+        {
+          id: 'skills',
+          label: '技能中心',
+          icon: 'sparkles',
+          domain: 'explorer',
+          subTab: 'skills',
+          badge: skillSlugs > 0 ? String(skillSlugs) : undefined,
+          match: r => r.domain === 'explorer' && r.explorerSub === 'skills',
+        },
+        {
+          id: 'memory-prompts',
+          label: '记忆与提示词',
+          icon: 'book',
+          domain: 'explorer',
+          subTab: 'memory',
+          match: r => r.domain === 'explorer' && (r.explorerSub === 'memory' || r.explorerSub === 'prompts'),
+        },
+        {
+          id: 'documents',
+          label: '项目文档',
+          icon: 'layers',
+          domain: 'explorer',
+          subTab: 'documents',
+          testId: 'nav-domain-explorer',
+          badge: state.knowledge.documents.length > 0 ? String(state.knowledge.documents.length) : undefined,
+          match: r => r.domain === 'explorer' && r.explorerSub === 'documents',
+        },
+        {
+          id: 'runtime',
+          label: '工程运行',
+          icon: 'activity',
+          domain: 'explorer',
+          subTab: 'agentos',
+          match: r => r.domain === 'explorer' && ['agentos', 'workflow', 'topology', 'shield'].includes(r.explorerSub),
+        },
+      ],
+    },
+    {
+      label: '系统配置',
+      items: [
+        {
+          id: 'sync',
+          label: '多端云同步',
+          icon: 'cloud',
+          domain: 'settings',
+          subTab: 'sync',
+          badge: syncConflicts > 0 ? `${syncConflicts}!` : state.cloudSync?.config.enabled ? '✓' : undefined,
+          badgeTone: syncConflicts > 0 ? 'warn' : state.cloudSync?.config.enabled ? 'ok' : 'neutral',
+          match: r => r.domain === 'settings' && r.settingsSub === 'sync',
+        },
+        {
+          id: 'providers',
+          label: '模型与通道',
+          icon: 'sliders',
+          domain: 'settings',
+          subTab: 'providers',
+          testId: 'nav-domain-settings',
+          match: r => r.domain === 'settings' && ['providers', 'wechat', 'comfyui', 'im', 'sessions'].includes(r.settingsSub),
+        },
+        {
+          id: 'governance',
+          label: '规范与学习',
+          icon: 'shield',
+          domain: 'settings',
+          subTab: 'governance',
+          badge: pendingEvo > 0 ? String(pendingEvo) : undefined,
+          badgeTone: pendingEvo > 0 ? 'warn' : 'neutral',
+          match: r => r.domain === 'settings' && (r.settingsSub === 'governance' || r.settingsSub === 'learning'),
+        },
+        {
+          id: 'agents',
+          label: '宿主与工作区',
+          icon: 'terminal',
+          domain: 'settings',
+          subTab: 'agents',
+          match: r => r.domain === 'settings' && (r.settingsSub === 'agents' || r.settingsSub === 'workspace'),
+        },
+      ],
+    },
+  ]
 
   return (
-    <aside class="sidebar" data-collapsed={collapsed ? 'true' : 'false'}>
+    <aside class="sidebar sidebar-grouped" data-collapsed={collapsed ? 'true' : 'false'}>
       <div class="sidebar-head">
-        {!collapsed ? <span>工作台导航</span> : null}
-        <button type="button" class="btn btn-ghost btn-sm" onClick={onToggleCollapse} title="折叠侧边栏">
+        {!collapsed ? <span>SCALE 工作台</span> : null}
+        <button type="button" class="btn btn-ghost btn-sm" onClick={onToggleCollapse} title={collapsed ? '展开导航' : '折叠导航'}>
           <Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={13} />
         </button>
       </div>
-      {DOMAIN_NAV.map((item) => {
-        const badge = item.id === 'home' ? String(state.health.score)
-          : item.id === 'explorer' ? (activeTaskCount > 0 ? String(activeTaskCount) : String(docCount))
-            : item.id === 'settings' && pendingEvo > 0 ? String(pendingEvo) : undefined
-        return (
-          <button key={item.id} type="button" class="nav-btn" data-testid={`nav-domain-${item.id}`} data-active={domain === item.id ? 'true' : 'false'} onClick={() => onSelectDomain(item.id)} title={`${item.label} (${item.shortcut})`}>
-            <span class="nav-left">
-              <span class="nav-icon"><Icon name={item.icon} size={16} /></span>
-              <span class={collapsed ? 'nav-rail-caption' : ''}>{item.label}</span>
-            </span>
-            {!collapsed && badge ? (
-              <span class={`pill num ${item.id === 'settings' && pendingEvo > 0 ? 'pill-warn' : 'pill-neutral'}`}>{badge}</span>
-            ) : null}
-          </button>
-        )
-      })}
+      {groups.map((grp, gi) => (
+        <div key={grp.label} class="nav-group" style={gi > 0 && !collapsed ? { marginTop: '8px' } : undefined}>
+          {!collapsed ? <div class="nav-group-label">{grp.label}</div> : null}
+          {grp.items.map(item => {
+            const active = item.match(route)
+            return (
+              <button
+                key={item.id}
+                type="button"
+                class="nav-btn"
+                data-testid={item.testId ?? `nav-item-${item.id}`}
+                data-active={active ? 'true' : 'false'}
+                title={item.label}
+                onClick={() => onNavigate(item.domain, item.subTab)}
+              >
+                <span class="nav-left">
+                  <span class="nav-icon"><Icon name={item.icon} size={15} /></span>
+                  {!collapsed ? <span>{item.label}</span> : null}
+                </span>
+                {!collapsed && item.badge ? (
+                  <span class={`nav-badge num tone-${item.badgeTone ?? 'neutral'}`}>{item.badge}</span>
+                ) : null}
+              </button>
+            )
+          })}
+        </div>
+      ))}
     </aside>
   )
 }
@@ -559,7 +737,7 @@ function useStudioAppState() {
   const [govMode, setGovMode] = useState<'standards' | 'evolution'>(initialHash.govMode ?? 'standards')
   const [pendingAsset, setPendingAsset] = useState<CrossModuleAssetPayload | null>(null)
   const [theme, setTheme] = useState<ThemeMode>(() => readStoredTheme())
-  const [collapsed, setCollapsed] = useState(true)
+  const [collapsed, setCollapsed] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 1024 : false))
   const [cmdOpen, setCmdOpen] = useState(false)
   const [busyCount, setBusyCount] = useState(0)
   const busy = busyCount > 0
@@ -723,6 +901,9 @@ function App() {
         summary: '正在执行中…',
         startedAt: Date.now(),
       }, ...prev.slice(0, 19)])
+      if (action === 'skill_market_install' || action === 'skill_market_batch_update' || action === 'cloud_sync_run') {
+        setDockOpen(true)
+      }
     }
     let stagePoller: number | null = null
     if (actId && action === 'skill_market_install' && slugHint) {
@@ -818,7 +999,13 @@ function App() {
     <div class="studio">
       <StudioTopbar state={s.state} busy={s.busy} theme={s.theme} onThemeChange={handleThemeChange} onOpenCmd={() => s.setCmdOpen(true)} onNavigate={navigate} onOpenGuide={() => s.setGuideOpen(true)} onRefresh={() => void s.transport.refreshState()} onRunAction={runAction} />
       <div class="body">
-        <StudioSidebar domain={s.domain} collapsed={s.collapsed} state={s.state} onToggleCollapse={() => s.setCollapsed(c => !c)} onSelectDomain={d => applyRoute({ domain: d })} />
+        <StudioSidebar
+          route={routeRef.current}
+          collapsed={s.collapsed}
+          state={s.state}
+          onToggleCollapse={() => s.setCollapsed(c => !c)}
+          onNavigate={navigate}
+        />
         <div class="main-col">
           <DomainSubNav domain={s.domain} state={s.state} explorerSub={s.explorerSub} contentSub={s.contentSub} settingsSub={s.settingsSub} onExplorerSub={t => applyRoute({ explorerSub: t })} onContentSub={t => applyRoute({ contentSub: t })} onSettingsSub={t => applyRoute({ settingsSub: t })} />
           <main class="content" ref={contentRef}>

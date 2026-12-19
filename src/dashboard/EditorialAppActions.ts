@@ -6,6 +6,7 @@ import {
   deleteEditorialItem,
   deleteIdentityAnchor,
   isCoverRefReadable,
+  saveEditorialAdaptation,
   saveIdentityAnchor,
   toggleIdentityAnchor,
   transitionEditorialItem,
@@ -122,13 +123,29 @@ export function handleEditorialAppAction(
       return { ok: true, action, gateReport: report, coverReadable, editorial: collectEditorialSnapshot(activeDir, scaleDir) }
     }
     if (action === 'editorial_adapt_platform') {
+      const targetPlatform = (asStr(args.targetPlatform) as EditorialPlatformId) ?? 'xiaohongshu'
       const adapted = buildPlatformAdaptation({
         title: typeof args.title === 'string' ? args.title : '',
         markdown: typeof args.markdown === 'string' ? args.markdown : '',
-        targetPlatform: (asStr(args.targetPlatform) as EditorialPlatformId) ?? 'xiaohongshu',
+        targetPlatform,
         tags: Array.isArray(args.tags) ? args.tags.map(String) : undefined,
       })
-      return { ok: true, action, adapted }
+      const id = asStr(args.id)
+      if (id && args.persist !== false) {
+        saveEditorialAdaptation({
+          projectDir: activeDir,
+          scaleDir,
+          id,
+          targetPlatform,
+          entry: {
+            text: adapted.adaptedText,
+            score: adapted.lint.score,
+            pass: adapted.lint.score >= 70,
+            updatedAt: new Date().toISOString(),
+          },
+        })
+      }
+      return { ok: true, action, adapted, editorial: collectEditorialSnapshot(activeDir, scaleDir) }
     }
     if (action === 'editorial_update_metrics') {
       const id = asStr(args.id)

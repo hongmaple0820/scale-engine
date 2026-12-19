@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { CanvasNodeCard } from '../components/CanvasNodeCard'
 import { Icon } from '../components/Icon'
 import { EmptyState } from '../components/StateNotice'
-import type { AppActionResponse, CanvasDocument, CanvasNode, CanvasNodeKind, CrossModuleAssetPayload } from '../types'
+import type { AppActionResponse, CanvasDocument, CanvasNode, CanvasNodeKind, CrossModuleAssetPayload, IdentityAnchorItem } from '../types'
 import {
   auditCanvasHealth,
   autoLayoutCanvasDag,
@@ -14,6 +14,9 @@ import {
 interface CanvasWorkspaceViewProps {
   busy: boolean
   pendingAsset?: CrossModuleAssetPayload | null
+  pinnedAnchors?: IdentityAnchorItem[]
+  hasConfiguredProvider?: boolean
+  onOpenSettings?: () => void
   onConsumeAsset?: () => void
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
   onToast: (text: string, tone?: 'ok' | 'error') => void
@@ -212,6 +215,7 @@ function CanvasActionToolbar({
   layerCount,
   historyCount,
   issueCount,
+  pinnedAnchorCount,
   zoom,
   busy,
   runningFlow,
@@ -229,6 +233,7 @@ function CanvasActionToolbar({
   layerCount: number
   historyCount: number
   issueCount: number
+  pinnedAnchorCount: number
   zoom: number
   busy: boolean
   runningFlow: boolean
@@ -244,34 +249,49 @@ function CanvasActionToolbar({
 }) {
   return (
     <div class="canvas-toolbar">
-      <div class="row-actions" style={{ flexWrap: 'wrap' }}>
-        {NODE_PALETTE.map(item => (
-          <button key={item.kind} type="button" class="btn btn-soft btn-sm" onClick={() => onAddNode(item.kind, item.title)}>
-            {item.label}
-          </button>
-        ))}
+      <div class="row-actions" style={{ flexWrap: 'wrap', gap: '6px' }}>
+        <select
+          class="select"
+          style={{ width: '132px' }}
+          aria-label="添加画布节点"
+          value=""
+          onChange={e => {
+            const val = (e.target as HTMLSelectElement).value as CanvasNodeKind
+            const found = NODE_PALETTE.find(n => n.kind === val)
+            if (found) onAddNode(found.kind, found.title)
+            ;(e.target as HTMLSelectElement).value = ''
+          }}
+        >
+          <option value="">+ 添加节点…</option>
+          {NODE_PALETTE.map(item => <option key={item.kind} value={item.kind}>{item.label}</option>)}
+        </select>
         {STORYBOARD_PRESETS.map(p => (
-          <button key={p.id} type="button" class="btn btn-ghost btn-sm" data-testid={`canvas-preset-${p.id}`} onClick={() => onApplyPreset(p.id)}>
-            <Icon name="sparkles" size={12} /><span>{p.label}</span>
+          <button key={p.id} type="button" class="btn btn-soft btn-sm" data-testid={`canvas-preset-${p.id}`} onClick={() => onApplyPreset(p.id)}>
+            <Icon name="sparkles" size={12} /><span>{p.label.replace(/^套用：/, '')}</span>
           </button>
         ))}
+        {pinnedAnchorCount > 0 ? (
+          <span class="pill pill-accent num" title="运行生图/视频节点时将自动注入已钉选身份锚点">
+            {`锚点 ×${pinnedAnchorCount}`}
+          </span>
+        ) : null}
       </div>
-      <div class="row-actions" style={{ flexWrap: 'wrap' }}>
-        <span class="pill pill-neutral num">{`${doc.nodes.length} 节点 · ${doc.edges.length} 连线 · ${layerCount} 拓扑层`}</span>
+      <div class="row-actions" style={{ flexWrap: 'wrap', gap: '5px' }}>
+        <span class="row-sub num">{`${doc.nodes.length}节点 · ${layerCount}层`}</span>
         <button type="button" class={`btn btn-sm ${issueCount > 0 ? 'btn-soft' : 'btn-ghost'}`} data-testid="canvas-health-btn" onClick={onHealthCheck}>
           <Icon name="shield" size={12} /><span>{`体检${issueCount > 0 ? ` (${issueCount})` : ''}`}</span>
         </button>
         <button type="button" class="btn btn-ghost btn-sm" data-testid="canvas-autolayout-btn" onClick={onAutoLayout}>
-          <Icon name="layout" size={12} /><span>一键整理</span>
+          <Icon name="layout" size={12} /><span>整理</span>
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" onClick={onFitView}>适应视口</button>
+        <button type="button" class="btn btn-ghost btn-sm" onClick={onFitView}>适应</button>
         <button type="button" class="btn btn-ghost btn-sm" disabled={historyCount === 0} onClick={onUndo}>撤销</button>
         <button type="button" class="btn btn-ghost btn-sm" onClick={() => onZoom(-0.1)}>-</button>
         <span class="mono">{`${Math.round(zoom * 100)}%`}</span>
         <button type="button" class="btn btn-ghost btn-sm" onClick={() => onZoom(0.1)}>+</button>
-        <button type="button" class="btn btn-soft btn-sm" data-testid="canvas-save-btn" disabled={busy} onClick={onSave}>保存画布</button>
+        <button type="button" class="btn btn-soft btn-sm" data-testid="canvas-save-btn" disabled={busy} onClick={onSave}>保存</button>
         <button type="button" class="btn btn-primary btn-sm" data-testid="canvas-run-workflow-btn" disabled={busy || runningFlow} onClick={onRun}>
-          <Icon name="play" size={12} /><span>{runningFlow ? '执行中…' : '拓扑运行工作流'}</span>
+          <Icon name="play" size={12} /><span>{runningFlow ? '执行中…' : '运行'}</span>
         </button>
       </div>
     </div>
@@ -408,6 +428,9 @@ function CanvasStageSurface({
 /** 画布控制状态 Hook：封装多画布加载、新建/重命名/删除、节点连线与工作流执行。 */
 function useCanvasController(
   pendingAsset: CrossModuleAssetPayload | null | undefined,
+  pinnedAnchors: readonly IdentityAnchorItem[],
+  hasConfiguredProvider: boolean,
+  onOpenSettings: (() => void) | undefined,
   onConsumeAsset: (() => void) | undefined,
   onRunAction: CanvasWorkspaceViewProps['onRunAction'],
   onToast: CanvasWorkspaceViewProps['onToast'],
@@ -495,9 +518,15 @@ function useCanvasController(
 
   const handleRunWorkflow = async () => {
     if (!doc || runningFlow) return
+    const needsAi = doc.nodes.some(n => n.kind === 'generate-image' || n.kind === 'generate-video' || n.kind === 'storyboard')
+    if (needsAi && !hasConfiguredProvider) {
+      onToast('当前尚未配置生图/生视频模型密钥，请先在「模型与通道」完成配置', 'error')
+      onOpenSettings?.()
+      return
+    }
     setRunningFlow(true)
     try {
-      const logs = await runCanvasWorkflow(doc, (a, p) => onRunAction(a, p), patchNode)
+      const logs = await runCanvasWorkflow(doc, (a, p) => onRunAction(a, p), patchNode, pinnedAnchors)
       const errors = logs.filter(l => l.status === 'error').length
       onToast(errors > 0 ? `画布工作流完成，${errors} 个节点异常` : `画布工作流已按 ${planCanvasLayers(doc.nodes, doc.edges).length} 拓扑层运行完毕`, errors > 0 ? 'error' : 'ok')
     } finally {
@@ -554,8 +583,17 @@ function useCanvasController(
 }
 
 /** 无限节点画布工作区：多画布切换/新建/重命名、端口拖拽与点击连线、拓扑运行与结果缩略图展示。 */
-export function CanvasWorkspaceView({ busy, pendingAsset, onConsumeAsset, onRunAction, onToast }: CanvasWorkspaceViewProps) {
-  const c = useCanvasController(pendingAsset, onConsumeAsset, onRunAction, onToast)
+export function CanvasWorkspaceView({
+  busy,
+  pendingAsset,
+  pinnedAnchors = [],
+  hasConfiguredProvider = true,
+  onOpenSettings,
+  onConsumeAsset,
+  onRunAction,
+  onToast,
+}: CanvasWorkspaceViewProps) {
+  const c = useCanvasController(pendingAsset, pinnedAnchors, hasConfiguredProvider, onOpenSettings, onConsumeAsset, onRunAction, onToast)
   const [healthOpen, setHealthOpen] = useState(false)
   const layerCount = useMemo(() => (c.doc ? planCanvasLayers(c.doc.nodes, c.doc.edges).length : 0), [c.doc])
   const healthIssues = useMemo<CanvasHealthIssue[]>(() => (c.doc ? auditCanvasHealth(c.doc) : []), [c.doc])
@@ -643,6 +681,7 @@ export function CanvasWorkspaceView({ busy, pendingAsset, onConsumeAsset, onRunA
       <CanvasProjectBar doc={doc} canvasList={c.canvasList} busy={busy || c.runningFlow} onSelectCanvas={c.openCanvas} onCreateCanvas={c.createNewCanvas} onRenameCanvas={c.renameCurrentCanvas} onDeleteCanvas={c.deleteCurrentCanvas} />
       <CanvasActionToolbar
         doc={doc} layerCount={layerCount} historyCount={c.historyCount} issueCount={healthIssues.length}
+        pinnedAnchorCount={pinnedAnchors.filter(a => a.pinned).length}
         zoom={c.zoom} busy={busy} runningFlow={c.runningFlow} onAddNode={c.addNode} onApplyPreset={handleApplyPreset} onUndo={c.undoLast}
         onHealthCheck={() => { setHealthOpen(v => !v); onToast(healthIssues.length === 0 ? '画布体检通过：零阻断、零孤立' : `发现 ${healthIssues.length} 项待关注`, healthIssues.some(i => i.severity === 'error') ? 'error' : 'ok') }}
         onAutoLayout={handleAutoLayout} onFitView={handleFitView}

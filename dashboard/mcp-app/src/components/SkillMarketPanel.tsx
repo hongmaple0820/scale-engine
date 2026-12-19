@@ -315,7 +315,11 @@ export function SkillMarketPanel({
         setLastReceipt(install)
       }
       if (install.ok) {
-        await handleSearch(false)
+        // Immediately reflect installed state in-place so UI & overwrite button never lag behind remote search
+        setSearchResult(prev => prev ? {
+          ...prev,
+          items: prev.items.map(it => it.slug === slug ? { ...it, installState: 'installed' } : it),
+        } : prev)
       }
       return
     }
@@ -592,10 +596,10 @@ export function SkillMarketPanel({
                           class="btn btn-primary btn-sm"
                           data-testid={`market-quick-install-${item.slug}`}
                           disabled={isRunning}
-                          onClick={() => void executeInstall(item, activeTargets, item.installState === 'update', false)}
+                          onClick={() => void executeInstall(item, activeTargets, item.installState === 'update' || item.installState === 'installed' || item.installState === 'conflict' || installingMap[item.slug]?.phase === 'done', false)}
                         >
                           {isRunning ? <Icon name="loader" size={12} className="spin" /> : null}
-                          <span>{isRunning ? '安装中' : item.installState === 'installed' ? '重装/覆盖' : item.installState === 'update' ? '更新' : '一键安装'}</span>
+                          <span>{isRunning ? '安装中' : item.installState === 'installed' ? '重装覆盖' : item.installState === 'update' ? '更新' : '安装'}</span>
                         </button>
                       </div>
                     </div>
@@ -628,12 +632,21 @@ export function SkillMarketPanel({
                         <td class="mono">{item.sourceId}</td>
                         <td><span class={`pill pill-${item.trust === 'official' ? 'accent' : 'neutral'}`}>{item.trust}</span></td>
                         <td><span class={`pill pill-${tone}`}>{label}</span></td>
-                        <td class="cell-desc" title={item.descriptionZh || item.description}>{item.descriptionZh || item.description}</td>
+                        <td class="cell-desc" title={item.descriptionZh || item.description}>
+                          <div>{item.descriptionZh || item.description}</div>
+                          {renderInstallStatusStrip(item)}
+                        </td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                           <div class="row-actions" style={{ justifyContent: 'flex-end' }}>
-                            <button type="button" class="btn btn-ghost btn-sm" onClick={() => void openPreview(item)}>审查与安装</button>
-                            <button type="button" class="btn btn-primary btn-sm" disabled={isRunning} onClick={() => void executeInstall(item, activeTargets, item.installState === 'update', false)}>
-                              {isRunning ? '安装中…' : item.installState === 'update' ? '更新' : '安装'}
+                            <button type="button" class="btn btn-ghost btn-sm" onClick={() => void openPreview(item)}>审查</button>
+                            <button
+                              type="button"
+                              class="btn btn-primary btn-sm"
+                              data-testid={`market-quick-install-${item.slug}`}
+                              disabled={isRunning}
+                              onClick={() => void executeInstall(item, activeTargets, item.installState === 'update' || item.installState === 'installed' || item.installState === 'conflict' || installingMap[item.slug]?.phase === 'done', false)}
+                            >
+                              {isRunning ? '安装中…' : item.installState === 'installed' ? '重装覆盖' : item.installState === 'update' ? '更新' : '安装'}
                             </button>
                           </div>
                         </td>
@@ -662,9 +675,15 @@ export function SkillMarketPanel({
                       {renderInstallStatusStrip(item)}
                     </div>
                     <div class="row-actions">
-                      <button type="button" class="btn btn-ghost btn-sm" onClick={() => void openPreview(item)}>审查与安装</button>
-                      <button type="button" class="btn btn-primary btn-sm" disabled={isRunning} onClick={() => void executeInstall(item, activeTargets, item.installState === 'update', false)}>
-                        {isRunning ? '安装中…' : item.installState === 'update' ? '更新' : '一键安装'}
+                      <button type="button" class="btn btn-ghost btn-sm" onClick={() => void openPreview(item)}>审查</button>
+                      <button
+                        type="button"
+                        class="btn btn-primary btn-sm"
+                        data-testid={`market-quick-install-${item.slug}`}
+                        disabled={isRunning}
+                        onClick={() => void executeInstall(item, activeTargets, item.installState === 'update' || item.installState === 'installed' || item.installState === 'conflict' || installingMap[item.slug]?.phase === 'done', false)}
+                      >
+                        {isRunning ? '安装中…' : item.installState === 'installed' ? '重装覆盖' : item.installState === 'update' ? '更新' : '安装'}
                       </button>
                     </div>
                   </div>

@@ -287,21 +287,6 @@ export function HomeView({ state, busy, onNavigate, onOpenShield, onRunAction, o
         onOpenHeal={() => void openHealPreview()}
       />
 
-      <div class="domain-shortcut-strip" data-testid="home-domain-shortcuts">
-        <button type="button" class="domain-shortcut-btn" onClick={() => onNavigate('home')}>
-          <span>工作台总览</span><kbd class="pill pill-neutral mono">Alt+1</kbd>
-        </button>
-        <button type="button" class="domain-shortcut-btn" onClick={() => onNavigate('explorer', 'documents')}>
-          <span>文档与产物</span><kbd class="pill pill-neutral mono">Alt+2</kbd>
-        </button>
-        <button type="button" class="domain-shortcut-btn" onClick={() => onNavigate('content', 'canvas')}>
-          <span>创作中心</span><kbd class="pill pill-neutral mono">Alt+3</kbd>
-        </button>
-        <button type="button" class="domain-shortcut-btn" onClick={() => onNavigate('settings', 'providers')}>
-          <span>配置中心</span><kbd class="pill pill-neutral mono">Alt+4</kbd>
-        </button>
-      </div>
-
       <div class="content-split">
         <ContextDietCard
           report={state.contextDiet}

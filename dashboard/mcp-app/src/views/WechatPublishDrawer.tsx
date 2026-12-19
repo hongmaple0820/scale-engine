@@ -15,7 +15,10 @@ interface WechatPublishDrawerProps {
   cs: ContentStudioSnapshot
   markdown: string
   theme: WechatThemeId
+  initialTitle?: string
+  initialDigest?: string
   initialCoverPath?: string
+  editorialId?: string
   busy: boolean
   onClose: () => void
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
@@ -103,10 +106,22 @@ function WechatPushResultCard({ pushResult }: { pushResult: WechatDraftPushResul
 }
 
 /** 微信公众号草稿箱推送抽屉：预演校验 + 封面选择 + 人工二次确认推送 (`draft/add`)。 */
-export function WechatPublishDrawer({ open, cs, markdown, theme, initialCoverPath, busy, onClose, onRunAction }: WechatPublishDrawerProps) {
-  const [title, setTitle] = useState('')
+export function WechatPublishDrawer({
+  open,
+  cs,
+  markdown,
+  theme,
+  initialTitle,
+  initialDigest,
+  initialCoverPath,
+  editorialId,
+  busy,
+  onClose,
+  onRunAction,
+}: WechatPublishDrawerProps) {
+  const [title, setTitle] = useState(initialTitle ?? '')
   const [author, setAuthor] = useState(cs.settings?.wechat.defaultAuthor ?? '')
-  const [digest, setDigest] = useState('')
+  const [digest, setDigest] = useState(initialDigest ?? '')
   const [thumbMediaId, setThumbMediaId] = useState('')
   const [coverImagePath, setCoverImagePath] = useState(initialCoverPath ?? '')
   const [needComment, setNeedComment] = useState(false)
@@ -115,20 +130,19 @@ export function WechatPublishDrawer({ open, cs, markdown, theme, initialCoverPat
   const imageJobs = cs.jobs.filter(j => j.track === 'image' && j.previews[0]?.assetRef)
 
   useEffect(() => {
-    if (initialCoverPath && !coverImagePath) setCoverImagePath(initialCoverPath)
-  }, [initialCoverPath])
-
-  useEffect(() => {
     if (!open) return
     setPushResult(null)
-    if (initialCoverPath) setCoverImagePath(initialCoverPath)
+    if (initialTitle !== undefined) setTitle(initialTitle)
+    if (initialDigest !== undefined) setDigest(initialDigest)
+    if (initialCoverPath !== undefined) setCoverImagePath(initialCoverPath)
     if (!author && cs.settings?.wechat.defaultAuthor) setAuthor(cs.settings.wechat.defaultAuthor)
-  }, [open, cs.settings?.wechat.defaultAuthor, initialCoverPath])
+  }, [open, initialTitle, initialDigest, initialCoverPath, cs.settings?.wechat.defaultAuthor])
 
   const submitPush = async (confirmPush: boolean) => {
     const res = await onRunAction('push_wechat_draft', {
       markdown,
       theme,
+      ...(editorialId ? { editorialId } : {}),
       ...(title.trim() ? { title: title.trim() } : {}),
       ...(author.trim() ? { author: author.trim() } : {}),
       ...(digest.trim() ? { digest: digest.trim() } : {}),
@@ -137,7 +151,7 @@ export function WechatPublishDrawer({ open, cs, markdown, theme, initialCoverPat
       needOpenComment: needComment,
       dryRun: !confirmPush,
       confirmPush,
-    }, confirmPush ? '已推送至微信公众号草稿箱' : '排版校验预演完成')
+    }, confirmPush ? '已推送至微信公众号草稿箱（状态已更新为已入草稿箱）' : '排版校验预演完成')
     if (res.wechatPush) setPushResult(res.wechatPush)
   }
 

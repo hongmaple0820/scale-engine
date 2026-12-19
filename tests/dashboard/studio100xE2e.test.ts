@@ -125,16 +125,25 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       await page.waitForSelector('[data-testid="skills-list-view"]')
       await waitForNoOverflow(page, 'skills-1440')
 
-      // 2. Cloud Market: SWR load + offline install -> verify 4-stage receipt + ActivityProgressDock + immediate UI sync!
+      // 2. Cloud Market: SWR load + install -> ActivityProgressDock auto-opens -> re-install/overwrite MUST succeed!
       await page.click('[data-testid="skills-tab-market"]')
       await page.waitForSelector('[data-testid="skill-market-panel"]')
       await page.waitForSelector('[data-testid="market-grid-view"] .item-card', { timeout: 20_000 })
       const firstInstallBtn = page.locator('[data-testid^="market-quick-install-"]').first()
       await firstInstallBtn.waitFor({ state: 'visible', timeout: 10_000 })
+      const firstInstallTestId = (await firstInstallBtn.getAttribute('data-testid'))!
       await firstInstallBtn.click()
-      await page.waitForSelector('[data-testid="activity-progress-dock"]', { timeout: 15_000 })
-      await page.click('[data-testid="activity-dock-trigger"]')
-      await page.waitForSelector('.activity-dock-panel', { timeout: 5_000 })
+      await page.waitForSelector('.activity-dock-panel', { timeout: 15_000 })
+      // Wait for first install to finish and flip button to "重装覆盖"
+      await page.waitForFunction(
+        (tid) => document.querySelector(`[data-testid="${tid}"]`)?.textContent?.includes('重装覆盖'),
+        firstInstallTestId,
+        { timeout: 15_000 },
+      )
+      // Re-click the same button (now "重装覆盖") -> must pass overwrite=true and succeed without opening error drawer!
+      await page.click(`[data-testid="${firstInstallTestId}"]`)
+      await page.waitForTimeout(600)
+      expect(await page.locator('.drawer-panel').count()).toBe(0)
       await waitForNoOverflow(page, 'market-1440')
 
       // 3. Cloud Sync (#sync): Folder sync configure + autoSyncOnChange -> save -> test -> diff -> sync both
@@ -157,10 +166,14 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       expect(manifestRaw).toContain('"scaleEncrypted": 1')
       await waitForNoOverflow(page, 'sync-1440')
 
-      // 4. Self-Media Pipeline (#pipeline): create topic -> Identity Anchor CRUD -> MetricSnapshot trend -> switch views
+      // 4. Real Closed-Loop Self-Media: Pipeline create -> materialized .md -> Desk edit & save -> Writeback to Pipeline + Publish Drawer prefill + Persisted Adaptation + ConfirmDialog!
       await page.goto(`${baseUrl}/#pipeline`, { waitUntil: 'networkidle' })
       await page.waitForSelector('[data-testid="editorial-pipeline-view"]')
       await page.waitForSelector('[data-testid="pipeline-metric-trend"]')
+      // Verify grouped sidebar & concise subnav (<= 5 tabs, never 8-10 tab bloat)
+      expect(await page.locator('.sidebar-grouped .nav-group-label').count()).toBe(4)
+      expect(await page.locator('.subnav button').count()).toBeLessThanOrEqual(5)
+
       await page.click('[data-testid="pipeline-anchors-btn"]')
       await page.waitForSelector('[data-testid="pipeline-anchors-drawer"]')
       await page.fill('[data-testid="anchor-name-input"]', '主理人极简风格')
@@ -168,24 +181,57 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       await page.click('[data-testid="anchor-save-submit"]')
       await page.waitForSelector('[data-testid^="anchor-item-"]', { timeout: 10_000 })
       await page.keyboard.press('Escape')
+
       await page.click('[data-testid="pipeline-new-btn"]')
-      await page.fill('[data-testid="pipeline-new-title"]', 'E2E 实测自动化工作流')
+      await page.fill('[data-testid="pipeline-new-title"]', 'E2E闭环实测自动化工作流')
       await page.click('[data-testid="pipeline-create-submit"]')
-      await page.waitForSelector('[data-testid="kanban-col-idea"] .kanban-card', { timeout: 10_000 })
+      const createdCard = page.locator('[data-testid="kanban-col-idea"] .kanban-card').first()
+      await createdCard.waitFor({ state: 'visible', timeout: 10_000 })
+
+      // Click card to open directly in 3-column Desk -> must auto-load title & materialized .md content
+      await createdCard.click()
+      await page.waitForSelector('[data-testid="editorial-desk-view"]', { timeout: 10_000 })
+      expect(await page.inputValue('[data-testid="wechat-title-input"]')).toBe('E2E闭环实测自动化工作流')
+      await page.waitForTimeout(300)
+      expect(await page.inputValue('[data-testid="wechat-draft-textarea"]')).toContain('E2E闭环实测自动化工作流')
+
+      // Test live De-AI red-line blocker -> then write clean prose & save back to EditorialStore
+      await page.fill('[data-testid="wechat-draft-textarea"]', '废话不多说，今天我们来聊聊这个里程碑！')
+      await page.waitForTimeout(150)
+      expect(await page.textContent('[data-testid="gate-score-badge"]')).toContain('红线拦截')
+
+      await page.fill('[data-testid="wechat-digest-input"]', '实测冷启动耗时从 4364ms 降到 389ms 的完整方法与代码改造复盘。')
+      await page.fill(
+        '[data-testid="wechat-draft-textarea"]',
+        '# E2E闭环实测自动化工作流\n\n我上周实测了 2139 个本地技能目录，发现冷启动耗时高达 4364ms，其中单次 JSON 体积就有 2.4MB。\n\n我们把索引落盘并做异步增量校对后，首帧降到了 389ms，热缓存 7.9ms，304 协商只有 1.6ms。\n\n具体分三步落地：先按文件 mtime 做增量指纹，再把全量列表拆成分页接口，最后用 Playwright 实测 1440、768 和 390 三个视口。\n\n欢迎在评论区留言聊聊你的实战经验，点赞在看支持一下，点击关注不错过往期精选。',
+      )
+      await page.click('[data-testid="wechat-save-draft-btn"]')
+      await page.waitForTimeout(500)
+
+      // Open WeChat Publish Drawer -> title & digest MUST be prefilled (Bug #5 fixed!)
+      await page.click('[data-testid="wechat-push-open-btn"]')
+      await page.waitForSelector('[data-testid="wechat-push-title"]', { timeout: 5_000 })
+      expect(await page.inputValue('[data-testid="wechat-push-title"]')).toBe('E2E闭环实测自动化工作流')
+      await page.keyboard.press('Escape')
+
+      // Persist multi-platform adaptation via Inspector -> Adapt tab
+      await page.click('[data-testid="desk-insp-adapt"]')
+      await page.click('[data-testid="adapt-btn-xiaohongshu"]')
+      await page.waitForSelector('[data-testid="adapted-draft-card"]', { timeout: 8_000 })
+      await page.waitForSelector('[data-testid="saved-adapt-xiaohongshu"]', { timeout: 8_000 })
+      await waitForNoOverflow(page, 'wechat-1440')
+
+      // Return to Pipeline -> verify gateScore was written back & stage advanced + ConfirmDialog protects delete
+      await page.goto(`${baseUrl}/#pipeline`, { waitUntil: 'networkidle' })
       await page.click('[data-testid="pipeline-view-toggle-table"]')
       await page.waitForSelector('[data-testid="pipeline-table-view"]')
+      const tableText = await page.textContent('[data-testid="pipeline-table-view"]')
+      expect(tableText).toContain('E2E闭环实测自动化工作流')
+      expect(tableText).toMatch(/\d+\s*分/)
+      await page.locator('[data-testid^="editorial-delete-"]').first().click()
+      await page.waitForSelector('[data-testid="editorial-confirm-delete"]', { timeout: 5_000 })
+      await page.click('[data-testid="editorial-confirm-delete-cancel"]')
       await waitForNoOverflow(page, 'pipeline-1440')
-
-      // 5. Editorial Desk (#wechat): live De-AI lint & red-line gate + multi-platform adaptation
-      await page.goto(`${baseUrl}/#wechat`, { waitUntil: 'networkidle' })
-      await page.waitForSelector('[data-testid="wechat-gate-panel"]')
-      await page.fill('[data-testid="wechat-draft-textarea"]', '废话不多说，今天我们来聊聊这个里程碑！')
-      await page.waitForTimeout(200)
-      expect(await page.textContent('[data-testid="gate-score-badge"]')).toContain('红线拦截')
-      await page.selectOption('[data-testid="editorial-platform-select"]', 'xiaohongshu')
-      await page.click('button:has-text("改编 → 微信公众号")')
-      await page.waitForSelector('[data-testid="adapted-draft-card"]')
-      await waitForNoOverflow(page, 'wechat-1440')
 
       // 6. Canvas (#canvas): Storyboard preset + Health Check + Auto-Layout
       await page.goto(`${baseUrl}/#canvas`, { waitUntil: 'networkidle' })

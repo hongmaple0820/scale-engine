@@ -85,9 +85,10 @@ export async function handleSkillHubAppAction(
     projectDir: activeDir,
     scaleDir: ctx.scaleDir ?? '.scale',
   }
+  const slimOpt = args.slim === false ? {} : { slimSkillLimit: 60 }
 
   if (action === 'skill_hub_refresh') {
-    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true, slimSkillLimit: args.slim ? 60 : undefined })
+    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true, ...slimOpt })
     return { ok: true, action, skillHub }
   }
 
@@ -117,7 +118,7 @@ export async function handleSkillHubAppAction(
     const content = typeof args.content === 'string' ? args.content : undefined
     if (!skillMdPath || content === undefined) throw new Error('skillMdPath and content are required')
     const result = saveSkillContent({ ...scope, skillMdPath, content })
-    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true })
+    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true, ...slimOpt })
     return { ok: result.ok, action, saveResult: result, skillHub }
   }
 
@@ -127,7 +128,7 @@ export async function handleSkillHubAppAction(
     const enabled = Boolean(args.enabled)
     if (!rootDir || !slug) throw new Error('rootDir and slug are required')
     const toggleResult = toggleSkillEnabled({ ...scope, rootDir, slug, enabled })
-    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true })
+    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true, ...slimOpt })
     return { ok: toggleResult.ok, action, toggleResult, skillHub, error: toggleResult.error }
   }
 
@@ -145,7 +146,7 @@ export async function handleSkillHubAppAction(
       targetPlatformIds,
       overwrite: Boolean(args.overwrite),
     })
-    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true })
+    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true, ...slimOpt })
     return { ok: syncResult.ok, action, syncResult, skillHub }
   }
 
@@ -174,7 +175,7 @@ export async function handleSkillHubAppAction(
       dryRun: false,
       permanent: Boolean(args.permanent),
     })
-    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true })
+    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true, ...slimOpt })
     return { ok: uninstallPreview.ok, action, uninstallPreview, skillHub, error: uninstallPreview.error }
   }
 
@@ -196,7 +197,7 @@ export async function handleSkillHubAppAction(
       overwrite: Boolean(args.overwrite),
     })
     const trashItems = listSkillTrash({ homeDir: ctx.homeDir })
-    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true })
+    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true, ...slimOpt })
     return {
       ok: trashRestore.ok,
       action,
@@ -230,7 +231,7 @@ export async function handleSkillHubAppAction(
       slugs: slugs.length > 0 ? slugs : undefined,
       maxSkillsPerRoot: typeof args.maxSkillsPerRoot === 'number' ? args.maxSkillsPerRoot : undefined,
     })
-    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true })
+    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true, ...slimOpt })
     return { ok: dedupeResult.ok, action, dedupeResult, skillHub }
   }
 
@@ -277,7 +278,7 @@ export async function handleSkillHubAppAction(
       updateLock: args.updateLock !== false,
       offlineOnly: Boolean(args.offlineOnly),
     })
-    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true })
+    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true, ...slimOpt })
     return {
       ok: marketInstall.ok,
       action,
@@ -293,7 +294,7 @@ export async function handleSkillHubAppAction(
     const location = asTrimmed(args.location)
     if (!kind || !label || !location) throw new Error('kind, label, and location are required')
     const source = addMarketSource({ homeDir: ctx.homeDir, kind, label, location, id: asTrimmed(args.id) })
-    const skillHub = collectSkillHubSnapshot({ ...scope })
+    const skillHub = collectSkillHubSnapshot({ ...scope, ...slimOpt })
     return { ok: true, action, source, skillHub }
   }
 
@@ -301,7 +302,7 @@ export async function handleSkillHubAppAction(
     const id = asTrimmed(args.id)
     if (!id) throw new Error('id is required')
     const sources = toggleMarketSource({ homeDir: ctx.homeDir, id, enabled: Boolean(args.enabled) })
-    const skillHub = collectSkillHubSnapshot({ ...scope })
+    const skillHub = collectSkillHubSnapshot({ ...scope, ...slimOpt })
     return { ok: true, action, sources, skillHub }
   }
 
@@ -309,7 +310,7 @@ export async function handleSkillHubAppAction(
     const id = asTrimmed(args.id)
     if (!id) throw new Error('id is required')
     const sources = removeMarketSource({ homeDir: ctx.homeDir, id })
-    const skillHub = collectSkillHubSnapshot({ ...scope })
+    const skillHub = collectSkillHubSnapshot({ ...scope, ...slimOpt })
     return { ok: true, action, sources, skillHub }
   }
 
@@ -320,7 +321,7 @@ export async function handleSkillHubAppAction(
       forceRefresh: Boolean(args.forceRefresh),
       sourceId: asTrimmed(args.sourceId),
     })
-    const skillHub = collectSkillHubSnapshot({ ...scope })
+    const skillHub = collectSkillHubSnapshot({ ...scope, ...slimOpt })
     return { ok: updateCheck.ok, action, updateCheck, skillHub }
   }
 
@@ -336,7 +337,7 @@ export async function handleSkillHubAppAction(
       forceRefresh: Boolean(args.forceRefresh),
       updateLock: args.updateLock !== false,
     })
-    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true })
+    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true, ...slimOpt })
     return { ok: batchUpdate.ok, action, batchUpdate, skillHub }
   }
 
@@ -350,7 +351,7 @@ export async function handleSkillHubAppAction(
           checkIntervalHours: interval,
         })
       : readSkillUpdatePolicy({ homeDir: ctx.homeDir })
-    const skillHub = collectSkillHubSnapshot({ ...scope })
+    const skillHub = collectSkillHubSnapshot({ ...scope, ...slimOpt })
     return { ok: true, action, updatePolicy, skillHub }
   }
 

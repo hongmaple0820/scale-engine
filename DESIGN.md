@@ -7,24 +7,24 @@
 
 - **Aesthetic**: High-craft technical studio — dense, calm, precise, hairline-bordered panels inspired by Linear, tailored for AI agent governance and multimodal self-media creation.
 - **Zero Noise**: Quiet-by-Default status surfaces; no decorative gradients or pulsing badges unless an async task is actively running.
-- **Dual Theme Parity**: Crisp alabaster **Light Mode** and obsidian slate **Dark Mode** (plus **System** auto-tracking).
+- **Dual Theme Parity**: Warm paper **Light Mode** (`#faf9f7`) and eye-friendly charcoal **Dark Mode** (`#121316`) plus **System** auto-tracking.
 
 ## 2. Semantic Color Tokens
 
 | Token | Light Mode | Dark Mode | Purpose |
 | --- | --- | --- | --- |
-| `--surface-0` | `#f6f7f9` | `#0b0e14` | App canvas background |
-| `--surface-1` | `#ffffff` | `#111621` | Primary cards, topbar, drawers |
-| `--surface-2` | `#eef1f5` | `#171e2c` | Sidebar rail, subtle insets, table header |
-| `--surface-3` | `#e2e7ef` | `#222c40` | Scrollbars, hover tracks, dividers |
-| `--ink-1` | `#0f172a` | `#eef2f7` | Primary headings & data (contrast ≥ 12:1) |
-| `--ink-2` | `#475569` | `#a4b4c9` | Secondary body & descriptions (contrast ≥ 5.5:1) |
-| `--ink-3` | `#64748b` | `#7b90ab` | Tertiary labels & metadata (contrast ≥ 4.5:1) |
-| `--line-1` | `#dfe4ec` | `rgba(148,163,184,0.16)` | Primary hairline border |
-| `--line-2` | `#edf1f6` | `rgba(148,163,184,0.09)` | Inner row / table divider |
+| `--surface-0` | `#faf9f7` | `#121316` | App canvas background |
+| `--surface-1` | `#ffffff` | `#191b20` | Primary cards, topbar, drawers |
+| `--surface-2` | `#f3f2ee` | `#1f2228` | Sidebar rail, subtle insets, table header |
+| `--surface-3` | `#e7e5df` | `#2a2e37` | Scrollbars, hover tracks, dividers |
+| `--ink-1` | `#18181b` | `#f1f2f5` | Primary headings & data (contrast ≥ 12:1) |
+| `--ink-2` | `#52525b` | `#a1a5b2` | Secondary body & descriptions (contrast ≥ 5.5:1) |
+| `--ink-3` | `#71717a` | `#737887` | Tertiary labels & metadata (contrast ≥ 4.5:1) |
+| `--line-1` | `#e6e4de` | `rgba(255,255,255,0.09)` | Primary hairline border |
+| `--line-2` | `#efede8` | `rgba(255,255,255,0.05)` | Inner row / table divider |
 | `--brand` | `#0f766e` | `#14b8a6` | Single primary accent (CTAs, active nav, focus rings) |
 | `--brand-hover` | `#0d5e58` | `#2dd4bf` | Hover state for primary controls |
-| `--brand-soft` | `rgba(15,118,110,0.10)` | `rgba(20,184,166,0.14)` | Active backgrounds & soft badges |
+| `--brand-soft` | `rgba(15,118,110,0.09)` | `rgba(20,184,166,0.13)` | Active backgrounds & soft badges |
 | `--ok` | `#059669` | `#34d399` | Success / verified / gate pass |
 | `--warn` | `#b45309` | `#fbbf24` | Attention / conflict / skipped / yellow card |
 | `--danger` | `#dc2626` | `#f87171` | Blocked / failed / destructive action |

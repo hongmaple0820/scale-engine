@@ -13,7 +13,8 @@
 - **Skills 安装 4 阶段实时进度**：新增 `SkillInstallTracker` 与 `SkillMarketClient` 分阶段进度回报（`fetch → audit → write → ledger`），支持刷新恢复历史回执与冲突项一键「覆盖重试」。
 - **零配置多设备 E2EE 云同步**：新增 `src/sync/`（Folder/WebDAV/S3/Git 四驱动、Base-Ancestor 三方合并、AES-256-GCM 端到端加密、拉取前自动回滚快照、离线迁移包、Memloom 复用发现）与 `autoSyncOnChange` 2.5s 防抖自动静默同步，配套 `#sync` 配置页与 `/api/sync/*` 路由。
 - **自媒体工作台与学习沉淀升级**：新增 `EditorialStore`、`writingLintAndGate`（实时去 AI 味体检与平台感知发布闸门、幽灵封面磁盘校验、三段发布态 `pushed → publishing → published`、按日 `MetricSnapshot` 真实趋势、身份锚点库、`beforeunload` `keepalive` 防丢稿）、画布一键分镜预设与学习沉淀/Token 硬门禁中心（`#learning`）。
-- **验证**：`npm run typecheck`、`npm run lint`（0 errors）、`npm run build`、`tests/skills` + `tests/tools` + `tests/evolution`（26 文件 191 用例）、`tests/sync` + `tests/media` + `tests/dashboard/studio100xE2e.test.ts` + `learningDistillationE2e.test.ts`（含 `1440 / 768 / 390px × 暗色/亮色` 真浏览器零报错零溢出）全部通过。
+- **UI/UX 架构重构与闭环修复**：重构为 224px 四组语义左侧导航（消灭 8–10 个顶栏 SubTab 与多层套娃，专属页面 0 顶栏标签、聚合页 ≤ 5 标签），升级暖纸白（`#faf9f7`）与深炭灰（`#121316`）双主题系统，并同步更新 `DESIGN.md`；稿件台重构为首屏直达三栏专注写作台（左栏选题/草稿列表 + 中栏编辑器 + 右栏排版预览/质检/多平台改编/AI 向导）；修复云市场「重装覆盖」未传 `overwrite=true` 及安装后状态延迟竞态、修复 `SkillHubAppActions` 写操作击穿 `slim` 分页、打通 `Pipeline ⇄ Desk ⇄ PublishDrawer ⇄ Adapt` 全链路回写与磁盘初稿落盘、打通画布连线角色与钉选身份锚点注入、补齐 `ConfirmDialog` 删除二次确认及 `CloudSyncView` 远端配置同步。
+- **验证**：`npm run typecheck`、`npm run lint`（0 errors）、`npm run build`、`docs:health` + `learning:health`、`tests/dashboard/studio100xE2e.test.ts`（含云市场重装覆盖、流水线→三栏稿件台→推送预填→多平台持久化→`ConfirmDialog` 真闭环与 `1440 / 768 / 390px × 暗色/亮色` 零报错零溢出）、`learningDistillationE2e`、`studio100xUtils`、`writingLintAndGate` 全部通过。
 
 ### P0 第一公里修复 — 安装可信度（v0.59 阶段）
 
