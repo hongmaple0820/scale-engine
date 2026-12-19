@@ -1,8 +1,9 @@
 // SCALE Engine — Workflow Domain Facade
 // 统一聚合 Artifact FSM 产物状态机、AgentOS 任务生命周期、多会话协同冲突与纯 SVG 分层拓扑数据，供 MCP App 与 HTTP 共用。
 
-import { existsSync } from 'node:fs'
-import { isAbsolute, join, resolve } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { EventBus } from '../core/eventBus.js'
 import { FSM, type IFSM } from '../artifact/fsm.js'
 import { INITIAL_STATES, registerAllFSMs } from '../artifact/fsmDefinitions.js'
@@ -150,12 +151,53 @@ function buildCoordinationTopology(
   }
 }
 
+const TOPOLOGY_DISK_CACHE_TTL_MS = 24 * 60 * 60 * 1000
+
+function computeCodeGraphSignature(projectDir: string, scaleRoot: string | null): string {
+  const parts: string[] = []
+  const candidates = [
+    scaleRoot ? join(scaleRoot, 'code-intelligence.json') : '',
+    join(projectDir, '.codegraph', 'index.db'),
+  ].filter(Boolean)
+  for (const p of candidates) {
+    try {
+      if (existsSync(p)) {
+        const st = statSync(p)
+        parts.push(`${p}:${Math.floor(st.mtimeMs)}:${st.size}`)
+      }
+    } catch { /* ignore */ }
+  }
+  return parts.join('|')
+}
+
 function buildTopologySnapshot(
   projectDir: string | null | undefined,
   coordination: CoordinationStatus,
   tasks: AgentOsTaskManifest[],
+  scaleRoot?: string | null,
 ): WorkflowSnapshot['topology'] {
   if (projectDir && existsSync(projectDir)) {
+    const cachePath = scaleRoot ? join(scaleRoot, 'cache', 'topology-summary.v1.json') : null
+    const sig = computeCodeGraphSignature(projectDir, scaleRoot ?? null)
+    if (cachePath && existsSync(cachePath)) {
+      try {
+        const cached = JSON.parse(readFileSync(cachePath, 'utf-8')) as {
+          version?: number
+          savedAt?: number
+          sig?: string
+          topology?: WorkflowSnapshot['topology']
+        }
+        if (
+          cached.version === 1
+          && cached.sig === sig
+          && cached.topology
+          && typeof cached.savedAt === 'number'
+          && Date.now() - cached.savedAt <= TOPOLOGY_DISK_CACHE_TTL_MS
+        ) {
+          return cached.topology
+        }
+      } catch { /* ignore stale cache */ }
+    }
     try {
       const layered = classifyLayers(dumpCodeGraphData({ projectDir }))
       if (layered.nodes.length > 0) {
@@ -172,7 +214,7 @@ function buildTopologySnapshot(
           .filter(e => selectedSet.has(e.source) && selectedSet.has(e.target))
           .slice(0, 48)
           .map(e => ({ from: e.source, to: e.target, label: e.kind }))
-        return {
+        const topology: WorkflowSnapshot['topology'] = {
           source: 'codegraph',
           nodes: selected.map(n => ({
             id: n.id,
@@ -185,6 +227,15 @@ function buildTopologySnapshot(
           totalNodes: layered.nodes.length,
           totalEdges: layered.edges.length,
         }
+        if (cachePath) {
+          try {
+            mkdirSync(dirname(cachePath), { recursive: true })
+            const tmp = `${cachePath}.${randomUUID().slice(0, 8)}.tmp`
+            writeFileSync(tmp, JSON.stringify({ version: 1, savedAt: Date.now(), sig, topology }), 'utf-8')
+            renameSync(tmp, cachePath)
+          } catch { /* non-fatal */ }
+        }
+        return topology
       }
     } catch {
       // Fallback to coordination / task graph when CodeGraph index is unavailable.
@@ -257,7 +308,7 @@ export function collectWorkflowSnapshot(options: {
       blocked: tasks.filter(t => t.status === 'blocked' || t.status === 'waiting_for_approval').length,
     },
     coordination,
-    topology: buildTopologySnapshot(projectDir, coordination, tasks),
+    topology: buildTopologySnapshot(projectDir, coordination, tasks, scaleRoot),
   }
 }
 

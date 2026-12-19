@@ -7,6 +7,7 @@ import { FSM } from '../artifact/fsm.js'
 import { registerAllFSMs } from '../artifact/fsmDefinitions.js'
 import { DashboardServer } from '../dashboard/DashboardServer.js'
 import { parseDashboardScopedTokens } from '../dashboard/DashboardSecurity.js'
+import { scheduleStudioStartupWarmup } from './mcpAppDashboard.js'
 import { resolveDashboardLaunchPlan } from './DashboardHttpConfig.js'
 
 function createProjectEngineDeps(scaleDir: string) {
@@ -66,6 +67,7 @@ async function main(): Promise<void> {
       })
       await server.start()
       servers.push(server)
+      scheduleStudioStartupWarmup({ projectDir: project.projectDir, scaleDir: project.scaleDir })
       logger.info({
         project: project.name,
         projectDir: project.projectDir,

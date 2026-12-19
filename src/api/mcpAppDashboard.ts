@@ -54,6 +54,7 @@ import type { ContentStudioSnapshot, ContentTrack, WechatPromptStage } from '../
 import { analyzeContextDiet } from '../dashboard/ContextDietAnalyzer.js'
 import { deleteStudioPlaybook, listStudioPlaybooks, saveStudioPlaybook } from '../dashboard/PlaybookRegistry.js'
 import { collectSkillHubSnapshot } from '../dashboard/SkillHubFacade.js'
+import { registerSkillHubReconcileListener, scheduleAsyncSkillHubReconcile } from '../skills/SkillHubManager.js'
 import { handleSkillHubAppAction } from '../dashboard/SkillHubAppActions.js'
 import { handleCloudSyncAppAction } from '../dashboard/CloudSyncAppActions.js'
 import { handleEditorialAppAction } from '../dashboard/EditorialAppActions.js'
@@ -624,6 +625,19 @@ export function getScaleAppStateRevision(): number {
 export function invalidateScaleAppStateCache(): void {
   stateCacheRevision += 1
   stateMicroCache.clear()
+}
+
+registerSkillHubReconcileListener(() => {
+  invalidateScaleAppStateCache()
+})
+
+/** 服务启动后在后台非阻塞触发技能目录异步增量校对与磁盘索引刷新。 */
+export function scheduleStudioStartupWarmup(options: { homeDir?: string; projectDir?: string; scaleDir?: string } = {}): void {
+  scheduleAsyncSkillHubReconcile({
+    homeDir: options.homeDir ?? homedir(),
+    projectDir: options.projectDir,
+    scaleDir: options.scaleDir ?? '.scale',
+  }, 120)
 }
 
 /** 采集全功能内嵌 Studio 面板所需的健康诊断、三层规范、进化队列、多平台宿主与生命周期状态。 */

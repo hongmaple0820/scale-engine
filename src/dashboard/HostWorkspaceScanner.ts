@@ -2,14 +2,18 @@
 // 按宿主平台精确隔离扫描（Antigravity / DSH / Claude Code / Codex / VS Code / Cursor / Trae / Windsurf / Zed），
 // 解析各宿主真实工作区与会话摘要，禁止打开 Windows .lock 锁定文件。
 
+import { randomUUID } from 'node:crypto'
 import {
   closeSync,
   existsSync,
+  mkdirSync,
   openSync,
   readdirSync,
   readFileSync,
   readSync,
+  renameSync,
   statSync,
+  writeFileSync,
 } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
@@ -42,6 +46,82 @@ export interface ScanHostWorkspacesOptions {
   currentProjectDir?: string
   limit?: number
   env?: NodeJS.ProcessEnv
+  forceRefresh?: boolean
+}
+
+const HOST_DISCOVERY_CACHE_TTL_MS = 60_000
+
+interface CachedHostRawItem {
+  hostId: AgentHostId
+  detected: boolean
+  workspacePaths: string[]
+  sessions: HostSessionSummary[]
+}
+
+interface HostDiscoveryCacheEntry {
+  savedAt: number
+  hosts: CachedHostRawItem[]
+}
+
+const hostDiscoveryMemCache = new Map<string, HostDiscoveryCacheEntry>()
+let hostDiscoveryInvalidatedAt = 0
+let lastHostDiscoverySource: 'memory-cache' | 'disk-cache' | 'live-scan' = 'live-scan'
+
+/** 清空宿主工作区扫描缓存（强制下一次重新探测磁盘与 SQLite 状态）。 */
+export function invalidateHostDiscoveryCache(): void {
+  hostDiscoveryInvalidatedAt = Date.now()
+  hostDiscoveryMemCache.clear()
+}
+
+export function getLastHostDiscoverySource(): 'memory-cache' | 'disk-cache' | 'live-scan' {
+  return lastHostDiscoverySource
+}
+
+function hostDiscoveryDiskCachePath(homeDir: string): string {
+  return join(homeDir, '.scale', 'cache', 'host-discovery.v1.json')
+}
+
+function readHostDiscoveryDiskCache(homeDir: string, cacheKey: string): HostDiscoveryCacheEntry | null {
+  const filePath = hostDiscoveryDiskCachePath(homeDir)
+  if (!existsSync(filePath)) return null
+  try {
+    const parsed = JSON.parse(readFileSync(filePath, 'utf-8')) as {
+      version?: number
+      entries?: Record<string, HostDiscoveryCacheEntry>
+    }
+    const entry = parsed.version === 1 ? parsed.entries?.[cacheKey] : undefined
+    if (!entry || !Array.isArray(entry.hosts)) return null
+    if (entry.savedAt <= hostDiscoveryInvalidatedAt) return null
+    if (Date.now() - entry.savedAt > HOST_DISCOVERY_CACHE_TTL_MS) return null
+    return entry
+  } catch {
+    return null
+  }
+}
+
+function writeHostDiscoveryDiskCache(homeDir: string, cacheKey: string, entry: HostDiscoveryCacheEntry): void {
+  const filePath = hostDiscoveryDiskCachePath(homeDir)
+  try {
+    let entries: Record<string, HostDiscoveryCacheEntry> = {}
+    if (existsSync(filePath)) {
+      try {
+        const parsed = JSON.parse(readFileSync(filePath, 'utf-8')) as {
+          version?: number
+          entries?: Record<string, HostDiscoveryCacheEntry>
+        }
+        if (parsed.version === 1 && parsed.entries) entries = { ...parsed.entries }
+      } catch {
+        // overwrite corrupted file
+      }
+    }
+    entries[cacheKey] = entry
+    mkdirSync(dirname(filePath), { recursive: true })
+    const tmpPath = `${filePath}.${randomUUID().slice(0, 8)}.tmp`
+    writeFileSync(tmpPath, JSON.stringify({ version: 1, entries }), 'utf-8')
+    renameSync(tmpPath, filePath)
+  } catch {
+    // non-fatal disk cache write failure
+  }
 }
 
 interface HostMeta {
@@ -719,12 +799,49 @@ export function scanHostDiscovery(options: ScanHostWorkspacesOptions = {}): Host
   const registeredKeys = new Set((options.registeredDirs ?? []).filter(Boolean).map(normalizeKey))
   const currentKey = options.currentProjectDir ? normalizeKey(options.currentProjectDir) : null
   const currentHostId = detectCurrentAgentHost(options.env)
+  const cacheKey = `${normalizeKey(homeDir)}|${normalizeKey(appDataDir)}`
 
+  let rawHosts: CachedHostRawItem[] | null = null
+  if (!options.forceRefresh) {
+    const mem = hostDiscoveryMemCache.get(cacheKey)
+    if (mem && Date.now() - mem.savedAt <= HOST_DISCOVERY_CACHE_TTL_MS) {
+      rawHosts = mem.hosts
+      lastHostDiscoverySource = 'memory-cache'
+    } else {
+      const disk = readHostDiscoveryDiskCache(homeDir, cacheKey)
+      if (disk) {
+        hostDiscoveryMemCache.set(cacheKey, disk)
+        rawHosts = disk.hosts
+        lastHostDiscoverySource = 'disk-cache'
+      }
+    }
+  }
+
+  if (!rawHosts) {
+    rawHosts = HOST_CATALOG.map(meta => {
+      const res = scanSingleHost(meta.hostId, homeDir, appDataDir)
+      return {
+        hostId: meta.hostId,
+        detected: res.detected,
+        workspacePaths: res.workspacePaths,
+        sessions: res.sessions,
+      }
+    })
+    const entry: HostDiscoveryCacheEntry = {
+      savedAt: Math.max(Date.now(), hostDiscoveryInvalidatedAt + 1),
+      hosts: rawHosts,
+    }
+    hostDiscoveryMemCache.set(cacheKey, entry)
+    writeHostDiscoveryDiskCache(homeDir, cacheKey, entry)
+    lastHostDiscoverySource = 'live-scan'
+  }
+
+  const rawById = new Map(rawHosts.map(h => [h.hostId, h]))
   const mergedDirs = new Map<string, { projectDir: string; sources: Set<HostWorkspaceSourceId>; sessions: HostSessionSummary[] }>()
   const hosts: HostWorkspaceGroup[] = []
 
   for (const meta of HOST_CATALOG) {
-    const res = scanSingleHost(meta.hostId, homeDir, appDataDir)
+    const res = rawById.get(meta.hostId) ?? { hostId: meta.hostId, detected: false, workspacePaths: [], sessions: [] }
     const hostWorkspaces = res.workspacePaths.map(dir => {
       const key = normalizeKey(dir)
       const prev = mergedDirs.get(key) ?? { projectDir: dir, sources: new Set<HostWorkspaceSourceId>(), sessions: [] }

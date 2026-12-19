@@ -6,6 +6,16 @@ import { auditCanvasHealth, autoLayoutCanvasDag } from '../../dashboard/mcp-app/
 import { buildPageWindow, paginateItems } from '../../dashboard/mcp-app/src/utils/pagination.js'
 import { SkillMarketClient } from '../../src/skills/SkillMarketClient.js'
 import { listRecentSkillInstallJobs } from '../../src/skills/SkillInstallTracker.js'
+import {
+  getLastSkillHubScanSource,
+  reconcileSkillHubAsync,
+  scanUnifiedSkills,
+} from '../../src/skills/SkillHubManager.js'
+import {
+  getLastHostDiscoverySource,
+  invalidateHostDiscoveryCache,
+  scanHostDiscovery,
+} from '../../src/dashboard/HostWorkspaceScanner.js'
 import type { CanvasDocument } from '../../src/shared/canvasTypes.js'
 
 const tempDirs: string[] = []
@@ -129,5 +139,66 @@ describe('SkillMarketClient 4-stage install receipt & skipped-target error', () 
     expect(second.error).toContain('已存在')
     expect(second.summaryMessage).toBeTruthy()
     expect(second.skippedTargets).toHaveLength(1)
+  })
+})
+
+describe('SkillHub disk index cache normalization & async incremental reconcile', () => {
+  it('shares normalized cache key across relative and absolute scaleDir and detects incremental changes asynchronously', async () => {
+    const home = makeTemp('scale-skill-cache-home-')
+    const proj = makeTemp('scale-skill-cache-proj-')
+    const projSkillDir = join(proj, '.scale', 'skills', 'alpha-skill')
+    mkdirSync(projSkillDir, { recursive: true })
+    writeFileSync(
+      join(projSkillDir, 'SKILL.md'),
+      '---\nname: alpha-skill\ndescription: Initial alpha skill\n---\n\n# Alpha\n',
+      'utf-8',
+    )
+
+    // 1. Live scan with relative scaleDir writes the persistent disk index
+    const first = scanUnifiedSkills({ homeDir: home, projectDir: proj, scaleDir: '.scale', forceRefresh: true })
+    expect(getLastSkillHubScanSource()).toBe('live-scan')
+    expect(first.skills.some(s => s.slug === 'alpha-skill')).toBe(true)
+
+    // 2. Querying with absolute scaleDir hits the exact same normalized cache key
+    const second = scanUnifiedSkills({ homeDir: home, projectDir: proj, scaleDir: join(proj, '.scale') })
+    expect(getLastSkillHubScanSource()).toBe('memory-cache')
+    expect(second.totalSkills).toBe(first.totalSkills)
+
+    // 3. Reconcile with no file changes -> reReadCount = 0, changed = false
+    const steady = await reconcileSkillHubAsync({ homeDir: home, projectDir: proj, scaleDir: join(proj, '.scale') })
+    expect(steady.changed).toBe(false)
+    expect(steady.reReadCount).toBe(0)
+
+    // 4. Add a new skill on disk -> async reconcile reads ONLY the new skill and marks changed = true
+    const betaDir = join(proj, '.scale', 'skills', 'beta-skill')
+    mkdirSync(betaDir, { recursive: true })
+    writeFileSync(
+      join(betaDir, 'SKILL.md'),
+      '---\nname: beta-skill\ndescription: Added beta skill\n---\n\n# Beta\n',
+      'utf-8',
+    )
+    const updated = await reconcileSkillHubAsync({ homeDir: home, projectDir: proj, scaleDir: '.scale' })
+    expect(updated.changed).toBe(true)
+    expect(updated.reReadCount).toBe(1)
+    expect(updated.totalSkills).toBe(first.totalSkills + 1)
+
+    const after = scanUnifiedSkills({ homeDir: home, projectDir: proj, scaleDir: join(proj, '.scale') })
+    expect(after.skills.some(s => s.slug === 'beta-skill')).toBe(true)
+  })
+})
+
+describe('HostWorkspaceScanner 60s disk & memory cache', () => {
+  it('caches raw host scan results while preserving dynamic registeredDirs & currentProjectDir overlays', () => {
+    const home = makeTemp('scale-host-cache-home-')
+    const appData = makeTemp('scale-host-cache-appdata-')
+    invalidateHostDiscoveryCache()
+
+    const first = scanHostDiscovery({ homeDir: home, appDataDir: appData, forceRefresh: true })
+    expect(getLastHostDiscoverySource()).toBe('live-scan')
+    expect(first.hosts.length).toBeGreaterThan(0)
+
+    const second = scanHostDiscovery({ homeDir: home, appDataDir: appData, currentProjectDir: home })
+    expect(getLastHostDiscoverySource()).toBe('memory-cache')
+    expect(second.hosts.length).toBe(first.hosts.length)
   })
 })

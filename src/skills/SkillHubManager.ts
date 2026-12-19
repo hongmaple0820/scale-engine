@@ -15,6 +15,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
+import { lstat, readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import yaml from 'js-yaml'
@@ -37,6 +38,7 @@ import type {
 const IGNORED_DIRS = new Set(['.git', 'node_modules', '.trash', '.disabled', '__pycache__'])
 const EDITABLE_PLUGIN_CONTAINERS = new Set(['maple-skills', 'scale-engine'])
 const CACHE_TTL_MS = 60_000
+const DISK_INDEX_TTL_MS = 24 * 60 * 60 * 1000
 const DEFAULT_MAX_SKILLS_PER_ROOT = 150
 
 interface SkillFileStatCacheEntry {
@@ -45,9 +47,142 @@ interface SkillFileStatCacheEntry {
   meta: ReturnType<typeof parseLenientSkillMeta>
   sha256: string
   lineCount: number
+  isSymlink?: boolean
+  hasScripts?: boolean
+  hasReferences?: boolean
+}
+
+interface SkillHubDiskIndexEntry {
+  savedAt: number
+  result: UnifiedSkillsScanResult
+}
+
+interface SkillHubDiskIndexFile {
+  version: 1
+  entries: Record<string, SkillHubDiskIndexEntry>
+}
+
+export interface SkillHubReconcileSummary {
+  changed: boolean
+  totalSkills: number
+  durationMs: number
+  reReadCount: number
 }
 
 const skillFileMetaCache = new Map<string, SkillFileStatCacheEntry>()
+const activeReconciles = new Map<string, Promise<SkillHubReconcileSummary>>()
+const reconcileListeners = new Set<(summary: SkillHubReconcileSummary) => void>()
+let diskIndexInvalidatedAt = 0
+let lastScanSource: 'memory-cache' | 'disk-cache' | 'live-scan' = 'live-scan'
+
+export function registerSkillHubReconcileListener(listener: (summary: SkillHubReconcileSummary) => void): () => void {
+  reconcileListeners.add(listener)
+  return () => { reconcileListeners.delete(listener) }
+}
+
+export function getLastSkillHubScanSource(): 'memory-cache' | 'disk-cache' | 'live-scan' {
+  return lastScanSource
+}
+
+function buildScanCacheKey(home: string, projectDir?: string | null, scaleDir?: string): string {
+  const projectKey = projectDir?.trim() ? resolve(projectDir) : ''
+  const scaleRaw = scaleDir?.trim() || '.scale'
+  const normalizedScale = projectKey
+    ? normalizeForCompare(resolve(projectKey, scaleRaw))
+    : scaleRaw.toLowerCase()
+  return `${normalizeForCompare(home)}|${projectKey ? normalizeForCompare(projectKey) : ''}|${normalizedScale}`
+}
+
+function diskIndexPathForHome(home: string): string {
+  return join(home, '.scale', 'cache', 'skill-hub-index.v1.json')
+}
+
+function hydrateSkillMetaFromResult(result: UnifiedSkillsScanResult): void {
+  for (const s of result.skills) {
+    const parsedMtime = Date.parse(s.updatedAt)
+    if (!Number.isFinite(parsedMtime)) continue
+    skillFileMetaCache.set(s.skillMdPath, {
+      mtimeMs: parsedMtime,
+      size: s.sizeBytes,
+      meta: {
+        name: s.name,
+        description: s.description,
+        domain: s.domain,
+        tags: s.tags,
+        version: s.version,
+        author: s.author,
+        license: s.license,
+        frontmatterValid: s.frontmatterValid,
+      },
+      sha256: s.sha256,
+      lineCount: s.lineCount,
+      isSymlink: s.isSymlink,
+      hasScripts: s.hasScripts,
+      hasReferences: s.hasReferences,
+    })
+  }
+}
+
+function readDiskIndexEntry(home: string, cacheKey: string): SkillHubDiskIndexEntry | null {
+  const indexPath = diskIndexPathForHome(home)
+  if (!existsSync(indexPath)) return null
+  try {
+    const raw = JSON.parse(readFileSync(indexPath, 'utf-8')) as Partial<SkillHubDiskIndexFile>
+    if (raw.version !== 1 || !raw.entries || typeof raw.entries !== 'object') return null
+    const entry = raw.entries[cacheKey]
+    if (!entry || !entry.result || !Array.isArray(entry.result.skills)) return null
+    if (entry.savedAt <= diskIndexInvalidatedAt) return null
+    if (Date.now() - entry.savedAt > DISK_INDEX_TTL_MS) return null
+    return entry
+  } catch {
+    return null
+  }
+}
+
+function writeDiskIndexEntry(home: string, cacheKey: string, result: UnifiedSkillsScanResult): void {
+  const indexPath = diskIndexPathForHome(home)
+  try {
+    let existing: SkillHubDiskIndexFile = { version: 1, entries: {} }
+    if (existsSync(indexPath)) {
+      try {
+        const parsed = JSON.parse(readFileSync(indexPath, 'utf-8')) as Partial<SkillHubDiskIndexFile>
+        if (parsed.version === 1 && parsed.entries && typeof parsed.entries === 'object') {
+          existing = { version: 1, entries: { ...parsed.entries } }
+        }
+      } catch {
+        // overwrite corrupted cache file cleanly
+      }
+    }
+    const keys = Object.keys(existing.entries)
+    if (keys.length >= 6 && !existing.entries[cacheKey]) {
+      const oldest = keys.sort((a, b) => (existing.entries[a]?.savedAt ?? 0) - (existing.entries[b]?.savedAt ?? 0))[0]
+      if (oldest) delete existing.entries[oldest]
+    }
+    existing.entries[cacheKey] = {
+      savedAt: Math.max(Date.now(), diskIndexInvalidatedAt + 1),
+      result,
+    }
+    mkdirSync(dirname(indexPath), { recursive: true })
+    const tmpPath = `${indexPath}.${randomUUID().slice(0, 8)}.tmp`
+    writeFileSync(tmpPath, JSON.stringify(existing), 'utf-8')
+    renameSync(tmpPath, indexPath)
+  } catch {
+    // non-fatal: disk cache is best-effort
+  }
+}
+
+function fingerprintScanResult(result: UnifiedSkillsScanResult): string {
+  const h = createHash('sha256')
+  h.update(`${result.totalSkills}|${result.enabledCount}|${result.disabledCount}|${result.duplicateCount}|${result.conflictCount}|`)
+  for (const s of result.skills) {
+    h.update(`${s.id}:${s.sha256}:${s.enabled ? 1 : 0};`)
+  }
+  return h.digest('hex')
+}
+
+function isSameStat(cached: SkillFileStatCacheEntry, mtimeMs: number, size: number): boolean {
+  return cached.size === size && Math.abs(cached.mtimeMs - mtimeMs) < 2
+}
 
 export interface CollectSkillHubRootsOptions {
   projectDir?: string | null
@@ -82,6 +217,7 @@ interface CacheEntry {
 const scanCache = new Map<string, CacheEntry>()
 
 export function invalidateSkillHubCache(): void {
+  diskIndexInvalidatedAt = Date.now()
   scanCache.clear()
 }
 
@@ -399,21 +535,29 @@ function scanDirectoryForSkills(
 
     try {
       const stat = statSync(skillMdPath)
-      const isSymlink = isSymbolicLinkEntry(skillDir)
       const cachedMeta = skillFileMetaCache.get(skillMdPath)
       let meta: ReturnType<typeof parseLenientSkillMeta>
       let sha256: string
       let lineCount: number
-      if (cachedMeta && cachedMeta.mtimeMs === stat.mtimeMs && cachedMeta.size === stat.size) {
+      let isSymlink: boolean
+      let hasScripts: boolean
+      let hasReferences: boolean
+      if (cachedMeta && isSameStat(cachedMeta, stat.mtimeMs, stat.size)) {
         meta = cachedMeta.meta
         sha256 = cachedMeta.sha256
         lineCount = cachedMeta.lineCount
+        isSymlink = cachedMeta.isSymlink ?? isSymbolicLinkEntry(skillDir)
+        hasScripts = cachedMeta.hasScripts ?? (existsSync(join(skillDir, 'scripts')) && isDirectoryEntry(join(skillDir, 'scripts')))
+        hasReferences = cachedMeta.hasReferences ?? (existsSync(join(skillDir, 'references')) && isDirectoryEntry(join(skillDir, 'references')))
       } else {
         const content = readFileSync(skillMdPath, 'utf-8')
         meta = parseLenientSkillMeta(content, entry.name)
         sha256 = sha256Hex(content)
         lineCount = content.split(/\r?\n/).length
-        skillFileMetaCache.set(skillMdPath, { mtimeMs: stat.mtimeMs, size: stat.size, meta, sha256, lineCount })
+        isSymlink = isSymbolicLinkEntry(skillDir)
+        hasScripts = existsSync(join(skillDir, 'scripts')) && isDirectoryEntry(join(skillDir, 'scripts'))
+        hasReferences = existsSync(join(skillDir, 'references')) && isDirectoryEntry(join(skillDir, 'references'))
+        skillFileMetaCache.set(skillMdPath, { mtimeMs: stat.mtimeMs, size: stat.size, meta, sha256, lineCount, isSymlink, hasScripts, hasReferences })
       }
       items.push({
         id: `${root.id}:${enabled ? 'on' : 'off'}:${entry.name}`,
@@ -438,8 +582,8 @@ function scanDirectoryForSkills(
         sizeBytes: stat.size,
         lineCount,
         updatedAt: stat.mtime.toISOString(),
-        hasScripts: existsSync(join(skillDir, 'scripts')) && isDirectoryEntry(join(skillDir, 'scripts')),
-        hasReferences: existsSync(join(skillDir, 'references')) && isDirectoryEntry(join(skillDir, 'references')),
+        hasScripts,
+        hasReferences,
         frontmatterValid: meta.frontmatterValid,
       })
     } catch {
@@ -450,34 +594,10 @@ function scanDirectoryForSkills(
   return items
 }
 
-export function scanUnifiedSkills(options: ScanUnifiedSkillsOptions = {}): UnifiedSkillsScanResult {
-  const home = resolveHome(options.homeDir)
-  const projectKey = options.projectDir ? resolve(options.projectDir) : ''
-  const scaleKey = options.scaleDir?.trim() || '.scale'
-  const cacheKey = `${normalizeForCompare(home)}|${normalizeForCompare(projectKey)}|${scaleKey}`
-
-  if (!options.forceRefresh) {
-    const cached = scanCache.get(cacheKey)
-    if (cached && cached.expiresAt > Date.now()) {
-      return cached.result
-    }
-  }
-
-  const roots = collectSkillHubRoots({
-    projectDir: options.projectDir,
-    scaleDir: scaleKey,
-    homeDir: home,
-    maxSkillsPerRoot: options.maxSkillsPerRoot,
-  })
-
-  const skills: UnifiedInstalledSkill[] = []
-  for (const root of roots) {
-    if (!root.exists) continue
-    skills.push(...scanDirectoryForSkills(root.rootDir, root, true))
-    skills.push(...scanDirectoryForSkills(join(root.rootDir, '.disabled'), root, false))
-  }
-
-  // Group by lowercase slug to identify duplicates and content drift
+function finalizeUnifiedSkillsResult(
+  roots: SkillRootInventory[],
+  skills: UnifiedInstalledSkill[],
+): UnifiedSkillsScanResult {
   const bySlug = new Map<string, UnifiedInstalledSkill[]>()
   for (const item of skills) {
     const key = item.slug.toLowerCase()
@@ -511,7 +631,7 @@ export function scanUnifiedSkills(options: ScanUnifiedSkillsOptions = {}): Unifi
     return scopeRank(a.scope) - scopeRank(b.scope) || a.slug.localeCompare(b.slug)
   })
 
-  const result: UnifiedSkillsScanResult = {
+  return {
     generatedAt: new Date().toISOString(),
     totalSkills: skills.length,
     uniqueSlugs: bySlug.size,
@@ -524,8 +644,327 @@ export function scanUnifiedSkills(options: ScanUnifiedSkillsOptions = {}): Unifi
     skills,
     duplicates,
   }
+}
 
+async function isDirAsync(p: string): Promise<boolean> {
+  try {
+    return (await stat(p)).isDirectory()
+  } catch {
+    return false
+  }
+}
+
+async function isSymlinkAsync(p: string): Promise<boolean> {
+  try {
+    return (await lstat(p)).isSymbolicLink()
+  } catch {
+    return false
+  }
+}
+
+async function scanDirectoryForSkillsAsync(
+  parentDir: string,
+  root: SkillRootInventory,
+  enabled: boolean,
+  counters: { reReadCount: number },
+): Promise<UnifiedInstalledSkill[]> {
+  if (!(await isDirAsync(parentDir))) return []
+  let entries
+  try {
+    entries = await readdir(parentDir, { withFileTypes: true })
+  } catch {
+    return []
+  }
+
+  const items: UnifiedInstalledSkill[] = []
+  let processed = 0
+  for (const entry of entries) {
+    if (IGNORED_DIRS.has(entry.name)) continue
+    processed += 1
+    if (processed % 40 === 0) {
+      await new Promise<void>(r => setImmediate(r))
+    }
+    const skillDir = join(parentDir, entry.name)
+    if (!entry.isDirectory() && !(await isDirAsync(skillDir))) continue
+    const skillMdPath = join(skillDir, 'SKILL.md')
+    let fileStat
+    try {
+      fileStat = await stat(skillMdPath)
+    } catch {
+      continue
+    }
+    try {
+      const cachedMeta = skillFileMetaCache.get(skillMdPath)
+      let meta: ReturnType<typeof parseLenientSkillMeta>
+      let sha256: string
+      let lineCount: number
+      let isSymlink: boolean
+      let hasScripts: boolean
+      let hasReferences: boolean
+      if (cachedMeta && isSameStat(cachedMeta, fileStat.mtimeMs, fileStat.size)) {
+        meta = cachedMeta.meta
+        sha256 = cachedMeta.sha256
+        lineCount = cachedMeta.lineCount
+        isSymlink = cachedMeta.isSymlink ?? (await isSymlinkAsync(skillDir))
+        hasScripts = cachedMeta.hasScripts ?? (await isDirAsync(join(skillDir, 'scripts')))
+        hasReferences = cachedMeta.hasReferences ?? (await isDirAsync(join(skillDir, 'references')))
+      } else {
+        counters.reReadCount += 1
+        const content = await readFile(skillMdPath, 'utf-8')
+        meta = parseLenientSkillMeta(content, entry.name)
+        sha256 = sha256Hex(content)
+        lineCount = content.split(/\r?\n/).length
+        isSymlink = await isSymlinkAsync(skillDir)
+        hasScripts = await isDirAsync(join(skillDir, 'scripts'))
+        hasReferences = await isDirAsync(join(skillDir, 'references'))
+        skillFileMetaCache.set(skillMdPath, {
+          mtimeMs: fileStat.mtimeMs,
+          size: fileStat.size,
+          meta,
+          sha256,
+          lineCount,
+          isSymlink,
+          hasScripts,
+          hasReferences,
+        })
+      }
+      items.push({
+        id: `${root.id}:${enabled ? 'on' : 'off'}:${entry.name}`,
+        slug: entry.name,
+        name: meta.name,
+        description: meta.description,
+        domain: meta.domain,
+        tags: meta.tags,
+        version: meta.version,
+        author: meta.author,
+        license: meta.license,
+        platformId: root.platformId,
+        platformLabel: root.label,
+        scope: root.scope,
+        rootDir: root.rootDir,
+        skillDir,
+        skillMdPath,
+        sha256,
+        enabled,
+        isSymlink,
+        editable: root.writable && !isSymlink,
+        sizeBytes: fileStat.size,
+        lineCount,
+        updatedAt: fileStat.mtime.toISOString(),
+        hasScripts,
+        hasReferences,
+        frontmatterValid: meta.frontmatterValid,
+      })
+    } catch {
+      // skip unreadable skill entry
+    }
+  }
+  return items
+}
+
+async function collectSkillHubRootsAsync(options: CollectSkillHubRootsOptions = {}): Promise<SkillRootInventory[]> {
+  const home = resolveHome(options.homeDir)
+  const scaleDirName = options.scaleDir?.trim() || '.scale'
+  const maxSkills = options.maxSkillsPerRoot ?? DEFAULT_MAX_SKILLS_PER_ROOT
+  const candidates: RawRootCandidate[] = []
+
+  if (options.projectDir && options.projectDir.trim()) {
+    const projectRoot = resolve(options.projectDir, scaleDirName, 'skills')
+    candidates.push({
+      id: 'project',
+      label: 'Project (.scale/skills)',
+      platformId: 'project',
+      scope: 'project',
+      rootDir: projectRoot,
+      writable: true,
+    })
+  }
+
+  candidates.push({
+    id: 'universal',
+    label: 'Universal (.agents)',
+    platformId: 'universal',
+    scope: 'universal',
+    rootDir: join(home, '.agents', 'skills'),
+    writable: true,
+  })
+
+  candidates.push({
+    id: 'antigravity-user',
+    label: 'Antigravity (.gemini/config/skills)',
+    platformId: 'antigravity',
+    scope: 'agent',
+    rootDir: join(home, '.gemini', 'config', 'skills'),
+    writable: true,
+  })
+
+  for (const spec of GLOBAL_AGENT_REGISTRY) {
+    if (!spec.globalSkillsDir) continue
+    const rootDir = join(home, spec.globalSkillsDir)
+    const isPluginScope = spec.globalSkillsDir.includes('/plugins/')
+    candidates.push({
+      id: spec.id,
+      label: spec.displayName,
+      platformId: spec.id,
+      scope: isPluginScope ? 'plugin' : 'agent',
+      rootDir,
+      writable: !isPluginScope,
+    })
+  }
+
+  const pluginsContainer = join(home, '.gemini', 'config', 'plugins')
+  if (await isDirAsync(pluginsContainer)) {
+    try {
+      const entries = await readdir(pluginsContainer, { withFileTypes: true })
+      for (const entry of entries) {
+        const pluginDir = join(pluginsContainer, entry.name)
+        if (!entry.isDirectory() && !(await isDirAsync(pluginDir))) continue
+        const pluginSkillsDir = join(pluginDir, 'skills')
+        if (!(await isDirAsync(pluginSkillsDir))) continue
+        const writable = EDITABLE_PLUGIN_CONTAINERS.has(entry.name.toLowerCase())
+        candidates.push({
+          id: `plugin-${entry.name}`,
+          label: `Plugin: ${entry.name}`,
+          platformId: `plugin:${entry.name}`,
+          scope: 'plugin',
+          rootDir: pluginSkillsDir,
+          writable,
+        })
+      }
+    } catch {
+      // ignore unreadable plugin dir
+    }
+  }
+
+  const seen = new Set<string>()
+  const result: SkillRootInventory[] = []
+  for (const candidate of candidates) {
+    const key = normalizeForCompare(candidate.rootDir)
+    if (seen.has(key)) continue
+    seen.add(key)
+    const exists = await isDirAsync(candidate.rootDir)
+    result.push({
+      ...candidate,
+      exists,
+      skillCount: 0,
+      overloaded: false,
+    })
+  }
+
+  void maxSkills
+  return result
+}
+
+/** 非阻塞异步增量校对技能目录：仅重读 mtime/size 发生变化的 SKILL.md，每 40 项让出事件循环，变更时刷新内存与磁盘索引。 */
+export function reconcileSkillHubAsync(options: ScanUnifiedSkillsOptions = {}): Promise<SkillHubReconcileSummary> {
+  const home = resolveHome(options.homeDir)
+  const scaleKey = options.scaleDir?.trim() || '.scale'
+  const cacheKey = buildScanCacheKey(home, options.projectDir, scaleKey)
+
+  const existing = activeReconciles.get(cacheKey)
+  if (existing) return existing
+
+  const task = (async (): Promise<SkillHubReconcileSummary> => {
+    const t0 = Date.now()
+    const counters = { reReadCount: 0 }
+    try {
+      const previous = scanCache.get(cacheKey)?.result
+      const prevFp = previous ? fingerprintScanResult(previous) : ''
+      const maxSkills = options.maxSkillsPerRoot ?? DEFAULT_MAX_SKILLS_PER_ROOT
+      const rawRoots = await collectSkillHubRootsAsync({
+        projectDir: options.projectDir,
+        scaleDir: scaleKey,
+        homeDir: home,
+        maxSkillsPerRoot: maxSkills,
+      })
+      const skills: UnifiedInstalledSkill[] = []
+      const updatedRoots: SkillRootInventory[] = []
+      for (const root of rawRoots) {
+        if (!root.exists) {
+          updatedRoots.push(root)
+          continue
+        }
+        const enabledItems = await scanDirectoryForSkillsAsync(root.rootDir, root, true, counters)
+        const disabledItems = await scanDirectoryForSkillsAsync(join(root.rootDir, '.disabled'), root, false, counters)
+        skills.push(...enabledItems, ...disabledItems)
+        updatedRoots.push({
+          ...root,
+          skillCount: enabledItems.length,
+          overloaded: enabledItems.length > maxSkills,
+        })
+      }
+      const fresh = finalizeUnifiedSkillsResult(updatedRoots, skills)
+      const freshFp = fingerprintScanResult(fresh)
+      const changed = freshFp !== prevFp
+      scanCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, result: fresh })
+      writeDiskIndexEntry(home, cacheKey, fresh)
+      const summary: SkillHubReconcileSummary = {
+        changed,
+        totalSkills: fresh.totalSkills,
+        durationMs: Date.now() - t0,
+        reReadCount: counters.reReadCount,
+      }
+      if (changed) {
+        for (const listener of reconcileListeners) {
+          try { listener(summary) } catch { /* ignore listener errors */ }
+        }
+      }
+      return summary
+    } finally {
+      activeReconciles.delete(cacheKey)
+    }
+  })()
+
+  activeReconciles.set(cacheKey, task)
+  return task
+}
+
+export function scheduleAsyncSkillHubReconcile(options: ScanUnifiedSkillsOptions = {}, delayMs = 80): void {
+  const timer = setTimeout(() => {
+    void reconcileSkillHubAsync(options).catch(() => {})
+  }, delayMs)
+  timer.unref?.()
+}
+
+export function scanUnifiedSkills(options: ScanUnifiedSkillsOptions = {}): UnifiedSkillsScanResult {
+  const home = resolveHome(options.homeDir)
+  const scaleKey = options.scaleDir?.trim() || '.scale'
+  const cacheKey = buildScanCacheKey(home, options.projectDir, scaleKey)
+
+  if (!options.forceRefresh) {
+    const cached = scanCache.get(cacheKey)
+    if (cached && cached.expiresAt > Date.now()) {
+      lastScanSource = 'memory-cache'
+      return cached.result
+    }
+    const diskEntry = readDiskIndexEntry(home, cacheKey)
+    if (diskEntry) {
+      hydrateSkillMetaFromResult(diskEntry.result)
+      scanCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, result: diskEntry.result })
+      lastScanSource = 'disk-cache'
+      scheduleAsyncSkillHubReconcile(options, 80)
+      return diskEntry.result
+    }
+  }
+
+  const roots = collectSkillHubRoots({
+    projectDir: options.projectDir,
+    scaleDir: scaleKey,
+    homeDir: home,
+    maxSkillsPerRoot: options.maxSkillsPerRoot,
+  })
+
+  const skills: UnifiedInstalledSkill[] = []
+  for (const root of roots) {
+    if (!root.exists) continue
+    skills.push(...scanDirectoryForSkills(root.rootDir, root, true))
+    skills.push(...scanDirectoryForSkills(join(root.rootDir, '.disabled'), root, false))
+  }
+
+  const result = finalizeUnifiedSkillsResult(roots, skills)
+  lastScanSource = 'live-scan'
   scanCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, result })
+  writeDiskIndexEntry(home, cacheKey, result)
   return result
 }
 

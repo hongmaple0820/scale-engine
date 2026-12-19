@@ -8,7 +8,7 @@
 
 ### Unified Studio 100x Upgrade — UI/UX、分页多视图、极速缓存、E2EE 云同步与自媒体工作台
 
-- **速度与缓存优化**：修复 `collectScaleAppState` 微缓存因传入 `artifacts/fsm` 永远穿透的问题，新增 `?slim=1` 轻量首屏、`ETag` / `304` 协商缓存、`SkillHubManager` 文件 `mtime+size` 缓存及 `/api/skills/hub/query` 服务端毫秒分页（2,139 技能场景下状态响应从 2.4 MB / 4–8s 降至 390 KB / 7.9 ms 缓存命中 / 2.1 ms 304）。
+- **速度与缓存优化**：修复 `collectScaleAppState` 微缓存因传入 `artifacts/fsm` 永远穿透的问题，新增 `?slim=1` 轻量首屏、`ETag` / `304` 协商缓存、`SkillHubManager` 持久化磁盘索引（`~/.scale/cache/skill-hub-index.v1.json` + 相对/绝对 `scaleDir` 归一化键 + 启动后纯异步增量校对 `reconcileSkillHubAsync`）、`MemoryProviders`（gbrain 体检）、`WorkflowFacade`（CodeGraph 拓扑摘要）、`HostWorkspaceScanner`（宿主工作区）多级磁盘缓存及 `/api/skills/hub/query` 服务端毫秒分页；2,139 技能场景下冷重启首帧从 `4,364.8 ms` 压至 **`389.2 ms`**（**11.2x**），状态载荷从 `2.4 MB` 降至 `391 KB`，缓存命中 `7.9–16.0 ms`，`304` 协商 `1.6 ms`，技能分页检索 `2.6 ms`。
 - **UI/UX 与全站分页多视图**：新增 `DESIGN.md` 设计规范、`PaginationBar`、`ViewModeToggle`、`ActivityProgressDock`、`Drawer` `Escape` 键与 `aria-modal` 无障碍支持、全局写操作防连点锁、超长页回顶按钮及 `390px` 窄屏与暗/亮双主题适配；修复草稿分页大小回调空实现，补全 Skills Hub、云市场、自媒体流水线、MemoryBrain、Prompt 工坊、Shield 观察流、Artifacts/AgentOS 与学习沉淀全站多视图分页。
 - **Skills 安装 4 阶段实时进度**：新增 `SkillInstallTracker` 与 `SkillMarketClient` 分阶段进度回报（`fetch → audit → write → ledger`），支持刷新恢复历史回执与冲突项一键「覆盖重试」。
 - **零配置多设备 E2EE 云同步**：新增 `src/sync/`（Folder/WebDAV/S3/Git 四驱动、Base-Ancestor 三方合并、AES-256-GCM 端到端加密、拉取前自动回滚快照、离线迁移包、Memloom 复用发现）与 `autoSyncOnChange` 2.5s 防抖自动静默同步，配套 `#sync` 配置页与 `/api/sync/*` 路由。

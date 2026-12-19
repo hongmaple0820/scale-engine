@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { externalCommandExists } from '../core/ExternalCommand.js'
@@ -550,9 +551,57 @@ function providerStatus(
 }
 
 const GBRAIN_HEALTH_CACHE_TTL_MS = 30_000
+const GBRAIN_DISK_HEALTH_TTL_MS = 10 * 60 * 1000
 const gbrainHealthCache = new Map<string, { expiresAt: number; value: GbrainCliHealth }>()
+let gbrainHealthInvalidatedAt = 0
+
+function gbrainDiskCachePath(): string {
+  const home = process.env.SCALE_HOME?.trim() || homedir()
+  return join(home, '.scale', 'cache', 'gbrain-health.v1.json')
+}
+
+function readGbrainDiskHealth(cacheKey: string): GbrainCliHealth | null {
+  const filePath = gbrainDiskCachePath()
+  if (!existsSync(filePath)) return null
+  try {
+    const parsed = JSON.parse(readFileSync(filePath, 'utf-8')) as {
+      version?: number
+      entries?: Record<string, { savedAt: number; value: GbrainCliHealth }>
+    }
+    const entry = parsed.version === 1 ? parsed.entries?.[cacheKey] : undefined
+    if (!entry?.value) return null
+    if (entry.savedAt <= gbrainHealthInvalidatedAt) return null
+    if (Date.now() - entry.savedAt > GBRAIN_DISK_HEALTH_TTL_MS) return null
+    return entry.value
+  } catch {
+    return null
+  }
+}
+
+function writeGbrainDiskHealth(cacheKey: string, value: GbrainCliHealth): void {
+  const filePath = gbrainDiskCachePath()
+  try {
+    let entries: Record<string, { savedAt: number; value: GbrainCliHealth }> = {}
+    if (existsSync(filePath)) {
+      try {
+        const parsed = JSON.parse(readFileSync(filePath, 'utf-8')) as { version?: number; entries?: Record<string, { savedAt: number; value: GbrainCliHealth }> }
+        if (parsed.version === 1 && parsed.entries) entries = { ...parsed.entries }
+      } catch {
+        // overwrite corrupted cache
+      }
+    }
+    entries[cacheKey] = { savedAt: Math.max(Date.now(), gbrainHealthInvalidatedAt + 1), value }
+    mkdirSync(dirname(filePath), { recursive: true })
+    const tmp = `${filePath}.${randomUUID().slice(0, 8)}.tmp`
+    writeFileSync(tmp, JSON.stringify({ version: 1, entries }), 'utf-8')
+    renameSync(tmp, filePath)
+  } catch {
+    // non-fatal disk cache error
+  }
+}
 
 export function invalidateMemoryProviderHealthCache(): void {
+  gbrainHealthInvalidatedAt = Date.now()
   gbrainHealthCache.clear()
 }
 
@@ -565,6 +614,11 @@ export function inspectGbrainCliHealth(options: { projectDir?: string; env?: Nod
     if (cached && cached.expiresAt > Date.now()) {
       return cached.value
     }
+    const diskCached = readGbrainDiskHealth(cacheKey)
+    if (diskCached) {
+      gbrainHealthCache.set(cacheKey, { expiresAt: Date.now() + GBRAIN_HEALTH_CACHE_TTL_MS, value: diskCached })
+      return diskCached
+    }
   }
 
   const result = runGbrainCommandSync(['doctor', '--json'], {
@@ -575,6 +629,7 @@ export function inspectGbrainCliHealth(options: { projectDir?: string; env?: Nod
   const cacheReturn = (value: GbrainCliHealth): GbrainCliHealth => {
     if (cacheKey) {
       gbrainHealthCache.set(cacheKey, { expiresAt: Date.now() + GBRAIN_HEALTH_CACHE_TTL_MS, value })
+      writeGbrainDiskHealth(cacheKey, value)
     }
     return value
   }
