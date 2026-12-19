@@ -173,6 +173,7 @@ function StudioTopbar({
   theme,
   onThemeChange,
   onOpenCmd,
+  onOpenMobileNav,
   onNavigate,
   onOpenGuide,
   onRefresh,
@@ -183,6 +184,7 @@ function StudioTopbar({
   theme: ThemeMode
   onThemeChange: (m: ThemeMode) => void
   onOpenCmd: () => void
+  onOpenMobileNav: () => void
   onNavigate: (domain: WorkspaceDomainId, subTab?: string) => void
   onOpenGuide: () => void
   onRefresh: () => void
@@ -192,6 +194,15 @@ function StudioTopbar({
   return (
     <header class="topbar">
       <div class="topbar-left">
+        <button
+          type="button"
+          class="mobile-menu-btn"
+          data-testid="mobile-menu-btn"
+          aria-label="打开导航菜单"
+          onClick={onOpenMobileNav}
+        >
+          <Icon name="layers" size={16} />
+        </button>
         <div class="brand">
           <svg class="brand-logo-svg" viewBox="0 0 512 512" width="24" height="24" aria-hidden="true">
             <rect x="16" y="16" width="480" height="480" rx="104" fill="#F6F8F5" />
@@ -201,21 +212,23 @@ function StudioTopbar({
             <path d="M86 286 C105 369 218 404 331 354 C384 331 421 291 438 250" fill="none" stroke="#56B36B" strokeWidth="14" strokeLinecap="round" />
             <path d="M438 205 L449 232 L476 243 L449 254 L438 281 L427 254 L400 243 L427 232 Z" fill="#56B36B" />
           </svg>
-          <span>SCALE Studio</span>
-          <span class="brand-ver num">{`v${state.version}`}</span>
+          <span class="brand-title-text">SCALE Studio</span>
+          <span class="brand-ver num desktop-only">{`v${state.version}`}</span>
         </div>
-        <WorkspaceSwitcher
-          state={state}
-          busy={busy}
-          onRunAction={onRunAction}
-          onOpenWorkspaceTab={() => onNavigate('channels-governance', 'workspace')}
-        />
+        <div class="desktop-only">
+          <WorkspaceSwitcher
+            state={state}
+            busy={busy}
+            onRunAction={onRunAction}
+            onOpenWorkspaceTab={() => onNavigate('channels-governance', 'workspace')}
+          />
+        </div>
       </div>
       <div class="topbar-right">
-        <button type="button" class="cmd-trigger" onClick={onOpenCmd}>
-          <Icon name="search" size={13} />
-          <span>跳转 / 命令</span>
-          <span class="kbd">Ctrl+K</span>
+        <button type="button" class="cmd-trigger" aria-label="跳转或搜索命令" onClick={onOpenCmd}>
+          <Icon name="search" size={14} />
+          <span class="desktop-only">跳转 / 命令</span>
+          <span class="kbd desktop-only">Ctrl+K</span>
         </button>
         <button
           type="button"
@@ -224,28 +237,28 @@ function StudioTopbar({
           title="多设备云同步状态与配置"
           onClick={() => onNavigate('settings', 'sync')}
         >
-          <Icon name={state.cloudSync?.config.enabled ? 'cloud' : 'cloudOff'} size={12} />
-          <span>
+          <Icon name={state.cloudSync?.config.enabled ? 'cloud' : 'cloudOff'} size={13} />
+          <span class="desktop-only">
             {(state.cloudSync?.pendingConflicts.length ?? 0) > 0
               ? `冲突 ${state.cloudSync!.pendingConflicts.length}`
               : state.cloudSync?.config.enabled
-                ? `已同步`
+                ? '已同步'
                 : '云同步'}
           </span>
         </button>
         <ThemeSegmentedToggle theme={theme} onChange={onThemeChange} />
         <button
           type="button"
-          class={`pill pill-${healthTone}`}
+          class={`pill pill-${healthTone} desktop-only`}
           style={{ border: 0, cursor: 'pointer' }}
           onClick={() => onNavigate('home')}
         >
           <span class="num">{`健康 ${state.health.score}`}</span>
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" data-testid="onboarding-reopen-btn" onClick={onOpenGuide}>
+        <button type="button" class="btn btn-ghost btn-sm desktop-only" data-testid="onboarding-reopen-btn" onClick={onOpenGuide}>
           引导
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={onRefresh}>
+        <button type="button" class="btn btn-ghost btn-sm desktop-only" disabled={busy} onClick={onRefresh}>
           <Icon name="refresh" size={13} />
           <span>{busy ? '同步中…' : '刷新'}</span>
         </button>
@@ -469,26 +482,14 @@ interface SidebarNavItem {
   match: (r: RouteState) => boolean
 }
 
-function StudioSidebar({
-  route,
-  collapsed,
-  state,
-  onToggleCollapse,
-  onNavigate,
-}: {
-  route: RouteState
-  collapsed: boolean
-  state: StudioAppState
-  onToggleCollapse: () => void
-  onNavigate: (domain: WorkspaceDomainId, subTab?: string) => void
-}) {
+function buildSidebarNavGroups(state: StudioAppState): ReadonlyArray<{ label: string; items: SidebarNavItem[] }> {
   const pendingEvo = state.evolution.candidates.filter(c => c.status === 'pending-review').length
   const editorialTotal = state.contentStudio?.editorial?.kpis.total ?? 0
   const draftCount = state.contentStudio?.wechat.drafts.length ?? 0
   const skillSlugs = state.skillHub?.uniqueSlugs ?? 0
   const syncConflicts = state.cloudSync?.pendingConflicts.length ?? 0
 
-  const groups: ReadonlyArray<{ label: string; items: SidebarNavItem[] }> = [
+  return [
     {
       label: '总览',
       items: [
@@ -627,6 +628,22 @@ function StudioSidebar({
       ],
     },
   ]
+}
+
+function StudioSidebar({
+  route,
+  collapsed,
+  state,
+  onToggleCollapse,
+  onNavigate,
+}: {
+  route: RouteState
+  collapsed: boolean
+  state: StudioAppState
+  onToggleCollapse: () => void
+  onNavigate: (domain: WorkspaceDomainId, subTab?: string) => void
+}) {
+  const groups = buildSidebarNavGroups(state)
 
   return (
     <aside class="sidebar sidebar-grouped" data-collapsed={collapsed ? 'true' : 'false'}>
@@ -664,6 +681,135 @@ function StudioSidebar({
         </div>
       ))}
     </aside>
+  )
+}
+
+function MobileNavDrawer({
+  open,
+  route,
+  state,
+  busy,
+  onClose,
+  onNavigate,
+  onRefresh,
+  onOpenGuide,
+  onRunAction,
+}: {
+  open: boolean
+  route: RouteState
+  state: StudioAppState
+  busy: boolean
+  onClose: () => void
+  onNavigate: (domain: WorkspaceDomainId, subTab?: string) => void
+  onRefresh: () => void
+  onOpenGuide: () => void
+  onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
+}) {
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
+
+  if (!open) return null
+  const groups = buildSidebarNavGroups(state)
+
+  return (
+    <div class="mobile-nav-backdrop" data-testid="mobile-nav-drawer" onClick={onClose}>
+      <aside class="mobile-nav-sheet" role="dialog" aria-modal="true" aria-label="移动端主导航" onClick={e => e.stopPropagation()}>
+        <div class="mobile-nav-head">
+          <div class="row-actions" style={{ gap: '8px' }}>
+            <strong style={{ fontSize: '14px' }}>SCALE Studio</strong>
+            <span class="row-sub mono">{`v${state.version}`}</span>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" aria-label="关闭导航" onClick={onClose}>
+            <Icon name="x" size={16} />
+          </button>
+        </div>
+
+        <div class="mobile-nav-ws">
+          <WorkspaceSwitcher
+            state={state}
+            busy={busy}
+            onRunAction={onRunAction}
+            onOpenWorkspaceTab={() => { onClose(); onNavigate('channels-governance', 'workspace') }}
+          />
+          <div class="row-actions" style={{ justifyContent: 'space-between', marginTop: '8px' }}>
+            <button type="button" class="btn btn-soft btn-sm" style={{ flex: 1 }} onClick={() => { onClose(); onOpenGuide() }}>
+              新手引导
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" style={{ flex: 1 }} disabled={busy} onClick={() => { onRefresh(); onClose() }}>
+              <Icon name="refresh" size={13} /><span>{busy ? '同步中…' : '刷新数据'}</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="mobile-nav-scroll">
+          {groups.map((grp, gi) => (
+            <div key={grp.label} class="nav-group" style={gi > 0 ? { marginTop: '10px' } : undefined}>
+              <div class="nav-group-label">{grp.label}</div>
+              {grp.items.map(item => {
+                const active = item.match(route)
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    class="nav-btn mobile-nav-item"
+                    data-testid={`mobile-nav-${item.id}`}
+                    data-active={active ? 'true' : 'false'}
+                    onClick={() => { onNavigate(item.domain, item.subTab); onClose() }}
+                  >
+                    <span class="nav-left">
+                      <span class="nav-icon"><Icon name={item.icon} size={16} /></span>
+                      <span>{item.label}</span>
+                    </span>
+                    {item.badge ? (
+                      <span class={`nav-badge num tone-${item.badgeTone ?? 'neutral'}`}>{item.badge}</span>
+                    ) : null}
+                  </button>
+                )
+              })}
+            </div>
+          ))}
+        </div>
+      </aside>
+    </div>
+  )
+}
+
+function MobileBottomNav({
+  route,
+  onNavigate,
+  onOpenMore,
+}: {
+  route: RouteState
+  onNavigate: (domain: WorkspaceDomainId, subTab?: string) => void
+  onOpenMore: () => void
+}) {
+  const items: ReadonlyArray<{ id: string; label: string; icon: IconName; active: boolean; run: () => void }> = [
+    { id: 'home', label: '工作台', icon: 'home', active: route.domain === 'home', run: () => onNavigate('home') },
+    { id: 'content', label: '创作', icon: 'edit', active: route.domain === 'content', run: () => onNavigate('content', 'wechat') },
+    { id: 'docs', label: '资源', icon: 'layers', active: route.domain === 'explorer' && route.explorerSub === 'documents', run: () => onNavigate('explorer', 'documents') },
+    { id: 'skills', label: '技能', icon: 'sparkles', active: route.domain === 'explorer' && route.explorerSub === 'skills', run: () => onNavigate('explorer', 'skills') },
+    { id: 'more', label: '更多', icon: 'sliders', active: route.domain === 'settings', run: onOpenMore },
+  ]
+  return (
+    <nav class="mobile-bottom-nav" data-testid="mobile-bottom-nav" aria-label="底部快捷导航">
+      {items.map(it => (
+        <button
+          key={it.id}
+          type="button"
+          class="mobile-tab-btn"
+          data-testid={`mobile-tab-${it.id}`}
+          data-active={it.active ? 'true' : 'false'}
+          onClick={it.run}
+        >
+          <Icon name={it.icon} size={17} />
+          <span>{it.label}</span>
+        </button>
+      ))}
+    </nav>
   )
 }
 
@@ -798,6 +944,7 @@ function App() {
   const s = useStudioAppState()
   const [bootVisible, setBootVisible] = useState<boolean>(() => shouldShowBootSplash())
   const [bootReplayKey, setBootReplayKey] = useState(0)
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [activities, setActivities] = useState<ActivityTaskItem[]>([])
   const [dockOpen, setDockOpen] = useState(false)
   const [showBackTop, setShowBackTop] = useState(false)
@@ -863,6 +1010,7 @@ function App() {
     const merged: RouteState = { ...routeRef.current, ...next }
     routeRef.current = merged
     setDockOpen(false)
+    setMobileNavOpen(false)
     if (next.domain) s.setDomain(next.domain)
     if (next.explorerSub) s.setExplorerSub(next.explorerSub)
     if (next.contentSub) s.setContentSub(next.contentSub)
@@ -1025,7 +1173,7 @@ function App() {
         <div class="content"><div class="card">正在加载 SCALE Studio...</div></div>
       ) : (
         <>
-          <StudioTopbar state={s.state} busy={s.busy} theme={s.theme} onThemeChange={handleThemeChange} onOpenCmd={() => s.setCmdOpen(true)} onNavigate={navigate} onOpenGuide={() => s.setGuideOpen(true)} onRefresh={() => void s.transport.refreshState()} onRunAction={runAction} />
+          <StudioTopbar state={s.state} busy={s.busy} theme={s.theme} onThemeChange={handleThemeChange} onOpenCmd={() => s.setCmdOpen(true)} onOpenMobileNav={() => setMobileNavOpen(true)} onNavigate={navigate} onOpenGuide={() => s.setGuideOpen(true)} onRefresh={() => void s.transport.refreshState()} onRunAction={runAction} />
           <div class="body">
             <StudioSidebar
               route={routeRef.current}
@@ -1051,6 +1199,18 @@ function App() {
               </main>
             </div>
           </div>
+          <MobileBottomNav route={routeRef.current} onNavigate={navigate} onOpenMore={() => setMobileNavOpen(true)} />
+          <MobileNavDrawer
+            open={mobileNavOpen}
+            route={routeRef.current}
+            state={s.state}
+            busy={s.busy}
+            onClose={() => setMobileNavOpen(false)}
+            onNavigate={navigate}
+            onRefresh={() => void s.transport.refreshState()}
+            onOpenGuide={() => s.setGuideOpen(true)}
+            onRunAction={runAction}
+          />
           <CommandPalette open={s.cmdOpen} items={commandItems} onClose={() => s.setCmdOpen(false)} />
           {showBackTop ? (
             <button

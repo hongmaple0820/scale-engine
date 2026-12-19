@@ -348,17 +348,47 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       const notModRes = await fetch(`${baseUrl}/api/app/state?slim=1`, { headers: { 'If-None-Match': etag! } })
       expect(notModRes.status).toBe(304)
 
-      // 9. Dark + Light dual-theme x Tablet (768px) & Mobile (390px) zero-overflow matrix
+      // 9. Dark + Light dual-theme x Tablet (768px) & Mobile (390px) native responsive gate
       for (const theme of ['dark', 'light'] as const) {
         await page.click(`[data-testid="theme-btn-${theme}"]`)
         for (const width of [768, 390]) {
-          await page.setViewportSize({ width, height: 900 })
-          for (const hash of ['#home', '#skills', '#prompts', '#sync', '#pipeline', '#wechat', '#image']) {
+          await page.setViewportSize({ width, height: 844 })
+          for (const hash of ['#home', '#skills', '#prompts', '#sync', '#pipeline', '#wechat', '#image', '#documents', '#providers', '#integrations']) {
             await page.goto(`${baseUrl}/${hash}`, { waitUntil: 'networkidle' })
             await waitForNoOverflow(page, `${hash}-${width}-${theme}`)
           }
+          // Mobile shell geometry gate: single-row <= 60px topbar, hidden desktop sidebar, full-width main, bottom nav + slide-out drawer!
+          const mobileGeom = await page.evaluate(() => {
+            const topbar = document.querySelector('header.topbar') as HTMLElement | null
+            const sidebar = document.querySelector('aside.sidebar') as HTMLElement | null
+            const main = document.querySelector('main.content') as HTMLElement | null
+            const bottomNav = document.querySelector('[data-testid="mobile-bottom-nav"]') as HTMLElement | null
+            return {
+              topbarH: topbar ? Math.round(topbar.getBoundingClientRect().height) : 0,
+              sidebarW: sidebar ? Math.round(sidebar.getBoundingClientRect().width) : 0,
+              mainW: main ? Math.round(main.getBoundingClientRect().width) : 0,
+              bottomNavVisible: Boolean(bottomNav && bottomNav.getBoundingClientRect().height >= 44),
+            }
+          })
+          expect(mobileGeom.topbarH, `mobile topbar height at ${width}px`).toBeLessThanOrEqual(60)
+          expect(mobileGeom.sidebarW, `desktop sidebar hidden at ${width}px`).toBe(0)
+          expect(mobileGeom.mainW, `full-width main at ${width}px`).toBeGreaterThanOrEqual(width - 2)
+          expect(mobileGeom.bottomNavVisible, `bottom nav visible at ${width}px`).toBe(true)
         }
       }
+
+      // 10. Interactive Mobile Drawer & Bottom Tab Navigation Check (390x844)
+      await page.setViewportSize({ width: 390, height: 844 })
+      await page.goto(`${baseUrl}/#home`, { waitUntil: 'networkidle' })
+      await page.click('[data-testid="mobile-menu-btn"]')
+      await page.waitForSelector('[data-testid="mobile-nav-drawer"]', { timeout: 5_000 })
+      await page.click('[data-testid="mobile-nav-providers"]')
+      await page.waitForSelector('[data-testid="settings-providers-panel"]', { timeout: 8_000 })
+      expect(await page.locator('[data-testid="mobile-nav-drawer"]').count()).toBe(0)
+      await page.click('[data-testid="mobile-tab-skills"]')
+      await page.waitForSelector('[data-testid="skills-hub-view"]', { timeout: 8_000 })
+      await page.click('[data-testid="mobile-tab-docs"]')
+      await page.waitForSelector('[data-testid="partitioned-doc-tree"]', { timeout: 8_000 })
 
       expect(consoleErrors, `console errors: ${consoleErrors.join(' | ')}`).toEqual([])
       expect(pageErrors, `page errors: ${pageErrors.join(' | ')}`).toEqual([])
