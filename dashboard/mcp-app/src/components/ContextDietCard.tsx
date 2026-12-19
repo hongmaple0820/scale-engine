@@ -25,9 +25,9 @@ export function ContextDietCard({ report, busy, onRefresh, onCopyPrompt, onDispa
     <div class="card" data-testid="context-diet-card">
       <div class="card-head">
         <div class="row-actions">
-          <h3 class="card-title">Context Diet Token 体检</h3>
+          <h3 class="card-title">上下文体积体检</h3>
           <span class={`pill ${badge.cls}`}>{badge.label}</span>
-          <span class="pill pill-accent num">{`静态 ~${report.estimatedStaticTokens.toLocaleString()} tokens`}</span>
+          <span class="row-sub num">{`~${report.estimatedStaticTokens.toLocaleString()} tokens`}</span>
         </div>
         <button type="button" class="btn btn-ghost btn-sm" data-testid="context-diet-refresh-btn" disabled={busy} onClick={onRefresh}>
           <Icon name="refresh" size={12} /><span>重扫</span>
@@ -38,18 +38,20 @@ export function ContextDietCard({ report, busy, onRefresh, onCopyPrompt, onDispa
         <div class={`diet-fill ${report.grade}`} style={{ width: `${ratioPct}%` }} />
       </div>
       <div class="row-actions" style={{ justifyContent: 'space-between', marginTop: '6px' }}>
-        <span class="row-sub num">{`已扫 ${report.totalFilesScanned} 项规范/Skill/MCP`}</span>
-        <span class="row-sub num">{`7 日 RTK 已省 ${report.savedTokens7d.toLocaleString()} tokens`}</span>
+        <span class="row-sub num">{`已扫描 ${report.totalFilesScanned} 项配置`}</span>
+        <span class="row-sub num">{`近 7 日已省 ${report.savedTokens7d.toLocaleString()} tokens`}</span>
       </div>
 
       <div class="list" style={{ marginTop: '10px', gap: '6px' }}>
         {report.items.slice(0, 4).map(item => (
           <div key={item.id} class="diet-row">
             <div class="row-main">
-              <div class="row-title">
-                <span class={`dot dot-${item.status === 'bloated' ? 'error' : item.status === 'warn' ? 'warn' : 'ok'}`} />
-                <span>{item.label}</span>
-                <span class="pill pill-neutral num">{`~${item.estimatedTokens}`}</span>
+              <div class="row-title" style={{ justifyContent: 'space-between', width: '100%' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <span class={`dot dot-${item.status === 'bloated' ? 'error' : item.status === 'warn' ? 'warn' : 'ok'}`} />
+                  <span>{item.label}</span>
+                </span>
+                <span class="mono num">{`~${item.estimatedTokens}`}</span>
               </div>
               <div class="row-sub">{item.tip}</div>
             </div>

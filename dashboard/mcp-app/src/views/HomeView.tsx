@@ -132,10 +132,10 @@ function ActionableInboxPanel({
       <div class="quiet-banner" data-testid="actionable-inbox" data-quiet="true">
         <div class="row-actions">
           <span class="dot dot-ok" />
-          <strong>现在无需人工介入</strong>
-          <span class="row-sub">无阻塞任务、待批预算、待审进化或自愈告警（Quiet-by-Default）</span>
+          <strong>当前无需人工介入</strong>
+          <span class="row-sub">无阻塞任务、待批费用或待审规范</span>
         </div>
-        <span class="pill pill-ok num">0 项待办</span>
+        <span class="row-sub num">0 项待办</span>
       </div>
     )
   }
@@ -144,8 +144,8 @@ function ActionableInboxPanel({
     <div class="card" data-testid="actionable-inbox" data-quiet="false">
       <div class="card-head">
         <div class="row-actions">
-          <h3 class="card-title">现在需要你处理</h3>
-          <span class="pill pill-warn num">{`${totalCount} 项待拍板`}</span>
+          <h3 class="card-title">待处理事项</h3>
+          <span class="pill pill-warn num">{`${totalCount} 项`}</span>
         </div>
         {totalCount > 4 ? (
           <button type="button" class="btn btn-ghost btn-sm" data-testid="inbox-expand-btn" onClick={() => setExpanded(e => !e)}>
@@ -182,11 +182,12 @@ function HomeHeroAndKpis({
           <ScoreRing score={state.health.score} status={state.health.status} />
           <div>
             <div class="row-title">
-              <span>系统健康与 Token 效能</span>
+              <span>系统健康与效能</span>
               <span class={`pill pill-${state.health.status === 'ok' ? 'ok' : state.health.status === 'error' ? 'error' : 'warn'}`}>{statusLabel}</span>
-              {state.health.autoHealedL1?.length ? <span class="pill pill-ok">{`L1 已自动修复 ${state.health.autoHealedL1.length} 项`}</span> : null}
             </div>
-            <div class="row-sub mono" style={{ marginTop: '4px' }}>{activeDir}</div>
+            <div class="row-sub mono" style={{ marginTop: '4px' }}>
+              {`${activeDir}${state.health.autoHealedL1?.length ? ` · 已自动修复 ${state.health.autoHealedL1.length} 项` : ''}`}
+            </div>
           </div>
         </div>
         <div class="row-actions">
@@ -221,8 +222,8 @@ function HealthTrendCard({ score, trend }: { score: number; trend: Array<{ date:
   return (
     <div class="card">
       <div class="card-head">
-        <h3 class="card-title">7 日健康分值趋势</h3>
-        <span class="pill pill-neutral num">{`当前 ${score} 分`}</span>
+        <h3 class="card-title">7 日健康趋势</h3>
+        <span class="row-sub num">{`当前 ${score} 分`}</span>
       </div>
       <Sparkline
         values={trend.map(h => h.score)}

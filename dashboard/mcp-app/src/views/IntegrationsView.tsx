@@ -1,5 +1,8 @@
-import { useState } from 'preact/hooks'
+import { useMemo, useState } from 'preact/hooks'
 import { Drawer } from '../components/Drawer'
+import { PaginationBar } from '../components/PaginationBar'
+import { ViewModeToggle } from '../components/ViewModeToggle'
+import { paginateItems, readPageSizePref, readViewPref, saveViewPref, type ViewMode } from '../utils/pagination'
 import type {
   AgentControlSessionSummary,
   AgentHostId,
@@ -42,28 +45,56 @@ function HostSessionsIsolationCard({
 }) {
   const hosts = (hostDiscovery?.hosts ?? []).filter(h => h.detected || h.sessionCount > 0 || h.workspaceCount > 0)
   const [selectedHost, setSelectedHost] = useState<AgentHostId | ''>('')
+  const [search, setSearch] = useState('')
+  const [viewMode, setViewMode] = useState<ViewMode>(() => readViewPref('scale.view.host-sessions', ['grid', 'list', 'table'] as const, 'list'))
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(() => readPageSizePref('scale.pageSize.host-sessions', 8))
+
   const activeGroup = hosts.find(h => h.hostId === selectedHost)
     ?? hosts.find(h => h.isCurrentHost)
     ?? hosts[0]
 
+  const filteredSessions = useMemo(() => {
+    const raw = activeGroup?.sessions ?? []
+    const q = search.trim().toLowerCase()
+    if (!q) return raw
+    return raw.filter(s => `${s.title} ${s.workspacePath ?? ''} ${s.model ?? ''} ${s.id}`.toLowerCase().includes(q))
+  }, [activeGroup?.sessions, search])
+
+  const pagedSessions = useMemo(() => paginateItems(filteredSessions, page, pageSize), [filteredSessions, page, pageSize])
+
   return (
-    <div class="card" data-testid="host-sessions-isolation-card">
-      <div class="card-head">
-        <h3 class="card-title">各宿主原生会话（按平台隔离）</h3>
-        <div class="row-actions">
-          <span class="pill pill-accent num">{`${hostDiscovery?.totalSessions ?? 0} 会话 · ${hostDiscovery?.activeSessions ?? 0} 活跃`}</span>
+    <div class="card" style={{ paddingBottom: '6px' }} data-testid="host-sessions-isolation-card">
+      <div class="card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
+        <div class="row-actions" style={{ flexWrap: 'wrap' }}>
+          <h3 class="card-title">各宿主原生会话</h3>
+          <span class="row-sub num">{`共 ${hostDiscovery?.totalSessions ?? 0} 会话 · ${hostDiscovery?.activeSessions ?? 0} 活跃`}</span>
+        </div>
+        <div class="row-actions" style={{ flexWrap: 'wrap' }}>
+          <input
+            class="input"
+            style={{ width: '180px' }}
+            placeholder="搜索会话标题或目录…"
+            value={search}
+            onInput={e => { setSearch((e.target as HTMLInputElement).value); setPage(1) }}
+          />
+          <ViewModeToggle
+            value={viewMode}
+            onChange={m => { setViewMode(m); saveViewPref('scale.view.host-sessions', m) }}
+            testId="host-sessions-view-toggle"
+          />
           <button
             type="button"
             class="btn btn-ghost btn-sm"
             disabled={busy}
             onClick={() => void onRunAction('scan_host_workspaces', {}, '已刷新各宿主会话与工作区列表')}
           >
-            刷新扫描
+            刷新
           </button>
         </div>
       </div>
       {hosts.length === 0 ? (
-        <div class="row-sub">暂未探测到 Antigravity / DSH / Claude Code / Codex 会话存储目录</div>
+        <div class="row-sub" style={{ paddingBottom: '8px' }}>暂未探测到本机宿主会话目录</div>
       ) : (
         <>
           <div class="host-filter-bar" style={{ marginBottom: '10px' }}>
@@ -73,44 +104,122 @@ function HostSessionsIsolationCard({
                 type="button"
                 class={`host-pill ${activeGroup?.hostId === g.hostId ? 'active' : ''}`}
                 data-testid={`integrations-host-tab-${g.hostId}`}
-                onClick={() => setSelectedHost(g.hostId)}
+                onClick={() => { setSelectedHost(g.hostId); setPage(1) }}
               >
                 <span>{g.displayName}</span>
                 <span class="num">{`${g.sessionCount} 会话 / ${g.workspaceCount} 项目`}</span>
-                {g.isCurrentHost ? <span class="pill pill-ok">当前宿主</span> : null}
+                {g.isCurrentHost ? <span class="dot dot-ok" title="当前宿主" /> : null}
               </button>
             ))}
           </div>
-          <div class="list">
-            {(activeGroup?.sessions ?? []).length === 0 ? (
-              <div class="row-card">
-                <span class="row-sub">{`${activeGroup?.displayName ?? '当前宿主'} 共发现 ${activeGroup?.workspaceCount ?? 0} 个工作区，暂无近期会话日志`}</span>
-              </div>
-            ) : activeGroup!.sessions.slice(0, 8).map(s => (
-              <div key={s.id} class="row-card">
-                <div class="row-main">
-                  <div class="row-title">
-                    <span>{s.title}</span>
-                    {s.active ? <span class="pill pill-ok">活跃</span> : null}
-                    {s.model ? <span class="pill pill-neutral mono">{s.model}</span> : null}
+
+          {pagedSessions.items.length === 0 ? (
+            <div class="row-card" style={{ marginBottom: '6px' }}>
+              <span class="row-sub">
+                {search.trim()
+                  ? `未找到匹配「${search}」的会话`
+                  : `${activeGroup?.displayName ?? '当前宿主'} 共发现 ${activeGroup?.workspaceCount ?? 0} 个工作区，暂无近期会话`}
+              </span>
+            </div>
+          ) : viewMode === 'grid' ? (
+            <div class="item-grid" data-testid="host-sessions-grid-view">
+              {pagedSessions.items.map(s => (
+                <div key={s.id} class="item-card">
+                  <div>
+                    <div class="item-card-head">
+                      <span class="item-card-title">{s.title}</span>
+                      {s.active ? <span class="pill pill-ok">活跃</span> : null}
+                    </div>
+                    {s.model ? <div class="row-sub mono" style={{ marginTop: '4px' }}>{s.model}</div> : null}
+                    <div class="item-card-desc mono" style={{ marginTop: '4px' }} title={s.workspacePath ?? s.id}>{s.workspacePath ?? s.id}</div>
                   </div>
-                  <div class="row-sub mono">{s.workspacePath ?? s.id}</div>
+                  <div class="item-card-foot">
+                    <span class="row-sub">{s.workspaceName ?? activeGroup?.displayName ?? ''}</span>
+                    {s.workspacePath ? (
+                      <button
+                        type="button"
+                        class="btn btn-soft btn-sm"
+                        disabled={busy}
+                        onClick={() => void onRunAction('register_workspace', { projectDir: s.workspacePath, name: s.workspaceName, activate: true }, `已切换至 ${s.workspaceName ?? s.workspacePath}`)}
+                      >
+                        切换工作区
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
-                <div class="row-actions">
-                  {s.workspacePath ? (
-                    <button
-                      type="button"
-                      class="btn btn-soft btn-sm"
-                      disabled={busy}
-                      onClick={() => void onRunAction('register_workspace', { projectDir: s.workspacePath, name: s.workspaceName, activate: true }, `已切换至 ${s.workspaceName ?? s.workspacePath}`)}
-                    >
-                      切换工作区
-                    </button>
-                  ) : null}
+              ))}
+            </div>
+          ) : viewMode === 'table' ? (
+            <div class="table-wrap" data-testid="host-sessions-table-view">
+              <table class="data-table">
+                <thead>
+                  <tr><th>会话标题</th><th>状态</th><th>模型</th><th>工作区目录</th><th style={{ textAlign: 'right' }}>操作</th></tr>
+                </thead>
+                <tbody>
+                  {pagedSessions.items.map(s => (
+                    <tr key={s.id}>
+                      <td style={{ fontWeight: 600 }}>{s.title}</td>
+                      <td>{s.active ? <span class="pill pill-ok">活跃</span> : <span class="row-sub">历史</span>}</td>
+                      <td class="mono">{s.model ?? '—'}</td>
+                      <td class="cell-desc mono" title={s.workspacePath ?? s.id}>{s.workspacePath ?? s.id}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        {s.workspacePath ? (
+                          <button
+                            type="button"
+                            class="btn btn-soft btn-sm"
+                            disabled={busy}
+                            onClick={() => void onRunAction('register_workspace', { projectDir: s.workspacePath, name: s.workspaceName, activate: true }, `已切换至 ${s.workspaceName ?? s.workspacePath}`)}
+                          >
+                            切换工作区
+                          </button>
+                        ) : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div class="list" data-testid="host-sessions-list-view">
+              {pagedSessions.items.map(s => (
+                <div key={s.id} class="row-card">
+                  <div class="row-main">
+                    <div class="row-title">
+                      <span>{s.title}</span>
+                      {s.active ? <span class="pill pill-ok">活跃</span> : null}
+                      {s.model ? <span class="row-sub mono">{s.model}</span> : null}
+                    </div>
+                    <div class="row-sub mono">{s.workspacePath ?? s.id}</div>
+                  </div>
+                  <div class="row-actions">
+                    {s.workspacePath ? (
+                      <button
+                        type="button"
+                        class="btn btn-soft btn-sm"
+                        disabled={busy}
+                        onClick={() => void onRunAction('register_workspace', { projectDir: s.workspacePath, name: s.workspaceName, activate: true }, `已切换至 ${s.workspaceName ?? s.workspacePath}`)}
+                      >
+                        切换工作区
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
+
+          {filteredSessions.length > 0 ? (
+            <PaginationBar
+              page={pagedSessions.page}
+              pageSize={pagedSessions.pageSize}
+              total={pagedSessions.total}
+              onPageChange={setPage}
+              onPageSizeChange={n => { setPageSize(n); setPage(1); saveViewPref('scale.pageSize.host-sessions', String(n)) }}
+              pageSizeOptions={[8, 16, 32]}
+              testId="host-sessions-pagination"
+              unitLabel="条会话"
+            />
+          ) : null}
         </>
       )}
     </div>
@@ -128,9 +237,13 @@ function SessionsSubView({ state, busy, onRunAction }: SubProps) {
   const [editModel, setEditModel] = useState('')
   const [editMode, setEditMode] = useState<'dry-run' | 'interactive' | 'live-guarded'>('dry-run')
   const [editExec, setEditExec] = useState(false)
+  const [msgViewMode, setMsgViewMode] = useState<ViewMode>(() => readViewPref('scale.view.session-messages', ['list', 'table'] as const, 'list'))
+  const [msgPage, setMsgPage] = useState(1)
+  const [msgPageSize, setMsgPageSize] = useState(12)
 
   const activeSession = ig.sessions.find(s => s.sessionId === selectedId) ?? ig.sessions[0]
   const activeSessionId = activeSession?.sessionId ?? 'default'
+  const pagedMessages = useMemo(() => paginateItems(ig.recentMessages, msgPage, msgPageSize), [ig.recentMessages, msgPage, msgPageSize])
 
   const openEdit = (session: AgentControlSessionSummary) => {
     setEditName(session.name)
@@ -188,10 +301,10 @@ function SessionsSubView({ state, busy, onRunAction }: SubProps) {
               <div class="row-main">
                 <div class="row-title">
                   <span>{s.name}</span>
-                  <span class={`pill pill-${s.status === 'ready' ? 'ok' : 'warn'}`}>{s.mode}</span>
-                  <span class="pill pill-neutral mono">{`${s.platformId} · ${s.modelId}`}</span>
+                  <span class={`pill pill-${s.status === 'ready' ? 'ok' : 'warn'}`}>{s.mode === 'dry-run' ? '干跑模式' : s.mode === 'live-guarded' ? '护栏直连' : '交互模式'}</span>
+                  <span class="row-sub mono">{`${s.platformId} · ${s.modelId}`}</span>
                 </div>
-                <div class="row-sub num">{`队列待处理 ${s.pendingCount} / 总消息 ${s.messageCount}`}</div>
+                <div class="row-sub num">{`待处理 ${s.pendingCount} / 总消息 ${s.messageCount}`}</div>
               </div>
               <div class="row-actions">
                 <button type="button" class="btn btn-ghost btn-sm" onClick={() => setSelectedId(s.sessionId)}>选择</button>
@@ -202,31 +315,69 @@ function SessionsSubView({ state, busy, onRunAction }: SubProps) {
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-head"><h3 class="card-title">{`队列指令与消息记录 · ${activeSessionId}`}</h3></div>
+      <div class="card" style={{ paddingBottom: '6px' }}>
+        <div class="card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
+          <h3 class="card-title">{`队列指令与消息记录 · ${activeSessionId} (${ig.recentMessages.length})`}</h3>
+          <ViewModeToggle
+            value={msgViewMode}
+            modes={['list', 'table']}
+            onChange={m => { setMsgViewMode(m); saveViewPref('scale.view.session-messages', m) }}
+            testId="session-messages-view-toggle"
+          />
+        </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
           <input class="input" style={{ flex: 1, minWidth: '220px' }} value={msgText} placeholder="向受控 Agent 队列下发任务指令…" onInput={e => setMsgText((e.target as HTMLInputElement).value)} />
           <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}>
-            <input type="checkbox" checked={dryRun} onChange={e => setDryRun((e.target as HTMLInputElement).checked)} />dry-run
+            <input type="checkbox" checked={dryRun} onChange={e => setDryRun((e.target as HTMLInputElement).checked)} />干跑预览
           </label>
           <button type="button" class="btn btn-primary btn-sm" disabled={busy || !msgText.trim()} onClick={() => void sendMsg()}>发送</button>
         </div>
-        <div class="list">
-          {ig.recentMessages.length === 0 ? (
-            <div class="row-card"><span class="row-sub">暂无会话消息记录</span></div>
-          ) : ig.recentMessages.map(m => (
-            <div key={m.id} class="row-card">
-              <div class="row-main">
-                <div class="row-title">
-                  <span class="pill pill-neutral">{m.direction}</span>
-                  <span class={`pill pill-${m.status === 'completed' || m.status === 'delivered' ? 'ok' : 'accent'}`}>{m.status}</span>
-                  <span class="row-sub num">{new Date(m.createdAt).toLocaleString()}</span>
+        {pagedMessages.items.length === 0 ? (
+          <div class="row-card" style={{ marginBottom: '6px' }}><span class="row-sub">暂无会话消息记录</span></div>
+        ) : msgViewMode === 'table' ? (
+          <div class="table-wrap" data-testid="session-messages-table-view">
+            <table class="data-table">
+              <thead><tr><th>方向</th><th>状态</th><th>内容</th><th>时间</th></tr></thead>
+              <tbody>
+                {pagedMessages.items.map(m => (
+                  <tr key={m.id}>
+                    <td class="row-sub">{m.direction === 'inbound' ? '入站' : '出站'}</td>
+                    <td><span class={`pill pill-${m.status === 'completed' || m.status === 'delivered' ? 'ok' : 'accent'}`}>{m.status}</span></td>
+                    <td class="cell-desc" title={m.text}>{m.text}</td>
+                    <td class="mono num">{new Date(m.createdAt).toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div class="list" data-testid="session-messages-list-view">
+            {pagedMessages.items.map(m => (
+              <div key={m.id} class="row-card">
+                <div class="row-main">
+                  <div class="row-title">
+                    <span class="meta-kind">{m.direction === 'inbound' ? '入站' : '出站'}</span>
+                    <span class={`pill pill-${m.status === 'completed' || m.status === 'delivered' ? 'ok' : 'accent'}`}>{m.status}</span>
+                    <span class="row-sub num">{new Date(m.createdAt).toLocaleString()}</span>
+                  </div>
+                  <div class="row-sub">{m.text}</div>
                 </div>
-                <div class="row-sub">{m.text}</div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
+        {ig.recentMessages.length > 0 ? (
+          <PaginationBar
+            page={pagedMessages.page}
+            pageSize={pagedMessages.pageSize}
+            total={pagedMessages.total}
+            onPageChange={setMsgPage}
+            onPageSizeChange={n => { setMsgPageSize(n); setMsgPage(1) }}
+            pageSizeOptions={[12, 24, 48]}
+            testId="session-messages-pagination"
+            unitLabel="条消息"
+          />
+        ) : null}
       </div>
 
       <Drawer

@@ -1,5 +1,8 @@
-import { useState } from 'preact/hooks'
+import { useMemo, useState } from 'preact/hooks'
 import { Drawer } from '../components/Drawer'
+import { PaginationBar } from '../components/PaginationBar'
+import { ViewModeToggle } from '../components/ViewModeToggle'
+import { paginateItems, readPageSizePref, readViewPref, saveViewPref, type ViewMode } from '../utils/pagination'
 import type {
   AgentLiveStatus,
   AppActionResponse,
@@ -37,6 +40,7 @@ function PluginFleetCard({
   onRunAction: SubViewProps['onRunAction']
 }) {
   const [runtimeMode, setRuntimeMode] = useState<PluginRuntimeMode>('shared')
+  const [viewMode, setViewMode] = useState<ViewMode>(() => readViewPref('scale.view.plugin-fleet', ['grid', 'list', 'table'] as const, 'list'))
   const [uninstallPreview, setUninstallPreview] = useState<PluginUninstallResultItem | null>(null)
   const [keepConfig, setKeepConfig] = useState(false)
 
@@ -64,22 +68,19 @@ function PluginFleetCard({
   return (
     <>
       <div class="card" data-testid="plugin-fleet-card">
-        <div class="card-head">
+        <div class="card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
           <div>
-            <h3 class="card-title">{`10 平台共享内核插件矩阵 (${fleet.summary.installed}/${fleet.summary.total})`}</h3>
-            <div class="row-sub mono">{fleet.kernel.pointerPath}</div>
+            <h3 class="card-title">{`共享内核插件 (${fleet.summary.installed}/${fleet.summary.total})`}</h3>
+            <div class="row-sub mono">{`${fleet.kernel.healthy ? `内核 v${fleet.kernel.version ?? fleet.availableVersion}` : '内核未注册'} · ${fleet.kernel.pointerPath}`}</div>
           </div>
-          <div class="row-actions">
-            <span class={`pill pill-${fleet.kernel.healthy ? 'ok' : 'warn'}`}>
-              {fleet.kernel.healthy ? `共享内核 v${fleet.kernel.version ?? fleet.availableVersion}` : '内核未注册'}
-            </span>
+          <div class="row-actions" style={{ flexWrap: 'wrap' }}>
             <select
               class="select"
-              style={{ width: '165px' }}
+              style={{ width: '150px' }}
               value={runtimeMode}
               onChange={e => setRuntimeMode((e.target as HTMLSelectElement).value as PluginRuntimeMode)}
             >
-              <option value="shared">共享内核薄壳 (shared)</option>
+              <option value="shared">共享内核 (shared)</option>
               <option value="portable">离线单文件 (portable)</option>
             </select>
             <button
@@ -88,7 +89,7 @@ function PluginFleetCard({
               disabled={busy}
               onClick={() => void onRunAction('plugin_install', { mode: runtimeMode }, '已完成已检出平台插件安装')}
             >
-              安装已检出插件
+              安装已检出
             </button>
             <button
               type="button"
@@ -96,62 +97,123 @@ function PluginFleetCard({
               disabled={busy}
               onClick={() => void onRunAction('plugin_update', { mode: runtimeMode }, '已完成共享内核与插件更新')}
             >
-              增量更新插件
+              增量更新
             </button>
+            <ViewModeToggle
+              value={viewMode}
+              onChange={m => { setViewMode(m); saveViewPref('scale.view.plugin-fleet', m) }}
+              testId="plugin-fleet-view-toggle"
+            />
           </div>
         </div>
-        <div class="list">
-          {rows.map((p) => {
-            const statusClass = p.drifted ? 'warn' : p.installed ? 'ok' : p.detected ? 'accent' : 'neutral'
-            const statusLabel = p.drifted ? '漂移需修复' : p.installed ? '已安装' : p.detected ? '已检出' : '未检出'
-            return (
-              <div key={p.id} class="row-card" data-testid={`plugin-row-${p.id}`}>
-                <div class="row-main">
-                  <div class="row-title">
-                    <span>{p.displayName}</span>
-                    <span class={`pill pill-${statusClass}`}>{statusLabel}</span>
-                    {p.mode ? <span class="pill pill-accent mono">{p.mode}</span> : null}
-                    {p.npmPackageName ? <span class="pill pill-neutral mono">{p.npmPackageName}</span> : null}
+        {viewMode === 'table' ? (
+          <div class="table-wrap" data-testid="plugin-fleet-table-view">
+            <table class="data-table">
+              <thead>
+                <tr><th>平台</th><th>状态</th><th>模式 / 包名</th><th>安装目录</th><th style={{ textAlign: 'right' }}>操作</th></tr>
+              </thead>
+              <tbody>
+                {rows.map(p => {
+                  const statusClass = p.drifted ? 'warn' : p.installed ? 'ok' : p.detected ? 'accent' : 'neutral'
+                  const statusLabel = p.drifted ? '漂移需修复' : p.installed ? '已安装' : p.detected ? '已检出' : '未检出'
+                  return (
+                    <tr key={p.id} data-testid={`plugin-row-${p.id}`}>
+                      <td style={{ fontWeight: 600 }}>{p.displayName}</td>
+                      <td><span class={`pill pill-${statusClass}`}>{statusLabel}</span></td>
+                      <td class="mono">{[p.mode, p.npmPackageName].filter(Boolean).join(' · ') || '—'}</td>
+                      <td class="cell-desc mono" title={p.installDir}>{p.installDir}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <div class="row-actions" style={{ justifyContent: 'flex-end' }}>
+                          <button type="button" class={`btn btn-sm ${p.installed ? 'btn-ghost' : 'btn-primary'}`} disabled={busy} onClick={() => void onRunAction('plugin_install', { platform: p.id, mode: runtimeMode }, `${p.displayName} 插件已安装`)}>{p.installed ? '重装' : '安装'}</button>
+                          {p.installed || p.drifted ? <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => void onRunAction('plugin_update', { platforms: [p.id], mode: runtimeMode }, `${p.displayName} 插件已更新`)}>更新</button> : null}
+                          {p.installed ? <button type="button" class="btn btn-danger btn-sm" disabled={busy} onClick={() => void openUninstallPreview(p.id)}>卸载</button> : null}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : viewMode === 'grid' ? (
+          <div class="item-grid" data-testid="plugin-fleet-grid-view">
+            {rows.map(p => {
+              const statusClass = p.drifted ? 'warn' : p.installed ? 'ok' : p.detected ? 'accent' : 'neutral'
+              const statusLabel = p.drifted ? '漂移需修复' : p.installed ? '已安装' : p.detected ? '已检出' : '未检出'
+              return (
+                <div key={p.id} class="item-card" data-testid={`plugin-row-${p.id}`}>
+                  <div>
+                    <div class="item-card-head">
+                      <span class="item-card-title">{p.displayName}</span>
+                      <span class={`pill pill-${statusClass}`}>{statusLabel}</span>
+                    </div>
+                    <div class="row-sub mono" style={{ marginTop: '5px' }}>{[p.mode, p.npmPackageName].filter(Boolean).join(' · ') || p.connectHint}</div>
+                    <div class="item-card-desc mono" style={{ marginTop: '5px' }}>{p.installDir}</div>
                   </div>
-                  <div class="row-sub mono">{`${p.installDir} · ${p.connectHint}`}</div>
-                  {p.drifted && p.driftReasons.length > 0 ? (
-                    <div class="row-sub">{`漂移项: ${p.driftReasons.join(', ')}`}</div>
-                  ) : null}
+                  <div class="item-card-foot">
+                    <span class="row-sub">{p.drifted ? `漂移: ${p.driftReasons.join(', ')}` : p.connectHint}</span>
+                    <div class="row-actions">
+                      <button type="button" class={`btn btn-sm ${p.installed ? 'btn-ghost' : 'btn-primary'}`} disabled={busy} onClick={() => void onRunAction('plugin_install', { platform: p.id, mode: runtimeMode }, `${p.displayName} 插件已安装`)}>{p.installed ? '重装' : '安装'}</button>
+                      {p.installed ? <button type="button" class="btn btn-danger btn-sm" disabled={busy} onClick={() => void openUninstallPreview(p.id)}>卸载</button> : null}
+                    </div>
+                  </div>
                 </div>
-                <div class="row-actions">
-                  <button
-                    type="button"
-                    class={`btn btn-sm ${p.installed ? 'btn-ghost' : 'btn-primary'}`}
-                    disabled={busy}
-                    onClick={() => void onRunAction('plugin_install', { platform: p.id, mode: runtimeMode }, `${p.displayName} 插件已安装`)}
-                  >
-                    {p.installed ? '重装' : '安装'}
-                  </button>
-                  {p.installed || p.drifted ? (
+              )
+            })}
+          </div>
+        ) : (
+          <div class="list" data-testid="plugin-fleet-list-view">
+            {rows.map((p) => {
+              const statusClass = p.drifted ? 'warn' : p.installed ? 'ok' : p.detected ? 'accent' : 'neutral'
+              const statusLabel = p.drifted ? '漂移需修复' : p.installed ? '已安装' : p.detected ? '已检出' : '未检出'
+              const metaLine = [p.mode, p.npmPackageName, p.installDir].filter(Boolean).join(' · ')
+              return (
+                <div key={p.id} class="row-card" data-testid={`plugin-row-${p.id}`}>
+                  <div class="row-main">
+                    <div class="row-title">
+                      <span>{p.displayName}</span>
+                      <span class={`pill pill-${statusClass}`}>{statusLabel}</span>
+                    </div>
+                    <div class="row-sub mono">{metaLine}</div>
+                    {p.drifted && p.driftReasons.length > 0 ? (
+                      <div class="row-sub" style={{ color: 'var(--warn)' }}>{`漂移项: ${p.driftReasons.join(', ')}`}</div>
+                    ) : null}
+                  </div>
+                  <div class="row-actions">
                     <button
                       type="button"
-                      class="btn btn-ghost btn-sm"
+                      class={`btn btn-sm ${p.installed ? 'btn-ghost' : 'btn-primary'}`}
                       disabled={busy}
-                      onClick={() => void onRunAction('plugin_update', { platforms: [p.id], mode: runtimeMode }, `${p.displayName} 插件已更新`)}
+                      onClick={() => void onRunAction('plugin_install', { platform: p.id, mode: runtimeMode }, `${p.displayName} 插件已安装`)}
                     >
-                      更新
+                      {p.installed ? '重装' : '安装'}
                     </button>
-                  ) : null}
-                  {p.installed ? (
-                    <button
-                      type="button"
-                      class="btn btn-danger btn-sm"
-                      disabled={busy}
-                      onClick={() => void openUninstallPreview(p.id)}
-                    >
-                      卸载
-                    </button>
-                  ) : null}
+                    {p.installed || p.drifted ? (
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        disabled={busy}
+                        onClick={() => void onRunAction('plugin_update', { platforms: [p.id], mode: runtimeMode }, `${p.displayName} 插件已更新`)}
+                      >
+                        更新
+                      </button>
+                    ) : null}
+                    {p.installed ? (
+                      <button
+                        type="button"
+                        class="btn btn-danger btn-sm"
+                        disabled={busy}
+                        onClick={() => void openUninstallPreview(p.id)}
+                      >
+                        卸载
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
-              </div>
-            )
-          })}
-        </div>
+              )
+            })}
+          </div>
+        )}
       </div>
 
       <Drawer
@@ -190,21 +252,26 @@ function PluginFleetCard({
   )
 }
 
-/** 多平台插件子视图：支持无失焦实时搜索、筛选、一键同步及 Drawer 安全卸载预览。 */
+/** 多平台插件子视图：支持无失焦实时搜索、筛选、网格/列表/表格多视图分页、一键同步及 Drawer 安全卸载预览。 */
 export function AgentsSubView({ state, busy, onRunAction }: SubViewProps) {
   const [filter, setFilter] = useState<'all' | 'detected' | 'installed'>('all')
   const [search, setSearch] = useState('')
+  const [viewMode, setViewMode] = useState<ViewMode>(() => readViewPref('scale.view.agents', ['grid', 'list', 'table'] as const, 'grid'))
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(() => readPageSizePref('scale.pageSize.agents', 12))
   const [uninstallPlan, setUninstallPlan] = useState<AppActionResponse['plan'] | null>(null)
   const [uninstallTarget, setUninstallTarget] = useState<string | null>(null)
   const [purgeCustom, setPurgeCustom] = useState(false)
 
   const q = search.trim().toLowerCase()
-  const filtered = state.agents.filter((a) => {
+  const filtered = useMemo(() => state.agents.filter((a) => {
     if (filter === 'detected' && !a.detected) return false
     if (filter === 'installed' && !a.installed) return false
     if (!q) return true
     return `${a.id} ${a.displayName} ${a.globalRulePath} ${a.uiPanelLabel}`.toLowerCase().includes(q)
-  })
+  }), [state.agents, filter, q])
+
+  const paged = useMemo(() => paginateItems(filtered, page, pageSize), [filtered, page, pageSize])
 
   const openUninstall = async (agentId: string) => {
     const res = await onRunAction('uninstall_preview', { agents: [agentId] })
@@ -223,17 +290,22 @@ export function AgentsSubView({ state, busy, onRunAction }: SubViewProps) {
     await onRunAction('uninstall_apply', { agents: [id], purgeCustom }, `${id} 已安全卸载`)
   }
 
+  const statusMeta = (agent: AgentLiveStatus) => ({
+    tone: agent.installed ? 'ok' : agent.detected ? 'warn' : 'neutral',
+    label: agent.installed ? '已接入' : agent.detected ? '待同步' : '未检出',
+  })
+
   return (
     <>
-      <div class="toolbar">
+      <div class="toolbar" style={{ flexWrap: 'wrap', gap: '8px' }}>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
           <div class="seg">
             {([
-              ['all', '全部'],
-              ['detected', '已检出'],
-              ['installed', '已接入'],
+              ['all', `全部 (${state.agents.length})`],
+              ['detected', `已检出 (${state.agents.filter(a => a.detected).length})`],
+              ['installed', `已接入 (${state.agents.filter(a => a.installed).length})`],
             ] as const).map(([id, label]) => (
-              <button key={id} type="button" class="seg-btn" data-active={filter === id ? 'true' : 'false'} onClick={() => setFilter(id)}>
+              <button key={id} type="button" class="seg-btn" data-active={filter === id ? 'true' : 'false'} onClick={() => { setFilter(id); setPage(1) }}>
                 {label}
               </button>
             ))}
@@ -243,15 +315,15 @@ export function AgentsSubView({ state, busy, onRunAction }: SubViewProps) {
             style={{ width: '210px' }}
             placeholder="搜索宿主名称或路径…"
             value={search}
-            onInput={e => setSearch((e.target as HTMLInputElement).value)}
+            onInput={e => { setSearch((e.target as HTMLInputElement).value); setPage(1) }}
           />
         </div>
-        <div class="row-actions">
+        <div class="row-actions" style={{ flexWrap: 'wrap' }}>
           <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => void onRunAction('sync_agents', {}, '已同步全部已检出宿主')}>
             同步已检出宿主
           </button>
-          <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => void onRunAction('sync_agents', { all: true }, '已同步 23 类宿主')}>
-            同步全部 23 宿主
+          <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => void onRunAction('sync_agents', { all: true }, '已同步全部宿主')}>
+            同步全部
           </button>
         </div>
       </div>
@@ -260,41 +332,126 @@ export function AgentsSubView({ state, busy, onRunAction }: SubViewProps) {
         <PluginFleetCard fleet={state.pluginFleet} searchQuery={search} busy={busy} onRunAction={onRunAction} />
       ) : null}
 
-      <div class="card">
-        <div class="card-head">
+      <div class="card" style={{ paddingBottom: '6px' }} data-testid="agents-matrix-card">
+        <div class="card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
           <h3 class="card-title">{`宿主平台矩阵 (${filtered.length}/${state.agents.length})`}</h3>
+          <ViewModeToggle
+            value={viewMode}
+            onChange={m => { setViewMode(m); saveViewPref('scale.view.agents', m) }}
+            testId="agents-view-toggle"
+          />
         </div>
-        <div class="list">
-          {filtered.map(agent => (
-            <div key={agent.id} class="row-card">
-              <div class="row-main">
-                <div class="row-title">
-                  <span>{agent.displayName}</span>
-                  <span class={`pill pill-${agent.installed ? 'ok' : agent.detected ? 'warn' : 'neutral'}`}>
-                    {agent.installed ? '已接入' : agent.detected ? '已检出未同步' : '未检出'}
-                  </span>
-                  {capabilityText(agent).map(tag => <span key={tag} class="pill pill-accent">{tag}</span>)}
+
+        {paged.items.length === 0 ? (
+          <div class="row-sub" style={{ padding: '12px 0' }}>未找到匹配的宿主平台</div>
+        ) : viewMode === 'grid' ? (
+          <div class="item-grid" data-testid="agents-grid-view">
+            {paged.items.map(agent => {
+              const st = statusMeta(agent)
+              const caps = capabilityText(agent)
+              return (
+                <div key={agent.id} class="item-card" data-testid={`agent-card-${agent.id}`}>
+                  <div>
+                    <div class="item-card-head">
+                      <span class="item-card-title">{agent.displayName}</span>
+                      <span class={`pill pill-${st.tone}`}>{st.label}</span>
+                    </div>
+                    <div class="meta-flow" style={{ marginTop: '5px' }}>{caps.join(' · ') || '基础规范'}</div>
+                    <div class="item-card-desc mono" style={{ marginTop: '5px' }} title={agent.globalRulePath}>{agent.globalRulePath}</div>
+                  </div>
+                  <div class="item-card-foot">
+                    <span class="row-sub">{agent.uiOpenHint}</span>
+                    <div class="row-actions">
+                      <button
+                        type="button"
+                        class={`btn btn-sm ${agent.installed ? 'btn-ghost' : 'btn-primary'}`}
+                        disabled={busy}
+                        onClick={() => void onRunAction('sync_agents', { agents: [agent.id] }, `${agent.displayName} 同步完成`)}
+                      >
+                        {agent.installed ? '重同步' : '接入'}
+                      </button>
+                      {agent.installed ? (
+                        <button type="button" class="btn btn-danger btn-sm" disabled={busy} onClick={() => void openUninstall(agent.id)}>卸载</button>
+                      ) : null}
+                    </div>
+                  </div>
                 </div>
-                <div class="row-sub mono">{`${agent.globalRulePath} · ${agent.uiOpenHint}`}</div>
-              </div>
-              <div class="row-actions">
-                <button
-                  type="button"
-                  class={`btn btn-sm ${agent.installed ? 'btn-ghost' : 'btn-primary'}`}
-                  disabled={busy}
-                  onClick={() => void onRunAction('sync_agents', { agents: [agent.id] }, `${agent.displayName} 同步完成`)}
-                >
-                  {agent.installed ? '重同步' : '一键接入'}
-                </button>
-                {agent.installed ? (
-                  <button type="button" class="btn btn-danger btn-sm" disabled={busy} onClick={() => void openUninstall(agent.id)}>
-                    卸载
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          ))}
-        </div>
+              )
+            })}
+          </div>
+        ) : viewMode === 'table' ? (
+          <div class="table-wrap" data-testid="agents-table-view">
+            <table class="data-table">
+              <thead>
+                <tr><th>宿主平台</th><th>状态</th><th>支持能力</th><th>规则路径</th><th style={{ textAlign: 'right' }}>操作</th></tr>
+              </thead>
+              <tbody>
+                {paged.items.map(agent => {
+                  const st = statusMeta(agent)
+                  return (
+                    <tr key={agent.id} data-testid={`agent-row-${agent.id}`}>
+                      <td style={{ fontWeight: 600 }}>{agent.displayName}</td>
+                      <td><span class={`pill pill-${st.tone}`}>{st.label}</span></td>
+                      <td class="row-sub">{capabilityText(agent).join(' · ') || '—'}</td>
+                      <td class="cell-desc mono" title={agent.globalRulePath}>{agent.globalRulePath}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <div class="row-actions" style={{ justifyContent: 'flex-end' }}>
+                          <button type="button" class={`btn btn-sm ${agent.installed ? 'btn-ghost' : 'btn-primary'}`} disabled={busy} onClick={() => void onRunAction('sync_agents', { agents: [agent.id] }, `${agent.displayName} 同步完成`)}>{agent.installed ? '重同步' : '接入'}</button>
+                          {agent.installed ? <button type="button" class="btn btn-danger btn-sm" disabled={busy} onClick={() => void openUninstall(agent.id)}>卸载</button> : null}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div class="list" data-testid="agents-list-view">
+            {paged.items.map(agent => {
+              const st = statusMeta(agent)
+              const caps = capabilityText(agent)
+              return (
+                <div key={agent.id} class="row-card" data-testid={`agent-row-${agent.id}`}>
+                  <div class="row-main">
+                    <div class="row-title">
+                      <span>{agent.displayName}</span>
+                      <span class={`pill pill-${st.tone}`}>{st.label}</span>
+                      {caps.length > 0 ? <span class="row-sub">{caps.join(' · ')}</span> : null}
+                    </div>
+                    <div class="row-sub mono">{`${agent.globalRulePath} · ${agent.uiOpenHint}`}</div>
+                  </div>
+                  <div class="row-actions">
+                    <button
+                      type="button"
+                      class={`btn btn-sm ${agent.installed ? 'btn-ghost' : 'btn-primary'}`}
+                      disabled={busy}
+                      onClick={() => void onRunAction('sync_agents', { agents: [agent.id] }, `${agent.displayName} 同步完成`)}
+                    >
+                      {agent.installed ? '重同步' : '一键接入'}
+                    </button>
+                    {agent.installed ? (
+                      <button type="button" class="btn btn-danger btn-sm" disabled={busy} onClick={() => void openUninstall(agent.id)}>
+                        卸载
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        <PaginationBar
+          page={paged.page}
+          pageSize={paged.pageSize}
+          total={paged.total}
+          onPageChange={setPage}
+          onPageSizeChange={n => { setPageSize(n); setPage(1); saveViewPref('scale.pageSize.agents', String(n)) }}
+          pageSizeOptions={[12, 24, 48]}
+          testId="agents-pagination"
+          unitLabel="个宿主"
+        />
       </div>
 
       <Drawer

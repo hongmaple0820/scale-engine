@@ -101,10 +101,7 @@ export function PlaybooksSection(props: PlaybooksSectionProps) {
   return (
     <div class="card">
       <div class="card-head">
-        <div class="row-actions">
-          <h3 class="card-title">{`工作流剧本启动台 (${items.length})`}</h3>
-          <span class="mono">{props.projectDir || '未绑定工作区'}</span>
-        </div>
+        <h3 class="card-title">{`快捷工作流 (${items.length})`}</h3>
         <button type="button" class="btn btn-soft btn-sm" data-testid="playbook-create-btn" onClick={() => setDrawerOpen(true)}>
           <Icon name="plus" size={12} /><span>新建剧本</span>
         </button>
@@ -126,7 +123,7 @@ export function PlaybooksSection(props: PlaybooksSectionProps) {
               </div>
               <div class="launch-desc" style={{ marginTop: '6px' }}>{pb.summary}</div>
               {pb.steps.length > 0 ? (
-                <div class="playbook-steps">{pb.steps.map(st => <span key={st} class="pill pill-neutral">{st}</span>)}</div>
+                <div class="meta-flow" style={{ marginTop: '6px' }}>{pb.steps.join(' → ')}</div>
               ) : null}
             </div>
             <div class="launch-foot">

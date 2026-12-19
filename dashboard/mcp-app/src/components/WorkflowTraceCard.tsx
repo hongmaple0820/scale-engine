@@ -35,30 +35,38 @@ function collectRecentTraces(state: StudioAppState): TraceEntry[] {
   return entries.sort((a, b) => b.timeMs - a.timeMs).slice(0, 6)
 }
 
-/** 近期工作链路追踪卡（Trigger → Eval → Task/Artifact），回答"工作干到哪了"。 */
+const TRACE_KIND_LABELS: Record<TraceEntry['kind'], string> = {
+  task: '任务',
+  artifact: '产物',
+  shield: '防线',
+  im: '消息',
+}
+
+/** 近期工作链路追踪卡，回答"工作干到哪了"。 */
 export function WorkflowTraceCard({ state, onNavigate }: WorkflowTraceCardProps) {
   const traces = collectRecentTraces(state)
 
   return (
     <div class="card" data-testid="workflow-trace-card">
       <div class="card-head">
-        <h3 class="card-title">近期交付与触发链路</h3>
-        <span class="pill pill-neutral num">{`${traces.length} 条记录`}</span>
+        <h3 class="card-title">近期动态</h3>
+        <span class="row-sub num">{`${traces.length} 条`}</span>
       </div>
       {traces.length === 0 ? (
-        <div class="row-sub">当前工作区尚无近期执行链路，可从上方工作流剧本发起任务</div>
+        <div class="row-sub">暂无近期动态，可从上方快捷工作流开始任务</div>
       ) : (
         <div class="trace-timeline">
           {traces.map(item => (
             <div key={item.id} class="trace-item">
               <div class="row-main">
                 <div class="row-title">
-                  <span class="pill pill-neutral">{item.kind}</span>
+                  <span class={`dot dot-${item.tone === 'accent' ? 'ok' : item.tone}`} />
+                  <span class="meta-kind">{TRACE_KIND_LABELS[item.kind]}</span>
                   <span>{item.title}</span>
-                  <span class={`pill pill-${item.tone}`}>{item.status}</span>
+                  <span class="row-sub">{item.status}</span>
                 </div>
               </div>
-              <button type="button" class="btn btn-ghost btn-sm" onClick={() => onNavigate(item.domain, item.subTab)}>定位</button>
+              <button type="button" class="btn btn-ghost btn-sm" onClick={() => onNavigate(item.domain, item.subTab)}>查看</button>
             </div>
           ))}
         </div>

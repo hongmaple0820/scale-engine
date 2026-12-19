@@ -329,11 +329,15 @@ export function SkillsHubView({ state, busy, onNavigate, onRunAction, onToast }:
               </button>
             ))}
           </div>
-          <div class="row-actions" style={{ flexWrap: 'wrap' }}>
-            <span class="pill pill-neutral num">{`唯一 ${hub.uniqueSlugs}`}</span>
-            <span class="pill pill-ok num">{`启用 ${hub.enabledCount}`}</span>
-            <span class={`pill pill-${hub.conflictCount > 0 ? 'warn' : 'neutral'} num`}>{`重复 ${hub.duplicateCount} / 漂移 ${hub.conflictCount}`}</span>
-            {hub.overloadedRootCount > 0 ? <span class="pill pill-warn num">{`超载目录 ${hub.overloadedRootCount}`}</span> : null}
+          <div class="row-actions" style={{ flexWrap: 'wrap', gap: '8px' }}>
+            <span class="row-sub num">
+              {`唯一 ${hub.uniqueSlugs} · 已启 ${hub.enabledCount}${hub.duplicateCount > 0 ? ` · 重复 ${hub.duplicateCount}` : ''}`}
+            </span>
+            {hub.conflictCount > 0 || hub.overloadedRootCount > 0 ? (
+              <span class="pill pill-warn num">
+                {hub.conflictCount > 0 ? `漂移 ${hub.conflictCount}` : `超载目录 ${hub.overloadedRootCount}`}
+              </span>
+            ) : null}
             <button
               type="button"
               class={`btn btn-sm ${hub.duplicateCount > 0 || hub.overloadedRootCount > 0 ? 'btn-soft' : 'btn-ghost'}`}
@@ -341,7 +345,7 @@ export function SkillsHubView({ state, busy, onNavigate, onRunAction, onToast }:
               disabled={busy}
               onClick={() => void openDedupeDrawer()}
             >
-              {`去重治理${hub.duplicateCount > 0 ? ` (${hub.duplicateCount})` : ''}`}
+              {`去重${hub.duplicateCount > 0 ? ` (${hub.duplicateCount})` : ''}`}
             </button>
             {onNavigate ? (
               <button
@@ -350,7 +354,7 @@ export function SkillsHubView({ state, busy, onNavigate, onRunAction, onToast }:
                 data-testid="skills-open-learning-btn"
                 onClick={() => onNavigate('settings', 'learning-skills')}
               >
-                <Icon name="sparkles" size={12} /><span>学习沉淀</span>
+                <Icon name="sparkles" size={12} /><span>沉淀</span>
               </button>
             ) : null}
             <button
@@ -449,19 +453,21 @@ export function SkillsHubView({ state, busy, onNavigate, onRunAction, onToast }:
                         </label>
                         {skill.editable ? (
                           <Switch checked={skill.enabled} label="" onChange={() => toggleOneSkill(skill)} />
-                        ) : <span class="pill pill-neutral">只读</span>}
+                        ) : <span class="row-sub">只读</span>}
                       </div>
-                      <div class="item-card-meta" style={{ marginTop: '6px' }}>
-                        <span class="pill pill-neutral mono">{skill.slug}</span>
+                      <div class="item-card-meta" style={{ marginTop: '5px' }}>
                         <span class="pill pill-accent">{skill.platformLabel}</span>
-                        {skill.conflict ? <span class="pill pill-warn">内容漂移</span> : null}
-                        {!skill.enabled ? <span class="pill pill-neutral">已停用</span> : null}
-                        {skill.isSymlink ? <span class="pill pill-neutral">Symlink</span> : null}
+                        {skill.conflict ? (
+                          <span class="pill pill-warn">内容漂移</span>
+                        ) : !skill.enabled ? (
+                          <span class="pill pill-neutral">已停用</span>
+                        ) : null}
+                        <span class="mono">{skill.slug}</span>
                       </div>
                       <div class="item-card-desc" style={{ marginTop: '6px' }}>{skill.description || '暂无描述'}</div>
                     </div>
                     <div class="item-card-foot">
-                      <span class="row-sub mono num">{`${skill.lineCount} 行 · ${skill.sha256.slice(0, 8)}`}</span>
+                      <span class="row-sub mono num">{`${skill.lineCount} 行${skill.isSymlink ? ' · 软链' : ''}`}</span>
                       <div class="row-actions">
                         <button type="button" class="btn btn-ghost btn-sm" onClick={() => void openEditor(skill)}>{skill.editable ? '编辑' : '查看'}</button>
                         <button type="button" class="btn btn-soft btn-sm" onClick={() => openSync(skill)}>同步</button>
@@ -499,11 +505,11 @@ export function SkillsHubView({ state, busy, onNavigate, onRunAction, onToast }:
                         <td><input type="checkbox" checked={selected} onChange={() => toggleSelect(skill.id)} /></td>
                         <td style={{ fontWeight: 600 }}>{skill.name}</td>
                         <td class="mono">{skill.slug}</td>
-                        <td><span class="pill pill-accent">{skill.platformLabel}</span></td>
+                        <td><span class="row-sub">{skill.platformLabel}</span></td>
                         <td>
                           {skill.editable ? (
                             <Switch checked={skill.enabled} label={skill.enabled ? '启' : '停'} onChange={() => toggleOneSkill(skill)} />
-                          ) : <span class="pill pill-neutral">只读</span>}
+                          ) : <span class="row-sub">只读</span>}
                         </td>
                         <td class="mono num">{`${skill.lineCount} 行`}</td>
                         <td class="cell-desc" title={skill.description}>{skill.description || '—'}</td>
@@ -530,14 +536,12 @@ export function SkillsHubView({ state, busy, onNavigate, onRunAction, onToast }:
                       <div class="row-title">
                         <input type="checkbox" checked={selected} onChange={() => toggleSelect(skill.id)} />
                         <span>{skill.name}</span>
-                        <span class="pill pill-neutral mono">{skill.slug}</span>
                         <span class="pill pill-accent">{skill.platformLabel}</span>
-                        {skill.conflict ? <span class="pill pill-warn">内容漂移</span> : null}
-                        {!skill.enabled ? <span class="pill pill-neutral">已停用</span> : null}
-                        {skill.isSymlink ? <span class="pill pill-neutral">Symlink</span> : null}
+                        {skill.conflict ? <span class="pill pill-warn">内容漂移</span> : !skill.enabled ? <span class="pill pill-neutral">已停用</span> : null}
+                        <span class="mono">{skill.slug}</span>
                       </div>
                       <div class="row-sub">{skill.description || '暂无描述'}</div>
-                      <div class="row-sub mono">{`${skill.lineCount} 行 · ${skill.sha256.slice(0, 10)}…${skill.duplicatePlatforms?.length ? ` · 副本: ${skill.duplicatePlatforms.join(', ')}` : ''}`}</div>
+                      <div class="row-sub mono">{`${skill.lineCount} 行${skill.isSymlink ? ' · 软链' : ''}${skill.duplicatePlatforms?.length ? ` · 副本: ${skill.duplicatePlatforms.join(', ')}` : ''}`}</div>
                     </div>
                     <div class="row-actions">
                       {skill.editable ? (

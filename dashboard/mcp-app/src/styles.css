@@ -2096,6 +2096,37 @@ html, body, #app {
   display: block;
 }
 
+/* Visual Denoise Helpers (Round 2 ui-ux-discipline) */
+.meta-flow {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  line-height: 1.4;
+}
+.meta-kind {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-3);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  flex-shrink: 0;
+}
+.filter-chip {
+  padding: 3px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--line-1);
+  background: var(--surface-0);
+  color: var(--ink-2);
+  font-size: 12px;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+.filter-chip.active {
+  border-color: var(--brand-border);
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-weight: 600;
+}
+
 /* Grouped Left Sidebar Navigation (Stage 2 Overhaul) */
 .sidebar-grouped {
   width: 224px;

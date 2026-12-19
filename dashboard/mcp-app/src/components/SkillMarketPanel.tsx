@@ -405,7 +405,7 @@ export function SkillMarketPanel({
         </div>
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
           {sources.map(src => (
-            <div key={src.id} class={`pill ${src.enabled ? 'pill-accent' : 'pill-neutral'}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <div key={src.id} class={`filter-chip ${src.enabled ? 'active' : ''}`} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
               <button
                 type="button"
                 style={{ background: 'transparent', border: 0, color: 'inherit', cursor: 'pointer', padding: 0 }}
@@ -433,16 +433,17 @@ export function SkillMarketPanel({
       <div class="card" data-testid="skill-market-updates-bar">
         <div class="toolbar" style={{ flexWrap: 'wrap', gap: '8px', justifyContent: 'space-between' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <strong style={{ fontSize: '13px' }}>技能溯源账本与自动更新</strong>
-            <span class="pill pill-neutral num">{`已追踪 ${updateCheck?.totalTracked ?? trackedSkillCount}`}</span>
-            {updateCheck ? (
-              <>
-                <span class="pill pill-ok num">{`最新 ${updateCheck.upToDateCount}`}</span>
-                <span class={`pill pill-${updateCheck.updateAvailableCount > 0 ? 'accent' : 'neutral'} num`}>{`可更新 ${updateCheck.updateAvailableCount}`}</span>
-                {updateCheck.modifiedLocallyCount > 0 ? <span class="pill pill-warn num">{`本地修改保护 ${updateCheck.modifiedLocallyCount}`}</span> : null}
-              </>
+            <strong style={{ fontSize: '13px' }}>技能更新检查</strong>
+            <span class="row-sub num">
+              {`已追踪 ${updateCheck?.totalTracked ?? trackedSkillCount}${updateCheck ? ` · 最新 ${updateCheck.upToDateCount}` : ''}`}
+            </span>
+            {updateCheck && updateCheck.updateAvailableCount > 0 ? (
+              <span class="pill pill-accent num">{`可更新 ${updateCheck.updateAvailableCount}`}</span>
             ) : null}
-            {policy.lastCheckedAt ? <span class="row-sub mono">{`上次检查: ${policy.lastCheckedAt.slice(0, 19).replace('T', ' ')}`}</span> : null}
+            {updateCheck && updateCheck.modifiedLocallyCount > 0 ? (
+              <span class="pill pill-warn num">{`本地修改 ${updateCheck.modifiedLocallyCount}`}</span>
+            ) : null}
+            {policy.lastCheckedAt ? <span class="row-sub mono">{policy.lastCheckedAt.slice(0, 16).replace('T', ' ')}</span> : null}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}>
@@ -580,9 +581,9 @@ export function SkillMarketPanel({
                         <div class="item-card-title">{item.titleZh || item.title}</div>
                         <span class={`pill pill-${tone}`}>{label}</span>
                       </div>
-                      <div class="item-card-meta" style={{ marginTop: '6px' }}>
-                        <span class="pill pill-neutral mono">{item.slug}</span>
-                        <span class={`pill pill-${item.trust === 'official' ? 'accent' : 'neutral'}`}>{item.trust}</span>
+                      <div class="item-card-meta" style={{ marginTop: '5px' }}>
+                        <span class="mono">{item.slug}</span>
+                        {item.trust === 'official' ? <span class="pill pill-accent">官方</span> : <span class="row-sub">{item.trust}</span>}
                       </div>
                       <div class="item-card-desc" style={{ marginTop: '6px' }}>{item.descriptionZh || item.description}</div>
                       {renderInstallStatusStrip(item)}
@@ -666,9 +667,9 @@ export function SkillMarketPanel({
                     <div class="row-main">
                       <div class="row-title">
                         <span>{item.titleZh || item.title}</span>
-                        <span class="pill pill-neutral mono">{item.slug}</span>
-                        <span class={`pill pill-${item.trust === 'official' ? 'accent' : 'neutral'}`}>{item.trust}</span>
                         <span class={`pill pill-${tone}`}>{label}</span>
+                        {item.trust === 'official' ? <span class="pill pill-accent">官方</span> : null}
+                        <span class="mono">{item.slug}</span>
                       </div>
                       <div class="row-sub">{item.descriptionZh || item.description}</div>
                       <div class="row-sub mono">{`${item.sourceId} · ${item.tags.slice(0, 5).join(', ')}`}</div>

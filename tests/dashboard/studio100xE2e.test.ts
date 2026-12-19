@@ -242,7 +242,7 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       await page.click('[data-testid="canvas-autolayout-btn"]')
       await waitForNoOverflow(page, 'canvas-1440')
 
-      // 7. Prompts multi-view + pagination (#prompts) & Memory multi-view (#memory)
+      // 7. Prompts multi-view + pagination (#prompts) & Agents/Sessions multi-view + Pill Density Gate (<= 3 pills per card/row)
       await page.goto(`${baseUrl}/#prompts`, { waitUntil: 'networkidle' })
       await page.waitForSelector('[data-testid="prompts-pagination"]')
       await page.click('[data-testid="prompts-view-toggle-grid"]')
@@ -250,6 +250,30 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       await page.click('[data-testid="prompts-view-toggle-table"]')
       await page.waitForSelector('[data-testid="prompts-table-view"]')
       await waitForNoOverflow(page, 'prompts-1440')
+
+      await page.goto(`${baseUrl}/#agents`, { waitUntil: 'networkidle' })
+      await page.waitForSelector('[data-testid="agents-pagination"]')
+      await page.click('[data-testid="agents-view-toggle-table"]')
+      await page.waitForSelector('[data-testid="agents-table-view"]')
+      await page.click('[data-testid="agents-view-toggle-grid"]')
+      await page.waitForSelector('[data-testid="agents-grid-view"]')
+      await waitForNoOverflow(page, 'agents-1440')
+
+      await page.goto(`${baseUrl}/#sessions`, { waitUntil: 'networkidle' })
+      await page.waitForSelector('[data-testid="host-sessions-isolation-card"]')
+      await page.click('[data-testid="host-sessions-view-toggle-table"]')
+      await page.click('[data-testid="session-messages-view-toggle-table"]')
+      await waitForNoOverflow(page, 'sessions-1440')
+
+      // Hard Pill Density Gate: every card/row across home, skills, agents, sessions MUST have <= 3 pills
+      for (const routeHash of ['#home', '#skills', '#agents', '#sessions']) {
+        await page.goto(`${baseUrl}/${routeHash}`, { waitUntil: 'networkidle' })
+        const maxPillsPerItem = await page.evaluate(() => {
+          const cards = Array.from(document.querySelectorAll('main.content .item-card, main.content .launch-card, main.content .row-card'))
+          return cards.reduce((mx, el) => Math.max(mx, el.querySelectorAll('.pill').length), 0)
+        })
+        expect(maxPillsPerItem, `max pills per card/row on ${routeHash}`).toBeLessThanOrEqual(3)
+      }
 
       // 8. Slim API payload & ETag 304 check
       const slimRes = await fetch(`${baseUrl}/api/app/state?slim=1`)
