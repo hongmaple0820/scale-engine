@@ -28,7 +28,31 @@ describe('SkillRepository', () => {
       'gemini-cli',
       'opencode-cli',
       'agency-agents-zh',
+      'opengame',
+      'reverse-engineer-anything',
     ]))
+  })
+
+  it('records attribution and raw SKILL.md URLs for OpenGame and REA', () => {
+    const entries = listSkillRepositoryEntries()
+    const opengame = entries.find(entry => entry.id === 'opengame')
+    const rea = entries.find(entry => entry.id === 'reverse-engineer-anything')
+
+    expect(opengame).toMatchObject({
+      category: 'game-development',
+      sourceUrl: 'https://github.com/nexu-io/opengame/tree/skills',
+      skillMdUrl: 'https://raw.githubusercontent.com/nexu-io/opengame/skills/skills/opengame/SKILL.md',
+    })
+    expect(opengame?.attribution.license).toBe('Apache-2.0')
+    expect(opengame?.attribution.usage).toBe('external-reference')
+
+    expect(rea).toMatchObject({
+      category: 'reverse-engineering',
+      sourceUrl: 'https://github.com/morluto/rea',
+      skillMdUrl: 'https://raw.githubusercontent.com/morluto/rea/main/.agents/skills/reverse-engineer-anything/SKILL.md',
+    })
+    expect(rea?.attribution.license).toBe('MIT')
+    expect(rea?.attribution.usage).toBe('external-reference')
   })
 
   it('records third-party attribution for external planning and gbrain memory references', () => {
@@ -72,6 +96,16 @@ describe('SkillRepository', () => {
     const orchestrationPlan = recommendSkillWorkflow({ description: 'Review MetaSkill orchestration and model routing cost' })
     expect(orchestrationPlan.supportingSkills).toContain('opensquilla')
     expect(orchestrationPlan.requiredEvidence).toContain('orchestration-review')
+
+    const gamePlan = recommendSkillWorkflow({ description: 'Create a playable 3D browser game with Three.js and run playtest' })
+    expect(gamePlan.primarySkills).toContain('opengame')
+    expect(gamePlan.supportingSkills).toEqual(expect.arrayContaining(['webapp-testing', 'agent-browser', 'impeccable']))
+    expect(gamePlan.requiredEvidence).toEqual(expect.arrayContaining(['playtest-report', 'cover-capture', 'publish-explicit-opt-in']))
+
+    const rePlan = recommendSkillWorkflow({ description: 'Reverse engineer an Electron ASAR bundle and native binary with Ghidra' })
+    expect(rePlan.primarySkills).toContain('reverse-engineer-anything')
+    expect(rePlan.supportingSkills).toEqual(expect.arrayContaining(['planning-with-files', 'codegraph']))
+    expect(rePlan.requiredEvidence).toEqual(expect.arrayContaining(['rea-evidence-bundle', 'provenance-boundary', 'unknowns-ledger']))
   })
 
   it('recommends desktop automation with stricter safety boundaries', () => {

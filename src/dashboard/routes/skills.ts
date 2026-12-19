@@ -13,6 +13,7 @@ import {
   listSkillTrash,
   logSkillOutcome,
   previewMarketSkill,
+  queryInstalledSkills,
   readSkillContent,
   readSkillUpdatePolicy,
   removeMarketSource,
@@ -25,6 +26,7 @@ import {
   toggleSkillEnabled,
   uninstallSkill,
 } from '../SkillHubFacade.js'
+import { listRecentSkillInstallJobs } from '../../skills/SkillInstallTracker.js'
 import type { DashboardRouteContext } from './types.js'
 import type {
   SkillMarketItem,
@@ -74,6 +76,20 @@ export function registerSkillRoutes(ctx: DashboardRouteContext): void {
       })
     }
     return c.json(snapshot)
+  })
+
+  app.get('/api/skills/hub/query', (c) => {
+    const refresh = c.req.query('refresh') === '1' || c.req.query('refresh') === 'true'
+    const result = queryInstalledSkills({
+      ...scope(refresh),
+      query: c.req.query('q')?.trim() || undefined,
+      platformId: c.req.query('platform')?.trim() || undefined,
+      status: (c.req.query('status')?.trim() || 'all') as 'all' | 'enabled' | 'disabled' | 'duplicate',
+      sortBy: (c.req.query('sort')?.trim() || 'name') as 'name' | 'platform' | 'lines' | 'status',
+      page: Number(c.req.query('page')) || 1,
+      pageSize: Number(c.req.query('pageSize')) || 24,
+    })
+    return c.json({ ok: true, ...result })
   })
 
   app.get('/api/skills/hub/read', (c) => {
@@ -245,6 +261,11 @@ export function registerSkillRoutes(ctx: DashboardRouteContext): void {
       forceRefresh: c.req.query('refresh') === '1' || c.req.query('refresh') === 'true',
     })
     return c.json(result)
+  })
+
+  app.get('/api/skills/market/install-jobs', (c) => {
+    const limit = Number(c.req.query('limit') ?? 20)
+    return c.json({ ok: true, jobs: listRecentSkillInstallJobs(Number.isFinite(limit) ? limit : 20) })
   })
 
   app.post('/api/skills/market/preview', async (c) => {

@@ -7,6 +7,7 @@ import type {
   AssetDispatchTarget,
   ContentSubTab,
   CrossModuleAssetPayload,
+  EditorialItem,
   StudioAppState,
 } from '../types'
 import { copyContentText } from '../utils/contentStudio'
@@ -15,6 +16,7 @@ import { ComfyUiStudioView } from './ComfyUiStudioView'
 import { ContentConfigDrawer } from './ContentConfigDrawer'
 import { ContentAudioTrack, ContentImageTrack, ContentVideoTrack } from './ContentMediaTracks'
 import { ContentWechatTrack } from './ContentWechatTrack'
+import { EditorialPipelineView } from './EditorialPipelineView'
 import { KnowledgeView } from './KnowledgeView'
 import { PoseStudioView } from './PoseStudioView'
 
@@ -24,6 +26,7 @@ interface ContentStudioViewProps {
   busy: boolean
   pendingAsset?: CrossModuleAssetPayload | null
   onConsumeAsset?: () => void
+  onSelectSubTab?: (tab: ContentSubTab) => void
   onDispatchAsset: (target: AssetDispatchTarget, payload: { path?: string; name: string; dataUri?: string; kind?: string }) => void
   onOpenSettings: () => void
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
@@ -85,6 +88,7 @@ export function ContentStudioView({
   busy,
   pendingAsset,
   onConsumeAsset,
+  onSelectSubTab,
   onDispatchAsset,
   onOpenSettings,
   onRunAction,
@@ -93,6 +97,7 @@ export function ContentStudioView({
   const [configOpen, setConfigOpen] = useState(false)
   const [tplOpen, setTplOpen] = useState(false)
   const [diagOpen, setDiagOpen] = useState(false)
+  const [activeEditorial, setActiveEditorial] = useState<EditorialItem | null>(null)
   const cs = state.contentStudio
 
   if (!cs) {
@@ -108,13 +113,22 @@ export function ContentStudioView({
         onOpenTemplates={() => setTplOpen(true)}
         onOpenDiagnostics={() => setDiagOpen(true)}
       />
+      {subTab === 'pipeline' ? (
+        <EditorialPipelineView
+          editorial={cs.editorial}
+          busy={busy}
+          onRunAction={onRunAction}
+          onOpenInDesk={item => { setActiveEditorial(item); onSelectSubTab?.('wechat') }}
+          onToast={onToast}
+        />
+      ) : null}
       {subTab === 'canvas' ? <CanvasWorkspaceView busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onRunAction={onRunAction} onToast={onToast} /> : null}
       {subTab === 'pose' ? <PoseStudioView busy={busy} onRunAction={onRunAction} onDispatchAsset={onDispatchAsset} onToast={onToast} /> : null}
       {subTab === 'image' ? <ContentImageTrack state={state} cs={cs} busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onDispatchAsset={onDispatchAsset} onRunAction={onRunAction} onToast={onToast} /> : null}
       {subTab === 'comfyui' ? <ComfyUiStudioView cs={cs} busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onRunAction={onRunAction} onDispatchAsset={onDispatchAsset} onToast={onToast} /> : null}
-      {subTab === 'video' ? <ContentVideoTrack state={state} cs={cs} busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onRunAction={onRunAction} onToast={onToast} /> : null}
+      {subTab === 'video' ? <ContentVideoTrack state={state} cs={cs} busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onDispatchAsset={onDispatchAsset} onRunAction={onRunAction} onToast={onToast} /> : null}
       {subTab === 'audio' ? <ContentAudioTrack state={state} cs={cs} busy={busy} onRunAction={onRunAction} onToast={onToast} /> : null}
-      {subTab === 'wechat' ? <ContentWechatTrack state={state} cs={cs} busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onRunAction={onRunAction} onToast={onToast} /> : null}
+      {subTab === 'wechat' ? <ContentWechatTrack state={state} cs={cs} busy={busy} pendingAsset={pendingAsset} activeEditorial={activeEditorial} onConsumeAsset={onConsumeAsset} onRunAction={onRunAction} onToast={onToast} /> : null}
 
       <ContentConfigDrawer
         open={configOpen}

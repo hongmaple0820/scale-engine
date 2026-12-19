@@ -36,8 +36,18 @@ import type {
 
 const IGNORED_DIRS = new Set(['.git', 'node_modules', '.trash', '.disabled', '__pycache__'])
 const EDITABLE_PLUGIN_CONTAINERS = new Set(['maple-skills', 'scale-engine'])
-const CACHE_TTL_MS = 15_000
+const CACHE_TTL_MS = 60_000
 const DEFAULT_MAX_SKILLS_PER_ROOT = 150
+
+interface SkillFileStatCacheEntry {
+  mtimeMs: number
+  size: number
+  meta: ReturnType<typeof parseLenientSkillMeta>
+  sha256: string
+  lineCount: number
+}
+
+const skillFileMetaCache = new Map<string, SkillFileStatCacheEntry>()
 
 export interface CollectSkillHubRootsOptions {
   projectDir?: string | null
@@ -388,12 +398,23 @@ function scanDirectoryForSkills(
     if (!existsSync(skillMdPath)) continue
 
     try {
-      const content = readFileSync(skillMdPath, 'utf-8')
       const stat = statSync(skillMdPath)
       const isSymlink = isSymbolicLinkEntry(skillDir)
-      const meta = parseLenientSkillMeta(content, entry.name)
-      const sha256 = sha256Hex(content)
-      const lineCount = content.split(/\r?\n/).length
+      const cachedMeta = skillFileMetaCache.get(skillMdPath)
+      let meta: ReturnType<typeof parseLenientSkillMeta>
+      let sha256: string
+      let lineCount: number
+      if (cachedMeta && cachedMeta.mtimeMs === stat.mtimeMs && cachedMeta.size === stat.size) {
+        meta = cachedMeta.meta
+        sha256 = cachedMeta.sha256
+        lineCount = cachedMeta.lineCount
+      } else {
+        const content = readFileSync(skillMdPath, 'utf-8')
+        meta = parseLenientSkillMeta(content, entry.name)
+        sha256 = sha256Hex(content)
+        lineCount = content.split(/\r?\n/).length
+        skillFileMetaCache.set(skillMdPath, { mtimeMs: stat.mtimeMs, size: stat.size, meta, sha256, lineCount })
+      }
       items.push({
         id: `${root.id}:${enabled ? 'on' : 'off'}:${entry.name}`,
         slug: entry.name,

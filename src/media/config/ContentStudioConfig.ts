@@ -28,6 +28,8 @@ const VALID_WECHAT_THEMES: readonly WechatThemeId[] = [
   'tech-minimal',
   'warm-magazine',
   'dark-accent',
+  'minimal-ink',
+  'card-note',
 ]
 
 const VAULT_SLOTS = {

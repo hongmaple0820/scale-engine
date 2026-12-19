@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import {
   describeImageModel,
   describeVideoModel,
@@ -8,17 +8,20 @@ import { CodeVideoTrackView } from './CodeVideoTrackView'
 import { Icon } from '../components/Icon'
 import { InspirationWall } from '../components/InspirationWall'
 import { MediaLightbox } from '../components/MediaLightbox'
+import { PaginationBar } from '../components/PaginationBar'
 import { PromptTemplateDrawer } from '../components/PromptTemplateDrawer'
 import { ReferenceFramesBox } from '../components/ReferenceFramesBox'
 import { StudioHistoryRail } from '../components/StudioHistoryRail'
 import { StudioParamPills } from '../components/StudioParamPills'
 import { Switch } from '../components/Switch'
+import { ViewModeToggle } from '../components/ViewModeToggle'
 import {
   copyContentText,
   IMAGE_STYLE_PRESETS,
   MUSIC_MOOD_OPTIONS,
   SPEECH_VOICE_OPTIONS,
 } from '../utils/contentStudio'
+import { paginateItems, readViewPref, saveViewPref, type ViewMode } from '../utils/pagination'
 import type {
   AppActionResponse,
   AssetDispatchTarget,
@@ -27,6 +30,7 @@ import type {
   ContentStudioSnapshot,
   CrossModuleAssetPayload,
   DirectorShotItem,
+  IdentityAnchorItem,
   StudioAppState,
 } from '../types'
 import { DirectorPlanSection } from './DirectorPlanSection'
@@ -106,6 +110,151 @@ function DualPromptBar({
   )
 }
 
+function IdentityAnchorStrip({
+  anchors,
+  onToggle,
+  onDelete,
+}: {
+  anchors: IdentityAnchorItem[]
+  onToggle: (id: string, pinned: boolean) => void
+  onDelete: (id: string) => void
+}) {
+  if (anchors.length === 0) return null
+  return (
+    <div class="anchor-strip" data-testid="identity-anchor-strip">
+      <span class="field-label" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', margin: 0 }}>
+        <Icon name="anchor" size={12} /><span>身份锚点</span>
+      </span>
+      {anchors.map(anc => (
+        <div key={anc.id} class={`anchor-chip ${anc.pinned ? 'pinned' : ''}`} title={`${anc.role} · 点击切换是否随本次生成注入`}>
+          <button type="button" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', background: 'transparent', border: 0, color: 'inherit', cursor: 'pointer', padding: 0 }} onClick={() => onToggle(anc.id, !anc.pinned)}>
+            {/^(https?:|data:|\/)/i.test(anc.imageRef) ? <img src={anc.imageRef} alt={anc.name} /> : null}
+            <span>{`${anc.pinned ? '●' : '○'} ${anc.name}`}</span>
+          </button>
+          <button type="button" title="删除锚点" style={{ background: 'transparent', border: 0, color: 'inherit', cursor: 'pointer', padding: '0 2px' }} onClick={() => onDelete(anc.id)}>×</button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function JobGallerySection({
+  title,
+  jobs,
+  busy,
+  prefKey,
+  onInspect,
+  onCopyRef,
+  onDispatchAsset,
+  onExport,
+  onPinAnchor,
+  emptyText,
+}: {
+  title: string
+  jobs: ContentStudioJobItem[]
+  busy: boolean
+  prefKey: string
+  onInspect: (job: ContentStudioJobItem) => void
+  onCopyRef: (ref: string) => void
+  onDispatchAsset?: TrackProps['onDispatchAsset']
+  onExport?: (taskId: string) => void
+  onPinAnchor?: (job: ContentStudioJobItem) => void
+  emptyText: string
+}) {
+  const [viewMode, setViewMode] = useState<ViewMode>(() => readViewPref(prefKey, ['grid', 'list', 'table'] as const, 'grid'))
+  const [statusFilter, setStatusFilter] = useState<'all' | 'succeeded' | 'running' | 'failed'>('all')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(12)
+
+  const filtered = useMemo(() => jobs.filter(j => {
+    if (statusFilter === 'all') return true
+    if (statusFilter === 'running') return j.status === 'queued' || j.status === 'running' || j.status === 'pending'
+    return j.status === statusFilter
+  }), [jobs, statusFilter])
+  const paged = useMemo(() => paginateItems(filtered, page, pageSize), [filtered, page, pageSize])
+
+  return (
+    <div class="card" style={{ paddingBottom: '6px' }}>
+      <div class="card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
+        <h3 class="card-title">{`${title} (${filtered.length})`}</h3>
+        <div class="row-actions" style={{ flexWrap: 'wrap' }}>
+          <div class="seg">
+            {([['all', '全部'], ['succeeded', '成功'], ['running', '进行中'], ['failed', '失败']] as const).map(([id, label]) => (
+              <button key={id} type="button" class="seg-btn" data-active={statusFilter === id ? 'true' : 'false'} onClick={() => { setStatusFilter(id); setPage(1) }}>{label}</button>
+            ))}
+          </div>
+          <ViewModeToggle value={viewMode} onChange={m => { setViewMode(m); saveViewPref(prefKey, m) }} testId={`${prefKey}-toggle`} />
+        </div>
+      </div>
+
+      {paged.items.length === 0 ? (
+        <div class="row-sub" style={{ padding: '10px 0' }}>{emptyText}</div>
+      ) : viewMode === 'grid' ? (
+        <div class="media-gallery">
+          {paged.items.map(j => (
+            <JobAssetCard key={j.id} job={j} busy={busy} onInspect={onInspect} onCopyRef={onCopyRef} onDispatchAsset={onDispatchAsset} onExport={onExport} onPinAnchor={onPinAnchor} />
+          ))}
+        </div>
+      ) : viewMode === 'table' ? (
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>类型</th>
+                <th>状态</th>
+                <th>提示词 / 任务</th>
+                <th>供应商</th>
+                <th style={{ textAlign: 'right' }}>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {paged.items.map(j => (
+                <tr key={j.id}>
+                  <td><span class="pill pill-accent">{j.track}</span></td>
+                  <td><span class={`pill pill-${j.status === 'succeeded' ? 'ok' : j.status === 'failed' ? 'error' : 'warn'}`}>{j.status}</span></td>
+                  <td class="cell-desc" title={j.prompt ?? j.id}>{j.prompt ?? j.id}</td>
+                  <td class="mono">{j.providerId ?? '—'}</td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <div class="row-actions" style={{ justifyContent: 'flex-end' }}>
+                      <button type="button" class="btn btn-ghost btn-sm" onClick={() => onInspect(j)}>预览</button>
+                      {onPinAnchor && j.previews[0]?.previewUrl ? <button type="button" class="btn btn-soft btn-sm" onClick={() => onPinAnchor(j)}>钉锚点</button> : null}
+                      {onDispatchAsset && j.previews[0]?.previewUrl ? (
+                        <button type="button" class="btn btn-soft btn-sm" onClick={() => onDispatchAsset('video-first-frame', { path: j.previews[0]?.path, name: j.id, dataUri: j.previews[0]?.previewUrl, kind: j.previews[0]?.kind })}>取尾帧续拍</button>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div class="list">
+          {paged.items.map(j => (
+            <div key={j.id} class="row-card">
+              <div class="row-main">
+                <div class="row-title">
+                  <span class="pill pill-accent">{j.track}</span>
+                  <span class={`pill pill-${j.status === 'succeeded' ? 'ok' : j.status === 'failed' ? 'error' : 'warn'}`}>{j.status}</span>
+                  <span>{j.prompt ?? j.id}</span>
+                </div>
+                <div class="row-sub mono">{`${j.id} · ${j.updatedAt.slice(0, 19).replace('T', ' ')}`}</div>
+              </div>
+              <div class="row-actions">
+                <button type="button" class="btn btn-ghost btn-sm" onClick={() => onInspect(j)}>灯箱</button>
+                {onPinAnchor && j.previews[0]?.previewUrl ? <button type="button" class="btn btn-soft btn-sm" onClick={() => onPinAnchor(j)}>钉为锚点</button> : null}
+                {onExport && (j.track === 'video' || j.track === 'storyboard') ? <button type="button" class="btn btn-soft btn-sm" disabled={busy} onClick={() => onExport(j.id)}>导出发布包</button> : null}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <PaginationBar page={paged.page} pageSize={paged.pageSize} total={paged.total} onPageChange={setPage} onPageSizeChange={n => { setPageSize(n); setPage(1) }} testId={`${prefKey}-pagination`} unitLabel="项作品" />
+    </div>
+  )
+}
+
 function JobAssetCard({
   job,
   busy,
@@ -113,6 +262,7 @@ function JobAssetCard({
   onCopyRef,
   onDispatchAsset,
   onExport,
+  onPinAnchor,
 }: {
   job: ContentStudioJobItem
   busy: boolean
@@ -120,6 +270,7 @@ function JobAssetCard({
   onCopyRef: (ref: string) => void
   onDispatchAsset?: TrackProps['onDispatchAsset']
   onExport?: (taskId: string) => void
+  onPinAnchor?: (job: ContentStudioJobItem) => void
 }) {
   const preview = job.previews[0]
   const refText = preview?.assetRef ?? `asset://${job.id}`
@@ -136,17 +287,23 @@ function JobAssetCard({
       {preview?.kind === 'audio' && preview.previewUrl ? <audio class="media-preview-audio" controls src={preview.previewUrl} /> : null}
       <div class="row-title">{job.prompt ?? job.id}</div>
       {job.musicMeta ? <div class="row-sub">{job.musicMeta.message}</div> : null}
-      <div class="row-actions">
+      <div class="row-actions" style={{ flexWrap: 'wrap' }}>
         <button type="button" class="btn btn-ghost btn-sm" data-testid="media-lightbox-open" onClick={() => onInspect(job)}>
-          <Icon name="search" size={12} /><span>灯箱预览</span>
+          <Icon name="search" size={12} /><span>灯箱</span>
         </button>
         <button type="button" class="btn btn-ghost btn-sm" data-testid="copy-asset-ref-btn" onClick={() => onCopyRef(refText)}>
-          <Icon name="copy" size={12} /><span>{`复制 ${refText}`}</span>
+          <Icon name="copy" size={12} /><span>复制引用</span>
         </button>
+        {onPinAnchor && preview?.kind === 'image' && preview.previewUrl ? (
+          <button type="button" class="btn btn-ghost btn-sm" onClick={() => onPinAnchor(job)}>
+            <Icon name="anchor" size={12} /><span>钉锚点</span>
+          </button>
+        ) : null}
         {onDispatchAsset && preview?.kind === 'image' && preview.previewUrl ? (
           <>
             <button type="button" class="btn btn-soft btn-sm" onClick={() => onDispatchAsset('canvas', { path: preview.path, name: job.prompt?.slice(0, 20) || job.id, dataUri: preview.previewUrl, kind: 'image' })}>入画布</button>
             <button type="button" class="btn btn-soft btn-sm" onClick={() => onDispatchAsset('wechat-cover', { path: preview.path, name: job.prompt?.slice(0, 20) || job.id, dataUri: preview.previewUrl, kind: 'image' })}>设封面</button>
+            <button type="button" class="btn btn-soft btn-sm" onClick={() => onDispatchAsset('video-first-frame', { path: preview.path, name: job.prompt?.slice(0, 20) || job.id, dataUri: preview.previewUrl, kind: 'image' })}>续拍视频</button>
           </>
         ) : null}
         {onExport && (job.track === 'video' || job.track === 'storyboard') ? (
@@ -256,8 +413,8 @@ function ImageWorkbenchSidebar({
 }
 
 function ImageStageCenter({
-  state, busy, prompt, maxChars, estimateText, compareMode, imageJobs,
-  onPrompt, onOpenTpl, onEnhance, onEstimate, onGenerate, onBuildAgentPrompt, onInspect, onDispatchAsset, onApplyInspiration, onCopyRef,
+  state, busy, prompt, maxChars, estimateText, compareMode, imageJobs, anchors,
+  onPrompt, onOpenTpl, onEnhance, onEstimate, onGenerate, onBuildAgentPrompt, onInspect, onDispatchAsset, onPinAnchor, onToggleAnchor, onDeleteAnchor, onApplyInspiration, onCopyRef,
 }: {
   state: StudioAppState
   busy: boolean
@@ -266,6 +423,7 @@ function ImageStageCenter({
   estimateText: string | null
   compareMode: boolean
   imageJobs: ContentStudioJobItem[]
+  anchors: IdentityAnchorItem[]
   onPrompt: (v: string) => void
   onOpenTpl: () => void
   onEnhance: () => void
@@ -274,11 +432,15 @@ function ImageStageCenter({
   onBuildAgentPrompt: (d: boolean) => void
   onInspect: (j: ContentStudioJobItem) => void
   onDispatchAsset?: TrackProps['onDispatchAsset']
+  onPinAnchor: (j: ContentStudioJobItem) => void
+  onToggleAnchor: (id: string, pinned: boolean) => void
+  onDeleteAnchor: (id: string) => void
   onApplyInspiration: (p: string, r: string) => void
   onCopyRef: (r: string) => void
 }) {
   return (
     <div class="studio-stage-center">
+      <IdentityAnchorStrip anchors={anchors} onToggle={onToggleAnchor} onDelete={onDeleteAnchor} />
       <div class="card">
         <div class="card-head">
           <h3 class="card-title">Track 2 · AI 生图创作舞台</h3>
@@ -299,14 +461,17 @@ function ImageStageCenter({
           <span class="row-sub num">{`${prompt.length}/${maxChars}`}</span>
         </div>
       </div>
-      <div class="card">
-        <div class="card-head"><h3 class="card-title">{`图像输出画廊 (${imageJobs.length})`}</h3></div>
-        {imageJobs.length === 0 ? <div class="row-sub">暂未生成成片；点击下方「精选灵感示例」可一键体验创作流程</div> : (
-          <div class="media-gallery">
-            {imageJobs.map(j => <JobAssetCard key={j.id} job={j} busy={busy} onInspect={onInspect} onDispatchAsset={onDispatchAsset} onCopyRef={onCopyRef} />)}
-          </div>
-        )}
-      </div>
+      <JobGallerySection
+        title="图像输出画廊"
+        jobs={imageJobs}
+        busy={busy}
+        prefKey="scale.view.media-image"
+        onInspect={onInspect}
+        onCopyRef={onCopyRef}
+        onDispatchAsset={onDispatchAsset}
+        onPinAnchor={onPinAnchor}
+        emptyText="暂未生成成片；点击下方「精选灵感示例」可一键体验创作流程"
+      />
       <InspirationWall track="image" onApply={item => onApplyInspiration(item.prompt, item.aspectRatio)} />
     </div>
   )
@@ -362,12 +527,20 @@ export function ContentImageTrack({ state, cs, busy, pendingAsset, onConsumeAsse
         />
         <ImageStageCenter
           state={state} busy={busy} prompt={prompt} maxChars={spec.promptCharLimit} estimateText={estimateText} compareMode={compareMode} imageJobs={imageJobs}
+          anchors={cs.editorial?.anchors ?? []}
           onPrompt={setPrompt} onOpenTpl={() => setTplOpen(true)}
           onEnhance={() => void onRunAction('enhance_content_prompt', { prompt: prompt.trim(), track: 'image', aspectRatio, style: presetSuffix }).then(r => { if (r.enhancedPrompt?.enhancedPrompt) { setPrompt(r.enhancedPrompt.enhancedPrompt); onToast('已 AI 润色提示词', 'ok') } })}
           onEstimate={() => void onRunAction('estimate_content_cost', { track: 'image', prompt: prompt.trim(), size, providerId }).then(r => { if (r.estimate) setEstimateText(r.estimate.estimatedCny !== null ? `预估 ¥${r.estimate.estimatedCny.toFixed(2)}` : '本地/免费预估') })}
           onGenerate={handleGenerate}
           onBuildAgentPrompt={d => void handleDualPrompt({ track: 'image', prompt: prompt.trim(), style: styleId }, d, state, onRunAction, onToast)}
           onInspect={setLightboxJob} onDispatchAsset={onDispatchAsset}
+          onPinAnchor={j => {
+            const p = j.previews[0]
+            if (!p?.previewUrl) return
+            void onRunAction('anchor_save', { name: (j.prompt || j.id).slice(0, 14), role: 'character', imageRef: p.previewUrl }, '已钉为身份参考锚点')
+          }}
+          onToggleAnchor={(id, pinned) => void onRunAction('anchor_toggle', { id, pinned })}
+          onDeleteAnchor={id => void onRunAction('anchor_delete', { id }, '已移除身份锚点')}
           onApplyInspiration={(p, r) => { setPrompt(p); setAspectRatio(r) }}
           onCopyRef={r => void copyContentText(r).then(ok => onToast(ok ? `已复制 ${r}` : r, 'ok'))}
         />
@@ -487,6 +660,12 @@ function VideoStageCenter({
           <DirectorPlanSection
             shots={shots} busy={busy} disabled={!prompt.trim()} onPlan={onPlanShots}
             onChangeShot={(i, patch) => onShots(prev => prev.map((s, idx) => (idx === i ? { ...s, ...patch } : s)))}
+            onMoveShot={(from, to) => onShots(prev => {
+              const copy = [...prev]
+              const [moved] = copy.splice(from, 1)
+              if (moved) copy.splice(to, 0, moved)
+              return copy
+            })}
             onAddShot={() => onShots(prev => [...prev, { id: `shot-${Date.now()}`, title: `${prev.length + 1}. 新增镜头`, shotType: 'medium', cameraMove: 'static', durationSec: 4, visualPrompt: prompt.trim() || '补充画面', narration: '' }])}
             onRemoveShot={i => onShots(prev => prev.filter((_, idx) => idx !== i))}
             onClear={() => onShots(() => [])}
@@ -501,14 +680,16 @@ function VideoStageCenter({
         </div>
       </div>
       <VideoApprovalsCard approvals={pendingApprovals} busy={busy} onDecide={onDecide} />
-      <div class="card">
-        <div class="card-head"><h3 class="card-title">{`视频与分镜成片 (${videoJobs.length})`}</h3></div>
-        {videoJobs.length === 0 ? <div class="row-sub">暂无视频或分镜任务</div> : (
-          <div class="media-gallery">
-            {videoJobs.map(j => <JobAssetCard key={j.id} job={j} busy={busy} onInspect={onInspect} onCopyRef={onCopyRef} onExport={onExport} />)}
-          </div>
-        )}
-      </div>
+      <JobGallerySection
+        title="视频与分镜成片"
+        jobs={videoJobs}
+        busy={busy}
+        prefKey="scale.view.media-video"
+        onInspect={onInspect}
+        onCopyRef={onCopyRef}
+        onExport={onExport}
+        emptyText="暂无视频或分镜任务"
+      />
       <InspirationWall track="video" onApply={item => onApplyInspiration(item.prompt, item.aspectRatio)} />
     </div>
   )
@@ -649,14 +830,15 @@ export function ContentAudioTrack({ state, cs, busy, onRunAction, onToast }: Tra
           />
         </div>
       </div>
-      <div class="card">
-        <div class="card-head"><h3 class="card-title">{`音乐与音频作品 (${audioJobs.length})`}</h3></div>
-        {audioJobs.length === 0 ? <div class="row-sub">暂无音频创作记录</div> : (
-          <div class="media-gallery">
-            {audioJobs.map(j => <JobAssetCard key={j.id} job={j} busy={busy} onInspect={setLightboxJob} onCopyRef={r => void copyContentText(r).then(ok => onToast(ok ? `已复制 ${r}` : r, 'ok'))} />)}
-          </div>
-        )}
-      </div>
+      <JobGallerySection
+        title="音乐与音频作品"
+        jobs={audioJobs}
+        busy={busy}
+        prefKey="scale.view.media-audio"
+        onInspect={setLightboxJob}
+        onCopyRef={r => void copyContentText(r).then(ok => onToast(ok ? `已复制 ${r}` : r, 'ok'))}
+        emptyText="暂无音频创作记录"
+      />
       <MediaLightbox job={lightboxJob} onClose={() => setLightboxJob(null)} onCopyRef={r => void copyContentText(r).then(ok => onToast(ok ? `已复制 ${r}` : r, 'ok'))} />
     </>
   )

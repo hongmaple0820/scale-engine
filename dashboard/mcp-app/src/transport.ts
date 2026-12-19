@@ -190,7 +190,7 @@ export class HttpStudioTransport implements StudioTransport {
   }
 
   public async refreshState(): Promise<AppActionResponse> {
-    const res = await fetch(`${this.baseUrl}/api/app/state`)
+    const res = await fetch(`${this.baseUrl}/api/app/state?slim=1`)
     const state = (await res.json()) as StudioAppState
     const payload: AppActionResponse = { ok: res.ok, state }
     for (const listener of this.listeners) listener(payload)

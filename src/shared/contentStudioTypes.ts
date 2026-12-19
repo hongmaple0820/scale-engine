@@ -16,7 +16,7 @@ export type {
 }
 
 /** 公众号排版预设主题标识。 */
-export type WechatThemeId = 'editorial' | 'tech-minimal' | 'warm-magazine' | 'dark-accent'
+export type WechatThemeId = 'editorial' | 'tech-minimal' | 'warm-magazine' | 'dark-accent' | 'minimal-ink' | 'card-note'
 
 /** 供应商请求协议偏好（兼容多种主流生图与本地网关协议）。 */
 export type ChannelProtocolPreference =

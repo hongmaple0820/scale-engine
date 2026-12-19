@@ -286,6 +286,30 @@ export const TOOL_CAPABILITY_CATALOG: ToolCatalogEntry[] = [
     source: 'https://github.com/sst/opencode',
     installHint: 'npm install -g opencode-ai',
   },
+  {
+    id: 'opengame',
+    name: 'OpenGame',
+    category: 'skill',
+    skillId: 'opengame',
+    requiredFor: [],
+    recommendedFor: ['gameDevelopment'],
+    source: 'https://github.com/nexu-io/opengame/tree/skills',
+    installHint: 'npx -y skills add https://github.com/nexu-io/opengame/tree/skills --skill opengame --yes',
+  },
+  {
+    id: 'rea',
+    name: 'REA (Reverse Engineer Anything)',
+    category: 'mcp',
+    skillId: 'reverse-engineer-anything',
+    skillAliases: ['rea'],
+    command: 'rea',
+    versionArgs: ['--version'],
+    envFlag: 'SCALE_MCP_REA',
+    requiredFor: [],
+    recommendedFor: ['reverseEngineering'],
+    source: 'https://github.com/morluto/rea',
+    installHint: 'npx -y rea-agents@latest setup',
+  },
 ]
 
 export function inspectToolCapabilities(options: ToolCapabilityRegistryOptions = {}): ToolCapabilityReport {

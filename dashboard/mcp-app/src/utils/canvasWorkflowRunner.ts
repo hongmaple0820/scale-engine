@@ -163,3 +163,147 @@ export async function runCanvasWorkflow(
   }
   return logs
 }
+
+export interface CanvasHealthIssue {
+  id: string
+  kind: 'cycle' | 'dangling-edge' | 'empty-prompt' | 'isolated'
+  severity: 'error' | 'warn'
+  message: string
+  nodeId?: string
+  edgeId?: string
+}
+
+function detectCanvasCycleNodeIds(nodes: readonly CanvasNode[], edges: readonly CanvasEdge[]): string[] {
+  const byId = new Set(nodes.map(n => n.id))
+  const inDegree = new Map<string, number>()
+  const outgoing = new Map<string, string[]>()
+  for (const n of nodes) {
+    inDegree.set(n.id, 0)
+    outgoing.set(n.id, [])
+  }
+  for (const e of edges) {
+    if (!byId.has(e.from) || !byId.has(e.to)) continue
+    inDegree.set(e.to, (inDegree.get(e.to) ?? 0) + 1)
+    outgoing.get(e.from)!.push(e.to)
+  }
+  const queue = nodes.filter(n => (inDegree.get(n.id) ?? 0) === 0).map(n => n.id)
+  const visited = new Set<string>()
+  while (queue.length > 0) {
+    const id = queue.shift()!
+    visited.add(id)
+    for (const next of outgoing.get(id) ?? []) {
+      const rem = (inDegree.get(next) ?? 1) - 1
+      inDegree.set(next, rem)
+      if (rem === 0) queue.push(next)
+    }
+  }
+  return nodes.filter(n => !visited.has(n.id)).map(n => n.id)
+}
+
+/** 体检画布 DAG：检测循环依赖、残缺连线、空提示词节点与孤立节点（借鉴 dsh-imagegen-video 画布体检）。 */
+export function auditCanvasHealth(doc: CanvasDocument): CanvasHealthIssue[] {
+  const issues: CanvasHealthIssue[] = []
+  const nodeIds = new Set(doc.nodes.map(n => n.id))
+  const hasIncoming = new Set<string>()
+  const hasOutgoing = new Set<string>()
+
+  for (const e of doc.edges) {
+    const validFrom = nodeIds.has(e.from)
+    const validTo = nodeIds.has(e.to)
+    if (!validFrom || !validTo) {
+      issues.push({
+        id: `dangling-${e.id}`,
+        kind: 'dangling-edge',
+        severity: 'error',
+        edgeId: e.id,
+        nodeId: validFrom ? e.from : validTo ? e.to : undefined,
+        message: `残缺连线 ${e.id}：指向不存在的节点`,
+      })
+      continue
+    }
+    hasOutgoing.add(e.from)
+    hasIncoming.add(e.to)
+  }
+
+  const cycleIds = detectCanvasCycleNodeIds(doc.nodes, doc.edges)
+  if (cycleIds.length > 0) {
+    issues.push({
+      id: 'cycle-detected',
+      kind: 'cycle',
+      severity: 'error',
+      nodeId: cycleIds[0],
+      message: `检测到循环依赖，涉及 ${cycleIds.length} 个节点（请断开成环连线）`,
+    })
+  }
+
+  for (const n of doc.nodes) {
+    const needsPrompt = n.kind === 'generate-image' || n.kind === 'generate-video' || n.kind === 'storyboard' || n.kind === 'comfyui'
+    if (needsPrompt && !(n.prompt ?? '').trim() && !hasIncoming.has(n.id)) {
+      issues.push({
+        id: `empty-${n.id}`,
+        kind: 'empty-prompt',
+        severity: 'warn',
+        nodeId: n.id,
+        message: `节点「${n.title}」既无提示词也无上游输入`,
+      })
+    }
+    if (doc.nodes.length > 1 && !hasIncoming.has(n.id) && !hasOutgoing.has(n.id)) {
+      issues.push({
+        id: `iso-${n.id}`,
+        kind: 'isolated',
+        severity: 'warn',
+        nodeId: n.id,
+        message: `节点「${n.title}」未接入任何连线（孤立节点）`,
+      })
+    }
+  }
+
+  return issues.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1))
+}
+
+/** 确定性 DAG 左到右拓扑自动整理；存在环时拒绝整理，孤立节点停放在下方停放带。 */
+export function autoLayoutCanvasDag(
+  doc: CanvasDocument,
+): { ok: true; nodes: CanvasNode[] } | { ok: false; error: string } {
+  const cycleIds = detectCanvasCycleNodeIds(doc.nodes, doc.edges)
+  if (cycleIds.length > 0) {
+    return { ok: false, error: '画布存在循环依赖，请先断开成环连线后再整理' }
+  }
+  const byId = new Map(doc.nodes.map(n => [n.id, n]))
+  const connectedIds = new Set<string>()
+  for (const e of doc.edges) {
+    if (byId.has(e.from) && byId.has(e.to)) {
+      connectedIds.add(e.from)
+      connectedIds.add(e.to)
+    }
+  }
+
+  const connectedNodes = doc.nodes.filter(n => connectedIds.has(n.id))
+  const isolatedNodes = doc.nodes.filter(n => !connectedIds.has(n.id))
+  const validEdges = doc.edges.filter(e => byId.has(e.from) && byId.has(e.to))
+  const layers = planCanvasLayers(connectedNodes, validEdges)
+  const positions = new Map<string, { x: number; y: number }>()
+
+  let maxConnectedY = 60
+  layers.forEach((layer, colIdx) => {
+    layer.forEach((node, rowIdx) => {
+      const x = 40 + colIdx * 320
+      const y = 60 + rowIdx * 220
+      positions.set(node.id, { x, y })
+      if (y + node.height > maxConnectedY) maxConnectedY = y + node.height
+    })
+  })
+
+  const parkY = connectedNodes.length > 0 ? maxConnectedY + 80 : 60
+  isolatedNodes.forEach((node, idx) => {
+    positions.set(node.id, { x: 40 + idx * 300, y: parkY })
+  })
+
+  return {
+    ok: true,
+    nodes: doc.nodes.map(n => {
+      const pos = positions.get(n.id)
+      return pos ? { ...n, x: pos.x, y: pos.y } : n
+    }),
+  }
+}

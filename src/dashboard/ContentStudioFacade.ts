@@ -74,6 +74,8 @@ import type {
   StudioDiagnosticEntry,
 } from '../shared/contentStudioTypes.js'
 import { DEFAULT_SKILL_ROUTING_POLICY } from '../skills/routing/SkillPolicy.js'
+import { collectEditorialSnapshot } from '../media/editorial/EditorialStore.js'
+import type { EditorialSnapshot } from '../shared/editorialTypes.js'
 
 export {
   deleteCanvasDocument,
@@ -236,6 +238,7 @@ export interface ContentStudioSnapshot {
   jobs: ContentStudioJobItem[]
   settings: ContentStudioSettingsSnapshot
   diagnostics: StudioDiagnosticEntry[]
+  editorial?: EditorialSnapshot
 }
 
 /** 内容成本估算请求参数。 */
@@ -1335,5 +1338,6 @@ export function collectContentStudioSnapshot(options: {
     jobs,
     settings: getContentStudioSettingsSnapshot(options.homeDir),
     diagnostics: listStudioDiagnostics(),
+    editorial: existsSync(absProject) ? collectEditorialSnapshot(absProject, options.scaleDir) : undefined,
   }
 }

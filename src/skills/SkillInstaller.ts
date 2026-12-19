@@ -85,6 +85,8 @@ export class SkillInstaller implements ISkillInstaller {
     ['pua', { skillId: 'pua', method: 'git-clone', sourceUrl: 'https://github.com/tanweai/pua', targetPath: '~/.claude/skills/pua' }],
     ['nuwa-skill', { skillId: 'nuwa-skill', method: 'git-clone', sourceUrl: 'https://github.com/alchaincyf/nuwa-skill', targetPath: '~/.claude/skills/nuwa-skill' }],
     ['agency-agents-zh', { skillId: 'agency-agents-zh', method: 'git-clone', sourceUrl: 'https://github.com/jnMetaCode/agency-agents-zh', targetPath: '~/.claude/skills/agency-agents-zh' }],
+    ['opengame', { skillId: 'opengame', method: 'npm-install', sourceUrl: 'https://github.com/nexu-io/opengame/tree/skills', command: 'npx -y skills add https://github.com/nexu-io/opengame/tree/skills --skill opengame --yes', verification: 'npx -y skills list' }],
+    ['reverse-engineer-anything', { skillId: 'reverse-engineer-anything', method: 'npm-install', sourceUrl: 'https://github.com/morluto/rea', command: 'npx -y skills add https://github.com/morluto/rea --skill reverse-engineer-anything --yes', verification: 'npx -y skills list' }],
   ])
 
   constructor(

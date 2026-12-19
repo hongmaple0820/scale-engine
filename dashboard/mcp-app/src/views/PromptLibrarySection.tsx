@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'preact/hooks'
 import { Drawer } from '../components/Drawer'
 import { Icon } from '../components/Icon'
+import { PaginationBar } from '../components/PaginationBar'
 import { PstackWorkbench } from '../components/PstackWorkbench'
+import { ViewModeToggle } from '../components/ViewModeToggle'
+import { paginateItems, readPageSizePref, readViewPref, saveViewPref, type ViewMode } from '../utils/pagination'
 import {
   extractPromptVariables,
   filterUnifiedPrompts,
@@ -13,11 +16,13 @@ import type {
   PromptDomain,
   StudioAppState,
   UnifiedPromptItem,
+  WorkspaceDomainId,
 } from '../types'
 
 interface PromptLibrarySectionProps {
   state: StudioAppState
   busy: boolean
+  onNavigate?: (domain: WorkspaceDomainId, subTab?: string) => void
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
   onToast: (text: string, tone?: 'ok' | 'error') => void
 }
@@ -283,11 +288,14 @@ function CustomPromptDrawer({
 }
 
 /** 提示词库工作台：三域内置模板、全局变量/项目自定义 CRUD、变量工作台与结构化优化。 */
-export function PromptLibrarySection({ state, busy, onRunAction, onToast }: PromptLibrarySectionProps) {
+export function PromptLibrarySection({ state, busy, onNavigate, onRunAction, onToast }: PromptLibrarySectionProps) {
   const allItems = useMemo(() => normalizePromptItems(state), [state.knowledge.promptLibrary, state.knowledge.prompts.templates])
   const [scope, setScope] = useState<PromptFilterScope>('all')
   const [search, setSearch] = useState('')
   const [tag, setTag] = useState('all')
+  const [viewMode, setViewMode] = useState<ViewMode>(() => readViewPref('scale.view.prompts', ['list', 'grid', 'table'] as const, 'list'))
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(() => readPageSizePref('scale.pageSize.prompts', 12))
   const [selectedId, setSelectedId] = useState<string | null>(() => allItems[0]?.id ?? null)
   const [varValues, setVarValues] = useState<Record<string, string>>({})
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -295,6 +303,7 @@ export function PromptLibrarySection({ state, busy, onRunAction, onToast }: Prom
 
   const allTags = useMemo(() => [...new Set(allItems.flatMap(i => i.tags))].sort(), [allItems])
   const filtered = useMemo(() => filterUnifiedPrompts(allItems, { scope, query: search, tag }), [allItems, scope, search, tag])
+  const paged = useMemo(() => paginateItems(filtered, page, pageSize), [filtered, page, pageSize])
   const selected = useMemo(() => filtered.find(i => i.id === selectedId) ?? filtered[0] ?? null, [filtered, selectedId])
   const defaultSession = state.integrations.sessions[0]
 
@@ -307,45 +316,130 @@ export function PromptLibrarySection({ state, busy, onRunAction, onToast }: Prom
 
   return (
     <>
-      <div class="toolbar">
+      <div class="toolbar" style={{ flexWrap: 'wrap', gap: '8px' }}>
         <div class="cat-pills">
           {SCOPE_TABS.map(tab => (
-            <button key={tab.id} type="button" class={`cat-pill ${scope === tab.id ? 'active' : ''}`} data-testid={`prompt-scope-${tab.id}`} onClick={() => setScope(tab.id)}>
+            <button key={tab.id} type="button" class={`cat-pill ${scope === tab.id ? 'active' : ''}`} data-testid={`prompt-scope-${tab.id}`} onClick={() => { setScope(tab.id); setPage(1) }}>
               {tab.label}
             </button>
           ))}
         </div>
-        <button type="button" class="btn btn-primary btn-sm" data-testid="prompt-create-btn" onClick={() => { setEditing({}); setDrawerOpen(true) }}>
-          <Icon name="plus" size={13} /><span>新建自定义模板</span>
-        </button>
+        <div class="row-actions" style={{ flexWrap: 'wrap' }}>
+          <ViewModeToggle
+            value={viewMode}
+            onChange={m => { setViewMode(m); saveViewPref('scale.view.prompts', m) }}
+            labels={{ list: '分栏', grid: '卡片', table: '表格' }}
+            testId="prompts-view-toggle"
+          />
+          {onNavigate ? (
+            <button type="button" class="btn btn-soft btn-sm" data-testid="prompts-open-learning-btn" onClick={() => onNavigate('settings', 'learning-prompts')}>
+              <Icon name="sparkles" size={13} /><span>沉淀精选</span>
+            </button>
+          ) : null}
+          <button type="button" class="btn btn-primary btn-sm" data-testid="prompt-create-btn" onClick={() => { setEditing({}); setDrawerOpen(true) }}>
+            <Icon name="plus" size={13} /><span>新建自定义模板</span>
+          </button>
+        </div>
       </div>
-      <div class="prompt-shell">
-        <PromptSidebar
-          items={filtered} selectedId={selected?.id ?? null} search={search} tag={tag} tags={allTags} busy={busy}
-          onSearch={setSearch} onTag={setTag} onSelect={(it) => { setSelectedId(it.id); setVarValues({}) }}
-          onToggleFavorite={it => void onRunAction('toggle_prompt_favorite', { promptId: it.id, favorite: !it.favorite }, it.favorite ? '已取消收藏' : '已收藏模板')}
-        />
-        <PromptDetailPane
-          item={selected} varValues={varValues} busy={busy} hasSession={Boolean(defaultSession)}
-          onVarChange={(k, v) => setVarValues(prev => ({ ...prev, [k]: v }))}
-          onCopy={(text) => {
-            void copyToClipboard(text).then(ok => onToast(ok ? '已复制完整 Prompt 到剪贴板' : 'Prompt 已就绪', 'ok'))
-            if (selected) {
-              void onRunAction('record_prompt_usage', { promptId: selected.id, event: 'copy' }).catch(() => {})
-            }
-          }}
-          onDispatch={(text) => {
-            if (!defaultSession) return
-            void onRunAction('send_control_message', { sessionId: defaultSession.sessionId, text, dryRun: defaultSession.mode === 'dry-run' }, `已派发至会话 ${defaultSession.name}`)
-            if (selected) {
-              void onRunAction('record_prompt_usage', { promptId: selected.id, event: 'dispatch' }).catch(() => {})
-            }
-          }}
-          onFork={it => void onRunAction('fork_builtin_prompt', { builtinId: it.id, scope: 'project' }, `已派生到当前项目库：${it.title}`)}
-          onEdit={it => { setEditing(it); setDrawerOpen(true) }}
-          onDelete={it => void onRunAction('delete_custom_prompt', { promptId: it.id, scope: it.source === 'global' ? 'global' : 'project' }, '已删除自定义模板')}
-        />
-      </div>
+      {viewMode === 'list' ? (
+        <div class="prompt-shell" data-testid="prompts-split-view">
+          <PromptSidebar
+            items={paged.items} selectedId={selected?.id ?? null} search={search} tag={tag} tags={allTags} busy={busy}
+            onSearch={v => { setSearch(v); setPage(1) }} onTag={v => { setTag(v); setPage(1) }} onSelect={(it) => { setSelectedId(it.id); setVarValues({}) }}
+            onToggleFavorite={it => void onRunAction('toggle_prompt_favorite', { promptId: it.id, favorite: !it.favorite }, it.favorite ? '已取消收藏' : '已收藏模板')}
+          />
+          <PromptDetailPane
+            item={selected} varValues={varValues} busy={busy} hasSession={Boolean(defaultSession)}
+            onVarChange={(k, v) => setVarValues(prev => ({ ...prev, [k]: v }))}
+            onCopy={(text) => {
+              void copyToClipboard(text).then(ok => onToast(ok ? '已复制完整 Prompt 到剪贴板' : 'Prompt 已就绪', 'ok'))
+              if (selected) {
+                void onRunAction('record_prompt_usage', { promptId: selected.id, event: 'copy' }).catch(() => {})
+              }
+            }}
+            onDispatch={(text) => {
+              if (!defaultSession) return
+              void onRunAction('send_control_message', { sessionId: defaultSession.sessionId, text, dryRun: defaultSession.mode === 'dry-run' }, `已派发至会话 ${defaultSession.name}`)
+              if (selected) {
+                void onRunAction('record_prompt_usage', { promptId: selected.id, event: 'dispatch' }).catch(() => {})
+              }
+            }}
+            onFork={it => void onRunAction('fork_builtin_prompt', { builtinId: it.id, scope: 'project' }, `已派生到当前项目库：${it.title}`)}
+            onEdit={it => { setEditing(it); setDrawerOpen(true) }}
+            onDelete={it => void onRunAction('delete_custom_prompt', { promptId: it.id, scope: it.source === 'global' ? 'global' : 'project' }, '已删除自定义模板')}
+          />
+        </div>
+      ) : (
+        <div class="card" style={{ paddingBottom: '6px' }}>
+          <div class="toolbar" style={{ flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+            <input class="input" style={{ flex: '1 1 220px' }} placeholder="搜索模板名称、标签或正文…" value={search} onInput={e => { setSearch((e.target as HTMLInputElement).value); setPage(1) }} />
+            <select class="select" style={{ width: '140px' }} value={tag} onChange={e => { setTag((e.target as HTMLSelectElement).value); setPage(1) }}>
+              <option value="all">全部标签</option>
+              {allTags.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </div>
+          {paged.items.length === 0 ? (
+            <div class="row-sub" style={{ padding: '12px' }}>未找到匹配的 Prompt 模板</div>
+          ) : viewMode === 'grid' ? (
+            <div class="item-grid" data-testid="prompts-grid-view">
+              {paged.items.map(item => (
+                <div key={item.id} class={`item-card ${selected?.id === item.id ? 'selected' : ''}`} onClick={() => { setSelectedId(item.id); setViewMode('list') }}>
+                  <div>
+                    <div class="item-card-head">
+                      <span class="item-card-title">{item.title}</span>
+                      <button type="button" class="btn btn-ghost btn-sm" onClick={e => { e.stopPropagation(); void onRunAction('toggle_prompt_favorite', { promptId: item.id, favorite: !item.favorite }, item.favorite ? '已取消收藏' : '已收藏模板') }}>
+                        <Icon name="star" size={12} />
+                      </button>
+                    </div>
+                    <div class="item-card-meta" style={{ marginTop: '6px' }}>
+                      <span class="pill pill-accent">{item.domain}</span>
+                      <span class="pill pill-neutral">{item.source}</span>
+                      <span class="mono">{item.estimatedTime}</span>
+                    </div>
+                    <div class="item-card-desc" style={{ marginTop: '6px' }}>{item.description}</div>
+                  </div>
+                  <div class="item-card-foot">
+                    <span class="row-sub mono">{item.tags.slice(0, 3).join(', ')}</span>
+                    <button type="button" class="btn btn-soft btn-sm" onClick={e => { e.stopPropagation(); void copyToClipboard(item.template).then(ok => onToast(ok ? '已复制模板全文' : '已就绪', 'ok')) }}>复制</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div class="table-wrap" data-testid="prompts-table-view">
+              <table class="data-table">
+                <thead><tr><th>模板名称</th><th>领域</th><th>来源</th><th>预计耗时</th><th>简介</th><th style={{ textAlign: 'right' }}>操作</th></tr></thead>
+                <tbody>
+                  {paged.items.map(item => (
+                    <tr key={item.id}>
+                      <td style={{ fontWeight: 600 }}>{item.title}</td>
+                      <td><span class="pill pill-accent">{item.domain}</span></td>
+                      <td><span class="pill pill-neutral">{item.source}</span></td>
+                      <td class="mono">{item.estimatedTime}</td>
+                      <td class="cell-desc" title={item.description}>{item.description}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <div class="row-actions" style={{ justifyContent: 'flex-end' }}>
+                          <button type="button" class="btn btn-soft btn-sm" onClick={() => { setSelectedId(item.id); setViewMode('list') }}>打开</button>
+                          <button type="button" class="btn btn-ghost btn-sm" onClick={() => void copyToClipboard(item.template).then(ok => onToast(ok ? '已复制模板全文' : '已就绪', 'ok'))}>复制</button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+      <PaginationBar
+        page={paged.page}
+        pageSize={paged.pageSize}
+        total={paged.total}
+        onPageChange={setPage}
+        onPageSizeChange={n => { setPageSize(n); setPage(1); saveViewPref('scale.pageSize.prompts', String(n)) }}
+        testId="prompts-pagination"
+        unitLabel="个模板"
+      />
       <PstackWorkbench
         busy={busy}
         hasSession={Boolean(defaultSession)}

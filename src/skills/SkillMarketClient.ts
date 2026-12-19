@@ -23,8 +23,10 @@ import {
 } from './SkillMarketFetch.js'
 import { evaluateSkillInstallSafety, SKILL_REPOSITORY } from './SkillRepository.js'
 import { recordSkillInstall } from './SkillLedger.js'
+import { finishSkillInstallJob, startSkillInstallJob, updateSkillInstallStage } from './SkillInstallTracker.js'
 import { buildSkillsLock } from './SkillsAudit.js'
 import type {
+  SkillInstallStage,
   SkillMarketAuditFinding,
   SkillMarketInstallResult,
   SkillMarketInstallState,
@@ -336,6 +338,7 @@ function buildCuratedItems(): SkillMarketItem[] {
       sourceId: 'scale-curated',
       sourceKind: 'curated',
       repoOrUrl: entry.sourceUrl,
+      ...(entry.skillMdUrl ? { skillMdUrl: entry.skillMdUrl } : {}),
       installCommand: entry.installCommand,
       trust: entry.trust,
       tags: [entry.category, ...entry.orchestration.requiredEvidence].slice(0, 12),
@@ -883,22 +886,79 @@ export class SkillMarketClient {
     companionFiles?: Array<{ relPath: string; content: string }>
     offlineOnly?: boolean
   }): Promise<SkillMarketInstallResult> {
+    const startedMs = Date.now()
     const slug = options.item.slug.trim().toLowerCase()
+    const stages: NonNullable<SkillMarketInstallResult['stages']> = []
     if (!STRICT_SLUG_RE.test(slug)) {
+      const error = `Invalid skill slug "${options.item.slug}". Must match ${STRICT_SLUG_RE.source}`
       return {
         ok: false,
         slug: options.item.slug,
         installedTargets: [],
         skippedTargets: [],
-        error: `Invalid skill slug "${options.item.slug}". Must match ${STRICT_SLUG_RE.source}`,
+        error,
+        summaryMessage: `安装失败：技能标识不合法 (${options.item.slug})`,
+        stages: [{ id: 'fetch', label: '拉取与校验', status: 'failed', durationMs: Date.now() - startedMs, detail: error }],
+        totalDurationMs: Date.now() - startedMs,
       }
     }
 
-    const preview = await this.previewSkill(options.item, {
-      skillMarkdownOverride: options.skillMarkdownOverride,
-      offlineOnly: options.offlineOnly,
+    const job = startSkillInstallJob({
+      slug,
+      sourceId: options.item.sourceId,
+      targetPlatformIds: options.targetPlatformIds,
     })
+
+    const fetchStart = Date.now()
+    let preview: SkillMarketPreview
+    try {
+      preview = await this.previewSkill(options.item, {
+        skillMarkdownOverride: options.skillMarkdownOverride,
+        offlineOnly: options.offlineOnly,
+      })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      const dur = Date.now() - fetchStart
+      stages.push({ id: 'fetch', label: '拉取与校验', status: 'failed', durationMs: dur, detail: message })
+      const totalDurationMs = Date.now() - startedMs
+      const summaryMessage = `拉取 ${slug} 失败：${message}`
+      finishSkillInstallJob(job.jobId, { status: 'failed', durationMs: totalDurationMs, summaryMessage, error: message, stages, installedCount: 0, skippedCount: 0 })
+      return {
+        ok: false,
+        slug,
+        installedTargets: [],
+        skippedTargets: [],
+        error: message,
+        summaryMessage,
+        stages,
+        totalDurationMs,
+        jobId: job.jobId,
+      }
+    }
+    const fetchStage: SkillInstallStage = {
+      id: 'fetch',
+      label: '拉取与校验',
+      status: 'done',
+      durationMs: Date.now() - fetchStart,
+      detail: `${preview.lineCount} 行 · SHA-256 ${preview.verifiedSha256.slice(0, 10)}…`,
+    }
+    stages.push(fetchStage)
+    updateSkillInstallStage(job.jobId, fetchStage, {
+      progressPct: 40,
+      summaryMessage: `拉取校验通过，正在静态安全审计 ${slug}…`,
+      nextStageId: 'audit',
+    })
+
+    const auditStart = Date.now()
     if (preview.blocked) {
+      const blockedRules = preview.findings.filter(f => f.severity === 'block').map(f => f.rule).join(', ')
+      const error = `Blocked by skill safety policy: ${blockedRules}`
+      stages.push({ id: 'audit', label: '安全审计', status: 'failed', durationMs: Date.now() - auditStart, detail: `阻断规则: ${blockedRules}` })
+      stages.push({ id: 'write', label: '写入平台', status: 'skipped', durationMs: 0, detail: '审计未通过，已中止写入' })
+      stages.push({ id: 'ledger', label: '账本更新', status: 'skipped', durationMs: 0, detail: '未安装' })
+      const totalDurationMs = Date.now() - startedMs
+      const summaryMessage = `安全策略已阻断 ${slug}（${blockedRules}）`
+      finishSkillInstallJob(job.jobId, { status: 'failed', durationMs: totalDurationMs, summaryMessage, error, stages, installedCount: 0, skippedCount: 0 })
       return {
         ok: false,
         slug,
@@ -907,10 +967,28 @@ export class SkillMarketClient {
         blocked: true,
         risk: 'blocked',
         findings: preview.findings,
-        error: `Blocked by skill safety policy: ${preview.findings.filter(f => f.severity === 'block').map(f => f.rule).join(', ')}`,
+        error,
+        summaryMessage,
+        stages,
+        totalDurationMs,
+        jobId: job.jobId,
       }
     }
+    const auditStage: SkillInstallStage = {
+      id: 'audit',
+      label: '安全审计',
+      status: 'done',
+      durationMs: Date.now() - auditStart,
+      detail: preview.findings.length === 0 ? '通过全部静态安全检查' : `风险等级 ${preview.risk}（${preview.findings.length} 条提醒）`,
+    }
+    stages.push(auditStage)
+    updateSkillInstallStage(job.jobId, auditStage, {
+      progressPct: 68,
+      summaryMessage: `安全审计通过，正在写入 ${options.targetPlatformIds.length} 个目标平台…`,
+      nextStageId: 'write',
+    })
 
+    const writeStart = Date.now()
     const roots = collectSkillHubRoots({
       projectDir: options.projectDir,
       scaleDir: options.scaleDir,
@@ -947,6 +1025,25 @@ export class SkillMarketClient {
       })
     }
 
+    const writeDetail = installedTargets.length > 0
+      ? `写入 ${installedTargets.length} 个平台${skippedTargets.length > 0 ? `，跳过 ${skippedTargets.length} 个` : ''}`
+      : `全部跳过（${skippedTargets.length} 个平台）`
+    const writeStage: SkillInstallStage = {
+      id: 'write',
+      label: '写入平台',
+      status: installedTargets.length > 0 ? 'done' : 'skipped',
+      durationMs: Date.now() - writeStart,
+      detail: writeDetail,
+    }
+    stages.push(writeStage)
+    updateSkillInstallStage(job.jobId, writeStage, {
+      progressPct: 90,
+      summaryMessage: `${writeDetail}，正在更新溯源账本…`,
+      nextStageId: 'ledger',
+    })
+
+    const ledgerStart = Date.now()
+    let lockUpdated = false
     if (installedTargets.length > 0) {
       invalidateSkillHubCache()
       recordSkillInstall({
@@ -960,21 +1057,56 @@ export class SkillMarketClient {
         platforms: installedTargets.map(t => t.platformId),
         homeDir: this.home,
       })
+      if (
+        options.updateLock
+        && options.projectDir
+        && installedTargets.some(t => t.platformId === 'project')
+        && existsSync(join(resolve(options.projectDir), options.scaleDir ?? '.scale', 'skills.lock.json'))
+      ) {
+        buildSkillsLock(resolve(options.projectDir), { includeGlobalRoots: true, write: true })
+        lockUpdated = true
+      }
+      stages.push({
+        id: 'ledger',
+        label: '账本更新',
+        status: 'done',
+        durationMs: Date.now() - ledgerStart,
+        detail: lockUpdated ? '已更新溯源账本与 skills.lock.json' : '已记录溯源账本',
+      })
+    } else {
+      stages.push({
+        id: 'ledger',
+        label: '账本更新',
+        status: 'skipped',
+        durationMs: 0,
+        detail: '无新写入目标',
+      })
     }
 
-    let lockUpdated = false
-    if (
-      options.updateLock
-      && options.projectDir
-      && installedTargets.some(t => t.platformId === 'project')
-      && existsSync(join(resolve(options.projectDir), options.scaleDir ?? '.scale', 'skills.lock.json'))
-    ) {
-      buildSkillsLock(resolve(options.projectDir), { includeGlobalRoots: true, write: true })
-      lockUpdated = true
-    }
+    const totalDurationMs = Date.now() - startedMs
+    const ok = installedTargets.length > 0
+    const skippedReasonText = skippedTargets
+      .map(s => `${s.platformId}: ${s.reason.includes('Already installed') ? '已存在同名技能（勾选覆盖可更新）' : s.reason}`)
+      .join('；')
+    const error = !ok
+      ? (skippedReasonText ? `未写入任何平台（${skippedReasonText}）` : '未找到可写入的目标平台目录')
+      : undefined
+    const summaryMessage = ok
+      ? `已安全安装 ${slug} 到 ${installedTargets.length} 个平台${skippedTargets.length > 0 ? `（跳过 ${skippedTargets.length} 个）` : ''}`
+      : (error ?? `安装 ${slug} 未完成`)
+
+    finishSkillInstallJob(job.jobId, {
+      status: ok ? (skippedTargets.length > 0 ? 'warning' : 'succeeded') : 'warning',
+      durationMs: totalDurationMs,
+      summaryMessage,
+      error,
+      stages,
+      installedCount: installedTargets.length,
+      skippedCount: skippedTargets.length,
+    })
 
     return {
-      ok: installedTargets.length > 0,
+      ok,
       slug,
       installedTargets,
       skippedTargets,
@@ -982,6 +1114,11 @@ export class SkillMarketClient {
       risk: preview.risk,
       findings: preview.findings,
       lockUpdated,
+      ...(error ? { error } : {}),
+      stages,
+      totalDurationMs,
+      summaryMessage,
+      jobId: job.jobId,
     }
   }
 }

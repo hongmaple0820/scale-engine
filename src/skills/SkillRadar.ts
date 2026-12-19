@@ -170,6 +170,20 @@ const DOMAIN_CONFIG: Record<string, {
     evidence: ['candidate-list', 'safety-review'],
     fallback: 'Search docs manually and run skill safety review before install.',
   },
+  gameDevelopment: {
+    keywords: ['opengame', 'browser game', 'mini-game', 'minigame', 'playable ad', 'three.js', 'sprite atlas', 'playtest', 'wechat mini game', '小游戏', '网页游戏', '试玩广告', '游戏开发', '游戏原型'],
+    filePatterns: [/(^|\/)(game|games)\//i, /\.(glb|gltf)$/i],
+    categories: ['game-development'],
+    evidence: ['playtest-report', 'cover-capture', 'publish-explicit-opt-in'],
+    fallback: 'Build with standard web tooling, verify manually via Playwright screenshots, and keep publishing explicit opt-in.',
+  },
+  reverseEngineering: {
+    keywords: ['reverse engineer', 'reverse-engineer', 'decompile', 'disassemble', 'ghidra', 'hopper', 'ida', 'rizin', 'frida', 'asar', 'apk', 'firmware', 'wasm', 'binary analysis', 'rea-agents', '逆向', '反编译', '反汇编', '二进制分析', '固件分析'],
+    filePatterns: [/\.(asar|apk|ipa|wasm|elf|exe|dll|so|dylib)$/i],
+    categories: ['reverse-engineering'],
+    evidence: ['rea-evidence-bundle', 'provenance-boundary', 'unknowns-ledger'],
+    fallback: 'Document observed facts vs unknowns manually; skip REA for ordinary source-repository analysis.',
+  },
 }
 
 export function evaluateSkillRadar(options: SkillRadarOptions): SkillRadarReport {
@@ -450,6 +464,8 @@ function capabilityFor(entry: SkillRepositoryEntry): string {
     'agent-cli': 'external-agent-cli',
     'role-library': 'role-orchestration',
     discovery: 'skill-discovery',
+    'game-development': 'game-development',
+    'reverse-engineering': 'reverse-engineering',
   }
   return map[entry.category]
 }

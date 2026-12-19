@@ -136,6 +136,16 @@ export interface SkillMarketSearchResult {
   generatedAt: string
 }
 
+export type SkillInstallStageId = 'fetch' | 'audit' | 'write' | 'ledger'
+
+export interface SkillInstallStage {
+  id: SkillInstallStageId
+  label: string
+  status: 'pending' | 'running' | 'done' | 'failed' | 'skipped'
+  durationMs: number
+  detail?: string
+}
+
 export interface SkillMarketInstallResult {
   ok: boolean
   slug: string
@@ -146,6 +156,27 @@ export interface SkillMarketInstallResult {
   findings?: SkillMarketAuditFinding[]
   lockUpdated?: boolean
   error?: string
+  stages?: SkillInstallStage[]
+  totalDurationMs?: number
+  summaryMessage?: string
+  jobId?: string
+}
+
+export interface SkillInstallJobRecord {
+  jobId: string
+  slug: string
+  sourceId: string
+  targetPlatformIds: string[]
+  status: 'running' | 'succeeded' | 'warning' | 'failed'
+  progressPct?: number
+  startedAt: string
+  finishedAt?: string
+  durationMs?: number
+  summaryMessage: string
+  error?: string
+  stages: SkillInstallStage[]
+  installedCount: number
+  skippedCount: number
 }
 
 export type SkillWorkflowStage = 'DEFINE' | 'PLAN' | 'BUILD' | 'VERIFY' | 'REVIEW' | 'SHIP'
@@ -237,12 +268,21 @@ export interface SkillHubSummarySnapshot {
   conflictCount: number
   roots: SkillRootInventory[]
   skills: UnifiedInstalledSkill[]
+  skillsTruncated?: boolean
   duplicates: SkillHubDuplicateGroup[]
   marketSources: SkillMarketSourceEntry[]
   outcomeTopSkills: SkillOutcomeStats[]
   trashCount?: number
   trackedSkillCount?: number
   updatePolicy?: SkillUpdatePolicy
+}
+
+export interface SkillHubQueryResult {
+  items: UnifiedInstalledSkill[]
+  total: number
+  page: number
+  pageSize: number
+  totalPages: number
 }
 
 export type SkillUpdateCheckIntervalHours = 6 | 24 | 168

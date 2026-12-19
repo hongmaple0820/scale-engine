@@ -86,6 +86,24 @@ describe('SkillDiscovery', () => {
     })).toEqual(expect.arrayContaining([
       expect.objectContaining({ skillId: 'opensquilla', sourceUrl: 'https://github.com/opensquilla/opensquilla' }),
     ]))
+
+    expect(await discovery.discover({
+      taskType: 'game-development',
+      missingCapabilities: ['playtest'],
+      phase: 'execute',
+      keywords: ['opengame'],
+    })).toEqual(expect.arrayContaining([
+      expect.objectContaining({ skillId: 'opengame', sourceUrl: 'https://github.com/nexu-io/opengame/tree/skills' }),
+    ]))
+
+    expect(await discovery.discover({
+      taskType: 'reverse-engineering',
+      missingCapabilities: ['asar'],
+      phase: 'explore',
+      keywords: ['reverse engineer'],
+    })).toEqual(expect.arrayContaining([
+      expect.objectContaining({ skillId: 'reverse-engineer-anything', sourceUrl: 'https://github.com/morluto/rea' }),
+    ]))
   })
 
   it('should recommend high quality skills for installation', async () => {

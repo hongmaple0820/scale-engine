@@ -1,7 +1,10 @@
-import { useState } from 'preact/hooks'
+import { useMemo, useState } from 'preact/hooks'
 import { Drawer } from '../components/Drawer'
 import { HealPreviewDrawer } from '../components/HealPreviewDrawer'
+import { PaginationBar } from '../components/PaginationBar'
 import { ScoreRing, Sparkline } from '../components/Sparkline'
+import { ViewModeToggle } from '../components/ViewModeToggle'
+import { paginateItems, readViewPref, saveViewPref, type ViewMode } from '../utils/pagination'
 import { buildHealthScoreTrend } from '../utils/sparklineUtils'
 import type {
   AppActionResponse,
@@ -269,6 +272,9 @@ export function ShieldSubView({
 }: ShieldSubViewProps) {
   const [promoteTarget, setPromoteTarget] = useState<StandardObservation | null>(null)
   const [promoteSeverity, setPromoteSeverity] = useState<'block' | 'warn'>('block')
+  const [viewMode, setViewMode] = useState<ViewMode>(() => readViewPref('scale.view.shield', ['list', 'table'] as const, 'list'))
+  const [obsPage, setObsPage] = useState(1)
+  const [obsPageSize, setObsPageSize] = useState(24)
 
   const confirmPromote = async () => {
     if (!promoteTarget) return
@@ -284,9 +290,12 @@ export function ShieldSubView({
   }
 
   const q = shieldFilter.trim().toLowerCase()
-  const obsList = q
-    ? state.commandCenter.observations.filter(o => `${o.ruleId} ${o.category} ${o.summary}`.toLowerCase().includes(q))
-    : state.commandCenter.observations
+  const obsList = useMemo(() => (
+    q
+      ? state.commandCenter.observations.filter(o => `${o.ruleId} ${o.category} ${o.summary}`.toLowerCase().includes(q))
+      : state.commandCenter.observations
+  ), [state.commandCenter.observations, q])
+  const pagedObs = useMemo(() => paginateItems(obsList, obsPage, obsPageSize), [obsList, obsPage, obsPageSize])
 
   return (
     <>
@@ -321,45 +330,73 @@ export function ShieldSubView({
                 清空筛选
               </button>
             ) : null}
+            <ViewModeToggle
+              value={viewMode}
+              modes={['list', 'table']}
+              onChange={m => { setViewMode(m); saveViewPref('scale.view.shield', m) }}
+              testId="shield-view-toggle"
+            />
           </div>
         </div>
-        <div class="list">
-          {obsList.length === 0 ? (
-            <div class="row-card">
-              <span class="row-sub">
-                {q && state.commandCenter.observations.length > 0
-                  ? `未找到匹配 "${shieldFilter}" 的拦截记录`
-                  : '暂无 Shield 观察记录'}
-              </span>
-              {q && state.commandCenter.observations.length > 0 ? (
-                <button type="button" class="btn btn-ghost btn-sm" onClick={() => onShieldFilterChange('')}>
-                  查看全部拦截记录
-                </button>
-              ) : null}
-            </div>
-          ) : obsList.map(obs => (
-            <div key={obs.id} class="row-card">
-              <div class="row-main">
-                <div class="row-title">
-                  <span class="mono">{obs.ruleId}</span>
-                  <span class="pill pill-neutral">{obs.category}</span>
-                  <span class="row-sub num">{new Date(obs.timestamp).toLocaleString()}</span>
+        {obsList.length === 0 ? (
+          <div class="row-card">
+            <span class="row-sub">
+              {q && state.commandCenter.observations.length > 0
+                ? `未找到匹配 "${shieldFilter}" 的拦截记录`
+                : '暂无 Shield 观察记录'}
+            </span>
+            {q && state.commandCenter.observations.length > 0 ? (
+              <button type="button" class="btn btn-ghost btn-sm" onClick={() => onShieldFilterChange('')}>
+                查看全部拦截记录
+              </button>
+            ) : null}
+          </div>
+        ) : viewMode === 'table' ? (
+          <div class="table-wrap" data-testid="shield-table-view">
+            <table class="data-table">
+              <thead><tr><th>规则 ID</th><th>分类</th><th>摘要</th><th>时间</th><th style={{ textAlign: 'right' }}>操作</th></tr></thead>
+              <tbody>
+                {pagedObs.items.map(obs => (
+                  <tr key={obs.id}>
+                    <td class="mono">{obs.ruleId}</td>
+                    <td><span class="pill pill-neutral">{obs.category}</span></td>
+                    <td class="cell-desc" title={obs.summary}>{obs.summary}</td>
+                    <td class="mono num">{new Date(obs.timestamp).toLocaleString()}</td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => { setPromoteTarget(obs); setPromoteSeverity('block') }}>提炼为规范</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div class="list" data-testid="shield-list-view">
+            {pagedObs.items.map(obs => (
+              <div key={obs.id} class="row-card">
+                <div class="row-main">
+                  <div class="row-title">
+                    <span class="mono">{obs.ruleId}</span>
+                    <span class="pill pill-neutral">{obs.category}</span>
+                    <span class="row-sub num">{new Date(obs.timestamp).toLocaleString()}</span>
+                  </div>
+                  <div class="row-sub">{obs.summary}</div>
                 </div>
-                <div class="row-sub">{obs.summary}</div>
+                <div class="row-actions">
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-sm"
+                    disabled={busy}
+                    onClick={() => { setPromoteTarget(obs); setPromoteSeverity('block') }}
+                  >
+                    提炼为规范
+                  </button>
+                </div>
               </div>
-              <div class="row-actions">
-                <button
-                  type="button"
-                  class="btn btn-primary btn-sm"
-                  disabled={busy}
-                  onClick={() => { setPromoteTarget(obs); setPromoteSeverity('block') }}
-                >
-                  提炼为规范
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
+        <PaginationBar page={pagedObs.page} pageSize={pagedObs.pageSize} total={pagedObs.total} onPageChange={setObsPage} onPageSizeChange={n => { setObsPageSize(n); setObsPage(1) }} testId="shield-pagination" unitLabel="条记录" />
       </div>
       <PromoteObservationDrawer
         obs={promoteTarget}

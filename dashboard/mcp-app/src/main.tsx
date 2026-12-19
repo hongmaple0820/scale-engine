@@ -1,5 +1,6 @@
 import { render } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { ActivityProgressDock, type ActivityTaskItem } from './components/ActivityProgressDock'
 import { CommandPalette, type CommandItem } from './components/CommandPalette'
 import { Icon, type IconName } from './components/Icon'
 import { OnboardingGuide } from './components/OnboardingGuide'
@@ -12,6 +13,7 @@ import type {
   CrossModuleAssetPayload,
   DeliverySubTab,
   ExplorerSubTab,
+  LearningSubTab,
   PrimaryDomainId,
   SettingsSubTab,
   StudioAppState,
@@ -37,6 +39,7 @@ interface RouteState {
   explorerSub: ExplorerSubTab
   contentSub: ContentSubTab
   settingsSub: SettingsSubTab
+  learningTab: LearningSubTab
   govMode: 'standards' | 'evolution'
 }
 
@@ -58,6 +61,7 @@ function routeFromHash(rawHash: string = window.location.hash): Partial<RouteSta
   if (hash === 'workflow') return { domain: 'explorer', explorerSub: 'workflow' }
   if (hash === 'topology') return { domain: 'explorer', explorerSub: 'topology' }
   if (hash === 'monitoring' || hash === 'shield') return { domain: 'explorer', explorerSub: 'shield' }
+  if (hash === 'pipeline' || hash === 'self-media' || hash === 'editorial') return { domain: 'content', contentSub: 'pipeline' }
   if (hash === 'canvas') return { domain: 'content', contentSub: 'canvas' }
   if (hash === 'pose') return { domain: 'content', contentSub: 'pose' }
   if (hash === 'comfyui') return { domain: 'content', contentSub: 'comfyui' }
@@ -68,6 +72,10 @@ function routeFromHash(rawHash: string = window.location.hash): Partial<RouteSta
   if (hash === 'settings' || hash === 'providers') return { domain: 'settings', settingsSub: 'providers' }
   if (hash === 'comfyui-settings') return { domain: 'settings', settingsSub: 'comfyui' }
   if (hash === 'wechat-settings') return { domain: 'settings', settingsSub: 'wechat' }
+  if (hash === 'sync' || hash === 'cloud-sync') return { domain: 'settings', settingsSub: 'sync' }
+  if (hash === 'learning' || hash === 'distillation') return { domain: 'settings', settingsSub: 'learning', learningTab: 'switches' }
+  if (hash === 'learning-skills') return { domain: 'settings', settingsSub: 'learning', learningTab: 'skills' }
+  if (hash === 'learning-prompts') return { domain: 'settings', settingsSub: 'learning', learningTab: 'prompts' }
   if (hash === 'channels-governance' || hash === 'integrations' || hash === 'channels' || hash === 'im') return { domain: 'settings', settingsSub: 'im' }
   if (hash === 'sessions') return { domain: 'settings', settingsSub: 'sessions' }
   if (hash === 'governance' || hash === 'standards') return { domain: 'settings', settingsSub: 'governance', govMode: 'standards' }
@@ -84,6 +92,11 @@ function hashForRoute(r: RouteState): string {
   if (r.settingsSub === 'im') return 'integrations'
   if (r.settingsSub === 'comfyui') return 'comfyui-settings'
   if (r.settingsSub === 'wechat') return 'wechat-settings'
+  if (r.settingsSub === 'learning') {
+    if (r.learningTab === 'skills') return 'learning-skills'
+    if (r.learningTab === 'prompts') return 'learning-prompts'
+    return 'learning'
+  }
   if (r.settingsSub === 'governance') return r.govMode
   return r.settingsSub
 }
@@ -103,6 +116,7 @@ function buildCommandItems(
     { id: 'exp-skills', label: '文档与产物 · 技能中心 / 云市场 / 工作流编排', group: '文档与产物', run: () => navigate('explorer', 'skills') },
     { id: 'exp-os', label: '文档与产物 · AgentOS 任务队列', group: '文档与产物', run: () => navigate('explorer', 'agentos') },
     { id: 'exp-shield', label: '文档与产物 · Shield 拦截流', group: '文档与产物', run: () => navigate('explorer', 'shield') },
+    { id: 'cnt-pipe', label: '创作中心 · 自媒体流水线 (选题→发布→复盘)', group: '创作中心', run: () => navigate('content', 'pipeline') },
     { id: 'cnt-canvas', label: '创作中心 · 无限节点画布 (Alt+3)', group: '创作中心', run: () => navigate('content', 'canvas') },
     { id: 'cnt-pose', label: '创作中心 · 17 关节 3D 姿势库', group: '创作中心', run: () => navigate('content', 'pose') },
     { id: 'cnt-img', label: '创作中心 · AI 生图三栏工作台', group: '创作中心', run: () => navigate('content', 'image') },
@@ -110,6 +124,8 @@ function buildCommandItems(
     { id: 'cnt-vid', label: '创作中心 · 视频与代码动效 (huashu)', group: '创作中心', run: () => navigate('content', 'video') },
     { id: 'cnt-wx', label: '创作中心 · 公众号 (wewrite) 闭环', group: '创作中心', run: () => navigate('content', 'wechat') },
     { id: 'set-prov', label: '配置中心 · 多模型通道与映射表 (Alt+4)', group: '配置中心', run: () => navigate('settings', 'providers') },
+    { id: 'set-sync', label: '配置中心 · 多设备云同步 (E2EE)', group: '配置中心', run: () => navigate('settings', 'sync') },
+    { id: 'set-learning', label: '配置中心 · 学习沉淀与 Token 开关', group: '配置中心', run: () => navigate('settings', 'learning') },
     { id: 'set-im', label: '配置中心 · 飞书与多端 IM 集成', group: '配置中心', run: () => navigate('settings', 'im') },
     { id: 'set-gov', label: '配置中心 · 规范中心与进化审核', group: '配置中心', run: () => navigate('settings', 'governance') },
     { id: 'set-ws', label: '配置中心 · 23 宿主插件与项目发布', group: '配置中心', run: () => navigate('settings', 'workspace') },
@@ -191,6 +207,22 @@ function StudioTopbar({
           <span>跳转 / 命令</span>
           <span class="kbd">Ctrl+K</span>
         </button>
+        <button
+          type="button"
+          class={`topbar-sync-pill ${(state.cloudSync?.pendingConflicts.length ?? 0) > 0 ? 'conflict' : state.cloudSync?.config.enabled ? 'synced' : ''}`}
+          data-testid="topbar-sync-pill"
+          title="多设备云同步状态与配置"
+          onClick={() => onNavigate('settings', 'sync')}
+        >
+          <Icon name={state.cloudSync?.config.enabled ? 'cloud' : 'cloudOff'} size={12} />
+          <span>
+            {(state.cloudSync?.pendingConflicts.length ?? 0) > 0
+              ? `冲突 ${state.cloudSync!.pendingConflicts.length}`
+              : state.cloudSync?.config.enabled
+                ? `已同步`
+                : '云同步'}
+          </span>
+        </button>
         <ThemeSegmentedToggle theme={theme} onChange={onThemeChange} />
         <button
           type="button"
@@ -249,6 +281,7 @@ function resolveSubTabItems(
     return {
       active: contentSub,
       items: [
+        ['pipeline', `自媒体流水线${state.contentStudio.editorial?.kpis.total ? ` (${state.contentStudio.editorial.kpis.total})` : ''}`],
         ['canvas', '无限画布'],
         ['pose', '姿势图库'],
         ['image', 'AI 生图'],
@@ -265,12 +298,24 @@ function resolveSubTabItems(
       state.imHub?.channels.filter(c => c.enabled).length ?? 0,
       state.integrations.feishuRoutes.length,
     )
+    const ld = state.learningDistillation?.config
+    const hasLlmOn = ld ? (
+      ld.tokenControls.allowLlmSynthesis
+      || ld.tokenControls.allowLlmSkillMergeSplit
+      || ld.tokenControls.allowLlmPromptOptimization
+      || ld.tokenControls.allowSessionContextInjection
+      || ld.tokenControls.allowBackgroundReflexion
+    ) : false
+    const hasDistillOn = ld ? (ld.skillDistillation.enabled || ld.promptDistillation.enabled) : false
+    const learningLabel = hasLlmOn ? '学习沉淀 · LLM' : hasDistillOn ? '学习沉淀 · 0T ✓' : '学习沉淀 · 0T'
     return {
       active: settingsSub,
       items: [
         ['providers', `模型供应商 (${state.contentStudio?.settings?.channels.length ?? 0})`],
         ['comfyui', 'ComfyUI'],
         ['wechat', '公众号与预算'],
+        ['sync', `云同步${state.cloudSync?.pendingConflicts.length ? ` (${state.cloudSync.pendingConflicts.length}冲突)` : state.cloudSync?.config.enabled ? ' ✓' : ''}`],
+        ['learning', learningLabel],
         ['im', `IM 通道 (${enabledImCount})`],
         ['sessions', `Agent 控制队列 (${state.integrations.sessions.length})`],
         ['governance', `规范与进化${pendingEvo > 0 ? ` (${pendingEvo})` : ''}`],
@@ -310,20 +355,22 @@ function DomainSubNav(props: {
 }
 
 function DomainBody({
-  domain, state, explorerSub, contentSub, settingsSub, govMode, busy, shieldFilter, pendingAsset,
-  onConsumeAsset, onDispatchAsset, onGovModeChange, onShieldFilterChange, onNavigate, onOpenShield, onRunAction, onToast,
+  domain, state, explorerSub, contentSub, settingsSub, learningTab, govMode, busy, shieldFilter, pendingAsset,
+  onConsumeAsset, onDispatchAsset, onLearningTabChange, onGovModeChange, onShieldFilterChange, onNavigate, onOpenShield, onRunAction, onToast,
 }: {
   domain: PrimaryDomainId
   state: StudioAppState
   explorerSub: ExplorerSubTab
   contentSub: ContentSubTab
   settingsSub: SettingsSubTab
+  learningTab: LearningSubTab
   govMode: 'standards' | 'evolution'
   busy: boolean
   shieldFilter: string
   pendingAsset: CrossModuleAssetPayload | null
   onConsumeAsset: () => void
   onDispatchAsset: (target: AssetDispatchTarget, payload: { path?: string; name: string; dataUri?: string; kind?: string }) => void
+  onLearningTabChange: (next: LearningSubTab) => void
   onGovModeChange: (next: 'standards' | 'evolution') => void
   onShieldFilterChange: (next: string) => void
   onNavigate: (domain: WorkspaceDomainId, subTab?: string) => void
@@ -336,10 +383,10 @@ function DomainBody({
   }
   if (domain === 'explorer') {
     if (explorerSub === 'memory' || explorerSub === 'prompts') {
-      return <MemoryPromptsView state={state} subTab={explorerSub} busy={busy} onRunAction={onRunAction} onToast={onToast} />
+      return <MemoryPromptsView state={state} subTab={explorerSub} busy={busy} onNavigate={onNavigate} onRunAction={onRunAction} onToast={onToast} />
     }
     if (explorerSub === 'skills') {
-      return <SkillsHubView state={state} busy={busy} onRunAction={onRunAction} onToast={onToast} />
+      return <SkillsHubView state={state} busy={busy} onNavigate={onNavigate} onRunAction={onRunAction} onToast={onToast} />
     }
     return (
       <DeliveryView
@@ -363,6 +410,7 @@ function DomainBody({
         busy={busy}
         pendingAsset={pendingAsset}
         onConsumeAsset={onConsumeAsset}
+        onSelectSubTab={t => onNavigate('content', t)}
         onDispatchAsset={onDispatchAsset}
         onOpenSettings={() => onNavigate('settings', 'providers')}
         onRunAction={onRunAction}
@@ -374,9 +422,12 @@ function DomainBody({
     <SettingsCenterView
       state={state}
       subTab={settingsSub}
+      learningTab={learningTab}
       govMode={govMode}
       busy={busy}
+      onLearningTabChange={onLearningTabChange}
       onGovModeChange={onGovModeChange}
+      onNavigate={onNavigate}
       onRunAction={onRunAction}
       onToast={onToast}
     />
@@ -474,7 +525,28 @@ const PASSIVE_READ_ACTIONS = new Set([
   'list_comfyui_templates',
   'get_im_onboarding_kit',
   'feishu_list_chats',
+  'skill_hub_query',
+  'skill_market_search',
+  'skill_market_install',
+  'skill_market_batch_update',
+  'skill_market_install_jobs',
+  'cloud_sync_status',
+  'cloud_sync_check_diff',
+  'cloud_sync_run',
+  'learning_distill_status',
+  'learning_distill_preview_skills',
+  'learning_distill_preview_prompts',
 ])
+
+const TRACKED_ACTIVITY_LABELS: Record<string, { title: string; category: ActivityTaskItem['category'] }> = {
+  skill_market_install: { title: '安装云市场技能', category: 'skill' },
+  skill_market_batch_update: { title: '批量更新技能', category: 'skill' },
+  cloud_sync_run: { title: '多设备云同步', category: 'sync' },
+  cloud_sync_quick_setup: { title: '一键配置云同步', category: 'sync' },
+  create_content_job: { title: '内容创作生成任务', category: 'content' },
+  learning_distill_apply_skills: { title: '应用 Skills 沉淀与整理', category: 'skill' },
+  learning_distill_apply_prompts: { title: '写入精选提示词库', category: 'content' },
+}
 
 function useStudioAppState() {
   const initialHash = useMemo(() => routeFromHash(), [])
@@ -483,6 +555,7 @@ function useStudioAppState() {
   const [explorerSub, setExplorerSub] = useState<ExplorerSubTab>(initialHash.explorerSub ?? 'documents')
   const [contentSub, setContentSub] = useState<ContentSubTab>(initialHash.contentSub ?? 'wechat')
   const [settingsSub, setSettingsSub] = useState<SettingsSubTab>(initialHash.settingsSub ?? 'providers')
+  const [learningTab, setLearningTab] = useState<LearningSubTab>(initialHash.learningTab ?? 'switches')
   const [govMode, setGovMode] = useState<'standards' | 'evolution'>(initialHash.govMode ?? 'standards')
   const [pendingAsset, setPendingAsset] = useState<CrossModuleAssetPayload | null>(null)
   const [theme, setTheme] = useState<ThemeMode>(() => readStoredTheme())
@@ -502,7 +575,7 @@ function useStudioAppState() {
   }
   return {
     state, setState, domain, setDomain, explorerSub, setExplorerSub,
-    contentSub, setContentSub, settingsSub, setSettingsSub, govMode, setGovMode,
+    contentSub, setContentSub, settingsSub, setSettingsSub, learningTab, setLearningTab, govMode, setGovMode,
     pendingAsset, setPendingAsset, theme, setTheme, collapsed, setCollapsed,
     cmdOpen, setCmdOpen, busy, incrementBusy, decrementBusy, toasts, setToasts, shieldFilter, setShieldFilter,
     guideOpen, setGuideOpen, isEmbedded, transport: transportRef.current,
@@ -524,22 +597,68 @@ function normalizeNavRoute(nextDomain: WorkspaceDomainId, subTab?: string): Part
   }
   if (nextDomain === 'explorer') return { domain: 'explorer', ...(subTab ? { explorerSub: subTab as ExplorerSubTab } : {}) }
   if (nextDomain === 'content') return { domain: 'content', ...(subTab && subTab !== 'media' ? { contentSub: subTab as ContentSubTab } : {}) }
-  if (nextDomain === 'settings') return { domain: 'settings', ...(subTab ? { settingsSub: subTab as SettingsSubTab } : {}) }
+  if (nextDomain === 'settings') {
+    if (subTab === 'learning-skills') return { domain: 'settings', settingsSub: 'learning', learningTab: 'skills' }
+    if (subTab === 'learning-prompts') return { domain: 'settings', settingsSub: 'learning', learningTab: 'prompts' }
+    if (subTab === 'learning') return { domain: 'settings', settingsSub: 'learning', learningTab: 'switches' }
+    return { domain: 'settings', ...(subTab ? { settingsSub: subTab as SettingsSubTab } : {}) }
+  }
   return { domain: 'home' }
 }
 
 function App() {
   const s = useStudioAppState()
+  const [activities, setActivities] = useState<ActivityTaskItem[]>([])
+  const [dockOpen, setDockOpen] = useState(false)
+  const [showBackTop, setShowBackTop] = useState(false)
+  const contentRef = useRef<HTMLElement | null>(null)
+  const inFlightKeysRef = useRef<Set<string>>(new Set())
+
+  useEffect(() => {
+    const el = contentRef.current
+    if (!el) return
+    const onScroll = () => setShowBackTop(el.scrollTop >= 480)
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => el.removeEventListener('scroll', onScroll)
+  }, [Boolean(s.state)])
+
+  useEffect(() => {
+    if (!s.state) return
+    void s.transport.callAction('skill_market_install_jobs', { limit: 8 }).then(res => {
+      if (!Array.isArray(res.installJobs) || res.installJobs.length === 0) return
+      setActivities(prev => {
+        const existingIds = new Set(prev.map(p => p.id))
+        const hydrated: ActivityTaskItem[] = res.installJobs!
+          .filter(j => !existingIds.has(j.jobId))
+          .map(j => ({
+            id: j.jobId,
+            title: `安装云市场技能 · ${j.slug}`,
+            category: 'skill',
+            status: j.status,
+            progressPct: j.progressPct ?? (j.status === 'running' ? 40 : 100),
+            summary: j.summaryMessage,
+            error: j.error,
+            startedAt: Date.parse(j.startedAt) || Date.now(),
+            finishedAt: j.finishedAt ? Date.parse(j.finishedAt) : undefined,
+            stages: j.stages.map(st => ({ id: st.id, label: st.label, status: st.status, detail: st.detail, durationMs: st.durationMs })),
+          }))
+        return hydrated.length > 0 ? [...prev, ...hydrated].slice(0, 20) : prev
+      })
+    }).catch(() => {})
+  }, [Boolean(s.state)])
   const pushToast = (text: string, tone: 'ok' | 'error' = 'ok') => {
     const id = Date.now() + Math.floor(Math.random() * 1000)
     s.setToasts(prev => [...prev.slice(-2), { id, text, tone }])
-    window.setTimeout(() => s.setToasts(prev => prev.filter(t => t.id !== id)), 3000)
+    const duration = tone === 'error' ? 6500 : 3800
+    window.setTimeout(() => s.setToasts(prev => prev.filter(t => t.id !== id)), duration)
   }
+  const dismissToast = (id: number) => s.setToasts(prev => prev.filter(t => t.id !== id))
   const routeRef = useRef<RouteState>({
     domain: s.domain,
     explorerSub: s.explorerSub,
     contentSub: s.contentSub,
     settingsSub: s.settingsSub,
+    learningTab: s.learningTab,
     govMode: s.govMode,
   })
   routeRef.current = {
@@ -547,6 +666,7 @@ function App() {
     explorerSub: s.explorerSub,
     contentSub: s.contentSub,
     settingsSub: s.settingsSub,
+    learningTab: s.learningTab,
     govMode: s.govMode,
   }
   const applyRoute = (next: Partial<RouteState>, options?: { fromHash?: boolean }) => {
@@ -556,6 +676,7 @@ function App() {
     if (next.explorerSub) s.setExplorerSub(next.explorerSub)
     if (next.contentSub) s.setContentSub(next.contentSub)
     if (next.settingsSub) s.setSettingsSub(next.settingsSub)
+    if (next.learningTab) s.setLearningTab(next.learningTab)
     if (next.govMode) s.setGovMode(next.govMode)
     if (!options?.fromHash && !s.isEmbedded) {
       const targetHash = `#${hashForRoute(merged)}`
@@ -583,18 +704,107 @@ function App() {
 
   const runAction = async (action: string, params: Record<string, unknown>, okMessage?: string): Promise<AppActionResponse> => {
     const tracksBusy = !PASSIVE_READ_ACTIONS.has(action)
+    const mutKey = tracksBusy ? `${action}:${String((params.id ?? (params.item as { slug?: string } | undefined)?.slug ?? params.slug ?? ''))}` : ''
+    if (mutKey && inFlightKeysRef.current.has(mutKey)) {
+      return { ok: false, error: '该操作正在执行中，请勿重复点击' }
+    }
+    if (mutKey) inFlightKeysRef.current.add(mutKey)
     if (tracksBusy) s.incrementBusy()
+    const actMeta = TRACKED_ACTIVITY_LABELS[action]
+    const actId = actMeta ? `act_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` : null
+    const slugHint = (params.item as { slug?: string } | undefined)?.slug
+    if (actId && actMeta) {
+      setActivities(prev => [{
+        id: actId,
+        title: slugHint ? `${actMeta.title} · ${slugHint}` : actMeta.title,
+        category: actMeta.category,
+        status: 'running',
+        progressPct: 18,
+        summary: '正在执行中…',
+        startedAt: Date.now(),
+      }, ...prev.slice(0, 19)])
+    }
+    let stagePoller: number | null = null
+    if (actId && action === 'skill_market_install' && slugHint) {
+      stagePoller = window.setInterval(() => {
+        void s.transport.callAction('skill_market_install_jobs', { limit: 5 }).then(jr => {
+          const live = jr.installJobs?.find(j => j.slug === slugHint && j.status === 'running')
+          if (!live) return
+          setActivities(prev => prev.map(item => item.id === actId ? {
+            ...item,
+            progressPct: live.progressPct ?? 45,
+            summary: live.summaryMessage,
+            stages: live.stages.map(st => ({ id: st.id, label: st.label, status: st.status, detail: st.detail, durationMs: st.durationMs })),
+          } : item))
+        }).catch(() => {})
+      }, 400)
+    }
     try {
       const activeDir = s.state?.workspace.activeWorkspace?.projectDir ?? s.state?.workspace.activeDir
       const injectDir = activeDir && !params.projectDir && !params.workspaceId && !params.id
       const res = await s.transport.callAction(action, { ...(injectDir ? { projectDir: activeDir } : {}), ...params })
-      if (res.state) s.setState(res.state)
-      if (okMessage) pushToast(okMessage, 'ok')
+
+      // Merge full state OR partial domain slices immediately so UI never goes stale
+      if (res.state) {
+        s.setState(res.state)
+      } else if (res.skillHub || res.cloudSync || res.editorial || res.learningDistillation || res.knowledge) {
+        s.setState(prev => {
+          if (!prev) return prev
+          return {
+            ...prev,
+            ...(res.skillHub ? { skillHub: res.skillHub } : {}),
+            ...(res.cloudSync ? { cloudSync: res.cloudSync } : {}),
+            ...(res.learningDistillation ? { learningDistillation: res.learningDistillation } : {}),
+            ...(res.knowledge ? { knowledge: res.knowledge } : {}),
+            ...(res.editorial && prev.contentStudio
+              ? { contentStudio: { ...prev.contentStudio, editorial: res.editorial } }
+              : {}),
+          }
+        })
+      }
+
+      const succeeded = res.ok !== false
+      if (actId) {
+        const install = res.marketInstall
+        const syncRep = res.syncReport
+        const summary = install?.summaryMessage || syncRep?.summaryMessage || (succeeded ? (okMessage || '执行完成') : (res.error || '未完成，请查看详情'))
+        const status: ActivityTaskItem['status'] = !succeeded
+          ? (install?.blocked ? 'failed' : install ? 'warning' : 'failed')
+          : ((install?.skippedTargets?.length ?? 0) > 0 || (syncRep?.conflictsCount ?? 0) > 0 ? 'warning' : 'succeeded')
+        setActivities(prev => prev.map(item => item.id === actId ? {
+          ...item,
+          status,
+          progressPct: 100,
+          summary,
+          error: !succeeded ? (res.error || summary) : undefined,
+          finishedAt: Date.now(),
+          stages: install?.stages?.map(st => ({ id: st.id, label: st.label, status: st.status, detail: st.detail, durationMs: st.durationMs })),
+        } : item))
+      }
+
+      if (!succeeded) {
+        if (res.error) pushToast(res.error, 'error')
+      } else if (okMessage) {
+        pushToast(okMessage, 'ok')
+      }
       return res
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
-      pushToast(msg, 'error'); return { ok: false, error: msg }
+      if (actId) {
+        setActivities(prev => prev.map(item => item.id === actId ? {
+          ...item,
+          status: 'failed',
+          progressPct: 100,
+          summary: '执行异常',
+          error: msg,
+          finishedAt: Date.now(),
+        } : item))
+      }
+      pushToast(msg, 'error')
+      return { ok: false, error: msg }
     } finally {
+      if (stagePoller !== null) window.clearInterval(stagePoller)
+      if (mutKey) inFlightKeysRef.current.delete(mutKey)
       if (tracksBusy) s.decrementBusy()
     }
   }
@@ -611,12 +821,14 @@ function App() {
         <StudioSidebar domain={s.domain} collapsed={s.collapsed} state={s.state} onToggleCollapse={() => s.setCollapsed(c => !c)} onSelectDomain={d => applyRoute({ domain: d })} />
         <div class="main-col">
           <DomainSubNav domain={s.domain} state={s.state} explorerSub={s.explorerSub} contentSub={s.contentSub} settingsSub={s.settingsSub} onExplorerSub={t => applyRoute({ explorerSub: t })} onContentSub={t => applyRoute({ contentSub: t })} onSettingsSub={t => applyRoute({ settingsSub: t })} />
-          <main class="content">
+          <main class="content" ref={contentRef}>
             <OnboardingGuide open={s.guideOpen} onDemoStep={(step: OnboardingStep) => navigate(step.domain, step.subTab)} onClose={() => { markOnboardingDismissed(); s.setGuideOpen(false) }} />
             <DomainBody
-              domain={s.domain} state={s.state} explorerSub={s.explorerSub} contentSub={s.contentSub} settingsSub={s.settingsSub} govMode={s.govMode}
+              domain={s.domain} state={s.state} explorerSub={s.explorerSub} contentSub={s.contentSub} settingsSub={s.settingsSub} learningTab={s.learningTab} govMode={s.govMode}
               busy={s.busy} shieldFilter={s.shieldFilter} pendingAsset={s.pendingAsset}
-              onConsumeAsset={() => s.setPendingAsset(null)} onDispatchAsset={dispatchAsset} onGovModeChange={m => applyRoute({ govMode: m })}
+              onConsumeAsset={() => s.setPendingAsset(null)} onDispatchAsset={dispatchAsset}
+              onLearningTabChange={t => applyRoute({ learningTab: t })}
+              onGovModeChange={m => applyRoute({ govMode: m })}
               onShieldFilterChange={s.setShieldFilter} onNavigate={navigate}
               onOpenShield={(q) => { applyRoute({ domain: 'explorer', explorerSub: 'shield' }); if (q !== undefined) s.setShieldFilter(q) }}
               onRunAction={runAction} onToast={pushToast}
@@ -625,8 +837,38 @@ function App() {
         </div>
       </div>
       <CommandPalette open={s.cmdOpen} items={commandItems} onClose={() => s.setCmdOpen(false)} />
+      {showBackTop ? (
+        <button
+          type="button"
+          class="back-to-top-btn"
+          data-testid="back-to-top-btn"
+          aria-label="返回顶部"
+          title="返回顶部"
+          onClick={() => {
+            const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+            contentRef.current?.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })
+          }}
+        >
+          <Icon name="arrowUp" size={15} />
+        </button>
+      ) : null}
+      <ActivityProgressDock
+        items={activities}
+        open={dockOpen}
+        onToggleOpen={() => setDockOpen(o => !o)}
+        onClearDone={() => setActivities(prev => prev.filter(i => i.status === 'running'))}
+        onDismiss={id => setActivities(prev => prev.filter(i => i.id !== id))}
+      />
       <div class="toast-wrap" aria-live="polite">
-        {s.toasts.map(t => (<div key={t.id} class="toast" style={{ borderColor: t.tone === 'error' ? 'var(--danger)' : 'var(--brand)' }}>{t.text}</div>))}
+        {s.toasts.map(t => (
+          <div key={t.id} class="toast toast-rich" style={{ borderColor: t.tone === 'error' ? 'var(--danger)' : 'var(--brand)' }}>
+            <Icon name={t.tone === 'error' ? 'xCircle' : 'checkCircle'} size={14} />
+            <span class="toast-body">{t.text}</span>
+            <button type="button" class="btn-icon-quiet" aria-label="关闭通知" onClick={() => dismissToast(t.id)}>
+              <Icon name="x" size={12} />
+            </button>
+          </div>
+        ))}
       </div>
     </div>
   )

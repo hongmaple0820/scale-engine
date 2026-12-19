@@ -31,6 +31,18 @@ describe('ToolPolicy', () => {
     expect(policy.tools['codex-cli'].enabled).toBe(true)
     expect(policy.tools['gemini-cli'].enabled).toBe(true)
     expect(policy.tools['opencode-cli'].enabled).toBe(true)
+    expect(policy.tools.opengame).toMatchObject({
+      enabled: true,
+      requiredFor: [],
+      recommendedFor: ['gameDevelopment'],
+    })
+    expect(policy.tools.rea).toMatchObject({
+      enabled: true,
+      requiredFor: [],
+      recommendedFor: ['reverseEngineering'],
+      command: 'rea',
+      mcpToolName: 'rea',
+    })
   })
 
   it('merges project policy overrides without losing default tool contracts', () => {

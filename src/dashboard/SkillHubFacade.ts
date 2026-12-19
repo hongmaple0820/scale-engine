@@ -38,6 +38,7 @@ import type {
   ComposedSkillWorkflow,
   SkillBatchUpdateResult,
   SkillDedupeResult,
+  SkillHubQueryResult,
   SkillHubSummarySnapshot,
   SkillMarketInstallResult,
   SkillMarketItem,
@@ -64,6 +65,7 @@ export interface SkillHubScopeOptions {
   scaleDir?: string
   homeDir?: string
   forceRefresh?: boolean
+  slimSkillLimit?: number
 }
 
 export function collectSkillHubSnapshot(options: SkillHubScopeOptions = {}): SkillHubSummarySnapshot {
@@ -85,13 +87,69 @@ export function collectSkillHubSnapshot(options: SkillHubScopeOptions = {}): Ski
   const trashCount = listTrashSkills(options.homeDir).length
   const ledger = readSkillLedger(options.homeDir)
 
+  const slimLimit = options.slimSkillLimit
+  const truncated = typeof slimLimit === 'number' && slimLimit > 0 && scan.skills.length > slimLimit
+  const skills = truncated ? scan.skills.slice(0, slimLimit) : scan.skills
+
   return {
     ...scan,
+    skills,
+    ...(truncated ? { skillsTruncated: true } : {}),
     marketSources,
     outcomeTopSkills,
     trashCount,
     trackedSkillCount: Object.keys(ledger.entries).length,
     updatePolicy: ledger.updatePolicy,
+  }
+}
+
+export function queryInstalledSkills(options: SkillHubScopeOptions & {
+  query?: string
+  platformId?: string
+  status?: 'all' | 'enabled' | 'disabled' | 'duplicate'
+  sortBy?: 'name' | 'platform' | 'lines' | 'status'
+  page?: number
+  pageSize?: number
+} = {}): SkillHubQueryResult {
+  const scan = scanUnifiedSkills({
+    projectDir: options.projectDir,
+    scaleDir: options.scaleDir ?? '.scale',
+    homeDir: options.homeDir,
+    forceRefresh: options.forceRefresh,
+  })
+  const q = (options.query ?? '').trim().toLowerCase()
+  const platform = options.platformId && options.platformId !== 'all' ? options.platformId : ''
+  const status = options.status ?? 'all'
+  const matched = scan.skills.filter(skill => {
+    if (platform && skill.platformId !== platform) return false
+    if (status === 'enabled' && !skill.enabled) return false
+    if (status === 'disabled' && skill.enabled) return false
+    if (status === 'duplicate' && !skill.duplicatePlatforms?.length) return false
+    if (!q) return true
+    return `${skill.slug} ${skill.name} ${skill.description} ${skill.tags.join(' ')} ${skill.platformLabel}`.toLowerCase().includes(q)
+  })
+  const sortBy = options.sortBy ?? 'name'
+  const sorted = [...matched]
+  if (sortBy === 'platform') {
+    sorted.sort((a, b) => a.platformLabel.localeCompare(b.platformLabel) || a.name.localeCompare(b.name))
+  } else if (sortBy === 'lines') {
+    sorted.sort((a, b) => b.lineCount - a.lineCount || a.name.localeCompare(b.name))
+  } else if (sortBy === 'status') {
+    sorted.sort((a, b) => Number(b.enabled) - Number(a.enabled) || Number(Boolean(b.conflict)) - Number(Boolean(a.conflict)) || a.name.localeCompare(b.name))
+  } else {
+    sorted.sort((a, b) => a.name.localeCompare(b.name))
+  }
+  const pageSize = Math.max(1, Math.min(200, Math.floor(Number(options.pageSize) || 24)))
+  const total = sorted.length
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const page = Math.max(1, Math.min(totalPages, Math.floor(Number(options.page) || 1)))
+  const start = (page - 1) * pageSize
+  return {
+    items: sorted.slice(start, start + pageSize),
+    total,
+    page,
+    pageSize,
+    totalPages,
   }
 }
 

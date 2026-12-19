@@ -43,7 +43,9 @@ import type {
   ComposedSkillWorkflow,
   SkillBatchUpdateResult,
   SkillDedupeResult,
+  SkillHubQueryResult,
   SkillHubSummarySnapshot,
+  SkillInstallJobRecord,
   SkillMarketInstallResult,
   SkillMarketPreview,
   SkillMarketSearchResult,
@@ -54,20 +56,42 @@ import type {
   SkillUpdateCheckResult,
   SkillUpdatePolicy,
 } from '../../../src/shared/skillHubTypes.js'
+import type {
+  CloudSyncDiffPreview,
+  CloudSyncPortablePack,
+  CloudSyncReport,
+  CloudSyncStatusSnapshot,
+} from '../../../src/shared/cloudSyncTypes.js'
+import type {
+  EditorialItem,
+  EditorialSnapshot,
+  IdentityAnchorItem,
+} from '../../../src/shared/editorialTypes.js'
+import type {
+  LearningDistillationSnapshot,
+  PromptDistillationApplyResult,
+  PromptDistillationPlan,
+  SkillDistillationApplyResult,
+  SkillDistillationPlan,
+} from '../../../src/shared/learningDistillationTypes.js'
 export type * from '../../../src/shared/imTypes.js'
 export type * from '../../../src/shared/contentStudioTypes.js'
 export type * from '../../../src/shared/contentPresetsData.js'
 export type * from '../../../src/shared/canvasTypes.js'
 export type * from '../../../src/shared/hostDiscoveryTypes.js'
 export type * from '../../../src/shared/skillHubTypes.js'
+export * from '../../../src/shared/cloudSyncTypes.js'
+export * from '../../../src/shared/editorialTypes.js'
+export type * from '../../../src/shared/learningDistillationTypes.js'
 
 export type PrimaryDomainId = 'home' | 'explorer' | 'content' | 'settings'
 export type WorkspaceDomainId = PrimaryDomainId | 'delivery' | 'memory-prompts' | 'channels-governance'
 export type ExplorerSubTab = 'documents' | 'memory' | 'prompts' | 'skills' | 'agentos' | 'workflow' | 'topology' | 'shield'
 export type DeliverySubTab = 'documents' | 'agentos' | 'workflow' | 'topology' | 'shield'
 export type MemoryPromptsSubTab = 'memory' | 'prompts'
-export type ContentSubTab = 'canvas' | 'pose' | 'image' | 'comfyui' | 'video' | 'wechat' | 'audio'
-export type SettingsSubTab = 'providers' | 'comfyui' | 'wechat' | 'im' | 'sessions' | 'governance' | 'agents' | 'workspace'
+export type ContentSubTab = 'pipeline' | 'canvas' | 'pose' | 'image' | 'comfyui' | 'video' | 'wechat' | 'audio'
+export type SettingsSubTab = 'providers' | 'comfyui' | 'wechat' | 'sync' | 'learning' | 'im' | 'sessions' | 'governance' | 'agents' | 'workspace'
+export type LearningSubTab = 'switches' | 'skills' | 'prompts'
 export type ChannelsGovernanceSubTab = 'channels' | 'sessions' | 'standards' | 'evolution' | 'agents' | 'workspace'
 export type CommandSubTab = 'overview' | 'shield' | 'costs'
 export type WorkSubTab = 'workflow' | 'agentos' | 'topology'
@@ -593,6 +617,7 @@ export interface ContentStudioSnapshot {
   jobs: ContentStudioJobItem[]
   settings?: ContentStudioSettingsSnapshot
   diagnostics?: StudioDiagnosticEntry[]
+  editorial?: EditorialSnapshot
 }
 
 export interface ContentAgentPromptResult {
@@ -669,6 +694,8 @@ export interface StudioAppState {
   contextDiet?: ContextDietReport
   playbooks?: StudioPlaybookItem[]
   skillHub?: SkillHubSummarySnapshot
+  cloudSync?: CloudSyncStatusSnapshot
+  learningDistillation?: LearningDistillationSnapshot
 }
 
 export interface KnowledgeMemoryItem {
@@ -1130,10 +1157,19 @@ export interface AppActionResponse {
   }
   pluginUninstall?: PluginUninstallResultItem
   skillHub?: SkillHubSummarySnapshot
+  skillHubQuery?: SkillHubQueryResult
+  cloudSync?: CloudSyncStatusSnapshot
   skillDetail?: { skill: { skillMdPath: string; sha256: string; lineCount: number; editable: boolean; platformLabel: string }; content: string }
   marketSearch?: SkillMarketSearchResult
   marketPreview?: SkillMarketPreview
   marketInstall?: SkillMarketInstallResult
+  installJobs?: SkillInstallJobRecord[]
+  diffPreview?: CloudSyncDiffPreview
+  syncReport?: CloudSyncReport
+  pack?: CloudSyncPortablePack
+  editorial?: EditorialSnapshot
+  editorialItem?: EditorialItem
+  anchors?: IdentityAnchorItem[]
   composedWorkflow?: ComposedSkillWorkflow
   uninstallPreview?: SkillUninstallPreviewResult
   syncResult?: SkillSyncResult
@@ -1143,6 +1179,12 @@ export interface AppActionResponse {
   updateCheck?: SkillUpdateCheckResult
   batchUpdate?: SkillBatchUpdateResult
   updatePolicy?: SkillUpdatePolicy
+  learningDistillation?: LearningDistillationSnapshot
+  knowledge?: StudioAppState['knowledge']
+  skillPlan?: SkillDistillationPlan
+  skillApplyResult?: SkillDistillationApplyResult
+  promptPlan?: PromptDistillationPlan
+  promptApplyResult?: PromptDistillationApplyResult
   findingsCount?: number
   [key: string]: unknown
 }

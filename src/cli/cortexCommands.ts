@@ -15,6 +15,19 @@ import {
   syncMemloomCortex,
   type MemloomSyncDirection,
 } from '../cortex/MemloomBridge.js'
+import {
+  readLearningDistillationConfig,
+  saveLearningDistillationConfig,
+} from '../evolution/LearningDistillationConfig.js'
+import {
+  applySkillDistillation,
+  planSkillDistillation,
+} from '../evolution/SkillDistillationEngine.js'
+import {
+  applyPromptDistillation,
+  capturePromptSignal,
+  planPromptDistillation,
+} from '../evolution/PromptDistillationEngine.js'
 // ---------------------------------------------------------------------------
 // scale cortex extract
 // ---------------------------------------------------------------------------
@@ -198,7 +211,10 @@ export const cortexEvolveCommand = defineCommand({
 
     const extractor = new InstinctExtractor(scaleDir)
     const store = new InstinctStore(join(scaleDir, 'instincts'))
-    const reflector = new ReflexionEngine()
+    const learningCfg = readLearningDistillationConfig({ projectDir, scaleDir })
+    const allowReflexionLlm = learningCfg.tokenControls.allowBackgroundReflexion
+    const reflector = new ReflexionEngine({ allowLlm: allowReflexionLlm })
+    const reflexionMode = allowReflexionLlm ? 'llm-authorized' : 'zero-token-heuristic'
 
     console.log('SCALE Cortex — Evolution Cycle\n')
 
@@ -263,6 +279,7 @@ export const cortexEvolveCommand = defineCommand({
         saved,
         review: reviewSummary,
         shieldPromotions,
+        reflexionMode,
         stats,
       }, null, 2))
     }
@@ -690,6 +707,121 @@ export const cortexMemloomSyncCommand = defineCommand({
   },
 })
 
+// ---------------------------------------------------------------------------
+// scale cortex distill-config / distill-skills / distill-prompts
+// ---------------------------------------------------------------------------
+
+export const cortexDistillConfigCommand = defineCommand({
+  meta: {
+    name: 'distill-config',
+    description: 'View or toggle learning distillation and extra-token switches (all default to false)',
+  },
+  args: {
+    dir: { type: 'string', default: process.cwd(), description: 'Project directory' },
+    scope: { type: 'string', default: 'project', description: 'Save scope: project or global' },
+    'enable-skills': { type: 'boolean', default: false },
+    'disable-skills': { type: 'boolean', default: false },
+    'enable-prompts': { type: 'boolean', default: false },
+    'disable-prompts': { type: 'boolean', default: false },
+    'allow-llm-synthesis': { type: 'boolean', default: false },
+    'disallow-llm-synthesis': { type: 'boolean', default: false },
+    'allow-background-reflexion': { type: 'boolean', default: false },
+    'disallow-background-reflexion': { type: 'boolean', default: false },
+    'daily-token-budget': { type: 'string', description: 'Set daily token budget' },
+    'max-tokens-per-run': { type: 'string', description: 'Set max tokens per run (0 = zero token)' },
+    json: { type: 'boolean', default: false },
+  },
+  run({ args }) {
+    const projectDir = resolve(String(args.dir ?? process.cwd()))
+    const patch: {
+      skillDistillation?: Record<string, unknown>
+      promptDistillation?: Record<string, unknown>
+      tokenControls?: Record<string, unknown>
+    } = {}
+    if (args['enable-skills']) patch.skillDistillation = { enabled: true }
+    if (args['disable-skills']) patch.skillDistillation = { ...(patch.skillDistillation ?? {}), enabled: false }
+    if (args['enable-prompts']) patch.promptDistillation = { enabled: true }
+    if (args['disable-prompts']) patch.promptDistillation = { ...(patch.promptDistillation ?? {}), enabled: false }
+    if (args['allow-llm-synthesis']) patch.tokenControls = { allowLlmSynthesis: true }
+    if (args['disallow-llm-synthesis']) patch.tokenControls = { ...(patch.tokenControls ?? {}), allowLlmSynthesis: false }
+    if (args['allow-background-reflexion']) patch.tokenControls = { ...(patch.tokenControls ?? {}), allowBackgroundReflexion: true }
+    if (args['disallow-background-reflexion']) patch.tokenControls = { ...(patch.tokenControls ?? {}), allowBackgroundReflexion: false }
+    if (args['daily-token-budget'] !== undefined) patch.tokenControls = { ...(patch.tokenControls ?? {}), dailyTokenBudget: Number(args['daily-token-budget']) }
+    if (args['max-tokens-per-run'] !== undefined) patch.tokenControls = { ...(patch.tokenControls ?? {}), maxTokensPerRun: Number(args['max-tokens-per-run']) }
+    const hasChanges = Object.keys(patch).length > 0
+    const cfg = hasChanges
+      ? saveLearningDistillationConfig(patch, { projectDir, scope: args.scope === 'global' ? 'global' : 'project' })
+      : readLearningDistillationConfig({ projectDir })
+    if (args.json) {
+      console.log(JSON.stringify({ ok: true, updated: hasChanges, config: cfg }, null, 2))
+      return
+    }
+    console.log(`Skills distillation: ${cfg.skillDistillation.enabled ? 'ON' : 'OFF'} | Prompts distillation: ${cfg.promptDistillation.enabled ? 'ON' : 'OFF'}`)
+    console.log(`Token controls: synthesis=${cfg.tokenControls.allowLlmSynthesis}, mergeSplit=${cfg.tokenControls.allowLlmSkillMergeSplit}, promptOpt=${cfg.tokenControls.allowLlmPromptOptimization}, injection=${cfg.tokenControls.allowSessionContextInjection}, reflexion=${cfg.tokenControls.allowBackgroundReflexion}, dailyBudget=${cfg.tokenControls.dailyTokenBudget}`)
+  },
+})
+
+export const cortexDistillSkillsCommand = defineCommand({
+  meta: {
+    name: 'distill-skills',
+    description: 'Plan or apply zero-token skill generation, self-evolution, classification, merge, and split',
+  },
+  args: {
+    dir: { type: 'string', default: process.cwd(), description: 'Project directory' },
+    'dry-run': { type: 'boolean', default: false, description: 'Preview without writing files' },
+    apply: { type: 'boolean', default: false, description: 'Apply planned skill updates (requires switch enabled or --force)' },
+    force: { type: 'boolean', default: false, description: 'Allow preview/apply even when switch is off' },
+    json: { type: 'boolean', default: false },
+  },
+  run({ args }) {
+    const projectDir = resolve(String(args.dir ?? process.cwd()))
+    const plan = planSkillDistillation({ projectDir, forcePreview: args.force === true || args.apply !== true })
+    if (args.apply && !args['dry-run']) {
+      const result = applySkillDistillation({ projectDir, plan, allowWhenDisabled: args.force === true })
+      if (!result.ok) process.exitCode = 1
+      console.log(args.json ? JSON.stringify({ plan, result }, null, 2) : `Applied skills distillation: gen=${result.generated.length}, evo=${result.evolved.length}, merge=${result.merged.length}, split=${result.split.length}${result.blockedReason ? ` (blocked: ${result.blockedReason})` : ''}`)
+      return
+    }
+    console.log(args.json ? JSON.stringify(plan, null, 2) : `Skills plan: scanned=${plan.scannedSkillsCount}, gen=${plan.generations.length}, evo=${plan.evolutions.length}, merge=${plan.merges.length}, split=${plan.splits.length}`)
+  },
+})
+
+export const cortexDistillPromptsCommand = defineCommand({
+  meta: {
+    name: 'distill-prompts',
+    description: 'Capture, deduplicate, score, and optimize high-frequency quality prompts (zero-token by default)',
+  },
+  args: {
+    dir: { type: 'string', default: process.cwd(), description: 'Project directory' },
+    capture: { type: 'string', description: 'Capture a prompt sample text before planning' },
+    'dry-run': { type: 'boolean', default: false, description: 'Preview without saving prompts' },
+    apply: { type: 'boolean', default: false, description: 'Persist curated prompts into CustomPromptStore' },
+    'prune-duplicates': { type: 'boolean', default: false, description: 'Remove redundant duplicate project prompts' },
+    force: { type: 'boolean', default: false, description: 'Bypass disabled switch guard' },
+    json: { type: 'boolean', default: false },
+  },
+  run({ args }) {
+    const projectDir = resolve(String(args.dir ?? process.cwd()))
+    const captureText = args.capture ? String(args.capture).trim() : ''
+    if (captureText) {
+      capturePromptSignal({ projectDir, text: captureText, source: 'cli', force: args.force === true })
+    }
+    const plan = planPromptDistillation({ projectDir, forcePreview: args.force === true || args.apply !== true })
+    if (args.apply && !args['dry-run']) {
+      const result = applyPromptDistillation({
+        projectDir,
+        plan,
+        pruneDuplicates: args['prune-duplicates'] === true,
+        allowWhenDisabled: args.force === true,
+      })
+      if (!result.ok) process.exitCode = 1
+      console.log(args.json ? JSON.stringify({ plan, result }, null, 2) : `Applied prompt distillation: saved=${result.savedIds.length}, pruned=${result.prunedDuplicateIds.length}${result.blockedReason ? ` (blocked: ${result.blockedReason})` : ''}`)
+      return
+    }
+    console.log(args.json ? JSON.stringify(plan, null, 2) : `Prompt plan: candidates=${plan.candidates.length}, duplicateClusters=${plan.duplicateClusters.length}, skippedBuiltin=${plan.skippedBuiltinDuplicates}, filtered=${plan.filteredOutCount}`)
+  },
+})
+
 export const cortexCommand = defineCommand({
   meta: {
     name: 'cortex',
@@ -702,6 +834,9 @@ export const cortexCommand = defineCommand({
     evolve: cortexEvolveCommand,
     promote: cortexPromoteCommand,
     'memloom-sync': cortexMemloomSyncCommand,
+    'distill-config': cortexDistillConfigCommand,
+    'distill-skills': cortexDistillSkillsCommand,
+    'distill-prompts': cortexDistillPromptsCommand,
     approve: cortexApproveCommand,
     reject: cortexRejectCommand,
     verify: cortexVerifyCommand,

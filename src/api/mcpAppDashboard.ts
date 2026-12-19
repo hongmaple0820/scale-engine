@@ -55,7 +55,14 @@ import { analyzeContextDiet } from '../dashboard/ContextDietAnalyzer.js'
 import { deleteStudioPlaybook, listStudioPlaybooks, saveStudioPlaybook } from '../dashboard/PlaybookRegistry.js'
 import { collectSkillHubSnapshot } from '../dashboard/SkillHubFacade.js'
 import { handleSkillHubAppAction } from '../dashboard/SkillHubAppActions.js'
+import { handleCloudSyncAppAction } from '../dashboard/CloudSyncAppActions.js'
+import { handleEditorialAppAction } from '../dashboard/EditorialAppActions.js'
+import { collectLearningDistillationSnapshot } from '../dashboard/LearningDistillationFacade.js'
+import { handleLearningDistillationAppAction } from '../dashboard/LearningDistillationAppActions.js'
+import { CloudSyncEngine } from '../sync/CloudSyncEngine.js'
 import type { SkillHubSummarySnapshot } from '../shared/skillHubTypes.js'
+import type { CloudSyncStatusSnapshot } from '../shared/cloudSyncTypes.js'
+import type { LearningDistillationSnapshot } from '../shared/learningDistillationTypes.js'
 import type {
   SaveContentModelChannelInput,
   SaveContentStudioSettingsInput,
@@ -283,6 +290,8 @@ export interface ScaleAppLiveState {
   contextDiet: ContextDietReport
   playbooks: StudioPlaybookItem[]
   skillHub?: SkillHubSummarySnapshot
+  cloudSync?: CloudSyncStatusSnapshot
+  learningDistillation?: LearningDistillationSnapshot
 }
 
 function shouldAutoOpenBrowser(args: ScaleOpenDashboardInput): boolean {
@@ -544,6 +553,79 @@ function collectSafeContentStudioSnapshot(
   return ContentStudio.collectContentStudioSnapshot({ projectDir: activeDir, scaleDir, homeDir })
 }
 
+const STATE_MICRO_CACHE_TTL_MS = 15_000
+let stateCacheRevision = 1
+const stateMicroCache = new Map<string, { expiresAt: number; rev: number; state: ScaleAppLiveState }>()
+const autoSyncTimers = new Map<string, ReturnType<typeof setTimeout>>()
+
+const AUTO_SYNC_TRIGGER_ACTIONS = new Set([
+  'save_custom_rule',
+  'delete_custom_rule',
+  'toggle_rule',
+  'save_custom_prompt',
+  'delete_custom_prompt',
+  'toggle_prompt_favorite',
+  'save_playbook',
+  'delete_playbook',
+  'skill_market_install',
+  'skill_market_batch_update',
+  'skill_market_source_add',
+  'skill_market_source_toggle',
+  'skill_market_source_remove',
+  'save_content_config',
+  'save_model_channel',
+  'delete_model_channel',
+  'save_wechat_draft',
+  'save_canvas',
+  'editorial_create',
+  'editorial_update',
+  'editorial_transition',
+  'editorial_delete',
+  'editorial_update_metrics',
+  'anchor_save',
+  'anchor_toggle',
+  'anchor_delete',
+  'toggle_memory_provider',
+  'reorder_memory_providers',
+])
+
+/** 变更后防抖自动云同步（仅在用户开启 autoSyncOnChange 且同步已启用时触发，绝不阻塞主请求）。 */
+export function scheduleAutoCloudSync(options: { homeDir: string; projectDir?: string | null; scaleDir?: string }): void {
+  try {
+    const engine = new CloudSyncEngine(options.homeDir)
+    const cfg = engine.getConfig()
+    if (!cfg.enabled || !cfg.autoSyncOnChange || cfg.provider === 'none') return
+    const key = `${options.homeDir}::${options.projectDir ?? ''}`
+    const prev = autoSyncTimers.get(key)
+    if (prev) clearTimeout(prev)
+    const timer = setTimeout(() => {
+      autoSyncTimers.delete(key)
+      const latest = new CloudSyncEngine(options.homeDir)
+      if (!latest.getConfig().enabled || !latest.getConfig().autoSyncOnChange) return
+      void latest.syncNow({
+        direction: 'both',
+        projectDir: options.projectDir,
+        scaleDir: options.scaleDir,
+      }).catch(() => { /* background best-effort sync */ })
+    }, 2500)
+    timer.unref?.()
+    autoSyncTimers.set(key, timer)
+  } catch {
+    // ignore scheduler errors
+  }
+}
+
+/** 返回当前状态修订版本号（供 HTTP ETag 与增量缓存使用）。 */
+export function getScaleAppStateRevision(): number {
+  return stateCacheRevision
+}
+
+/** 清空 Studio 状态采集微缓存（所有写操作前自动触发以保障实时一致性）。 */
+export function invalidateScaleAppStateCache(): void {
+  stateCacheRevision += 1
+  stateMicroCache.clear()
+}
+
 /** 采集全功能内嵌 Studio 面板所需的健康诊断、三层规范、进化队列、多平台宿主与生命周期状态。 */
 export function collectScaleAppState(options: {
   homeDir?: string
@@ -553,11 +635,22 @@ export function collectScaleAppState(options: {
   artifactCount?: number
   eventCount?: number
   scanWorkspaceDiff?: boolean
+  slim?: boolean
   artifacts?: Artifact[]
   fsm?: IFSM
 } = {}): ScaleAppLiveState {
   const homeDir = options.homeDir ?? homedir()
   const scaleDir = options.scaleDir ?? '.scale'
+  const canCache = !options.scanWorkspaceDiff
+  const artLen = options.artifacts?.length ?? 0
+  const artLatest = artLen > 0 ? Math.max(...options.artifacts!.map(a => a.updatedAt ?? 0)) : 0
+  const cacheKey = `${homeDir}::${options.workspaceDir ?? options.projectDir ?? ''}::${scaleDir}::${options.slim ? 'slim' : 'full'}::${artLen}:${artLatest}`
+  if (canCache) {
+    const cached = stateMicroCache.get(cacheKey)
+    if (cached && cached.expiresAt > Date.now() && cached.rev === stateCacheRevision) {
+      return cached.state
+    }
+  }
   const { activeDir, workspaces, activeWorkspace } = resolveStateWorkspace(options, homeDir)
   const sameAsServerProject = Boolean(
     activeDir && options.projectDir && normalizeDirForCompare(activeDir) === normalizeDirForCompare(options.projectDir),
@@ -598,7 +691,7 @@ export function collectScaleAppState(options: {
   const scopedArtifactCount = sameAsServerProject || !options.projectDir ? (options.artifactCount ?? 0) : 0
   const scopedEventCount = sameAsServerProject || !options.projectDir ? (options.eventCount ?? 0) : 0
 
-  return {
+  const stateResult: ScaleAppLiveState = {
     version: SCALE_ENGINE_VERSION,
     projectDir: activeDir ?? '',
     scaleDir,
@@ -636,8 +729,19 @@ export function collectScaleAppState(options: {
       projectDir: activeDir,
       scaleDir,
       homeDir,
+      slimSkillLimit: options.slim ? 60 : undefined,
+    }),
+    cloudSync: new CloudSyncEngine(homeDir).getStatusSnapshot(activeDir, scaleDir),
+    learningDistillation: collectLearningDistillationSnapshot({
+      projectDir: activeDir,
+      scaleDir,
+      homeDir,
     }),
   }
+  if (canCache) {
+    stateMicroCache.set(cacheKey, { expiresAt: Date.now() + STATE_MICRO_CACHE_TTL_MS, rev: stateCacheRevision, state: stateResult })
+  }
+  return stateResult
 }
 
 type AppStateContext = {
@@ -2001,6 +2105,7 @@ export async function executeScaleAppAction(
 ): Promise<Record<string, unknown>> {
   const action = optionalTrimmedString(args.action)
   if (!action) throw new Error('action is required')
+  invalidateScaleAppStateCache()
   const homeDir = options.homeDir ?? homedir()
   const requestedDir = optionalTrimmedString(args.projectDir)
   const loadedArtifacts = options.artifacts ?? (options.store ? await options.store.query({ limit: 10000 }) : undefined)
@@ -2016,53 +2121,70 @@ export async function executeScaleAppAction(
     fsm: options.fsm,
   }
 
+  const finalizeAction = (res: Record<string, unknown>): Record<string, unknown> => {
+    if (res.ok !== false && AUTO_SYNC_TRIGGER_ACTIONS.has(action)) {
+      const activeDir = resolveActiveWorkspaceDir(ctx.projectDir, homeDir)
+      scheduleAutoCloudSync({ homeDir, projectDir: activeDir, scaleDir: ctx.scaleDir })
+    }
+    return res
+  }
+
   const stdRes = handleStandardsAppAction(action, args, ctx)
-  if (stdRes) return stdRes
+  if (stdRes) return finalizeAction(stdRes)
 
   const evoRes = handleEvolutionAppAction(action, args, ctx)
-  if (evoRes) return evoRes
+  if (evoRes) return finalizeAction(evoRes)
 
   const lifeRes = await handleLifecycleAppAction(action, args, ctx)
-  if (lifeRes) return lifeRes
+  if (lifeRes) return finalizeAction(lifeRes)
 
   const wfRes = await handleWorkflowAppAction(action, args, ctx)
-  if (wfRes) return wfRes
+  if (wfRes) return finalizeAction(wfRes)
 
   const intRes = handleIntegrationsAppAction(action, args, ctx)
-  if (intRes) return intRes
+  if (intRes) return finalizeAction(intRes)
 
   const knowRes = handleKnowledgeAppAction(action, args, ctx)
-  if (knowRes) return knowRes
+  if (knowRes) return finalizeAction(knowRes)
 
   const memRes = await handleMemoryHubAppAction(action, args, ctx)
-  if (memRes) return memRes
+  if (memRes) return finalizeAction(memRes)
 
   const promptRes = handlePromptLibraryAppAction(action, args, ctx)
-  if (promptRes) return promptRes
+  if (promptRes) return finalizeAction(promptRes)
 
   const contentWechatRes = handleContentWechatAndPromptAction(action, args, ctx)
-  if (contentWechatRes) return contentWechatRes
+  if (contentWechatRes) return finalizeAction(contentWechatRes)
 
   const contentJobRes = handleContentJobAndApprovalAction(action, args, ctx)
-  if (contentJobRes) return contentJobRes
+  if (contentJobRes) return finalizeAction(contentJobRes)
 
   const contentCfgRes = await handleContentStudioConfigAndPublishAction(action, args, ctx)
-  if (contentCfgRes) return contentCfgRes
+  if (contentCfgRes) return finalizeAction(contentCfgRes)
 
   const canvasComfyRes = await handleCanvasPoseComfyAction(action, args, ctx)
-  if (canvasComfyRes) return canvasComfyRes
+  if (canvasComfyRes) return finalizeAction(canvasComfyRes)
 
   const overviewRes = handleOverviewDietPlaybookAction(action, args, ctx)
-  if (overviewRes) return overviewRes
+  if (overviewRes) return finalizeAction(overviewRes)
 
   const imHubRes = await handleImHubAppAction(action, args, ctx)
-  if (imHubRes) return imHubRes
+  if (imHubRes) return finalizeAction(imHubRes)
 
   const wsRes = handleWorkspaceAppAction(action, args, ctx)
-  if (wsRes) return wsRes
+  if (wsRes) return finalizeAction(wsRes)
 
   const skillHubRes = await handleSkillHubAppAction(action, args, ctx)
-  if (skillHubRes) return skillHubRes
+  if (skillHubRes) return finalizeAction(skillHubRes)
+
+  const cloudSyncRes = await handleCloudSyncAppAction(action, args, ctx)
+  if (cloudSyncRes) return finalizeAction(cloudSyncRes)
+
+  const editorialRes = handleEditorialAppAction(action, args, ctx)
+  if (editorialRes) return finalizeAction(editorialRes)
+
+  const learningRes = await handleLearningDistillationAppAction(action, args, ctx)
+  if (learningRes) return finalizeAction(learningRes)
 
   if (action === 'diagnose_health') {
     const activeDir = resolveActiveWorkspaceDir(ctx.projectDir, homeDir)

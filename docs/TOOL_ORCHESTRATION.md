@@ -18,6 +18,8 @@ SCALE Engine 的技能路由不只推荐 Skills，还要约束 Agent 什么时�
 | 浏览器 E2E | `webapp-testing`, Playwright | `agent-browser`, `web-access`, Chrome DevTools MCP | 截图、console、network、E2E 运行结果 |
 | 桌面/端侧 GUI 自动化 | CUA/computer-use | 手工验证、只读脚本 | 桌面截图、操作边界、测试账号或人工确认 |
 | 外部 Agent CLI 编排 | RTK, Codex CLI, Gemini CLI, OpenCode CLI | 人工 review | 版本检查、完整命令、输出摘要、dry-run 或 safe-mode |
+| 浏览器游戏/小游戏与试玩广告 | `opengame` | `webapp-testing`, `agent-browser` | 无头试玩报告（`playtest-report`）、封面截取（`cover-capture`）、发布显式确认（`publish-explicit-opt-in`） |
+| 逆向工程与打包产物分析 | `reverse-engineer-anything` (`rea`) | `planning-with-files`, `codegraph` | 证据包（`rea-evidence-bundle`）、`seen`/`inferred`/`unknowns` 边界（`provenance-boundary`、`unknowns-ledger`） |
 
 ## 安全边界
 
@@ -45,3 +47,5 @@ SCALE Engine 的技能路由不只推荐 Skills，还要约束 Agent 什么时�
 - [vercel-labs agent-browser](https://github.com/vercel-labs/agent-browser)
 - [eze-is web-access](https://github.com/eze-is/web-access)
 - [trycua/cua](https://github.com/trycua/cua)
+- [nexu-io/opengame](https://github.com/nexu-io/opengame/tree/skills)
+- [morluto/rea](https://github.com/morluto/rea)

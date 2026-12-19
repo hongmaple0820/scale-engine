@@ -69,6 +69,36 @@ export const WECHAT_THEMES: Readonly<Record<WechatThemeId, ThemePalette>> = {
     codeBg: '#0b1220',
     border: '#374151',
   },
+  'minimal-ink': {
+    id: 'minimal-ink',
+    label: '留白水墨',
+    bg: '#ffffff',
+    text: '#18181b',
+    muted: '#52525b',
+    accent: '#0f766e',
+    quoteBg: '#f4f4f5',
+    codeBg: '#fafafa',
+    border: '#e4e4e7',
+  },
+  'card-note': {
+    id: 'card-note',
+    label: '卡片笔记',
+    bg: '#f8fafc',
+    text: '#0f172a',
+    muted: '#64748b',
+    accent: '#4f46e5',
+    quoteBg: '#eef2ff',
+    codeBg: '#f1f5f9',
+    border: '#e2e8f0',
+  },
+}
+
+/** 序列化防腐蚀断言（源自 ai-social-media ensure_ascii 教训）：检测异常连续 \uXXXX 转义泄漏。 */
+export function assertNoEscapedUnicodeLeak(html: string): void {
+  const matches = html.match(/\\u[0-9a-fA-F]{4}/g)
+  if (matches && matches.length >= 5) {
+    throw new Error(`检测到 ${matches.length} 处异常 \\uXXXX 转义残留，已拦截以防公众号正文乱码`)
+  }
 }
 
 function escapeHtml(text: string): string {
@@ -244,6 +274,7 @@ export function renderWechatArticleHtml(options: {
   }
 
   const html = `<section style="background:${palette.bg};color:${palette.text};padding:20px 18px;font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Helvetica Neue',sans-serif;">${blocks.join('\n')}</section>`
+  assertNoEscapedUnicodeLeak(html)
   const missingFields: string[] = []
   if (!options.markdown.trim()) missingFields.push('正文内容')
   if (!meta.title || meta.title === '未命名公众号文章') missingFields.push('文章标题')

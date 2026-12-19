@@ -1,6 +1,9 @@
 import { useMemo, useState } from 'preact/hooks'
 import { Drawer } from '../components/Drawer'
-import { filterMemoryNodes, paginateItems, type PageSlice } from '../utils/memoryFilter'
+import { PaginationBar } from '../components/PaginationBar'
+import { ViewModeToggle } from '../components/ViewModeToggle'
+import { filterMemoryNodes, paginateItems } from '../utils/memoryFilter'
+import { readPageSizePref, readViewPref, saveViewPref, type ViewMode } from '../utils/pagination'
 import type { AppActionResponse, KnowledgeMemoryItem, KnowledgeSubTab, StudioAppState } from '../types'
 
 interface KnowledgeViewProps {
@@ -30,34 +33,7 @@ interface SubProps {
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
 }
 
-function MemoryPaginationBar({
-  paged,
-  onPrev,
-  onNext,
-}: {
-  paged: PageSlice<KnowledgeMemoryItem>
-  onPrev: () => void
-  onNext: () => void
-}) {
-  if (paged.totalItems === 0) return null
-  return (
-    <div class="toolbar" style={{ marginTop: '10px' }}>
-      <span class="row-sub num" data-testid="memory-page-info">
-        {`第 ${paged.page}/${paged.totalPages} 页 · 显示 ${paged.startIndex}-${paged.endIndex} / 共 ${paged.totalItems} 条`}
-      </span>
-      <div class="row-actions">
-        <button type="button" class="btn btn-ghost btn-sm" data-testid="memory-prev-page" disabled={paged.page <= 1} onClick={onPrev}>
-          上一页
-        </button>
-        <button type="button" class="btn btn-ghost btn-sm" data-testid="memory-next-page" disabled={paged.page >= paged.totalPages} onClick={onNext}>
-          下一页
-        </button>
-      </div>
-    </div>
-  )
-}
-
-/** MemoryBrain 记忆节点子视图（毫秒检索、分页、新增与采纳审核）。 */
+/** MemoryBrain 记忆节点子视图（毫秒检索、统一分页、多视图切换、新增与采纳审核）。 */
 export function MemorySubView({ state, busy, onRunAction }: SubProps) {
   const mem = state.knowledge.memory
   const [addOpen, setAddOpen] = useState(false)
@@ -65,8 +41,9 @@ export function MemorySubView({ state, busy, onRunAction }: SubProps) {
   const [summary, setSummary] = useState('')
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [viewMode, setViewMode] = useState<ViewMode>(() => readViewPref('scale.view.memory-nodes', ['grid', 'list', 'table'] as const, 'list'))
   const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [pageSize, setPageSize] = useState(() => readPageSizePref('scale.pageSize.memory-nodes', 12))
 
   const filtered = useMemo(() => filterMemoryNodes(mem.nodes, { query, status: statusFilter }), [mem.nodes, query, statusFilter])
   const paged = useMemo(() => paginateItems(filtered, page, pageSize), [filtered, page, pageSize])
@@ -80,10 +57,18 @@ export function MemorySubView({ state, busy, onRunAction }: SubProps) {
     setSummary('')
   }
 
+  const renderActions = (n: KnowledgeMemoryItem) => (
+    <div class="row-actions">
+      <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => void onRunAction('review_memory_node', { nodeId: n.id, memoryAction: 'approve' }, '节点已采纳')}>采纳</button>
+      <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => void onRunAction('review_memory_node', { nodeId: n.id, memoryAction: 'stale' }, '已标记过时')}>过时</button>
+      <button type="button" class="btn btn-danger btn-sm" disabled={busy} onClick={() => void onRunAction('review_memory_node', { nodeId: n.id, memoryAction: 'reject' }, '已驳回节点')}>驳回</button>
+    </div>
+  )
+
   return (
     <>
       <div class="toolbar">
-        <div class="row-actions">
+        <div class="row-actions" style={{ flexWrap: 'wrap' }}>
           <span class={`pill pill-${mem.available ? 'ok' : 'neutral'}`}>{mem.available ? 'MemoryBrain 已连接' : '未初始化本地记忆库'}</span>
           <span class="pill pill-neutral num">{`节点 ${mem.totalNodes}`}</span>
           {mem.providers.map(p => (
@@ -95,17 +80,17 @@ export function MemorySubView({ state, busy, onRunAction }: SubProps) {
         </button>
       </div>
 
-      <div class="card">
-        <div class="card-head">
+      <div class="card" style={{ paddingBottom: '6px' }}>
+        <div class="card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
           <h3 class="card-title">
             {isFiltered
               ? `项目记忆节点 (匹配 ${filtered.length}/${mem.totalNodes})`
               : `项目记忆节点 (${mem.nodes.length}/${mem.totalNodes})`}
           </h3>
-          <div class="row-actions">
+          <div class="row-actions" style={{ flexWrap: 'wrap' }}>
             <input
               class="input"
-              style={{ width: '220px' }}
+              style={{ width: '210px' }}
               data-testid="memory-search-input"
               placeholder="搜索记忆标题、摘要或类型…"
               value={query}
@@ -124,45 +109,79 @@ export function MemorySubView({ state, busy, onRunAction }: SubProps) {
               <option value="stale">stale</option>
               <option value="rejected">rejected</option>
             </select>
-            <select
-              class="select"
-              style={{ width: '96px' }}
-              data-testid="memory-page-size"
-              value={String(pageSize)}
-              onChange={(e) => { setPageSize(Number((e.target as HTMLSelectElement).value) || 10); setPage(1) }}
-            >
-              <option value="10">10 条/页</option>
-              <option value="20">20 条/页</option>
-              <option value="50">50 条/页</option>
-            </select>
+            <ViewModeToggle
+              value={viewMode}
+              onChange={m => { setViewMode(m); saveViewPref('scale.view.memory-nodes', m) }}
+              testId="memory-view-toggle"
+            />
           </div>
         </div>
-        <div class="list">
-          {paged.items.length === 0 ? (
-            <div class="row-card"><span class="row-sub">{isFiltered ? '未找到匹配的记忆节点' : '当前项目暂无记忆节点'}</span></div>
-          ) : paged.items.map(n => (
-            <div key={n.id} class="row-card">
-              <div class="row-main">
-                <div class="row-title">
-                  <span class="pill pill-accent">{n.type}</span>
-                  <span>{n.title}</span>
-                  <span class={`pill pill-${n.status === 'approved' ? 'ok' : n.status === 'rejected' ? 'error' : 'warn'}`}>{n.status}</span>
-                  <span class="pill pill-neutral num">{`${Math.round(n.confidence * 100)}%`}</span>
+        {paged.items.length === 0 ? (
+          <div class="row-card"><span class="row-sub">{isFiltered ? '未找到匹配的记忆节点' : '当前项目暂无记忆节点'}</span></div>
+        ) : viewMode === 'grid' ? (
+          <div class="item-grid" data-testid="memory-grid-view">
+            {paged.items.map(n => (
+              <div key={n.id} class="item-card">
+                <div>
+                  <div class="item-card-meta">
+                    <span class="pill pill-accent">{n.type}</span>
+                    <span class={`pill pill-${n.status === 'approved' ? 'ok' : n.status === 'rejected' ? 'error' : 'warn'}`}>{n.status}</span>
+                    <span class="pill pill-neutral num">{`${Math.round(n.confidence * 100)}%`}</span>
+                  </div>
+                  <div class="item-card-title" style={{ marginTop: '6px' }}>{n.title}</div>
+                  <div class="item-card-desc" style={{ marginTop: '6px' }}>{n.summary}</div>
                 </div>
-                <div class="row-sub">{n.summary}</div>
+                <div class="item-card-foot">{renderActions(n)}</div>
               </div>
-              <div class="row-actions">
-                <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => void onRunAction('review_memory_node', { nodeId: n.id, memoryAction: 'approve' }, '节点已采纳')}>采纳</button>
-                <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => void onRunAction('review_memory_node', { nodeId: n.id, memoryAction: 'stale' }, '已标记过时')}>过时</button>
-                <button type="button" class="btn btn-danger btn-sm" disabled={busy} onClick={() => void onRunAction('review_memory_node', { nodeId: n.id, memoryAction: 'reject' }, '已驳回节点')}>驳回</button>
+            ))}
+          </div>
+        ) : viewMode === 'table' ? (
+          <div class="table-wrap" data-testid="memory-table-view">
+            <table class="data-table">
+              <thead>
+                <tr><th>类型</th><th>标题</th><th>状态</th><th>置信度</th><th>摘要</th><th style={{ textAlign: 'right' }}>操作</th></tr>
+              </thead>
+              <tbody>
+                {paged.items.map(n => (
+                  <tr key={n.id}>
+                    <td><span class="pill pill-accent">{n.type}</span></td>
+                    <td style={{ fontWeight: 600 }}>{n.title}</td>
+                    <td><span class={`pill pill-${n.status === 'approved' ? 'ok' : n.status === 'rejected' ? 'error' : 'warn'}`}>{n.status}</span></td>
+                    <td class="mono num">{`${Math.round(n.confidence * 100)}%`}</td>
+                    <td class="cell-desc" title={n.summary}>{n.summary}</td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{renderActions(n)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div class="list" data-testid="memory-list-view">
+            {paged.items.map(n => (
+              <div key={n.id} class="row-card">
+                <div class="row-main">
+                  <div class="row-title">
+                    <span class="pill pill-accent">{n.type}</span>
+                    <span>{n.title}</span>
+                    <span class={`pill pill-${n.status === 'approved' ? 'ok' : n.status === 'rejected' ? 'error' : 'warn'}`}>{n.status}</span>
+                    <span class="pill pill-neutral num">{`${Math.round(n.confidence * 100)}%`}</span>
+                  </div>
+                  <div class="row-sub">{n.summary}</div>
+                </div>
+                {renderActions(n)}
               </div>
-            </div>
-          ))}
-        </div>
-        <MemoryPaginationBar
-          paged={paged}
-          onPrev={() => setPage(p => Math.max(1, p - 1))}
-          onNext={() => setPage(p => Math.min(paged.totalPages, p + 1))}
+            ))}
+          </div>
+        )}
+        <PaginationBar
+          page={paged.page}
+          pageSize={pageSize}
+          total={paged.totalItems}
+          onPageChange={setPage}
+          onPageSizeChange={n => { setPageSize(n); setPage(1); saveViewPref('scale.pageSize.memory-nodes', String(n)) }}
+          pageSizeOptions={[10, 12, 24, 48]}
+          testId="memory-pagination"
+          unitLabel="条记忆"
         />
       </div>
 

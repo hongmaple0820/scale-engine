@@ -168,3 +168,14 @@ Measured on the development machine (Windows, ~20 catalog entries, 13 installed 
 | `/api/v1/workbench` repeat call | ~9500 ms | ~64 ms |
 
 The first Agent OS page visit still pays one probe pass, so the page shows its loading state while the data arrives. Do not "fix" that by warming the cache eagerly at server start: the probe is `spawnSync`-based, so warming blocks the event loop for the same duration and pushes the stall onto every request during startup (measured: browser first paint regressed from 787 ms to 6209 ms with an eager `setImmediate` warm-up).
+
+### Unified Studio Performance, Pagination, Cloud Sync & Self-Media Workbench
+
+SCALE Studio (`dashboard/mcp-app`, design tokens in `DESIGN.md`) adds:
+
+- **Slim state & server-side skill pagination**: `GET /api/app/state?slim=1` cuts the initial payload from ~2.4 MB to ~390 KB with `ETag` / `304 Not Modified` negotiation and 15s revision-keyed micro-caching (~7.9 ms warm, ~2.1 ms 304). Installed skills paginate on demand via `GET /api/skills/hub/query` (~3.1 ms per page) backed by `(mtimeMs, size)` metadata caching in `SkillHubManager`.
+- **Multi-view & pagination parity**: Unified `PaginationBar` and `ViewModeToggle` (`grid` / `list` / `table`) across Skills Hub, Cloud Skill Market, Self-Media Pipeline, Artifacts, AgentOS Tasks, Media Galleries, MemoryBrain, Prompt Library, Shield Observations, WeChat Drafts, and Learning Distillation.
+- **4-stage skill install progress & recovery**: `SkillInstallTracker` + `ActivityProgressDock` track `fetch → audit → write → ledger` progress, persist recent receipts across page reloads, and expose one-click overwrite retry for skipped existing targets.
+- **Zero-config E2EE Cloud Sync**: `/api/sync/*` and `#sync` support Folder (OneDrive/iCloud/Nutstore), WebDAV, S3/R2, and Git private repos with Base-Ancestor 3-way merge, AES-256-GCM encryption, pre-pull snapshots, portable packs, and debounced `autoSyncOnChange`.
+- **Self-Media Editorial Pipeline & Canvas**: `#pipeline`, `#wechat`, and `#canvas` integrate real-time De-AI writing lint, platform-aware publishing gates, ghost-cover disk checks, `beforeunload` keepalive autosave, daily `MetricSnapshot` trend charts, Identity Anchors CRUD, and one-click storyboard presets.
+- **Playwright verification**: `npx vitest run tests/dashboard/studio100xE2e.test.ts` exercises the live Studio server across `1440px` / `768px` / `390px` × light/dark themes with zero console errors and zero horizontal overflow.

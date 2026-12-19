@@ -175,6 +175,22 @@ export const DEFAULT_TOOL_POLICY: ResolvedToolPolicy = {
       destructiveActions: 'confirm',
       evidenceRequired: true,
     },
+    opengame: {
+      enabled: true,
+      requiredFor: [],
+      recommendedFor: ['gameDevelopment'],
+      destructiveActions: 'confirm',
+      evidenceRequired: true,
+    },
+    rea: {
+      enabled: true,
+      requiredFor: [],
+      recommendedFor: ['reverseEngineering'],
+      destructiveActions: 'confirm',
+      command: 'rea',
+      mcpToolName: 'rea',
+      evidenceRequired: true,
+    },
   },
 }
 

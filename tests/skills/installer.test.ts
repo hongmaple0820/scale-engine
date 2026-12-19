@@ -20,7 +20,7 @@ describe('SkillInstaller', () => {
 
   it('should detect uninstalled optional skills', async () => {
     const pending = await installer.checkAndPrompt()
-    expect(pending).toHaveLength(20)
+    expect(pending).toHaveLength(22)
     expect(pending.map(c => c.skillId)).toEqual(expect.arrayContaining([
       'impeccable',
       'taste-skill',
@@ -38,6 +38,8 @@ describe('SkillInstaller', () => {
       'pua',
       'nuwa-skill',
       'agency-agents-zh',
+      'opengame',
+      'reverse-engineer-anything',
     ]))
   })
 
@@ -85,6 +87,16 @@ describe('SkillInstaller', () => {
     expect(pending.find(c => c.skillId === 'opensquilla')).toMatchObject({
       method: 'npm-install',
       sourceUrl: 'https://github.com/opensquilla/opensquilla',
+    })
+    expect(pending.find(c => c.skillId === 'opengame')).toMatchObject({
+      method: 'npm-install',
+      sourceUrl: 'https://github.com/nexu-io/opengame/tree/skills',
+      command: 'npx -y skills add https://github.com/nexu-io/opengame/tree/skills --skill opengame --yes',
+    })
+    expect(pending.find(c => c.skillId === 'reverse-engineer-anything')).toMatchObject({
+      method: 'npm-install',
+      sourceUrl: 'https://github.com/morluto/rea',
+      command: 'npx -y skills add https://github.com/morluto/rea --skill reverse-engineer-anything --yes',
     })
   })
 

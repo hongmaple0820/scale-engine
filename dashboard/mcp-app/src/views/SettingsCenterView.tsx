@@ -3,19 +3,26 @@ import { Switch } from '../components/Switch'
 import type {
   AppActionResponse,
   ContentStudioSettingsSnapshot,
+  LearningSubTab,
   SettingsSubTab,
   StudioAppState,
   WechatThemeId,
+  WorkspaceDomainId,
 } from '../types'
 import { ChannelEditorPanel } from './ChannelEditorPanel'
 import { ChannelsGovernanceView } from './ChannelsGovernanceView'
+import { CloudSyncView } from './CloudSyncView'
+import { LearningDistillationView } from './LearningDistillationView'
 
 interface SettingsCenterViewProps {
   state: StudioAppState
   subTab: SettingsSubTab
+  learningTab?: LearningSubTab
   govMode: 'standards' | 'evolution'
   busy: boolean
+  onLearningTabChange?: (next: LearningSubTab) => void
   onGovModeChange: (next: 'standards' | 'evolution') => void
+  onNavigate?: (domain: WorkspaceDomainId, subTab?: string) => void
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
   onToast: (text: string, tone?: 'ok' | 'error') => void
 }
@@ -134,6 +141,8 @@ function WechatAndBudgetSection({
             <option value="tech-minimal">极客蓝调</option>
             <option value="warm-magazine">暖刊杂志</option>
             <option value="dark-accent">夜航专栏</option>
+            <option value="minimal-ink">留白水墨</option>
+            <option value="card-note">卡片笔记</option>
           </select>
         </div>
         <div class="field-group">
@@ -168,9 +177,12 @@ function WechatAndBudgetSection({
 export function SettingsCenterView({
   state,
   subTab,
+  learningTab,
   govMode,
   busy,
+  onLearningTabChange,
   onGovModeChange,
+  onNavigate,
   onRunAction,
   onToast,
 }: SettingsCenterViewProps) {
@@ -183,6 +195,22 @@ export function SettingsCenterView({
   }
   if (subTab === 'wechat' && settings) {
     return <WechatAndBudgetSection settings={settings} busy={busy} onRunAction={onRunAction} />
+  }
+  if (subTab === 'sync') {
+    return <CloudSyncView state={state} busy={busy} onRunAction={onRunAction} onToast={onToast} />
+  }
+  if (subTab === 'learning') {
+    return (
+      <LearningDistillationView
+        state={state}
+        activeTab={learningTab}
+        onTabChange={onLearningTabChange}
+        onNavigate={onNavigate}
+        busy={busy}
+        onRunAction={onRunAction}
+        onToast={onToast}
+      />
+    )
   }
   if (subTab === 'im') {
     return <ChannelsGovernanceView state={state} subTab="channels" busy={busy} onRunAction={onRunAction} onToast={onToast} />

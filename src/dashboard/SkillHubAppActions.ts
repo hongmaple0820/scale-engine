@@ -14,6 +14,7 @@ import {
   listSkillTrash,
   logSkillOutcome,
   previewMarketSkill,
+  queryInstalledSkills,
   readSkillContent,
   readSkillUpdatePolicy,
   removeMarketSource,
@@ -26,6 +27,7 @@ import {
   toggleSkillEnabled,
   uninstallSkill,
 } from './SkillHubFacade.js'
+import { listRecentSkillInstallJobs } from '../skills/SkillInstallTracker.js'
 import { resolveActiveWorkspaceDir } from '../standards/GovernanceSelfHeal.js'
 import type {
   ComposedSkillWorkflow,
@@ -85,8 +87,22 @@ export async function handleSkillHubAppAction(
   }
 
   if (action === 'skill_hub_refresh') {
-    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true })
+    const skillHub = collectSkillHubSnapshot({ ...scope, forceRefresh: true, slimSkillLimit: args.slim ? 60 : undefined })
     return { ok: true, action, skillHub }
+  }
+
+  if (action === 'skill_hub_query') {
+    const skillHubQuery = queryInstalledSkills({
+      ...scope,
+      query: asTrimmed(args.query),
+      platformId: asTrimmed(args.platformId),
+      status: asTrimmed(args.status) as 'all' | 'enabled' | 'disabled' | 'duplicate' | undefined,
+      sortBy: asTrimmed(args.sortBy) as 'name' | 'platform' | 'lines' | 'status' | undefined,
+      page: typeof args.page === 'number' ? args.page : Number(args.page) || 1,
+      pageSize: typeof args.pageSize === 'number' ? args.pageSize : Number(args.pageSize) || 24,
+      forceRefresh: Boolean(args.forceRefresh),
+    })
+    return { ok: true, action, skillHubQuery }
   }
 
   if (action === 'skill_hub_read') {
@@ -240,6 +256,11 @@ export async function handleSkillHubAppAction(
       offlineOnly: Boolean(args.offlineOnly),
     })
     return { ok: true, action, marketPreview }
+  }
+
+  if (action === 'skill_market_install_jobs') {
+    const limit = typeof args.limit === 'number' ? args.limit : 20
+    return { ok: true, action, installJobs: listRecentSkillInstallJobs(limit) }
   }
 
   if (action === 'skill_market_install') {

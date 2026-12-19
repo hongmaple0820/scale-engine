@@ -16,6 +16,11 @@ import {
   loadSkillEvalSpecFromDir,
 } from '../prompts/DualLayerPromptEval.js'
 import { printJsonOrText, resolveRepoDir, splitCsv } from './cliUtils.js'
+import {
+  applyPromptDistillation,
+  capturePromptSignal,
+  planPromptDistillation,
+} from '../evolution/PromptDistillationEngine.js'
 
 export const promptCommand = defineCommand({
   meta: { name: 'prompt', description: 'pstack prompt alignment, reframing, sharpening, /bro, /arena, and catalog utilities' },
@@ -256,6 +261,37 @@ export const promptCommand = defineCommand({
           console.log(formatDualLayerEvalReport(report))
         })
         process.exitCode = ok ? 0 : 1
+      },
+    }),
+
+    distill: defineCommand({
+      meta: { name: 'distill', description: 'Deduplicate, score, and optimize high-frequency quality prompts (zero-token by default)' },
+      args: {
+        capture: { type: 'string', description: 'Capture a prompt sample before planning' },
+        'dry-run': { type: 'boolean', default: false, description: 'Preview without writing' },
+        apply: { type: 'boolean', default: false, description: 'Persist curated prompts into CustomPromptStore' },
+        force: { type: 'boolean', default: false, description: 'Bypass disabled switch guard' },
+        dir: { type: 'string', description: 'Repository directory' },
+        json: { type: 'boolean', default: false, description: 'Print JSON output' },
+      },
+      run({ args }) {
+        const projectDir = resolveRepoDir(args.dir)
+        const captureText = args.capture ? String(args.capture).trim() : ''
+        if (captureText) {
+          capturePromptSignal({ projectDir, text: captureText, source: 'cli-prompt', force: args.force === true })
+        }
+        const plan = planPromptDistillation({ projectDir, forcePreview: args.force === true || args.apply !== true })
+        if (args.apply && !args['dry-run']) {
+          const result = applyPromptDistillation({ projectDir, plan, allowWhenDisabled: args.force === true })
+          if (!result.ok) process.exitCode = 1
+          printJsonOrText(Boolean(args.json), { plan, result }, () => {
+            console.log(`Saved ${result.savedIds.length} distilled prompt(s) to ${result.targetScope} store.`)
+          })
+          return
+        }
+        printJsonOrText(Boolean(args.json), plan, () => {
+          console.log(`Prompt distill plan: ${plan.candidates.length} candidate(s), ${plan.duplicateClusters.length} duplicate cluster(s), ${plan.skippedBuiltinDuplicates} builtin dup(s).`)
+        })
       },
     }),
   },

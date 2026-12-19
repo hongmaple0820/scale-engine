@@ -124,6 +124,40 @@ describe('skill routing', () => {
     expect(plan.requiredVerification).toEqual(expect.arrayContaining(['parse-output', 'source-citation']))
   })
 
+  it('routes browser game and mini-game tasks to OpenGame evidence', () => {
+    const policy = resolveSkillRoutingPolicy(null)
+    const plan = createSkillPlan({
+      taskId: 'TASK-GAME',
+      taskName: 'Playable 3D mini-game',
+      description: 'Build a playable Three.js browser game prototype and run headless playtest',
+      level: 'M',
+      files: ['games/arcade/scene.glb'],
+      policy,
+    })
+
+    expect(plan.intents.map(intent => intent.domain)).toContain('gameDevelopment')
+    expect(plan.recommendedSkills).toEqual(expect.arrayContaining(['opengame', 'webapp-testing']))
+    expect(plan.requiredArtifacts).toEqual(expect.arrayContaining(['skill-plan.md', 'skill-evidence.md', 'verification.md']))
+    expect(plan.requiredVerification).toEqual(expect.arrayContaining(['playtest-report', 'cover-capture', 'publish-explicit-opt-in']))
+  })
+
+  it('routes binary and ASAR reverse engineering tasks to REA evidence', () => {
+    const policy = resolveSkillRoutingPolicy(null)
+    const plan = createSkillPlan({
+      taskId: 'TASK-RE',
+      taskName: 'Analyze Electron ASAR bundle',
+      description: 'Reverse engineer app.asar bundle and verify native binary behavior with rea-agents',
+      level: 'M',
+      files: ['artifacts/app.asar'],
+      policy,
+    })
+
+    expect(plan.intents.map(intent => intent.domain)).toContain('reverseEngineering')
+    expect(plan.recommendedSkills).toContain('reverse-engineer-anything')
+    expect(plan.requiredArtifacts).toEqual(expect.arrayContaining(['skill-plan.md', 'skill-evidence.md', 'verification.md']))
+    expect(plan.requiredVerification).toEqual(expect.arrayContaining(['rea-evidence-bundle', 'provenance-boundary', 'unknowns-ledger']))
+  })
+
   it('routes storage cleanup requests to Storage Analyzer evidence', () => {
     const policy = resolveSkillRoutingPolicy(null)
     const plan = createSkillPlan({

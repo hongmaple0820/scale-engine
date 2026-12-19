@@ -129,6 +129,26 @@ export class SessionInjector {
   }
 
   /**
+   * Build the full SessionStart injection payload, honoring an explicit enable toggle
+   * so callers can disable context injection to avoid extra input token consumption.
+   */
+  buildIfEnabled(
+    options: { enabled?: boolean; projectId?: string; priorSessions?: PriorSessionBrief[]; maxTokens?: number } = {},
+  ): SessionInjection {
+    if (options.enabled === false) {
+      return {
+        content: '',
+        instinctCount: 0,
+        metadata: {
+          projectId: options.projectId,
+          instinctsApplied: [],
+        },
+      }
+    }
+    return this.build(options.projectId, options.priorSessions ?? [], options.maxTokens ?? 1400)
+  }
+
+  /**
    * Build a minimal injection suitable for constrained context budgets.
    */
   buildMinimal(projectId?: string, maxTokens = 450): SessionInjection {

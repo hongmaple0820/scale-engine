@@ -13,6 +13,8 @@ export type SkillRepositoryCategory =
   | 'agent-cli'
   | 'role-library'
   | 'discovery'
+  | 'game-development'
+  | 'reverse-engineering'
 
 export type SkillRepositoryTrust = 'official' | 'ecosystem' | 'community'
 export type SkillSafetyRisk = 'low' | 'medium' | 'high' | 'blocked'
@@ -23,6 +25,7 @@ export interface SkillRepositoryEntry {
   category: SkillRepositoryCategory
   description: string
   sourceUrl: string
+  skillMdUrl?: string
   installCommand: string
   trust: SkillRepositoryTrust
   progressiveDisclosure: {
@@ -430,6 +433,46 @@ export const SKILL_REPOSITORY: SkillRepositoryEntry[] = [
       modifiedFromUpstream: false,
     },
   }),
+  skill({
+    id: 'opengame',
+    name: 'OpenGame',
+    category: 'game-development',
+    description: 'Build, remix, validate, playtest, and publish playable 2D, 3D, and 9:16 browser games and playable ads with OpenGame Studio & OpenDesign Kernel v2 MCP.',
+    sourceUrl: 'https://github.com/nexu-io/opengame/tree/skills',
+    skillMdUrl: 'https://raw.githubusercontent.com/nexu-io/opengame/skills/skills/opengame/SKILL.md',
+    installCommand: 'npx -y skills add https://github.com/nexu-io/opengame/tree/skills --skill opengame --yes',
+    trust: 'ecosystem',
+    primaryUse: 'Build, remix, validate, playtest, capture covers/trailers, and publish 2D/3D/9:16 browser games and mini-games through OpenGame Studio and MCP.',
+    combineWith: ['webapp-testing', 'agent-browser', 'impeccable'],
+    evidence: ['playtest-report', 'cover-capture', 'publish-explicit-opt-in'],
+    attribution: {
+      license: 'Apache-2.0',
+      copyright: 'Copyright per upstream nexu-io/opengame contributors',
+      notice: 'External skill and local Studio/MCP reference only; do not vendor upstream files without preserving Apache-2.0 license and NOTICE.',
+      usage: 'external-reference',
+      modifiedFromUpstream: false,
+    },
+  }),
+  skill({
+    id: 'reverse-engineer-anything',
+    name: 'REA (Reverse Engineer Anything)',
+    category: 'reverse-engineering',
+    description: 'Evidence-driven reverse engineering of shipped native binaries, managed assemblies, Electron/JS bundles (ASAR), APKs, firmware, WASM, and live runtime/browser targets.',
+    sourceUrl: 'https://github.com/morluto/rea',
+    skillMdUrl: 'https://raw.githubusercontent.com/morluto/rea/main/.agents/skills/reverse-engineer-anything/SKILL.md',
+    installCommand: 'npx -y skills add https://github.com/morluto/rea --skill reverse-engineer-anything --yes',
+    trust: 'ecosystem',
+    primaryUse: 'Investigate shipped binaries, bundles, APKs, firmware, WASM, and runtime targets with explicit seen/inferred/unknown provenance; skip for ordinary source-repo analysis.',
+    combineWith: ['planning-with-files', 'codegraph'],
+    evidence: ['rea-evidence-bundle', 'provenance-boundary', 'unknowns-ledger'],
+    attribution: {
+      license: 'MIT',
+      copyright: 'Copyright per upstream morluto/rea contributors',
+      notice: 'External skill, CLI, and MCP reference only; do not vendor upstream files without preserving MIT license and attribution.',
+      usage: 'external-reference',
+      modifiedFromUpstream: false,
+    },
+  }),
 ]
 
 export function listSkillRepositoryEntries(filter?: { category?: SkillRepositoryCategory }): SkillRepositoryEntry[] {
@@ -495,6 +538,20 @@ export function recommendSkillWorkflow(input: SkillWorkflowRecommendationInput):
     add(supporting, ['codegraph', 'memory-brain'])
     add(evidence, ['change-detection-report', 'blast-radius', 'review-context', 'token-savings'])
     rationale.push('检测到代码审查或变更分析任务，需要变更检测和审查上下文。')
+  }
+
+  if (matches(text, ['opengame', 'browser game', 'mini-game', 'minigame', 'playable ad', 'three.js', 'sprite', 'playtest', 'wechat mini game', '小游戏', '网页游戏', '试玩广告', '游戏开发', '游戏原型'])) {
+    add(primary, ['opengame'])
+    add(supporting, ['webapp-testing', 'agent-browser', 'impeccable'])
+    add(evidence, ['playtest-report', 'cover-capture', 'publish-explicit-opt-in'])
+    rationale.push('检测到浏览器游戏/小游戏或试玩广告任务，建议使用 OpenGame 并记录无头试玩与发布确认边界。')
+  }
+
+  if (matches(text, ['reverse engineer', 'reverse-engineer', 'decompile', 'disassemble', 'ghidra', 'hopper', 'ida', 'rizin', 'frida', 'asar', 'apk', 'firmware', 'wasm', 'binary analysis', 'rea-agents', '逆向', '反编译', '反汇编', '二进制分析', '固件分析'])) {
+    add(primary, ['reverse-engineer-anything'])
+    add(supporting, ['planning-with-files', 'codegraph'])
+    add(evidence, ['rea-evidence-bundle', 'provenance-boundary', 'unknowns-ledger'])
+    rationale.push('检测到逆向工程/二进制或打包产物分析任务，建议使用 REA 并保留 seen/inferred/unknowns 证据边界。')
   }
 
   if (primary.size === 0 && supporting.size === 0) {
@@ -607,6 +664,7 @@ function skill(input: {
   category: SkillRepositoryCategory
   description: string
   sourceUrl: string
+  skillMdUrl?: string
   installCommand: string
   trust: SkillRepositoryTrust
   primaryUse: string
@@ -620,6 +678,7 @@ function skill(input: {
     category: input.category,
     description: input.description,
     sourceUrl: input.sourceUrl,
+    ...(input.skillMdUrl ? { skillMdUrl: input.skillMdUrl } : {}),
     installCommand: input.installCommand,
     trust: input.trust,
     progressiveDisclosure: {

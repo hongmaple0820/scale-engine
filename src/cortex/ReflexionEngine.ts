@@ -25,10 +25,12 @@ export class ReflexionEngine {
   private modelName: string
   private enabled: boolean
 
-  constructor(options?: { endpoint?: string; model?: string }) {
+  constructor(options?: { endpoint?: string; model?: string; allowLlm?: boolean }) {
     this.modelEndpoint = options?.endpoint ?? process.env.SCALE_LOCAL_BASE_URL ?? 'http://localhost:11434'
     this.modelName = options?.model ?? process.env.SCALE_LOCAL_MODEL ?? 'qwen-2.5'
-    this.enabled = !!process.env.SCALE_LOCAL_MODEL || !!options?.model
+    const hasModelConfig = !!process.env.SCALE_LOCAL_MODEL || !!options?.model
+    // 显式关闭 allowLlm 时强制零 Token 本地启发式反思，即使环境变量已配置模型。
+    this.enabled = options?.allowLlm === false ? false : hasModelConfig
   }
 
   /**

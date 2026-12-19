@@ -17,7 +17,7 @@ describe('External Skills Integration', () => {
 
   it('should register workflow official and ecosystem skills', () => {
     const all = registry.listAll()
-    expect(all.length).toBe(35)
+    expect(all.length).toBe(37)
     expect(all.map(skill => skill.id)).toEqual(expect.arrayContaining([
       'impeccable',
       'taste-skill',
@@ -33,6 +33,8 @@ describe('External Skills Integration', () => {
       'find-skills',
       'fullstack-developer',
       'storage-analyzer',
+      'opengame',
+      'reverse-engineer-anything',
     ]))
   })
 

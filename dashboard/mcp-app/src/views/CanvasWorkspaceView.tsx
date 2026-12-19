@@ -3,7 +3,13 @@ import { CanvasNodeCard } from '../components/CanvasNodeCard'
 import { Icon } from '../components/Icon'
 import { EmptyState } from '../components/StateNotice'
 import type { AppActionResponse, CanvasDocument, CanvasNode, CanvasNodeKind, CrossModuleAssetPayload } from '../types'
-import { planCanvasLayers, runCanvasWorkflow } from '../utils/canvasWorkflowRunner'
+import {
+  auditCanvasHealth,
+  autoLayoutCanvasDag,
+  planCanvasLayers,
+  runCanvasWorkflow,
+  type CanvasHealthIssue,
+} from '../utils/canvasWorkflowRunner'
 
 interface CanvasWorkspaceViewProps {
   busy: boolean
@@ -33,8 +39,47 @@ const NODE_PALETTE: ReadonlyArray<{ kind: CanvasNodeKind; label: string; title: 
   { kind: 'pose', label: '+ 姿态参考', title: '3D 骨架姿态' },
   { kind: 'generate-image', label: '+ AI 生图', title: 'AI 图像生成' },
   { kind: 'generate-video', label: '+ AI 视频', title: '首帧视频生成' },
+  { kind: 'storyboard', label: '+ 分镜', title: '多镜头分镜节点' },
   { kind: 'comfyui', label: '+ ComfyUI', title: '本地 ComfyUI 工作流' },
 ]
+
+const STORYBOARD_PRESETS: ReadonlyArray<{
+  id: string
+  label: string
+  nodes: Array<{ kind: CanvasNodeKind; title: string; prompt: string; aspectRatio?: string; durationSeconds?: number }>
+  edges: Array<{ fromIdx: number; toIdx: number; label: string }>
+}> = [
+  {
+    id: 'wechat-pack',
+    label: '套用：图文爆款三联',
+    nodes: [
+      { kind: 'text', title: '1. 核心选题与金句脚本', prompt: '提炼一手实战痛点、3 个关键数据对比与结尾互动提问' },
+      { kind: 'generate-image', title: '2. 公众号 2.35:1 封面图', prompt: '极简杂志风主视觉，高对比度留白构图，无乱码文字', aspectRatio: '16:9' },
+      { kind: 'generate-image', title: '3. 正文架构图解配图', prompt: '清晰信息层级流程图，青绿强调色，浅米纸质感', aspectRatio: '16:9' },
+    ],
+    edges: [
+      { fromIdx: 0, toIdx: 1, label: '提示词输入' },
+      { fromIdx: 0, toIdx: 2, label: '提示词输入' },
+    ],
+  },
+  {
+    id: 'short-video',
+    label: '套用：口播短片流水线',
+    nodes: [
+      { kind: 'text', title: '1. 30秒口播分镜脚本', prompt: '3秒强钩子开场 + 18秒核心演示 + 9秒行动收尾' },
+      { kind: 'pose', title: '2. 镜头人物姿态参考', prompt: '中景微俯拍，自然手势讲解姿态', aspectRatio: '9:16' },
+      { kind: 'generate-image', title: '3. 关键首帧定妆图', prompt: '电影级柔光布景，人物主体清晰居中', aspectRatio: '9:16' },
+      { kind: 'generate-video', title: '4. 图生视频成片', prompt: '缓慢推镜，口播自然微动，保持人物一致性', aspectRatio: '9:16', durationSeconds: 6 },
+    ],
+    edges: [
+      { fromIdx: 0, toIdx: 2, label: '提示词输入' },
+      { fromIdx: 1, toIdx: 2, label: '姿态控制' },
+      { fromIdx: 2, toIdx: 3, label: '作为首帧' },
+    ],
+  },
+]
+
+const EDGE_LABELS = ['提示词输入', '作为首帧', '作为尾帧', '身份参考', '姿态控制', '参考素材'] as const
 
 function CanvasMinimap({ doc }: { doc: CanvasDocument }) {
   return (
@@ -52,20 +97,36 @@ function CanvasMinimap({ doc }: { doc: CanvasDocument }) {
   )
 }
 
-function NodeInspectorPanel({ node, onPatch }: { node: CanvasNode | undefined; onPatch: (patch: Partial<CanvasNode>) => void }) {
+function NodeInspectorPanel({
+  node,
+  edges,
+  onPatch,
+  onDuplicate,
+  onPatchEdgeLabel,
+}: {
+  node: CanvasNode | undefined
+  edges: CanvasDocument['edges']
+  onPatch: (patch: Partial<CanvasNode>) => void
+  onDuplicate: () => void
+  onPatchEdgeLabel: (edgeId: string, label: string) => void
+}) {
   if (!node) {
     return (
       <div class="card">
         <div class="field-label">节点检查器</div>
-        <div class="row-sub" style={{ marginTop: '6px' }}>点击画布中任意节点可编辑标题、提示词、模型、画幅比例或 ComfyUI 参数；从端口向右拖拽或点击即可连线。</div>
+        <div class="row-sub" style={{ marginTop: '6px' }}>点击画布中任意节点可编辑标题、提示词、模型、画幅比例或连线用途标签；从端口向右拖拽或点击即可连线。</div>
       </div>
     )
   }
+  const relatedEdges = edges.filter(e => e.to === node.id || e.from === node.id)
   return (
     <div class="card" data-testid="canvas-inspector">
       <div class="card-head">
         <h3 class="card-title">{`属性 · ${node.title}`}</h3>
-        <span class="pill pill-neutral mono">{node.kind}</span>
+        <div class="row-actions">
+          <span class="pill pill-neutral mono">{node.kind}</span>
+          <button type="button" class="btn btn-ghost btn-sm" title="复制节点" onClick={onDuplicate}>复制</button>
+        </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <input class="input" value={node.title} placeholder="节点标题" onInput={e => onPatch({ title: (e.target as HTMLInputElement).value })} />
@@ -79,6 +140,19 @@ function NodeInspectorPanel({ node, onPatch }: { node: CanvasNode | undefined; o
           <input class="input" type="number" min={3} max={16} value={node.durationSeconds ?? 5} onInput={e => onPatch({ durationSeconds: Number((e.target as HTMLInputElement).value) || 5 })} />
         </div>
         <textarea class="textarea" rows={3} placeholder="节点提示词 / 剧本描述" value={node.prompt ?? ''} onInput={e => onPatch({ prompt: (e.target as HTMLTextAreaElement).value })} />
+        {relatedEdges.length > 0 ? (
+          <div style={{ borderTop: '1px solid var(--line-2)', paddingTop: '8px', display: 'flex', flexDirection: 'column', gap: '5px' }}>
+            <div class="field-label">连线用途标签</div>
+            {relatedEdges.map(edge => (
+              <div key={edge.id} class="row-actions" style={{ justifyContent: 'space-between' }}>
+                <span class="mono" style={{ fontSize: '11px' }}>{`${edge.from} → ${edge.to}`}</span>
+                <select class="select" style={{ width: '116px', padding: '2px 6px' }} value={edge.label ?? '提示词输入'} onChange={e => onPatchEdgeLabel(edge.id, (e.target as HTMLSelectElement).value)}>
+                  {EDGE_LABELS.map(lbl => <option key={lbl} value={lbl}>{lbl}</option>)}
+                </select>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
     </div>
   )
@@ -137,11 +211,16 @@ function CanvasActionToolbar({
   doc,
   layerCount,
   historyCount,
+  issueCount,
   zoom,
   busy,
   runningFlow,
   onAddNode,
+  onApplyPreset,
   onUndo,
+  onHealthCheck,
+  onAutoLayout,
+  onFitView,
   onZoom,
   onSave,
   onRun,
@@ -149,11 +228,16 @@ function CanvasActionToolbar({
   doc: CanvasDocument
   layerCount: number
   historyCount: number
+  issueCount: number
   zoom: number
   busy: boolean
   runningFlow: boolean
   onAddNode: (kind: CanvasNodeKind, title: string) => void
+  onApplyPreset: (presetId: string) => void
   onUndo: () => void
+  onHealthCheck: () => void
+  onAutoLayout: () => void
+  onFitView: () => void
   onZoom: (delta: number) => void
   onSave: () => void
   onRun: () => void
@@ -166,9 +250,21 @@ function CanvasActionToolbar({
             {item.label}
           </button>
         ))}
+        {STORYBOARD_PRESETS.map(p => (
+          <button key={p.id} type="button" class="btn btn-ghost btn-sm" data-testid={`canvas-preset-${p.id}`} onClick={() => onApplyPreset(p.id)}>
+            <Icon name="sparkles" size={12} /><span>{p.label}</span>
+          </button>
+        ))}
       </div>
-      <div class="row-actions">
+      <div class="row-actions" style={{ flexWrap: 'wrap' }}>
         <span class="pill pill-neutral num">{`${doc.nodes.length} 节点 · ${doc.edges.length} 连线 · ${layerCount} 拓扑层`}</span>
+        <button type="button" class={`btn btn-sm ${issueCount > 0 ? 'btn-soft' : 'btn-ghost'}`} data-testid="canvas-health-btn" onClick={onHealthCheck}>
+          <Icon name="shield" size={12} /><span>{`体检${issueCount > 0 ? ` (${issueCount})` : ''}`}</span>
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" data-testid="canvas-autolayout-btn" onClick={onAutoLayout}>
+          <Icon name="layout" size={12} /><span>一键整理</span>
+        </button>
+        <button type="button" class="btn btn-ghost btn-sm" onClick={onFitView}>适应视口</button>
         <button type="button" class="btn btn-ghost btn-sm" disabled={historyCount === 0} onClick={onUndo}>撤销</button>
         <button type="button" class="btn btn-ghost btn-sm" onClick={() => onZoom(-0.1)}>-</button>
         <span class="mono">{`${Math.round(zoom * 100)}%`}</span>
@@ -460,15 +556,120 @@ function useCanvasController(
 /** 无限节点画布工作区：多画布切换/新建/重命名、端口拖拽与点击连线、拓扑运行与结果缩略图展示。 */
 export function CanvasWorkspaceView({ busy, pendingAsset, onConsumeAsset, onRunAction, onToast }: CanvasWorkspaceViewProps) {
   const c = useCanvasController(pendingAsset, onConsumeAsset, onRunAction, onToast)
+  const [healthOpen, setHealthOpen] = useState(false)
   const layerCount = useMemo(() => (c.doc ? planCanvasLayers(c.doc.nodes, c.doc.edges).length : 0), [c.doc])
+  const healthIssues = useMemo<CanvasHealthIssue[]>(() => (c.doc ? auditCanvasHealth(c.doc) : []), [c.doc])
   const selectedNode = c.doc?.nodes.find(n => n.id === c.selectedId)
   if (!c.doc) return <div class="card">正在加载无限节点画布…</div>
   const doc = c.doc
 
+  const handleAutoLayout = () => {
+    const res = autoLayoutCanvasDag(doc)
+    if (!res.ok) {
+      onToast(res.error, 'error')
+      setHealthOpen(true)
+      return
+    }
+    c.commitDoc(prev => ({ ...prev, nodes: res.nodes }))
+    c.setPan({ x: 20, y: 20 })
+    c.setZoom(1)
+    onToast('已完成有向图拓扑自动整理', 'ok')
+  }
+
+  const handleFitView = () => {
+    c.setPan({ x: 20, y: 20 })
+    c.setZoom(doc.nodes.length > 6 ? 0.8 : 1)
+  }
+
+  const handleDuplicate = () => {
+    if (!selectedNode) return
+    const copy: CanvasNode = {
+      ...selectedNode,
+      id: `n_${Date.now().toString(36)}`,
+      title: `${selectedNode.title} (副本)`,
+      x: selectedNode.x + 36,
+      y: selectedNode.y + 36,
+      status: 'idle',
+      error: undefined,
+    }
+    c.commitDoc(prev => ({ ...prev, nodes: [...prev.nodes, copy] }))
+    c.setSelectedId(copy.id)
+    onToast(`已复制节点「${selectedNode.title}」`, 'ok')
+  }
+
+  const handlePatchEdgeLabel = (edgeId: string, label: string) => {
+    c.commitDoc(prev => ({
+      ...prev,
+      edges: prev.edges.map(ed => ed.id === edgeId ? { ...ed, label } : ed),
+    }))
+  }
+
+  const handleApplyPreset = (presetId: string) => {
+    const preset = STORYBOARD_PRESETS.find(p => p.id === presetId)
+    if (!preset) return
+    const baseTs = Date.now().toString(36)
+    const createdNodes: CanvasNode[] = preset.nodes.map((spec, idx) => ({
+      id: `n_${baseTs}_${idx}`,
+      kind: spec.kind,
+      title: spec.title,
+      x: 40 + idx * 300,
+      y: 80 + (idx % 2) * 140,
+      width: 245,
+      height: 155,
+      prompt: spec.prompt,
+      aspectRatio: spec.aspectRatio ?? '16:9',
+      durationSeconds: spec.durationSeconds ?? 5,
+      status: 'idle',
+    }))
+    const createdEdges = preset.edges.map((ed, idx) => ({
+      id: `e_${baseTs}_${idx}`,
+      from: createdNodes[ed.fromIdx]!.id,
+      to: createdNodes[ed.toIdx]!.id,
+      label: ed.label,
+    }))
+    const nextDoc: CanvasDocument = {
+      ...doc,
+      nodes: [...doc.nodes, ...createdNodes],
+      edges: [...doc.edges, ...createdEdges],
+    }
+    const laidOut = autoLayoutCanvasDag(nextDoc)
+    c.commitDoc(() => (laidOut.ok ? { ...nextDoc, nodes: laidOut.nodes } : nextDoc))
+    c.setSelectedId(createdNodes[0]!.id)
+    onToast(`已插入预设工作流「${preset.label.replace(/^套用：/, '')}」（${createdNodes.length} 节点）`, 'ok')
+  }
+
   return (
     <div class="canvas-workspace-shell" data-testid="canvas-workspace-view">
       <CanvasProjectBar doc={doc} canvasList={c.canvasList} busy={busy || c.runningFlow} onSelectCanvas={c.openCanvas} onCreateCanvas={c.createNewCanvas} onRenameCanvas={c.renameCurrentCanvas} onDeleteCanvas={c.deleteCurrentCanvas} />
-      <CanvasActionToolbar doc={doc} layerCount={layerCount} historyCount={c.historyCount} zoom={c.zoom} busy={busy} runningFlow={c.runningFlow} onAddNode={c.addNode} onUndo={c.undoLast} onZoom={c.zoomBy} onSave={c.saveCurrent} onRun={c.handleRunWorkflow} />
+      <CanvasActionToolbar
+        doc={doc} layerCount={layerCount} historyCount={c.historyCount} issueCount={healthIssues.length}
+        zoom={c.zoom} busy={busy} runningFlow={c.runningFlow} onAddNode={c.addNode} onApplyPreset={handleApplyPreset} onUndo={c.undoLast}
+        onHealthCheck={() => { setHealthOpen(v => !v); onToast(healthIssues.length === 0 ? '画布体检通过：零阻断、零孤立' : `发现 ${healthIssues.length} 项待关注`, healthIssues.some(i => i.severity === 'error') ? 'error' : 'ok') }}
+        onAutoLayout={handleAutoLayout} onFitView={handleFitView}
+        onZoom={c.zoomBy} onSave={c.saveCurrent} onRun={c.handleRunWorkflow}
+      />
+      {healthOpen ? (
+        <div class="card" data-testid="canvas-health-panel" style={{ padding: '10px 14px' }}>
+          <div class="row-actions" style={{ justifyContent: 'space-between', marginBottom: healthIssues.length > 0 ? '6px' : '0' }}>
+            <strong style={{ fontSize: '12.5px' }}>{healthIssues.length === 0 ? '画布体检通过：无环路、无残线、无空配置' : `画布体检报告（${healthIssues.length} 项）`}</strong>
+            <button type="button" class="btn btn-ghost btn-sm" onClick={() => setHealthOpen(false)}>收起</button>
+          </div>
+          {healthIssues.length > 0 ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+              {healthIssues.map(issue => (
+                <button
+                  key={issue.id}
+                  type="button"
+                  class={`btn btn-sm ${issue.severity === 'error' ? 'btn-danger' : 'btn-soft'}`}
+                  onClick={() => issue.nodeId && c.setSelectedId(issue.nodeId)}
+                >
+                  {issue.message}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {doc.nodes.length === 0 ? (
         <EmptyState icon="palette" title="当前画布暂无节点" description="点击上方节点工具栏添加文本创意、AI 生图或分镜视频节点" actionLabel="添加创意节点" onAction={() => c.addNode('text', '初始创意')} />
       ) : null}
@@ -479,7 +680,7 @@ export function CanvasWorkspaceView({ busy, pendingAsset, onConsumeAsset, onRunA
           onConnectEdge={c.connectEdge} onSetConnecting={c.setConnectingFrom} onDeleteNode={c.deleteNode} onPatchNode={c.patchNode}
         />
         <aside class="canvas-inspector-col">
-          <NodeInspectorPanel node={selectedNode} onPatch={c.patchSelected} />
+          <NodeInspectorPanel node={selectedNode} edges={doc.edges} onPatch={c.patchSelected} onDuplicate={handleDuplicate} onPatchEdgeLabel={handlePatchEdgeLabel} />
           {c.connectingFrom ? (
             <div class="card">
               <div class="row-sub">已选定输出端口，可拖拽到目标节点或点击「← 输入端口」完成连线。</div>

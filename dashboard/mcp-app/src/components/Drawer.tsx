@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact'
+import { useEffect, useRef } from 'preact/hooks'
 
 interface DrawerProps {
   open: boolean
@@ -8,12 +9,27 @@ interface DrawerProps {
   children?: ComponentChildren
 }
 
-/** 右侧滑出抽屉，承载规则编辑、L2 自愈预览、L3 Diff 审核与卸载/离线安装详情。 */
+/** 右侧滑出抽屉，承载规则编辑、L2 自愈预览、L3 Diff 审核与卸载/离线安装详情。支持 Escape 键与遮罩点击关闭。 */
 export function Drawer({ open, title, onClose, footer, children }: DrawerProps) {
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  useEffect(() => {
+    if (!open) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onCloseRef.current()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [open])
+
   if (!open) return null
   return (
     <div class="drawer-backdrop" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div class="drawer-panel" role="dialog" aria-label={title}>
+      <div class="drawer-panel" role="dialog" aria-modal="true" aria-label={title}>
         <div class="drawer-head">
           <h3 class="card-title">{title}</h3>
           <button type="button" class="btn btn-ghost btn-sm" onClick={onClose}>关闭</button>

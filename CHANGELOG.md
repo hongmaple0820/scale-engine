@@ -6,6 +6,15 @@
 
 ## [Unreleased]
 
+### Unified Studio 100x Upgrade — UI/UX、分页多视图、极速缓存、E2EE 云同步与自媒体工作台
+
+- **速度与缓存优化**：修复 `collectScaleAppState` 微缓存因传入 `artifacts/fsm` 永远穿透的问题，新增 `?slim=1` 轻量首屏、`ETag` / `304` 协商缓存、`SkillHubManager` 文件 `mtime+size` 缓存及 `/api/skills/hub/query` 服务端毫秒分页（2,139 技能场景下状态响应从 2.4 MB / 4–8s 降至 390 KB / 7.9 ms 缓存命中 / 2.1 ms 304）。
+- **UI/UX 与全站分页多视图**：新增 `DESIGN.md` 设计规范、`PaginationBar`、`ViewModeToggle`、`ActivityProgressDock`、`Drawer` `Escape` 键与 `aria-modal` 无障碍支持、全局写操作防连点锁、超长页回顶按钮及 `390px` 窄屏与暗/亮双主题适配；修复草稿分页大小回调空实现，补全 Skills Hub、云市场、自媒体流水线、MemoryBrain、Prompt 工坊、Shield 观察流、Artifacts/AgentOS 与学习沉淀全站多视图分页。
+- **Skills 安装 4 阶段实时进度**：新增 `SkillInstallTracker` 与 `SkillMarketClient` 分阶段进度回报（`fetch → audit → write → ledger`），支持刷新恢复历史回执与冲突项一键「覆盖重试」。
+- **零配置多设备 E2EE 云同步**：新增 `src/sync/`（Folder/WebDAV/S3/Git 四驱动、Base-Ancestor 三方合并、AES-256-GCM 端到端加密、拉取前自动回滚快照、离线迁移包、Memloom 复用发现）与 `autoSyncOnChange` 2.5s 防抖自动静默同步，配套 `#sync` 配置页与 `/api/sync/*` 路由。
+- **自媒体工作台与学习沉淀升级**：新增 `EditorialStore`、`writingLintAndGate`（实时去 AI 味体检与平台感知发布闸门、幽灵封面磁盘校验、三段发布态 `pushed → publishing → published`、按日 `MetricSnapshot` 真实趋势、身份锚点库、`beforeunload` `keepalive` 防丢稿）、画布一键分镜预设与学习沉淀/Token 硬门禁中心（`#learning`）。
+- **验证**：`npm run typecheck`、`npm run lint`（0 errors）、`npm run build`、`tests/skills` + `tests/tools` + `tests/evolution`（26 文件 191 用例）、`tests/sync` + `tests/media` + `tests/dashboard/studio100xE2e.test.ts` + `learningDistillationE2e.test.ts`（含 `1440 / 768 / 390px × 暗色/亮色` 真浏览器零报错零溢出）全部通过。
+
 ### P0 第一公里修复 — 安装可信度（v0.59 阶段）
 
 - **P0-1 install 验收与 doctor env 依赖解析口径不一致**（真实安装烟测复现）：npx 安装时验收层

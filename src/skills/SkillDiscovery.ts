@@ -63,6 +63,12 @@ const KNOWN_SKILL_SOURCES = {
   testing: [
     { id: 'playwright-interactive', source: 'https://github.com/anthropics/claude-code/tree/main/skills/playwright-interactive', quality: 80, description: 'Persistent session UI debug' },
   ],
+  gameDevelopment: [
+    { id: 'opengame', source: 'https://github.com/nexu-io/opengame/tree/skills', quality: 86, description: 'Build, remix, playtest, and publish playable 2D/3D/9:16 browser games and playable ads' },
+  ],
+  reverseEngineering: [
+    { id: 'reverse-engineer-anything', source: 'https://github.com/morluto/rea', quality: 90, description: 'Evidence-driven reverse engineering for native binaries, Electron/JS bundles (ASAR), APKs, firmware, and WASM' },
+  ],
 }
 
 /** 发现上下文 - Agent 执行任务时的场景 */
@@ -421,6 +427,8 @@ export class SkillDiscovery implements ISkillDiscovery {
       'diagram': 'diagrams', 'video-generation': 'videoGeneration', 'ppt-generation': 'pptGeneration',
       'knowledge-graph': 'knowledgeGraph', 'document-parsing': 'documentParsing', 'pdf-extraction': 'documentParsing',
       'agent-orchestration': 'agentInfrastructure',
+      'game-development': 'gameDevelopment', 'playable-ad': 'gameDevelopment', 'game-playtest': 'gameDevelopment',
+      'reverse-engineering': 'reverseEngineering', 'binary-analysis': 'reverseEngineering', 'bundle-analysis': 'reverseEngineering',
     }
     if (typeToCategory[taskType]) return typeToCategory[taskType]
     for (const kw of keywords) {
@@ -429,6 +437,8 @@ export class SkillDiscovery implements ISkillDiscovery {
       if (kw.includes('pdf') || kw.includes('ocr') || kw.includes('document')) return 'documentParsing'
       if (kw.includes('diagram')) return 'diagrams'
       if (kw.includes('orchestrat') || kw.includes('agent harness') || kw.includes('routing')) return 'agentInfrastructure'
+      if (kw.includes('opengame') || kw.includes('game') || kw.includes('playtest') || kw.includes('three.js')) return 'gameDevelopment'
+      if (kw.includes('reverse') || kw.includes('decompile') || kw.includes('disassemble') || kw.includes('binary') || kw.includes('asar') || kw.includes('apk') || kw.includes('firmware') || kw.includes('rea')) return 'reverseEngineering'
       if (kw.includes('test')) return 'testing'
     }
     return null

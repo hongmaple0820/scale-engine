@@ -397,6 +397,24 @@ export const DEFAULT_SKILL_ROUTING_POLICY: ResolvedSkillRoutingPolicy = {
       requiredArtifacts: ['skill-plan.md', 'skill-evidence.md', 'mini-prd.md', 'api-contract.md'],
       requiredVerification: ['preflight'],
     },
+    gameDevelopment: {
+      detect: {
+        files: ['**/game/**', '**/games/**', '**/*.glb', '**/*.gltf'],
+        keywords: ['opengame', 'browser game', 'mini-game', 'minigame', 'playable ad', 'three.js', 'sprite atlas', 'playtest', 'wechat mini game', '小游戏', '网页游戏', '试玩广告', '游戏开发', '游戏原型'],
+      },
+      recommendedSkills: ['opengame', 'webapp-testing'],
+      requiredArtifacts: ['skill-plan.md', 'skill-evidence.md', 'verification.md'],
+      requiredVerification: ['playtest-report', 'cover-capture', 'publish-explicit-opt-in'],
+    },
+    reverseEngineering: {
+      detect: {
+        files: ['**/*.asar', '**/*.apk', '**/*.ipa', '**/*.wasm', '**/*.elf', '**/*.exe', '**/*.dll', '**/*.so', '**/*.dylib'],
+        keywords: ['reverse engineer', 'reverse-engineer', 'decompile', 'disassemble', 'ghidra', 'hopper', 'ida', 'rizin', 'frida', 'asar', 'apk', 'firmware', 'wasm', 'binary analysis', 'rea-agents', '逆向', '反编译', '反汇编', '二进制分析', '固件分析'],
+      },
+      recommendedSkills: ['reverse-engineer-anything'],
+      requiredArtifacts: ['skill-plan.md', 'skill-evidence.md', 'verification.md'],
+      requiredVerification: ['rea-evidence-bundle', 'provenance-boundary', 'unknowns-ledger'],
+    },
   },
 }
 

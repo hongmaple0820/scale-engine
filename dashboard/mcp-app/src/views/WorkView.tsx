@@ -1,7 +1,10 @@
-import { useState } from 'preact/hooks'
+import { useMemo, useState } from 'preact/hooks'
 import { Drawer } from '../components/Drawer'
+import { PaginationBar } from '../components/PaginationBar'
 import { TopologyGraph } from '../components/TopologyGraph'
 import { UniversalFilePreview } from '../components/UniversalFilePreview'
+import { ViewModeToggle } from '../components/ViewModeToggle'
+import { paginateItems, readViewPref, saveViewPref, type ViewMode } from '../utils/pagination'
 import type { AgentOsTaskItem, AppActionResponse, StudioAppState, WorkflowArtifactItem, WorkSubTab } from '../types'
 
 interface WorkViewProps {
@@ -166,47 +169,93 @@ interface ArtifactListCardProps {
 }
 
 function ArtifactListCard({ artifacts, busy, onOpenDetail, onTransition }: ArtifactListCardProps) {
+  const [viewMode, setViewMode] = useState<ViewMode>(() => readViewPref('scale.view.artifacts', ['grid', 'list', 'table'] as const, 'list'))
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(24)
+  const paged = useMemo(() => paginateItems(artifacts, page, pageSize), [artifacts, page, pageSize])
+
   return (
-    <div class="card">
-      <div class="card-head"><h3 class="card-title">{`Artifact 状态机列表 (${artifacts.length})`}</h3></div>
-      <div class="list">
-        {artifacts.length === 0 ? (
-          <div class="row-card"><span class="row-sub">当前暂无工作流产物，可点击右上角新建</span></div>
-        ) : artifacts.map(art => (
-          <div key={art.id} class="row-card">
-            <div class="row-main">
-              <div class="row-title">
-                <span class="pill pill-accent">{art.type}</span>
-                <span>{art.title}</span>
-                <span class="pill pill-ok">{art.status}</span>
-              </div>
-              <div class="row-sub mono">{`${art.id} · v${art.version}`}</div>
-            </div>
-            <div class="row-actions">
-              <button
-                type="button"
-                class="btn btn-soft btn-sm"
-                data-testid="artifact-detail-btn"
-                disabled={busy}
-                onClick={() => onOpenDetail(art)}
-              >
-                详情预览
-              </button>
-              {art.availableTransitions.slice(0, 3).map(tx => (
-                <button
-                  key={tx}
-                  type="button"
-                  class="btn btn-ghost btn-sm"
-                  disabled={busy}
-                  onClick={() => onTransition(art.id, tx)}
-                >
-                  {tx}
-                </button>
-              ))}
-            </div>
-          </div>
-        ))}
+    <div class="card" style={{ paddingBottom: '6px' }}>
+      <div class="card-head">
+        <h3 class="card-title">{`Artifact 状态机列表 (${artifacts.length})`}</h3>
+        <ViewModeToggle value={viewMode} onChange={m => { setViewMode(m); saveViewPref('scale.view.artifacts', m) }} testId="artifacts-view-toggle" />
       </div>
+      {paged.items.length === 0 ? (
+        <div class="row-card"><span class="row-sub">当前暂无工作流产物，可点击右上角新建</span></div>
+      ) : viewMode === 'grid' ? (
+        <div class="item-grid">
+          {paged.items.map(art => (
+            <div key={art.id} class="item-card">
+              <div>
+                <div class="item-card-meta">
+                  <span class="pill pill-accent">{art.type}</span>
+                  <span class="pill pill-ok">{art.status}</span>
+                  <span class="mono">{`v${art.version}`}</span>
+                </div>
+                <div class="item-card-title" style={{ marginTop: '6px' }}>{art.title}</div>
+                <div class="row-sub mono" style={{ marginTop: '4px' }}>{art.id}</div>
+              </div>
+              <div class="item-card-foot">
+                <button type="button" class="btn btn-soft btn-sm" data-testid="artifact-detail-btn" disabled={busy} onClick={() => onOpenDetail(art)}>详情预览</button>
+                <div class="row-actions">
+                  {art.availableTransitions.slice(0, 2).map(tx => (
+                    <button key={tx} type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => onTransition(art.id, tx)}>{tx}</button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : viewMode === 'table' ? (
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>类型</th><th>标题</th><th>状态</th><th>版本</th><th>ID</th><th style={{ textAlign: 'right' }}>操作</th></tr>
+            </thead>
+            <tbody>
+              {paged.items.map(art => (
+                <tr key={art.id}>
+                  <td><span class="pill pill-accent">{art.type}</span></td>
+                  <td style={{ fontWeight: 600 }}>{art.title}</td>
+                  <td><span class="pill pill-ok">{art.status}</span></td>
+                  <td class="mono num">{`v${art.version}`}</td>
+                  <td class="mono">{art.id}</td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <div class="row-actions" style={{ justifyContent: 'flex-end' }}>
+                      <button type="button" class="btn btn-soft btn-sm" data-testid="artifact-detail-btn" disabled={busy} onClick={() => onOpenDetail(art)}>详情</button>
+                      {art.availableTransitions.slice(0, 2).map(tx => (
+                        <button key={tx} type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => onTransition(art.id, tx)}>{tx}</button>
+                      ))}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div class="list">
+          {paged.items.map(art => (
+            <div key={art.id} class="row-card">
+              <div class="row-main">
+                <div class="row-title">
+                  <span class="pill pill-accent">{art.type}</span>
+                  <span>{art.title}</span>
+                  <span class="pill pill-ok">{art.status}</span>
+                </div>
+                <div class="row-sub mono">{`${art.id} · v${art.version}`}</div>
+              </div>
+              <div class="row-actions">
+                <button type="button" class="btn btn-soft btn-sm" data-testid="artifact-detail-btn" disabled={busy} onClick={() => onOpenDetail(art)}>详情预览</button>
+                {art.availableTransitions.slice(0, 3).map(tx => (
+                  <button key={tx} type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => onTransition(art.id, tx)}>{tx}</button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <PaginationBar page={paged.page} pageSize={paged.pageSize} total={paged.total} onPageChange={setPage} onPageSizeChange={n => { setPageSize(n); setPage(1) }} testId="artifacts-pagination" unitLabel="个产物" />
     </div>
   )
 }
@@ -295,8 +344,12 @@ export function AgentOsTasksSubView({ state, busy, onOpenShield, onRunAction }: 
   const [mutateTarget, setMutateTarget] = useState<{ task: AgentOsTaskItem; op: 'checkpoint' | 'complete' } | null>(null)
   const [summary, setSummary] = useState('')
   const [outcome, setOutcome] = useState<'complete' | 'partial' | 'blocked'>('complete')
+  const [taskViewMode, setTaskViewMode] = useState<ViewMode>(() => readViewPref('scale.view.tasks', ['grid', 'list', 'table'] as const, 'list'))
+  const [taskPage, setTaskPage] = useState(1)
+  const [taskPageSize, setTaskPageSize] = useState(24)
 
   const wf = state.workflow
+  const pagedTasks = useMemo(() => paginateItems(wf.tasks, taskPage, taskPageSize), [wf.tasks, taskPage, taskPageSize])
 
   const submitTask = async () => {
     if (!taskName.trim()) return
@@ -347,51 +400,90 @@ export function AgentOsTasksSubView({ state, busy, onOpenShield, onRunAction }: 
         </button>
       </div>
 
-      <div class="card">
-        <div class="card-head"><h3 class="card-title">AgentOS 任务生命周期队列</h3></div>
-        <div class="list">
-          {wf.tasks.length === 0 ? (
-            <div class="row-card"><span class="row-sub">当前工作区暂无 AgentOS 任务记录</span></div>
-          ) : wf.tasks.map(t => (
-            <div key={t.taskId} class="row-card">
-              <div class="row-main">
-                <div class="row-title">
-                  <span class="pill pill-neutral">{t.level}</span>
-                  <span>{t.name}</span>
-                  <span class={`pill pill-${t.status === 'completed' ? 'ok' : t.status === 'blocked' ? 'error' : 'accent'}`}>{t.status}</span>
-                </div>
-                <div class="row-sub">{`${t.taskId} · ${t.objective}`}</div>
-              </div>
-              <div class="row-actions">
-                {t.status === 'created' || t.status === 'planned' ? (
-                  <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => void startTask(t.taskId)}>
-                    启动
-                  </button>
-                ) : null}
-                {t.status !== 'completed' && t.status !== 'cancelled' ? (
-                  <>
-                    <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => { setSummary(''); setMutateTarget({ task: t, op: 'checkpoint' }) }}>
-                      检查点
-                    </button>
-                    <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => { setSummary(''); setOutcome('complete'); setMutateTarget({ task: t, op: 'complete' }) }}>
-                      完成
-                    </button>
-                  </>
-                ) : null}
-                {isFailedOrBlockedTask(t.status) ? (
-                  <button
-                    type="button"
-                    class="btn btn-danger btn-sm"
-                    data-testid="task-jump-shield"
-                    onClick={() => onOpenShield?.(t.taskId)}
-                  >
-                    查看 Shield 拦截
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          ))}
+      <div class="card" style={{ paddingBottom: '6px' }}>
+        <div class="card-head">
+          <h3 class="card-title">{`AgentOS 任务生命周期队列 (${wf.tasks.length})`}</h3>
+          <ViewModeToggle value={taskViewMode} onChange={m => { setTaskViewMode(m); saveViewPref('scale.view.tasks', m) }} testId="tasks-view-toggle" />
         </div>
+        {pagedTasks.items.length === 0 ? (
+          <div class="row-card"><span class="row-sub">当前工作区暂无 AgentOS 任务记录</span></div>
+        ) : taskViewMode === 'table' ? (
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>等级</th><th>任务名</th><th>状态</th><th>任务 ID</th><th>目标</th><th style={{ textAlign: 'right' }}>操作</th></tr></thead>
+              <tbody>
+                {pagedTasks.items.map(t => (
+                  <tr key={t.taskId}>
+                    <td><span class="pill pill-neutral">{t.level}</span></td>
+                    <td style={{ fontWeight: 600 }}>{t.name}</td>
+                    <td><span class={`pill pill-${t.status === 'completed' ? 'ok' : t.status === 'blocked' ? 'error' : 'accent'}`}>{t.status}</span></td>
+                    <td class="mono">{t.taskId}</td>
+                    <td class="cell-desc" title={t.objective}>{t.objective}</td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                      <div class="row-actions" style={{ justifyContent: 'flex-end' }}>
+                        {t.status === 'created' || t.status === 'planned' ? <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => void startTask(t.taskId)}>启动</button> : null}
+                        {t.status !== 'completed' && t.status !== 'cancelled' ? (
+                          <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => { setSummary(''); setOutcome('complete'); setMutateTarget({ task: t, op: 'complete' }) }}>完成</button>
+                        ) : null}
+                        {isFailedOrBlockedTask(t.status) ? <button type="button" class="btn btn-danger btn-sm" data-testid="task-jump-shield" onClick={() => onOpenShield?.(t.taskId)}>Shield</button> : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : taskViewMode === 'grid' ? (
+          <div class="item-grid">
+            {pagedTasks.items.map(t => (
+              <div key={t.taskId} class="item-card">
+                <div>
+                  <div class="item-card-meta">
+                    <span class="pill pill-neutral">{t.level}</span>
+                    <span class={`pill pill-${t.status === 'completed' ? 'ok' : t.status === 'blocked' ? 'error' : 'accent'}`}>{t.status}</span>
+                  </div>
+                  <div class="item-card-title" style={{ marginTop: '6px' }}>{t.name}</div>
+                  <div class="item-card-desc" style={{ marginTop: '4px' }}>{t.objective}</div>
+                </div>
+                <div class="item-card-foot">
+                  <span class="mono">{t.taskId}</span>
+                  <div class="row-actions">
+                    {t.status !== 'completed' && t.status !== 'cancelled' ? (
+                      <button type="button" class="btn btn-soft btn-sm" disabled={busy} onClick={() => { setSummary(''); setOutcome('complete'); setMutateTarget({ task: t, op: 'complete' }) }}>完成</button>
+                    ) : null}
+                    {isFailedOrBlockedTask(t.status) ? <button type="button" class="btn btn-danger btn-sm" data-testid="task-jump-shield" onClick={() => onOpenShield?.(t.taskId)}>Shield</button> : null}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div class="list">
+            {pagedTasks.items.map(t => (
+              <div key={t.taskId} class="row-card">
+                <div class="row-main">
+                  <div class="row-title">
+                    <span class="pill pill-neutral">{t.level}</span>
+                    <span>{t.name}</span>
+                    <span class={`pill pill-${t.status === 'completed' ? 'ok' : t.status === 'blocked' ? 'error' : 'accent'}`}>{t.status}</span>
+                  </div>
+                  <div class="row-sub">{`${t.taskId} · ${t.objective}`}</div>
+                </div>
+                <div class="row-actions">
+                  {t.status === 'created' || t.status === 'planned' ? <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => void startTask(t.taskId)}>启动</button> : null}
+                  {t.status !== 'completed' && t.status !== 'cancelled' ? (
+                    <>
+                      <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => { setSummary(''); setMutateTarget({ task: t, op: 'checkpoint' }) }}>检查点</button>
+                      <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => { setSummary(''); setOutcome('complete'); setMutateTarget({ task: t, op: 'complete' }) }}>完成</button>
+                    </>
+                  ) : null}
+                  {isFailedOrBlockedTask(t.status) ? <button type="button" class="btn btn-danger btn-sm" data-testid="task-jump-shield" onClick={() => onOpenShield?.(t.taskId)}>查看 Shield 拦截</button> : null}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        <PaginationBar page={pagedTasks.page} pageSize={pagedTasks.pageSize} total={pagedTasks.total} onPageChange={setTaskPage} onPageSizeChange={n => { setTaskPageSize(n); setTaskPage(1) }} testId="tasks-pagination" unitLabel="个任务" />
       </div>
 
       <Drawer

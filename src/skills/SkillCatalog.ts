@@ -341,6 +341,52 @@ export const WORKFLOW_AGENT_SKILL_CATALOG: WorkflowSkillCatalogEntry[] = [
       source: 'https://github.com/Shubhamsaboo/awesome-llm-apps/tree/main/awesome_agent_skills/fullstack-developer',
     },
   },
+  {
+    id: 'opengame',
+    name: 'OpenGame',
+    description: 'Build, remix, validate, playtest, and publish playable 2D, 3D, and 9:16 browser games and playable ads with OpenGame Studio & MCP.',
+    source: 'https://github.com/nexu-io/opengame/tree/skills',
+    installCommand: 'npx -y skills add https://github.com/nexu-io/opengame/tree/skills --skill opengame --yes',
+    trust: 'ecosystem',
+    readiness: 'optional',
+    definition: {
+      id: 'opengame',
+      name: 'OpenGame',
+      description: 'Build, remix, validate, playtest, and publish playable 2D, 3D, and 9:16 browser games and playable ads',
+      domain: 'execution',
+      triggers: [
+        { type: 'taskType', value: ['game-development', 'playable-ad', 'game-playtest'], weight: 1.0 },
+        { type: 'keyword', value: ['opengame', 'browser game', 'mini-game', 'playable ad', 'three.js', 'playtest', '小游戏', '网页游戏', '游戏开发'], weight: 0.92 },
+      ],
+      execution: { type: 'skill-file', config: { skillPath: '~/.agents/skills/opengame/SKILL.md' } },
+      priority: 82,
+      installed: false,
+      source: 'https://github.com/nexu-io/opengame/tree/skills',
+    },
+  },
+  {
+    id: 'reverse-engineer-anything',
+    name: 'REA (Reverse Engineer Anything)',
+    description: 'Evidence-driven reverse engineering of native binaries, managed assemblies, Electron/JS bundles, APKs, firmware, WASM, and live runtime targets with REA CLI & MCP.',
+    source: 'https://github.com/morluto/rea',
+    installCommand: 'npx -y skills add https://github.com/morluto/rea --skill reverse-engineer-anything --yes',
+    trust: 'ecosystem',
+    readiness: 'optional',
+    definition: {
+      id: 'reverse-engineer-anything',
+      name: 'REA (Reverse Engineer Anything)',
+      description: 'Evidence-driven reverse engineering for shipped binaries, Electron/JS bundles, APKs, firmware, WASM, and browser targets',
+      domain: 'verification',
+      triggers: [
+        { type: 'taskType', value: ['reverse-engineering', 'binary-analysis', 'bundle-analysis'], weight: 1.0 },
+        { type: 'keyword', value: ['reverse engineer', 'decompile', 'disassemble', 'ghidra', 'hopper', 'ida', 'frida', 'asar', 'apk', 'firmware', 'wasm', 'rea', '逆向', '反编译', '二进制分析'], weight: 0.94 },
+      ],
+      execution: { type: 'skill-file', config: { skillPath: '~/.agents/skills/reverse-engineer-anything/SKILL.md' } },
+      priority: 85,
+      installed: false,
+      source: 'https://github.com/morluto/rea',
+    },
+  },
 ]
 
 export function workflowAgentSkillDefinitions(): SkillDefinition[] {

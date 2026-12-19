@@ -364,6 +364,8 @@ Tool orchestration is part of the workflow contract:
 - Browser E2E work should combine \`webapp-testing\`, Playwright, Agent Browser, web-access, or Chrome DevTools MCP according to the target and record screenshots plus console/network findings.
 - Desktop or client-side GUI automation uses CUA/computer-use only with explicit operator-safety notes, desktop screenshots, and a side-effect boundary.
 - External agent or CLI orchestration such as Codex, Gemini CLI, OpenCode, WPS, or WeChat automation must record version checks, exact commands, output summaries, and dry-run or safe-mode evidence.
+- Browser game, mini-game, or playable-ad tasks may route to \`opengame\` for authoring and headless playtesting; publishing and paid hosted media generation remain explicit opt-in with \`playtest-report\`, \`cover-capture\`, and \`publish-explicit-opt-in\` evidence.
+- Reverse engineering of shipped binaries, Electron/JS bundles, APKs, firmware, WASM, or live runtime targets may route to \`reverse-engineer-anything\` (\`rea\`) with explicit \`seen\`/\`inferred\`/\`unknowns\` provenance; skip REA for ordinary source-repository analysis.
 
 When a task records \`servicesTouched\`, \`scale verify <task-id>\` uses those services automatically. You can still override selection with \`--service all\`, \`--service api\`, or \`--service api,gateway\`.
 

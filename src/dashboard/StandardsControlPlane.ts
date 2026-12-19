@@ -95,7 +95,7 @@ import { buildUnifiedPromptLibrary } from '../prompts/CustomPromptStore.js'
 import { inspectMemoryHub } from '../memory/MemoryProviders.js'
 import type { IFSM } from '../artifact/fsm.js'
 import type { IArtifactStore } from '../artifact/store.js'
-import { collectScaleAppState, executeScaleAppAction } from '../api/mcpAppDashboard.js'
+import { collectScaleAppState, executeScaleAppAction, getScaleAppStateRevision } from '../api/mcpAppDashboard.js'
 import { analyzeContextDiet } from './ContextDietAnalyzer.js'
 import { deleteStudioPlaybook, listStudioPlaybooks, saveStudioPlaybook } from './PlaybookRegistry.js'
 import type { SaveContentModelChannelInput, SaveContentStudioSettingsInput, WechatThemeId } from '../shared/contentStudioTypes.js'
@@ -1562,15 +1562,22 @@ export function registerStandardsApi(app: Hono, options: StandardsApiOptions): v
 
   app.get('/api/app/state', async (c) => {
     const queryDir = c.req.query('projectDir')?.trim() || undefined
+    const slim = c.req.query('slim') === '1' || c.req.query('slim') === 'true'
     const artifacts = options.store ? await options.store.query({ limit: 10000 }) : undefined
-    return c.json(collectScaleAppState({
+    const state = collectScaleAppState({
       homeDir,
       projectDir: options.projectDir,
       workspaceDir: queryDir,
       scaleDir: options.scaleDir,
+      slim,
       artifacts,
       fsm: options.fsm,
-    }))
+    })
+    const etag = `W/"${getScaleAppStateRevision()}-${slim ? 's' : 'f'}-${state.artifactCount}-${state.skillHub?.totalSkills ?? 0}-${state.projectDir.length}"`
+    if (c.req.header('if-none-match') === etag) {
+      return c.body(null, 304, { ETag: etag, 'Cache-Control': 'no-cache' })
+    }
+    return c.json(state, 200, { ETag: etag, 'Cache-Control': 'no-cache' })
   })
 
   app.post('/api/app/action', async (c) => {
