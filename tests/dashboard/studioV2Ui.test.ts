@@ -1189,6 +1189,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     }
 
     await page.getByTestId('prompt-delete-btn').click()
+    await page.getByTestId('prompt-delete-confirm-ok').click()
     expect(recordedActions.some(a => a.action === 'delete_custom_prompt')).toBe(true)
     expect(pageErrors).toEqual([])
   }, 60000)

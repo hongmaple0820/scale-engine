@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'preact/hooks'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Drawer } from '../components/Drawer'
 import { PaginationBar } from '../components/PaginationBar'
 import { ViewModeToggle } from '../components/ViewModeToggle'
@@ -33,6 +34,13 @@ interface SubProps {
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
 }
 
+const MEMORY_STATUS_LABELS: Record<string, string> = {
+  approved: '已采纳',
+  pending: '待审核',
+  stale: '已过时',
+  rejected: '已驳回',
+}
+
 /** MemoryBrain 记忆节点子视图（毫秒检索、统一分页、多视图切换、新增与采纳审核）。 */
 export function MemorySubView({ state, busy, onRunAction }: SubProps) {
   const mem = state.knowledge.memory
@@ -44,6 +52,7 @@ export function MemorySubView({ state, busy, onRunAction }: SubProps) {
   const [viewMode, setViewMode] = useState<ViewMode>(() => readViewPref('scale.view.memory-nodes', ['grid', 'list', 'table'] as const, 'list'))
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(() => readPageSizePref('scale.pageSize.memory-nodes', 12))
+  const [confirmReject, setConfirmReject] = useState<KnowledgeMemoryItem | null>(null)
 
   const filtered = useMemo(() => filterMemoryNodes(mem.nodes, { query, status: statusFilter }), [mem.nodes, query, statusFilter])
   const paged = useMemo(() => paginateItems(filtered, page, pageSize), [filtered, page, pageSize])
@@ -52,7 +61,7 @@ export function MemorySubView({ state, busy, onRunAction }: SubProps) {
   const submitAdd = async () => {
     if (!title.trim() || !summary.trim()) return
     setAddOpen(false)
-    await onRunAction('add_memory_node', { title: title.trim(), guidance: summary.trim() }, '记忆节点已写入 MemoryBrain')
+    await onRunAction('add_memory_node', { title: title.trim(), guidance: summary.trim() }, '记忆节点已写入记忆库')
     setTitle('')
     setSummary('')
   }
@@ -61,19 +70,22 @@ export function MemorySubView({ state, busy, onRunAction }: SubProps) {
     <div class="row-actions">
       <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => void onRunAction('review_memory_node', { nodeId: n.id, memoryAction: 'approve' }, '节点已采纳')}>采纳</button>
       <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={() => void onRunAction('review_memory_node', { nodeId: n.id, memoryAction: 'stale' }, '已标记过时')}>过时</button>
-      <button type="button" class="btn btn-danger btn-sm" disabled={busy} onClick={() => void onRunAction('review_memory_node', { nodeId: n.id, memoryAction: 'reject' }, '已驳回节点')}>驳回</button>
+      <button type="button" class="btn btn-danger btn-sm" data-testid={`memory-reject-${n.id}`} disabled={busy} onClick={() => setConfirmReject(n)}>驳回</button>
     </div>
   )
 
   return (
     <>
       <div class="toolbar">
-        <div class="row-actions" style={{ flexWrap: 'wrap' }}>
-          <span class={`pill pill-${mem.available ? 'ok' : 'neutral'}`}>{mem.available ? 'MemoryBrain 已连接' : '未初始化本地记忆库'}</span>
-          <span class="pill pill-neutral num">{`节点 ${mem.totalNodes}`}</span>
-          {mem.providers.map(p => (
-            <span key={p.id} class={`pill pill-${p.available ? 'accent' : 'neutral'}`}>{p.id}</span>
-          ))}
+        <div class="row-actions" style={{ flexWrap: 'wrap', gap: '10px' }}>
+          <span class="row-sub">
+            <span class={`dot ${mem.available ? 'dot-ok' : ''}`} style={{ marginRight: '5px' }} />
+            {mem.available ? '本地记忆库已连接' : '本地记忆库未初始化'}
+          </span>
+          <span class="row-sub num">{`节点 ${mem.totalNodes}`}</span>
+          {mem.providers.length > 0 ? (
+            <span class="row-sub mono">{mem.providers.filter(p => p.available).map(p => p.id).join(' · ') || '离线模式'}</span>
+          ) : null}
         </div>
         <button type="button" class="btn btn-primary btn-sm" disabled={busy} onClick={() => setAddOpen(true)}>
           + 新增记忆节点
@@ -104,10 +116,10 @@ export function MemorySubView({ state, busy, onRunAction }: SubProps) {
               onChange={(e) => { setStatusFilter((e.target as HTMLSelectElement).value); setPage(1) }}
             >
               <option value="all">全部状态</option>
-              <option value="approved">approved</option>
-              <option value="pending">pending</option>
-              <option value="stale">stale</option>
-              <option value="rejected">rejected</option>
+              <option value="approved">已采纳</option>
+              <option value="pending">待审核</option>
+              <option value="stale">已过时</option>
+              <option value="rejected">已驳回</option>
             </select>
             <ViewModeToggle
               value={viewMode}
@@ -124,9 +136,9 @@ export function MemorySubView({ state, busy, onRunAction }: SubProps) {
               <div key={n.id} class="item-card">
                 <div>
                   <div class="item-card-meta">
-                    <span class="pill pill-accent">{n.type}</span>
-                    <span class={`pill pill-${n.status === 'approved' ? 'ok' : n.status === 'rejected' ? 'error' : 'warn'}`}>{n.status}</span>
-                    <span class="pill pill-neutral num">{`${Math.round(n.confidence * 100)}%`}</span>
+                    <span class="meta-kind">{n.type}</span>
+                    <span class={`pill pill-${n.status === 'approved' ? 'ok' : n.status === 'rejected' ? 'error' : 'warn'}`}>{MEMORY_STATUS_LABELS[n.status] ?? n.status}</span>
+                    <span class="row-sub num">{`${Math.round(n.confidence * 100)}%`}</span>
                   </div>
                   <div class="item-card-title" style={{ marginTop: '6px' }}>{n.title}</div>
                   <div class="item-card-desc" style={{ marginTop: '6px' }}>{n.summary}</div>
@@ -144,9 +156,9 @@ export function MemorySubView({ state, busy, onRunAction }: SubProps) {
               <tbody>
                 {paged.items.map(n => (
                   <tr key={n.id}>
-                    <td><span class="pill pill-accent">{n.type}</span></td>
+                    <td class="row-sub">{n.type}</td>
                     <td style={{ fontWeight: 600 }}>{n.title}</td>
-                    <td><span class={`pill pill-${n.status === 'approved' ? 'ok' : n.status === 'rejected' ? 'error' : 'warn'}`}>{n.status}</span></td>
+                    <td><span class={`pill pill-${n.status === 'approved' ? 'ok' : n.status === 'rejected' ? 'error' : 'warn'}`}>{MEMORY_STATUS_LABELS[n.status] ?? n.status}</span></td>
                     <td class="mono num">{`${Math.round(n.confidence * 100)}%`}</td>
                     <td class="cell-desc" title={n.summary}>{n.summary}</td>
                     <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{renderActions(n)}</td>
@@ -161,10 +173,10 @@ export function MemorySubView({ state, busy, onRunAction }: SubProps) {
               <div key={n.id} class="row-card">
                 <div class="row-main">
                   <div class="row-title">
-                    <span class="pill pill-accent">{n.type}</span>
+                    <span class="meta-kind">{n.type}</span>
                     <span>{n.title}</span>
-                    <span class={`pill pill-${n.status === 'approved' ? 'ok' : n.status === 'rejected' ? 'error' : 'warn'}`}>{n.status}</span>
-                    <span class="pill pill-neutral num">{`${Math.round(n.confidence * 100)}%`}</span>
+                    <span class={`pill pill-${n.status === 'approved' ? 'ok' : n.status === 'rejected' ? 'error' : 'warn'}`}>{MEMORY_STATUS_LABELS[n.status] ?? n.status}</span>
+                    <span class="row-sub num">{`${Math.round(n.confidence * 100)}%`}</span>
                   </div>
                   <div class="row-sub">{n.summary}</div>
                 </div>
@@ -187,7 +199,7 @@ export function MemorySubView({ state, busy, onRunAction }: SubProps) {
 
       <Drawer
         open={addOpen}
-        title="新增 MemoryBrain 记忆节点"
+        title="新增记忆节点"
         onClose={() => setAddOpen(false)}
         footer={(
           <>
@@ -199,6 +211,23 @@ export function MemorySubView({ state, busy, onRunAction }: SubProps) {
         <div class="field"><span class="field-label">节点标题</span><input class="input" value={title} onInput={e => setTitle((e.target as HTMLInputElement).value)} /></div>
         <div class="field"><span class="field-label">知识摘要与约束</span><textarea class="textarea" value={summary} onInput={e => setSummary((e.target as HTMLTextAreaElement).value)} /></div>
       </Drawer>
+
+      <ConfirmDialog
+        open={Boolean(confirmReject)}
+        title="驳回记忆节点"
+        message={`确认驳回记忆节点「${confirmReject?.title ?? ''}」？驳回后该节点将不再参与后续自动召回。`}
+        confirmLabel="确认驳回"
+        danger
+        busy={busy}
+        testId="memory-reject-confirm"
+        onCancel={() => setConfirmReject(null)}
+        onConfirm={() => {
+          if (!confirmReject) return
+          const id = confirmReject.id
+          setConfirmReject(null)
+          void onRunAction('review_memory_node', { nodeId: id, memoryAction: 'reject' }, '已驳回节点')
+        }}
+      />
     </>
   )
 }

@@ -277,10 +277,10 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       await page.waitForSelector('[data-testid="standards-gates-table"]')
       await waitForNoOverflow(page, 'standards-1440')
 
-      for (const routeHash of ['#home', '#skills', '#agents', '#sessions', '#documents', '#providers', '#standards', '#workspace']) {
+      for (const routeHash of ['#home', '#skills', '#agents', '#sessions', '#documents', '#providers', '#standards', '#workspace', '#memory', '#prompts', '#learning', '#integrations']) {
         await page.goto(`${baseUrl}/${routeHash}`, { waitUntil: 'networkidle' })
         const maxPillsPerItem = await page.evaluate(() => {
-          const cards = Array.from(document.querySelectorAll('main.content .item-card, main.content .launch-card, main.content .row-card'))
+          const cards = Array.from(document.querySelectorAll('main.content .item-card, main.content .launch-card, main.content .row-card, main.content .provider-card, main.content .channel-card, main.content .ld-item-card'))
           return cards.reduce((mx, el) => Math.max(mx, el.querySelectorAll('.pill').length), 0)
         })
         expect(maxPillsPerItem, `max pills per card/row on ${routeHash}`).toBeLessThanOrEqual(3)

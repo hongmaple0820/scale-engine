@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'preact/hooks'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Drawer } from '../components/Drawer'
 import { Icon } from '../components/Icon'
 import { PaginationBar } from '../components/PaginationBar'
@@ -25,6 +26,19 @@ interface PromptLibrarySectionProps {
   onNavigate?: (domain: WorkspaceDomainId, subTab?: string) => void
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
   onToast: (text: string, tone?: 'ok' | 'error') => void
+}
+
+const PROMPT_DOMAIN_LABELS: Record<string, string> = {
+  engineering: '工程',
+  specialist: '专家',
+  content: '创作',
+  pstack: '原语',
+}
+
+const PROMPT_SOURCE_LABELS: Record<string, string> = {
+  builtin: '内置',
+  global: '全局',
+  project: '项目',
 }
 
 const SCOPE_TABS: ReadonlyArray<{ id: PromptFilterScope; label: string }> = [
@@ -127,12 +141,12 @@ function PromptSidebar({
                 <Icon name="star" size={12} />
               </button>
             </div>
-            <div class="row-actions">
-              <span class="pill pill-accent">{item.domain}</span>
-              <span class="pill pill-neutral">{item.source}</span>
+            <div class="row-actions" style={{ gap: '6px' }}>
+              <span class="meta-kind">{PROMPT_DOMAIN_LABELS[item.domain] ?? item.domain}</span>
+              <span class="row-sub">{PROMPT_SOURCE_LABELS[item.source] ?? item.source}</span>
               <span class="mono">{item.estimatedTime}</span>
               {item.telemetry?.uses ? (
-                <span class="pill pill-ok num">{`${item.telemetry.uses}次${item.telemetry.passRate !== null ? ` · ${item.telemetry.passRate}%` : ''}`}</span>
+                <span class="row-sub num">{`${item.telemetry.uses}次${item.telemetry.passRate !== null ? ` · ${item.telemetry.passRate}%` : ''}`}</span>
               ) : null}
             </div>
             <div class="row-sub">{item.description}</div>
@@ -182,8 +196,8 @@ function PromptDetailPane({
         <div>
           <div class="row-title" style={{ fontSize: '15px' }}>
             <span>{item.title}</span>
-            <span class="pill pill-accent">{item.domain}</span>
-            <span class="pill pill-neutral">{item.source}</span>
+            <span class="pill pill-accent">{PROMPT_DOMAIN_LABELS[item.domain] ?? item.domain}</span>
+            <span class="meta-kind">{PROMPT_SOURCE_LABELS[item.source] ?? item.source}</span>
           </div>
           <div class="row-sub" style={{ marginTop: '3px' }}>{item.description}</div>
         </div>
@@ -300,6 +314,7 @@ export function PromptLibrarySection({ state, busy, onNavigate, onRunAction, onT
   const [varValues, setVarValues] = useState<Record<string, string>>({})
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [editing, setEditing] = useState<Partial<UnifiedPromptItem> | null>(null)
+  const [confirmDeleteItem, setConfirmDeleteItem] = useState<UnifiedPromptItem | null>(null)
 
   const allTags = useMemo(() => [...new Set(allItems.flatMap(i => i.tags))].sort(), [allItems])
   const filtered = useMemo(() => filterUnifiedPrompts(allItems, { scope, query: search, tag }), [allItems, scope, search, tag])
@@ -366,7 +381,7 @@ export function PromptLibrarySection({ state, busy, onNavigate, onRunAction, onT
             }}
             onFork={it => void onRunAction('fork_builtin_prompt', { builtinId: it.id, scope: 'project' }, `已派生到当前项目库：${it.title}`)}
             onEdit={it => { setEditing(it); setDrawerOpen(true) }}
-            onDelete={it => void onRunAction('delete_custom_prompt', { promptId: it.id, scope: it.source === 'global' ? 'global' : 'project' }, '已删除自定义模板')}
+            onDelete={it => setConfirmDeleteItem(it)}
           />
         </div>
       ) : (
@@ -392,8 +407,8 @@ export function PromptLibrarySection({ state, busy, onNavigate, onRunAction, onT
                       </button>
                     </div>
                     <div class="item-card-meta" style={{ marginTop: '6px' }}>
-                      <span class="pill pill-accent">{item.domain}</span>
-                      <span class="pill pill-neutral">{item.source}</span>
+                      <span class="pill pill-accent">{PROMPT_DOMAIN_LABELS[item.domain] ?? item.domain}</span>
+                      <span class="meta-kind">{PROMPT_SOURCE_LABELS[item.source] ?? item.source}</span>
                       <span class="mono">{item.estimatedTime}</span>
                     </div>
                     <div class="item-card-desc" style={{ marginTop: '6px' }}>{item.description}</div>
@@ -413,8 +428,8 @@ export function PromptLibrarySection({ state, busy, onNavigate, onRunAction, onT
                   {paged.items.map(item => (
                     <tr key={item.id}>
                       <td style={{ fontWeight: 600 }}>{item.title}</td>
-                      <td><span class="pill pill-accent">{item.domain}</span></td>
-                      <td><span class="pill pill-neutral">{item.source}</span></td>
+                      <td><span class="meta-kind">{PROMPT_DOMAIN_LABELS[item.domain] ?? item.domain}</span></td>
+                      <td class="row-sub">{PROMPT_SOURCE_LABELS[item.source] ?? item.source}</td>
                       <td class="mono">{item.estimatedTime}</td>
                       <td class="cell-desc" title={item.description}>{item.description}</td>
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
@@ -449,6 +464,22 @@ export function PromptLibrarySection({ state, busy, onNavigate, onRunAction, onT
         onToast={onToast}
       />
       {drawerOpen ? <CustomPromptDrawer key={editing?.id ?? 'new'} open={drawerOpen} editing={editing} busy={busy} onClose={() => setDrawerOpen(false)} onSave={p => void handleSaveCustom(p)} /> : null}
+      <ConfirmDialog
+        open={Boolean(confirmDeleteItem)}
+        title="删除自定义模板"
+        message={`确认删除提示词模板「${confirmDeleteItem?.title ?? ''}」？删除后无法撤销。`}
+        confirmLabel="确认删除"
+        danger
+        busy={busy}
+        testId="prompt-delete-confirm"
+        onCancel={() => setConfirmDeleteItem(null)}
+        onConfirm={() => {
+          if (!confirmDeleteItem) return
+          const target = confirmDeleteItem
+          setConfirmDeleteItem(null)
+          void onRunAction('delete_custom_prompt', { promptId: target.id, scope: target.source === 'global' ? 'global' : 'project' }, '已删除自定义模板')
+        }}
+      />
     </>
   )
 }

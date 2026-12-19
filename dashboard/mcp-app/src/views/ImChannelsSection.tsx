@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Drawer } from '../components/Drawer'
 import { Icon } from '../components/Icon'
+import { PaginationBar } from '../components/PaginationBar'
 import { EmptyState } from '../components/StateNotice'
 import { Switch } from '../components/Switch'
+import { ViewModeToggle } from '../components/ViewModeToggle'
+import { paginateItems, readViewPref, saveViewPref, type ViewMode } from '../utils/pagination'
 import type {
   AppActionResponse,
   ChannelConfigEntry,
@@ -37,6 +40,19 @@ const SCENARIO_ITEMS: ReadonlyArray<{ key: keyof ImScenarioConfig; label: string
   { key: 'projectRouteIsolation', label: '项目路由隔离', desc: '按活跃工作区绑定独立 IM 群聊与密钥凭据引用' },
 ]
 
+const FEISHU_AUTH_LABELS: Record<string, string> = {
+  authorized: '已授权',
+  pending: '待扫码',
+  expired: '已过期',
+  'cli-missing': '未装 CLI',
+}
+
+const OUTBOX_STATUS_LABELS: Record<string, string> = {
+  sent: '已发送',
+  'dry-run': '预演',
+  failed: '失败',
+}
+
 function FeishuAuthCard({
   imHub,
   chats,
@@ -63,9 +79,9 @@ function FeishuAuthCard({
       <div class="hero-left">
         <div>
           <div class="row-title">
-            <span>阶段 1 · 飞书一键扫码授权与群聊绑定</span>
-            <span class={`pill pill-${isAuthed ? 'ok' : auth.state === 'cli-missing' ? 'error' : 'warn'}`}>{auth.state}</span>
-            {auth.identity ? <span class="pill pill-accent">{auth.identity}</span> : null}
+            <span>飞书扫码授权与群聊绑定</span>
+            <span class={`pill pill-${isAuthed ? 'ok' : auth.state === 'cli-missing' ? 'error' : 'warn'}`}>{FEISHU_AUTH_LABELS[auth.state] ?? auth.state}</span>
+            {auth.identity ? <span class="row-sub">{auth.identity}</span> : null}
           </div>
           <div class="row-sub" style={{ marginTop: '4px' }}>
             {auth.tenantName ? `组织: ${auth.tenantName}` : auth.cliAvailable ? 'lark-cli 已就绪，可扫码授权并拉取群聊列表' : '未检测到 lark-cli，可在下方配置其他 6 大 IM 通道'}
@@ -105,6 +121,12 @@ function FeishuQrModal({
   onPoll: () => void
   onClose: () => void
 }) {
+  useEffect(() => {
+    if (!qr) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [Boolean(qr)])
   if (!qr) return null
   return (
     <div class="cmd-backdrop" data-testid="feishu-qr-modal" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
@@ -153,6 +175,13 @@ function ImChannelCard({
   const inbound = desc.supportsInboundCommands || desc.capabilities?.inbound
   const outbound = desc.supportsOutbound || desc.capabilities?.outbound
 
+  const capabilities = [
+    inbound ? '入站指令' : '',
+    outbound ? '主动推送' : '',
+    desc.supportsQrBind ? '扫码引导' : '',
+    desc.supportsSignSecret ? '加签校验' : '',
+  ].filter(Boolean)
+
   return (
     <div class="channel-card" data-testid={`im-channel-card-${desc.kind}`}>
       <div>
@@ -163,14 +192,11 @@ function ImChannelCard({
           </span>
         </div>
         <div class="row-sub" style={{ marginTop: '6px' }}>{desc.description}</div>
-        <div class="row-actions" style={{ marginTop: '6px' }}>
-          {inbound ? <span class="pill pill-neutral">入站指令</span> : null}
-          {outbound ? <span class="pill pill-neutral">主动推送</span> : null}
-          {desc.supportsQrBind ? <span class="pill pill-accent">扫码 / OAuth 引导</span> : null}
-          {desc.supportsSignSecret ? <span class="pill pill-neutral">HMAC 加签</span> : null}
-        </div>
+        {capabilities.length > 0 ? (
+          <div class="meta-flow" style={{ marginTop: '5px' }}>{capabilities.join(' · ')}</div>
+        ) : null}
         {cfg?.secretRef ? (
-          <div class="mono" style={{ marginTop: '6px' }}>{cfg.secretHint ? `加密凭据: ${cfg.secretHint}` : `引用: ${cfg.secretRef}`}</div>
+          <div class="mono" style={{ marginTop: '5px' }}>{cfg.secretHint ? `凭据: ${cfg.secretHint}` : `引用: ${cfg.secretRef}`}</div>
         ) : null}
       </div>
       <div class="row-actions" style={{ flexWrap: 'wrap' }}>
@@ -217,8 +243,8 @@ function MultiImMatrixPanel({
   return (
     <div class="card" data-testid="im-channels-matrix">
       <div class="card-head">
-        <h3 class="card-title">{`阶段 2 · 多平台 IM 通道矩阵 (${descriptors.length} 大渠道)`}</h3>
-        <span class="pill pill-accent">AES-256-GCM 加密凭据 / 一键控制台与扫码引导</span>
+        <h3 class="card-title">{`多平台 IM 通道 (${descriptors.length} 个渠道)`}</h3>
+        <span class="row-sub">密钥加密保存于本机，不写入项目仓库</span>
       </div>
       <div class="channel-grid">
         {descriptors.map(desc => (
@@ -277,7 +303,7 @@ function ImGovernanceAndScenariosPanel({
   return (
     <div class="card" data-testid="im-scenarios-board">
       <div class="card-head">
-        <h3 class="card-title">阶段 3 · 准入治理策略与 6 大闭环场景</h3>
+        <h3 class="card-title">准入治理与自动化场景</h3>
         <div class="row-actions">
           <button type="button" class="btn btn-ghost btn-sm" data-testid="preview-digest-btn" disabled={busy} onClick={onPreviewDigest}>
             预览今日巡检日报
@@ -365,11 +391,10 @@ function OutboxReceiptRow({ rec, busy, onRetry }: { rec: ImOutboxReceipt; busy: 
     <div class="row-card" data-testid="im-outbox-row">
       <div class="row-main">
         <div class="row-title">
-          <span class="pill pill-accent">{rec.kind}</span>
-          <span class={`pill pill-${rec.status === 'sent' ? 'ok' : rec.status === 'dry-run' ? 'neutral' : 'error'}`}>{rec.status}</span>
+          <span class="meta-kind">{rec.kind}</span>
+          <span class={`pill pill-${rec.status === 'sent' ? 'ok' : rec.status === 'dry-run' ? 'neutral' : 'error'}`}>{OUTBOX_STATUS_LABELS[rec.status] ?? rec.status}</span>
           <span>{rec.summary}</span>
-          <span class="pill pill-neutral num">{`第 ${rec.attempts} 次`}</span>
-          {ts ? <span class="row-sub num">{ts}</span> : null}
+          <span class="row-sub num">{`第 ${rec.attempts} 次${ts ? ` · ${ts}` : ''}`}</span>
         </div>
         <div class="row-sub mono">{rec.error ? `${rec.text} · 失败: ${rec.error}` : rec.text}</div>
       </div>
@@ -394,19 +419,67 @@ function OutboxReceiptsPanel({
   busy: boolean
   onRetry: (receiptId: string, dryRun: boolean) => void
 }) {
+  const [viewMode, setViewMode] = useState<ViewMode>(() => readViewPref('scale.view.im-outbox', ['list', 'table'] as const, 'list'))
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(12)
+  const paged = useMemo(() => paginateItems(receipts, page, pageSize), [receipts, page, pageSize])
+
   return (
-    <div class="card" data-testid="im-outbox-panel">
-      <div class="card-head">
-        <h3 class="card-title">{`阶段 4 · Outbox 投递回执与重试队列 (${receipts.length})`}</h3>
-        <span class="pill pill-neutral">所有出站测试/通知可追溯</span>
+    <div class="card" style={{ paddingBottom: '6px' }} data-testid="im-outbox-panel">
+      <div class="card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
+        <h3 class="card-title">{`投递回执与重试队列 (${receipts.length})`}</h3>
+        {receipts.length > 0 ? (
+          <ViewModeToggle
+            value={viewMode}
+            modes={['list', 'table']}
+            onChange={m => { setViewMode(m); saveViewPref('scale.view.im-outbox', m) }}
+            testId="im-outbox-view-toggle"
+          />
+        ) : null}
       </div>
-      <div class="list">
-        {receipts.length === 0 ? (
-          <EmptyState icon="send" title="暂无投递回执记录" description="在上方 IM 矩阵执行「连通测试」或「实发」后将在此记录每次回执与重试状态。" />
-        ) : receipts.slice(0, 12).map(rec => (
-          <OutboxReceiptRow key={rec.id} rec={rec} busy={busy} onRetry={onRetry} />
-        ))}
-      </div>
+      {receipts.length === 0 ? (
+        <EmptyState icon="send" title="暂无投递回执记录" description="在上方 IM 通道执行连通测试或实发后，将在此记录每次回执与重试状态。" />
+      ) : viewMode === 'table' ? (
+        <div class="table-wrap" data-testid="im-outbox-table">
+          <table class="data-table">
+            <thead><tr><th>渠道</th><th>状态</th><th>摘要与内容</th><th>次数</th><th style={{ textAlign: 'right' }}>操作</th></tr></thead>
+            <tbody>
+              {paged.items.map(rec => (
+                <tr key={rec.id} data-testid="im-outbox-row">
+                  <td class="mono">{rec.kind}</td>
+                  <td><span class={`pill pill-${rec.status === 'sent' ? 'ok' : rec.status === 'dry-run' ? 'neutral' : 'error'}`}>{OUTBOX_STATUS_LABELS[rec.status] ?? rec.status}</span></td>
+                  <td class="cell-desc" title={rec.error ? `${rec.text} · ${rec.error}` : rec.text}>{`${rec.summary} · ${rec.text}`}</td>
+                  <td class="mono num">{rec.attempts}</td>
+                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <div class="row-actions" style={{ justifyContent: 'flex-end' }}>
+                      <button type="button" class="btn btn-ghost btn-sm" data-testid={`im-outbox-retry-${rec.id}`} disabled={busy} onClick={() => onRetry(rec.id, true)}>预演</button>
+                      <button type="button" class="btn btn-soft btn-sm" data-testid={`im-outbox-live-retry-${rec.id}`} disabled={busy} onClick={() => onRetry(rec.id, false)}>实发</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div class="list">
+          {paged.items.map(rec => (
+            <OutboxReceiptRow key={rec.id} rec={rec} busy={busy} onRetry={onRetry} />
+          ))}
+        </div>
+      )}
+      {receipts.length > 0 ? (
+        <PaginationBar
+          page={paged.page}
+          pageSize={paged.pageSize}
+          total={paged.total}
+          onPageChange={setPage}
+          onPageSizeChange={n => { setPageSize(n); setPage(1) }}
+          pageSizeOptions={[12, 24, 48]}
+          testId="im-outbox-pagination"
+          unitLabel="条回执"
+        />
+      ) : null}
     </div>
   )
 }
@@ -493,7 +566,7 @@ function ChannelConfigDrawer({
             <span class="field-label">凭据存储模式</span>
             <div class="seg" style={{ width: 'fit-content' }}>
               <button type="button" class="seg-btn" data-testid="im-cred-mode-vault" data-active={credMode === 'vault' ? 'true' : 'false'} onClick={() => setCredMode('vault')}>
-                本机 AES-256-GCM 加密 Vault
+                本机加密存储
               </button>
               <button type="button" class="seg-btn" data-testid="im-cred-mode-env" data-active={credMode === 'env' ? 'true' : 'false'} onClick={() => setCredMode('env')}>
                 环境变量引用 ($ENV_VAR)

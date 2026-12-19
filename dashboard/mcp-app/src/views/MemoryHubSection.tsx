@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { Icon } from '../components/Icon'
 import { Switch } from '../components/Switch'
 import type {
@@ -69,19 +69,23 @@ function ProviderCard({
   onLaunchMemloom: () => void
 }) {
   const [endpoint, setEndpoint] = useState(provider.endpoint ?? '')
+  useEffect(() => {
+    setEndpoint(provider.endpoint ?? '')
+  }, [provider.id, provider.endpoint])
+
   return (
     <div class={`provider-card ${provider.isPrimary ? 'is-primary' : ''}`} data-testid={`provider-card-${provider.id}`}>
       <div class="provider-card-head">
         <div class="row-title">
-          <span class="pill pill-accent">{provider.badge}</span>
+          <span class="meta-kind">{provider.badge}</span>
           <span>{provider.name}</span>
           {provider.isPrimary ? <span class="pill pill-ok">#1 首选</span> : null}
         </div>
         <Switch checked={provider.enabled} disabled={busy} testId={`provider-toggle-${provider.id}`} onChange={() => onToggle(provider, endpoint)} />
       </div>
-      <div class="row-actions">
+      <div class="row-actions" style={{ gap: '8px' }}>
         <span class={`pill pill-${provider.available ? 'ok' : 'neutral'}`}>{provider.available ? '已检出' : '未检出'}</span>
-        <span class="pill pill-neutral num">{`${provider.itemCount} 条`}</span>
+        <span class="row-sub num">{`${provider.itemCount} 条记忆`}</span>
       </div>
       <div class="row-sub">{provider.reason}</div>
       {provider.kind === 'custom-http' ? (
@@ -111,11 +115,11 @@ function RecallBenchPanel({
   return (
     <div class="card" data-testid="memory-recall-bench">
       <div class="card-head">
-        <h3 class="card-title">多源记忆实时召回测试台</h3>
+        <h3 class="card-title">多源记忆实时召回测试</h3>
         {report ? (
-          <div class="row-actions">
-            <span class="pill pill-ok num">{`总耗时 ${report.totalLatencyMs} ms`}</span>
-            <span class="pill pill-accent num">{`节省 ${report.tokenSavings.savedTokens} tokens (${report.tokenSavings.reductionPercent}%)`}</span>
+          <div class="row-actions" style={{ gap: '10px' }}>
+            <span class="row-sub num">{`耗时 ${report.totalLatencyMs} ms`}</span>
+            <span class="pill pill-ok num">{`节省 ${report.tokenSavings.savedTokens} tokens (${report.tokenSavings.reductionPercent}%)`}</span>
           </div>
         ) : null}
       </div>
@@ -142,9 +146,9 @@ function RecallBenchPanel({
       </div>
       {report ? (
         <div class="list">
-          <div class="row-actions">
+          <div class="row-actions" style={{ flexWrap: 'wrap', gap: '8px' }}>
             {report.providerMetrics.map(pm => (
-              <span key={pm.providerId} class={`pill ${pm.available ? 'pill-neutral' : 'pill-warn'} num`}>
+              <span key={pm.providerId} class="meta-kind num">
                 {`${pm.providerBadge}: ${pm.hitCount} 条 · ${pm.latencyMs}ms`}
               </span>
             ))}
@@ -155,10 +159,10 @@ function RecallBenchPanel({
             <div key={`${item.provider}-${item.id}`} class="row-card" data-testid="recall-result-item">
               <div class="row-main">
                 <div class="row-title">
-                  <span class="pill pill-accent">{item.providerBadge}</span>
+                  <span class="meta-kind">{item.providerBadge}</span>
                   <span>{item.title}</span>
                   <span class="pill pill-ok num">{`${Math.round(item.score * 100)}%`}</span>
-                  <span class="pill pill-neutral num">{`${item.latencyMs}ms`}</span>
+                  <span class="row-sub num">{`${item.latencyMs}ms`}</span>
                 </div>
                 <div class="row-sub">{item.summary}</div>
               </div>
@@ -196,8 +200,8 @@ export function MemoryHubSection({ state, busy, onRunAction, onToast }: MemoryHu
       {hub ? (
         <div class="card" data-testid="memory-hub-providers">
           <div class="card-head">
-            <h3 class="card-title">{`全局多源记忆引擎矩阵 (${hub.availableCount}/${hub.providers.length} 可用)`}</h3>
-            <span class="pill pill-accent">全局记忆配置 · 各供应商内部自动分层</span>
+            <h3 class="card-title">{`全局记忆引擎 (${hub.availableCount}/${hub.providers.length} 可用)`}</h3>
+            <span class="row-sub">按优先级自动联合召回</span>
           </div>
           <div class="provider-grid">
             {hub.providers.map((p, idx) => (

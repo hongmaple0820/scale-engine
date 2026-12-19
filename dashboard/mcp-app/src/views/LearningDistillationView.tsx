@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Drawer } from '../components/Drawer'
 import { Icon } from '../components/Icon'
 import { PaginationBar } from '../components/PaginationBar'
@@ -168,15 +169,17 @@ function LearningHeroBanner({
             统一管理 Skills 自进化归类整理、优质高频提示词去重优化及全部额外 Token 消耗硬门禁。
           </div>
         </div>
-        <div class="row-actions" style={{ flexWrap: 'wrap' }}>
-          <span class={`pill ${config.skillDistillation.enabled ? 'pill-ok' : 'pill-neutral'}`}>
-            {config.skillDistillation.enabled ? '✓ Skills 沉淀已开' : '○ Skills 沉淀已关'}
+        <div class="row-actions" style={{ flexWrap: 'wrap', gap: '10px' }}>
+          <span class="row-sub">
+            <span class={`dot ${config.skillDistillation.enabled ? 'dot-ok' : ''}`} style={{ marginRight: '5px' }} />
+            {config.skillDistillation.enabled ? 'Skills 沉淀已开' : 'Skills 沉淀已关'}
           </span>
-          <span class={`pill ${config.promptDistillation.enabled ? 'pill-ok' : 'pill-neutral'}`}>
-            {config.promptDistillation.enabled ? '✓ 提示词沉淀已开' : '○ 提示词沉淀已关'}
+          <span class="row-sub">
+            <span class={`dot ${config.promptDistillation.enabled ? 'dot-ok' : ''}`} style={{ marginRight: '5px' }} />
+            {config.promptDistillation.enabled ? '提示词沉淀已开' : '提示词沉淀已关'}
           </span>
           <span class={`pill ${llmOnCount > 0 ? 'pill-warn' : 'pill-accent'}`} data-testid="learning-token-mode-pill">
-            {llmOnCount > 0 ? `⚠ 已开 ${llmOnCount} 项 LLM 开关` : '✓ 严格零 Token 本地'}
+            {llmOnCount > 0 ? `已开 ${llmOnCount} 项 LLM 开关` : '严格零 Token 本地'}
           </span>
           {llmOnCount > 0 ? (
             <button type="button" class="btn btn-danger btn-sm" disabled={busy} data-testid="learning-kill-tokens-btn" onClick={onDisableAllTokens}>
@@ -247,7 +250,10 @@ function TokenControlsCard({
   onReset: () => void
 }) {
   const [tc, setTc] = useState(config.tokenControls)
-  useEffect(() => { setTc(config.tokenControls) }, [config.updatedAt])
+  const [confirmReset, setConfirmReset] = useState(false)
+  useEffect(() => {
+    setTc(config.tokenControls)
+  }, [config.updatedAt, config.tokenControls.dailyTokenBudget, config.tokenControls.maxTokensPerRun])
 
   const isDirty = JSON.stringify(tc) !== JSON.stringify(config.tokenControls)
   const actionEntries = Object.entries(usage.byAction ?? {})
@@ -256,13 +262,13 @@ function TokenControlsCard({
     <div class="card" data-testid="learning-token-controls-card">
       <div class="card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
         <div>
-          <h3 class="card-title">额外 Token 消耗独立开关与预算护栏</h3>
-          <div class="row-sub">默认全部关闭；单次或每日预算超限时硬门禁自动拦截并降级本地模式。</div>
+          <h3 class="card-title">额外 Token 消耗开关与预算护栏</h3>
+          <div class="row-sub">默认全部关闭，预算超限时自动降级为本地确定性模式。</div>
         </div>
         <div class="row-actions" style={{ flexWrap: 'wrap' }}>
-          {isDirty ? <span class="pill pill-warn">有未保存更改</span> : null}
+          {isDirty ? <span class="pill pill-warn">未保存</span> : null}
           {isDirty ? <button type="button" class="btn btn-ghost btn-sm" onClick={() => setTc(config.tokenControls)}>撤销</button> : null}
-          <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={onReset}>重置今日计数</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-testid="learning-reset-token-btn" disabled={busy} onClick={() => setConfirmReset(true)}>重置今日计数</button>
           <button type="button" class="btn btn-primary btn-sm" disabled={busy} data-testid="learning-save-token-btn" onClick={() => onSave({ tokenControls: tc })}>
             保存 Token 策略
           </button>
@@ -276,10 +282,7 @@ function TokenControlsCard({
               <div class="row-title" style={{ fontSize: '12.5px' }}>{row.label}</div>
               <div class="row-sub">{row.hint}</div>
             </div>
-            <div class="row-actions">
-              <span class={`pill ${tc[row.key] ? 'pill-warn' : 'pill-neutral'}`}>{tc[row.key] ? '已开' : '已关'}</span>
-              <Switch checked={tc[row.key]} testId={row.testId} onChange={() => setTc(v => ({ ...v, [row.key]: !v[row.key] }))} />
-            </div>
+            <Switch checked={tc[row.key]} testId={row.testId} onChange={() => setTc(v => ({ ...v, [row.key]: !v[row.key] }))} />
           </div>
         ))}
         <div class="ld-switch-row">
@@ -306,12 +309,24 @@ function TokenControlsCard({
         </div>
       </div>
 
-      <div class="row-actions" style={{ marginTop: '10px', flexWrap: 'wrap' }}>
-        <span class="mono">分动作消耗：</span>
+      <div class="row-actions" style={{ marginTop: '10px', flexWrap: 'wrap', gap: '8px' }}>
+        <span class="row-sub">分动作消耗：</span>
         {actionEntries.length === 0
-          ? <span class="pill pill-ok">今日零 Token 消耗</span>
-          : actionEntries.map(([k, v]) => <span key={k} class="pill pill-neutral num">{`${k}: ${v}`}</span>)}
+          ? <span class="row-sub" style={{ color: 'var(--ok)' }}>今日零 Token 消耗</span>
+          : actionEntries.map(([k, v]) => <span key={k} class="meta-kind num">{`${k}: ${v}`}</span>)}
       </div>
+
+      <ConfirmDialog
+        open={confirmReset}
+        title="重置今日 Token 统计"
+        message="确认清零今日已记录的额外 Token 消耗计数？此操作仅重置统计，不会修改预算上限。"
+        confirmLabel="确认重置"
+        danger
+        busy={busy}
+        testId="learning-reset-confirm"
+        onCancel={() => setConfirmReset(false)}
+        onConfirm={() => { setConfirmReset(false); onReset() }}
+      />
     </div>
   )
 }
@@ -330,7 +345,7 @@ function DistillationFeatureSwitchesCard({
   useEffect(() => {
     setSk(config.skillDistillation)
     setPr(config.promptDistillation)
-  }, [config.updatedAt])
+  }, [config.updatedAt, config.skillDistillation.enabled, config.promptDistillation.enabled])
 
   const isDirty = JSON.stringify(sk) !== JSON.stringify(config.skillDistillation)
     || JSON.stringify(pr) !== JSON.stringify(config.promptDistillation)
@@ -723,10 +738,16 @@ function PromptDistillationWorkbench({
   const [draft, setDraft] = useState('')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [pruneDups, setPruneDups] = useState(false)
+  const [candPage, setCandPage] = useState(1)
 
   useEffect(() => {
-    if (plan) setSelectedIds(plan.candidates.map(c => c.id))
+    if (plan) {
+      setSelectedIds(plan.candidates.map(c => c.id))
+      setCandPage(1)
+    }
   }, [plan?.generatedAt])
+
+  const pagedCandidates = useMemo(() => paginateItems(plan?.candidates ?? [], candPage, 10), [plan?.candidates, candPage])
 
   const toggleSelect = (id: string) => {
     setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
@@ -814,11 +835,8 @@ function PromptDistillationWorkbench({
         <div class="row-sub" style={{ marginTop: '10px' }}>点击「预演去重与优化」筛选不重复、优质、高频提示词（零 Token）。</div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '10px' }}>
-          <div class="row-actions" style={{ flexWrap: 'wrap' }}>
-            <span class="pill pill-accent num">{`精选 ${plan.candidates.length}`}</span>
-            <span class="pill pill-warn num">{`去重簇 ${plan.duplicateClusters.length}`}</span>
-            <span class="pill pill-neutral num">{`跳过内置重复 ${plan.skippedBuiltinDuplicates}`}</span>
-            <span class="pill pill-neutral num">{`过滤低频/低质 ${plan.filteredOutCount}`}</span>
+          <div class="row-actions" style={{ flexWrap: 'wrap', gap: '10px' }}>
+            <span class="row-sub num">{`精选 ${plan.candidates.length} · 去重簇 ${plan.duplicateClusters.length} · 跳过内置 ${plan.skippedBuiltinDuplicates} · 过滤低质 ${plan.filteredOutCount}`}</span>
           </div>
 
           {plan.duplicateClusters.length > 0 ? (
@@ -830,9 +848,9 @@ function PromptDistillationWorkbench({
             </div>
           ) : null}
 
-          {plan.candidates.length === 0 ? (
+          {pagedCandidates.items.length === 0 ? (
             <div class="row-sub">当前暂无同时满足频次与质量门槛的提示词候选。</div>
-          ) : plan.candidates.map((item: CuratedPromptCandidate) => (
+          ) : pagedCandidates.items.map((item: CuratedPromptCandidate) => (
             <div key={item.id} class="ld-item-card">
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', minWidth: 0, flex: 1 }}>
                 <input type="checkbox" checked={selectedIds.includes(item.id)} onChange={() => toggleSelect(item.id)} style={{ marginTop: '4px' }} />
@@ -840,7 +858,7 @@ function PromptDistillationWorkbench({
                 <div style={{ minWidth: 0 }}>
                   <div class="row-title" style={{ flexWrap: 'wrap' }}>
                     <span>{item.title}</span>
-                    <span class="pill pill-neutral">{item.domain}</span>
+                    <span class="meta-kind">{item.domain}</span>
                     {item.duplicateOfCount > 0 ? <span class="pill pill-warn num">{`已去重 +${item.duplicateOfCount}`}</span> : null}
                   </div>
                   <div class="row-sub num">
@@ -858,6 +876,18 @@ function PromptDistillationWorkbench({
               </div>
             </div>
           ))}
+          {plan.candidates.length > 10 ? (
+            <PaginationBar
+              page={pagedCandidates.page}
+              pageSize={10}
+              total={pagedCandidates.total}
+              onPageChange={setCandPage}
+              onPageSizeChange={() => {}}
+              pageSizeOptions={[10]}
+              testId="learning-prompt-cands-pagination"
+              unitLabel="条候选"
+            />
+          ) : null}
         </div>
       )}
     </div>
