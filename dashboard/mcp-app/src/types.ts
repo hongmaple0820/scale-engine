@@ -74,6 +74,8 @@ import type {
   SkillDistillationApplyResult,
   SkillDistillationPlan,
 } from '../../../src/shared/learningDistillationTypes.js'
+import type { VaultAiPromptBundle, VaultCatalogEntryView, VaultHubSnapshot } from '../../../src/shared/vaultTypes.js'
+import type { AcademyCoachPromptResult, AcademyLearningPath, AcademySnapshot, AcademyStudyCard } from '../../../src/shared/academyTypes.js'
 export type * from '../../../src/shared/imTypes.js'
 export type * from '../../../src/shared/contentStudioTypes.js'
 export type * from '../../../src/shared/contentPresetsData.js'
@@ -83,14 +85,16 @@ export type * from '../../../src/shared/skillHubTypes.js'
 export * from '../../../src/shared/cloudSyncTypes.js'
 export * from '../../../src/shared/editorialTypes.js'
 export type * from '../../../src/shared/learningDistillationTypes.js'
+export * from '../../../src/shared/vaultTypes.js'
+export * from '../../../src/shared/academyTypes.js'
 
 export type PrimaryDomainId = 'home' | 'explorer' | 'content' | 'settings'
 export type WorkspaceDomainId = PrimaryDomainId | 'delivery' | 'memory-prompts' | 'channels-governance'
-export type ExplorerSubTab = 'documents' | 'memory' | 'prompts' | 'skills' | 'agentos' | 'workflow' | 'topology' | 'shield'
+export type ExplorerSubTab = 'documents' | 'memory' | 'prompts' | 'skills' | 'academy' | 'agentos' | 'workflow' | 'topology' | 'shield'
 export type DeliverySubTab = 'documents' | 'agentos' | 'workflow' | 'topology' | 'shield'
 export type MemoryPromptsSubTab = 'memory' | 'prompts'
 export type ContentSubTab = 'pipeline' | 'canvas' | 'pose' | 'image' | 'comfyui' | 'video' | 'wechat' | 'audio'
-export type SettingsSubTab = 'providers' | 'comfyui' | 'wechat' | 'sync' | 'learning' | 'im' | 'sessions' | 'governance' | 'agents' | 'workspace'
+export type SettingsSubTab = 'providers' | 'comfyui' | 'wechat' | 'sync' | 'vault' | 'learning' | 'im' | 'sessions' | 'governance' | 'agents' | 'workspace'
 export type LearningSubTab = 'switches' | 'skills' | 'prompts'
 export type ChannelsGovernanceSubTab = 'channels' | 'sessions' | 'standards' | 'evolution' | 'agents' | 'workspace'
 export type CommandSubTab = 'overview' | 'shield' | 'costs'
@@ -699,6 +703,8 @@ export interface StudioAppState {
   skillHub?: SkillHubSummarySnapshot
   cloudSync?: CloudSyncStatusSnapshot
   learningDistillation?: LearningDistillationSnapshot
+  vaultHub?: VaultHubSnapshot
+  academy?: AcademySnapshot
 }
 
 export interface KnowledgeMemoryItem {
@@ -1188,6 +1194,13 @@ export interface AppActionResponse {
   skillApplyResult?: SkillDistillationApplyResult
   promptPlan?: PromptDistillationPlan
   promptApplyResult?: PromptDistillationApplyResult
+  vaultItem?: VaultCatalogEntryView
+  vaultPrompt?: VaultAiPromptBundle
+  vaultRevealed?: { id: string; secret: string | null; secondarySecret: string | null }
+  generatedSecret?: string
+  academyPath?: AcademyLearningPath
+  academyCard?: AcademyStudyCard
+  academyCoachPrompt?: AcademyCoachPromptResult
   findingsCount?: number
   [key: string]: unknown
 }

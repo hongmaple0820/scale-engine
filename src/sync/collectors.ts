@@ -110,6 +110,7 @@ export function collectLocalDomainRecords(options: {
 
   if (enabledDomains.memoryHub) {
     pushFile('memoryHub/memory-hub.json', 'memoryHub', join(scaleHome, 'memory-hub.json'))
+    pushFile('memoryHub/academy.json', 'memoryHub', join(scaleHome, 'academy.json'))
   }
 
   if (enabledDomains.editorialDrafts && scaleProject) {
@@ -119,6 +120,7 @@ export function collectLocalDomainRecords(options: {
   }
 
   if (enabledDomains.encryptedVault && options.includeVaultPlaintext) {
+    pushFile('encryptedVault/vault-catalog.json', 'encryptedVault', join(scaleHome, 'vault-catalog.json'))
     const entries = listVaultKeys({ homeDir }).filter(e => !e.key.startsWith('sync.'))
     const portable: Record<string, string> = {}
     for (const entry of entries) {
@@ -162,6 +164,8 @@ export function resolveLocalPathForSyncKey(
   if (key === 'contentStudio/project-anchors.json') return scaleProject ? join(scaleProject, 'content', 'anchors.json') : null
   if (key === 'contentStudio/project-pose-presets.json') return scaleProject ? join(scaleProject, 'content', 'poses', 'presets.json') : null
   if (key === 'memoryHub/memory-hub.json') return join(scaleHome, 'memory-hub.json')
+  if (key === 'memoryHub/academy.json') return join(scaleHome, 'academy.json')
+  if (key === 'encryptedVault/vault-catalog.json') return join(scaleHome, 'vault-catalog.json')
   if (key === 'editorialDrafts/editorial-board.json') return scaleProject ? join(scaleProject, 'content', 'editorial-board.json') : null
   if (key.startsWith('editorialDrafts/wechat/')) {
     const name = key.slice('editorialDrafts/wechat/'.length)

@@ -6,6 +6,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { getAcademySnapshot } from '../knowledge/HumanAcademyStore.js'
+import { getVaultHubSnapshot } from '../security/VaultCatalogStore.js'
+import { tryHandleVaultAndAcademyAction } from '../dashboard/VaultAndAcademyActions.js'
+import type { AcademySnapshot } from '../shared/academyTypes.js'
+import type { VaultHubSnapshot } from '../shared/vaultTypes.js'
 import { createOpenCommandReport, type OpenCommandDeps } from '../cli/openCommands.js'
 import type { IFSM } from '../artifact/fsm.js'
 import type { IArtifactStore } from '../artifact/store.js'
@@ -305,6 +310,8 @@ export interface ScaleAppLiveState {
   skillHub?: SkillHubSummarySnapshot
   cloudSync?: CloudSyncStatusSnapshot
   learningDistillation?: LearningDistillationSnapshot
+  vaultHub?: VaultHubSnapshot
+  academy?: AcademySnapshot
 }
 
 function shouldAutoOpenBrowser(args: ScaleOpenDashboardInput): boolean {
@@ -606,6 +613,15 @@ const AUTO_SYNC_TRIGGER_ACTIONS = new Set([
   'anchor_delete',
   'toggle_memory_provider',
   'reorder_memory_providers',
+  'vault_save_item',
+  'vault_delete_item',
+  'academy_seed_template',
+  'academy_save_path',
+  'academy_update_milestone',
+  'academy_delete_path',
+  'academy_save_card',
+  'academy_review_card',
+  'academy_delete_card',
 ])
 
 /** 变更后防抖自动云同步（仅在用户开启 autoSyncOnChange 且同步已启用时触发，绝不阻塞主请求）。 */
@@ -763,12 +779,22 @@ export function collectScaleAppState(options: {
       homeDir,
       slimSkillLimit: options.slim ? 60 : undefined,
     }),
-    cloudSync: new CloudSyncEngine(homeDir).getStatusSnapshot(activeDir, scaleDir),
+    cloudSync: (() => {
+      return new CloudSyncEngine(homeDir).getStatusSnapshot(activeDir, scaleDir)
+    })(),
     learningDistillation: collectLearningDistillationSnapshot({
       projectDir: activeDir,
       scaleDir,
       homeDir,
     }),
+    vaultHub: getVaultHubSnapshot({
+      homeDir,
+      cloudSyncEncryptedVaultEnabled: (() => {
+        const cs = new CloudSyncEngine(homeDir).getConfig()
+        return Boolean(cs.enabled && cs.e2eeEnabled && cs.domains.encryptedVault)
+      })(),
+    }),
+    academy: getAcademySnapshot(homeDir),
   }
   if (canCache) {
     stateMicroCache.set(cacheKey, { expiresAt: Date.now() + STATE_MICRO_CACHE_TTL_MS, rev: stateCacheRevision, state: stateResult })
@@ -2303,6 +2329,14 @@ export async function executeScaleAppAction(
 
   const learningRes = await handleLearningDistillationAppAction(action, args, ctx)
   if (learningRes) return finalizeAction(learningRes)
+
+  const vaultAcademyRes = tryHandleVaultAndAcademyAction(action, args, {
+    homeDir,
+    activeDir: resolveActiveWorkspaceDir(ctx.workspaceDir ?? ctx.projectDir, homeDir),
+    scaleDir: ctx.scaleDir,
+    refreshState: () => collectScaleAppState({ ...ctx, slim: true }),
+  })
+  if (vaultAcademyRes) return finalizeAction(vaultAcademyRes)
 
   if (action === 'diagnose_health') {
     const activeDir = resolveActiveWorkspaceDir(ctx.projectDir, homeDir)

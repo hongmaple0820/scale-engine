@@ -14,6 +14,7 @@ import { ChannelEditorPanel } from './ChannelEditorPanel'
 import { ChannelsGovernanceView } from './ChannelsGovernanceView'
 import { CloudSyncView } from './CloudSyncView'
 import { LearningDistillationView } from './LearningDistillationView'
+import { VaultHubView } from './VaultHubView'
 
 interface SettingsCenterViewProps {
   state: StudioAppState
@@ -196,6 +197,17 @@ export function SettingsCenterView({
   }
   if (subTab === 'sync') {
     return <CloudSyncView state={state} busy={busy} onRunAction={onRunAction} onToast={onToast} />
+  }
+  if (subTab === 'vault') {
+    return (
+      <VaultHubView
+        state={state}
+        busy={busy}
+        onNavigate={(d, s) => onNavigate?.(d, s)}
+        onRunAction={onRunAction}
+        onToast={onToast}
+      />
+    )
   }
   if (subTab === 'learning') {
     return (

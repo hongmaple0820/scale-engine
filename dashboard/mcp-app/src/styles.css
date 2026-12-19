@@ -2409,6 +2409,64 @@ html, body, #app {
   border: 1px solid var(--line-2);
   background: var(--surface-0);
 }
+.vault-reveal-bar {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vault-reveal-grid {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-1);
+  border: 1px solid var(--line-1);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vault-card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  margin: 8px 0;
+  overflow: hidden;
+}
+.vault-card-meta > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.academy-deck-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.academy-question-box {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line-1);
+  background: var(--surface-0);
+}
+.academy-answer-box {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--brand-border);
+  background: var(--brand-soft);
+}
+.academy-rating-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (max-width: 640px) {
+  .academy-rating-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (max-width: 980px) {
   .aide-resizer-v,
   .aide-resizer-h { display: none; }

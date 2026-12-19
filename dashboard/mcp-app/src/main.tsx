@@ -25,6 +25,7 @@ import { applyThemeToDocument, readStoredTheme, saveStoredTheme, type ThemeMode 
 import { ContentStudioView } from './views/ContentStudioView'
 import { DeliveryView } from './views/DeliveryView'
 import { HomeView } from './views/HomeView'
+import { LearningAcademyView } from './views/LearningAcademyView'
 import { MemoryPromptsView } from './views/MemoryPromptsView'
 import { SettingsCenterView } from './views/SettingsCenterView'
 import { SkillsHubView } from './views/SkillsHubView'
@@ -58,6 +59,7 @@ function routeFromHash(rawHash: string = window.location.hash): Partial<RouteSta
   if (hash === 'memory-prompts' || hash === 'memory' || hash === 'knowledge') return { domain: 'explorer', explorerSub: 'memory' }
   if (hash === 'prompts') return { domain: 'explorer', explorerSub: 'prompts' }
   if (hash === 'skills' || hash === 'skill-hub' || hash === 'skill-market' || hash === 'skill-composer') return { domain: 'explorer', explorerSub: 'skills' }
+  if (hash === 'academy' || hash === 'study' || hash === 'learn') return { domain: 'explorer', explorerSub: 'academy' }
   if (hash === 'agentos') return { domain: 'explorer', explorerSub: 'agentos' }
   if (hash === 'workflow') return { domain: 'explorer', explorerSub: 'workflow' }
   if (hash === 'topology') return { domain: 'explorer', explorerSub: 'topology' }
@@ -74,6 +76,7 @@ function routeFromHash(rawHash: string = window.location.hash): Partial<RouteSta
   if (hash === 'comfyui-settings') return { domain: 'settings', settingsSub: 'comfyui' }
   if (hash === 'wechat-settings') return { domain: 'settings', settingsSub: 'wechat' }
   if (hash === 'sync' || hash === 'cloud-sync') return { domain: 'settings', settingsSub: 'sync' }
+  if (hash === 'vault' || hash === 'secrets' || hash === 'credentials') return { domain: 'settings', settingsSub: 'vault' }
   if (hash === 'learning' || hash === 'distillation') return { domain: 'settings', settingsSub: 'learning', learningTab: 'switches' }
   if (hash === 'learning-skills') return { domain: 'settings', settingsSub: 'learning', learningTab: 'skills' }
   if (hash === 'learning-prompts') return { domain: 'settings', settingsSub: 'learning', learningTab: 'prompts' }
@@ -115,7 +118,9 @@ function buildCommandItems(
     { id: 'exp-docs', label: '项目资源治理 (AIDE) · 多格式编辑/预览/下载 (Alt+2)', group: '能力与资产', run: () => navigate('explorer', 'documents') },
     { id: 'exp-mem', label: '文档与产物 · 多源记忆 Hub', group: '文档与产物', run: () => navigate('explorer', 'memory') },
     { id: 'exp-pr', label: '文档与产物 · Prompt 工坊', group: '文档与产物', run: () => navigate('explorer', 'prompts') },
-    { id: 'exp-skills', label: '文档与产物 · 技能中心 / 云市场 / 工作流编排', group: '文档与产物', run: () => navigate('explorer', 'skills') },
+    { id: 'exp-skills', label: '能力与资产 · 技能中心 / 云市场 / 工作流编排', group: '能力与资产', run: () => navigate('explorer', 'skills') },
+    { id: 'exp-academy', label: '能力与资产 · 认知成长台 (SM-2 复习 / 费曼 AI 导师)', group: '能力与资产', run: () => navigate('explorer', 'academy') },
+    { id: 'set-vault', label: '系统配置 · 凭据保险库 (SSH/云平台/网站 E2EE 密钥)', group: '系统配置', run: () => navigate('settings', 'vault') },
     { id: 'exp-os', label: '文档与产物 · AgentOS 任务队列', group: '文档与产物', run: () => navigate('explorer', 'agentos') },
     { id: 'exp-shield', label: '文档与产物 · Shield 拦截流', group: '文档与产物', run: () => navigate('explorer', 'shield') },
     { id: 'cnt-pipe', label: '创作中心 · 自媒体流水线 (选题→发布→复盘)', group: '创作中心', run: () => navigate('content', 'pipeline') },
@@ -424,6 +429,9 @@ function DomainBody({
     if (explorerSub === 'skills') {
       return <SkillsHubView state={state} busy={busy} onNavigate={onNavigate} onRunAction={onRunAction} onToast={onToast} />
     }
+    if (explorerSub === 'academy') {
+      return <LearningAcademyView state={state} busy={busy} onRunAction={onRunAction} onToast={onToast} />
+    }
     return (
       <DeliveryView
         state={state}
@@ -488,6 +496,8 @@ function buildSidebarNavGroups(state: StudioAppState): ReadonlyArray<{ label: st
   const draftCount = state.contentStudio?.wechat.drafts.length ?? 0
   const skillSlugs = state.skillHub?.uniqueSlugs ?? 0
   const syncConflicts = state.cloudSync?.pendingConflicts.length ?? 0
+  const vaultTotal = state.vaultHub?.total ?? 0
+  const academyDue = state.academy?.dueCount ?? 0
 
   return [
     {
@@ -558,6 +568,17 @@ function buildSidebarNavGroups(state: StudioAppState): ReadonlyArray<{ label: st
           match: r => r.domain === 'explorer' && r.explorerSub === 'skills',
         },
         {
+          id: 'academy',
+          label: '认知成长台',
+          icon: 'compass',
+          domain: 'explorer',
+          subTab: 'academy',
+          testId: 'nav-item-academy',
+          badge: academyDue > 0 ? String(academyDue) : undefined,
+          badgeTone: academyDue > 0 ? 'warn' : 'neutral',
+          match: r => r.domain === 'explorer' && r.explorerSub === 'academy',
+        },
+        {
           id: 'memory-prompts',
           label: '记忆与提示词',
           icon: 'book',
@@ -588,6 +609,16 @@ function buildSidebarNavGroups(state: StudioAppState): ReadonlyArray<{ label: st
     {
       label: '系统配置',
       items: [
+        {
+          id: 'vault',
+          label: '凭据保险库',
+          icon: 'lock',
+          domain: 'settings',
+          subTab: 'vault',
+          testId: 'nav-item-vault',
+          badge: vaultTotal > 0 ? String(vaultTotal) : undefined,
+          match: r => r.domain === 'settings' && r.settingsSub === 'vault',
+        },
         {
           id: 'sync',
           label: '多端云同步',

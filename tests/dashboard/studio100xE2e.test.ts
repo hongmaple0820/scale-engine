@@ -332,7 +332,43 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       await page.keyboard.press('Escape')
       await waitForNoOverflow(page, 'integrations-1440')
 
-      for (const routeHash of ['#home', '#skills', '#agents', '#sessions', '#documents', '#providers', '#standards', '#workspace', '#memory', '#prompts', '#learning', '#integrations', '#topology']) {
+      // 7d. Vault Hub (#vault) & Human+AI Learning Academy (#academy) end-to-end loops
+      await page.goto(`${baseUrl}/#vault`, { waitUntil: 'networkidle' })
+      await page.waitForSelector('[data-testid="vault-hub-view"]')
+      await page.click('[data-testid="vault-add-btn"]')
+      await page.fill('[data-testid="vault-form-title"]', 'E2E 生产跳板机 SSH')
+      await page.fill('[data-testid="vault-form-host"]', '10.10.0.88')
+      await page.fill('[data-testid="vault-form-username"]', 'ops')
+      await page.click('[data-testid="vault-gen-secret-btn"]')
+      await page.waitForTimeout(250)
+      await page.click('[data-testid="vault-save-submit-btn"]')
+      await page.waitForSelector('[data-testid^="vault-card-"]', { timeout: 8_000 })
+      await page.locator('[data-testid^="vault-ai-btn-"]').first().click()
+      await page.waitForSelector('[data-testid="vault-ai-prompt-text"]', { timeout: 5_000 })
+      const aiPromptText = await page.textContent('[data-testid="vault-ai-prompt-text"]')
+      expect(aiPromptText).toContain('10.10.0.88')
+      expect(aiPromptText).toContain('vault:vault_item.')
+      await page.keyboard.press('Escape')
+      await page.locator('[data-testid^="vault-reveal-btn-"]').first().click()
+      await page.waitForSelector('[data-testid="vault-reveal-bar"]', { timeout: 5_000 })
+      await waitForNoOverflow(page, 'vault-1440')
+
+      await page.goto(`${baseUrl}/#academy`, { waitUntil: 'networkidle' })
+      await page.waitForSelector('[data-testid="learning-academy-view"]')
+      await page.click('[data-testid="academy-seed-tpl-ai-agent"]')
+      await page.waitForSelector('[data-testid="academy-review-deck"]', { timeout: 8_000 })
+      await page.fill('[data-testid="academy-feynman-input"]', '上下文过大导致首字变慢和规则稀释')
+      await page.click('[data-testid="academy-feynman-coach-btn"]')
+      await page.waitForSelector('[data-testid="academy-coach-prompt-text"]', { timeout: 5_000 })
+      expect(await page.textContent('[data-testid="academy-coach-prompt-text"]')).toContain('苏格拉底')
+      await page.keyboard.press('Escape')
+      await page.click('[data-testid="academy-reveal-answer-btn"]')
+      await page.waitForSelector('[data-testid="academy-answer-box"]')
+      await page.click('[data-testid="academy-rate-3"]')
+      await page.waitForTimeout(300)
+      await waitForNoOverflow(page, 'academy-1440')
+
+      for (const routeHash of ['#home', '#skills', '#agents', '#sessions', '#documents', '#providers', '#standards', '#workspace', '#memory', '#prompts', '#learning', '#integrations', '#topology', '#vault', '#academy']) {
         await page.goto(`${baseUrl}/${routeHash}`, { waitUntil: 'networkidle' })
         const maxPillsPerItem = await page.evaluate(() => {
           const cards = Array.from(document.querySelectorAll('main.content .item-card, main.content .launch-card, main.content .row-card, main.content .provider-card, main.content .channel-card, main.content .ld-item-card'))
@@ -353,7 +389,7 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
         await page.click(`[data-testid="theme-btn-${theme}"]`)
         for (const width of [768, 390]) {
           await page.setViewportSize({ width, height: 844 })
-          for (const hash of ['#home', '#skills', '#prompts', '#sync', '#pipeline', '#wechat', '#image', '#documents', '#providers', '#integrations']) {
+          for (const hash of ['#home', '#skills', '#prompts', '#sync', '#pipeline', '#wechat', '#image', '#documents', '#providers', '#integrations', '#vault', '#academy']) {
             await page.goto(`${baseUrl}/${hash}`, { waitUntil: 'networkidle' })
             await waitForNoOverflow(page, `${hash}-${width}-${theme}`)
           }
