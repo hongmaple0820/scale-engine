@@ -53,6 +53,9 @@ import * as ContentStudio from '../dashboard/ContentStudioFacade.js'
 import type { ContentStudioSnapshot, ContentTrack, WechatPromptStage } from '../dashboard/ContentStudioFacade.js'
 import { analyzeContextDiet } from '../dashboard/ContextDietAnalyzer.js'
 import { deleteStudioPlaybook, listStudioPlaybooks, saveStudioPlaybook } from '../dashboard/PlaybookRegistry.js'
+import { collectSkillHubSnapshot } from '../dashboard/SkillHubFacade.js'
+import { handleSkillHubAppAction } from '../dashboard/SkillHubAppActions.js'
+import type { SkillHubSummarySnapshot } from '../shared/skillHubTypes.js'
 import type {
   SaveContentModelChannelInput,
   SaveContentStudioSettingsInput,
@@ -279,6 +282,7 @@ export interface ScaleAppLiveState {
   contentStudio: ContentStudioSnapshot
   contextDiet: ContextDietReport
   playbooks: StudioPlaybookItem[]
+  skillHub?: SkillHubSummarySnapshot
 }
 
 function shouldAutoOpenBrowser(args: ScaleOpenDashboardInput): boolean {
@@ -628,6 +632,11 @@ export function collectScaleAppState(options: {
       cacheSavedTokens7d: commandCenter.metrics.modelUsage.cacheSavingsTokens,
     }),
     playbooks: listStudioPlaybooks({ homeDir }),
+    skillHub: collectSkillHubSnapshot({
+      projectDir: activeDir,
+      scaleDir,
+      homeDir,
+    }),
   }
 }
 
@@ -2051,6 +2060,9 @@ export async function executeScaleAppAction(
 
   const wsRes = handleWorkspaceAppAction(action, args, ctx)
   if (wsRes) return wsRes
+
+  const skillHubRes = await handleSkillHubAppAction(action, args, ctx)
+  if (skillHubRes) return skillHubRes
 
   if (action === 'diagnose_health') {
     const activeDir = resolveActiveWorkspaceDir(ctx.projectDir, homeDir)

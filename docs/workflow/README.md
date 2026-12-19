@@ -217,3 +217,28 @@ make workflow-aios-adopt
 ```
 
 先审计划，再决定是否 `make workflow-upgrade-apply`。如果计划提示 AI OS runtime 尚未接入，使用 `make workflow-aios-adopt` 生成运行态目录、首份 dry-run、benchmark 和 doctor 报告。
+
+## 技能中心、开放云市场与动态工作流编排
+
+SCALE Engine 现已提供三层一体化 Skills 能力（对应 Unified Studio `#skills` 栏目、`scale skill` 子命令与 MCP 工具）：
+
+1. **多 Agent 平台 Unified Skills Hub**（`SkillHubManager`）
+   - 统一扫描项目 `.scale/skills`、通用 `~/.agents/skills`、各宿主全局目录与插件容器（带 15s 内存缓存与超载 `>150` 告警）。
+   - 支持重复技能与内容漂移（SHA-256）检测、原子启停（`.disabled` 目录）、在线查看/编辑 `SKILL.md`、跨平台同步分发与可恢复回收站卸载。
+2. **开放云市场与安全安装器**（`SkillMarketClient` + `SkillInstaller`）
+   - 支持 6 类来源：`maple-official`（`@hongmaple0820/maple-skills` 官方精选 + 离线内置）、`curated`（`SKILL_REPOSITORY` / `SkillCatalog`）、`skills-sh`（含 JSDelivr 兜底）、`github`、`well-known`、`registry-json`。
+   - 内置 HTTPS/SSRF 校验、30 分钟磁盘缓存、离线降级、`evaluateSkillInstallSafety` 供应链安全阻断（`curl | bash` / `iex` 硬阻断）与多平台原子写入。
+3. **动态双语检索、DAG 组合编排与胜率回流**（`SkillDynamicIndex` + `SkillComposer` + `SkillOutcomeStore`）
+   - 按中英文分词（ASCII + CJK 二元组）与 Okapi BM25 动态索引**本机全部已启用技能**，并结合政策必选、`SkillRadar` 风险建议与 `.scale/skill-outcomes.jsonl` 贝叶斯平滑胜率加权。
+   - 自动拼装 `DEFINE → PLAN → BUILD → VERIFY → REVIEW → SHIP` 无环阶段流水线（DAG），输出 Mermaid 流程图、按需加载 `promptBundle`，并支持一键存为工作台 Playbook。
+
+```bash
+scale skill hub --json                                    # 多平台技能总览与重复/漂移检测
+scale skill toggle <slug> --platform universal --disable  # 原子停用 / 启用
+scale skill sync <slug> --from universal --to claude-code,codex
+scale skill market search --query release --offline       # 检索开放云市场（支持离线）
+scale skill compose --task "前端设计并完成发版验证" --save-playbook
+scale skill outcome --skills impeccable,webapp-testing --domain ui --success --gate-passed
+```
+
+对应 MCP 工具：`skill_hub_list`、`skill_market_search`、`skill_compose_workflow`。

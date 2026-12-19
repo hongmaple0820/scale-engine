@@ -39,15 +39,25 @@ import type {
   HostWorkspaceGroup,
   HostWorkspaceSourceId,
 } from '../../../src/shared/hostDiscoveryTypes.js'
+import type {
+  ComposedSkillWorkflow,
+  SkillHubSummarySnapshot,
+  SkillMarketInstallResult,
+  SkillMarketPreview,
+  SkillMarketSearchResult,
+  SkillSyncResult,
+  SkillUninstallPreviewResult,
+} from '../../../src/shared/skillHubTypes.js'
 export type * from '../../../src/shared/imTypes.js'
 export type * from '../../../src/shared/contentStudioTypes.js'
 export type * from '../../../src/shared/contentPresetsData.js'
 export type * from '../../../src/shared/canvasTypes.js'
 export type * from '../../../src/shared/hostDiscoveryTypes.js'
+export type * from '../../../src/shared/skillHubTypes.js'
 
 export type PrimaryDomainId = 'home' | 'explorer' | 'content' | 'settings'
 export type WorkspaceDomainId = PrimaryDomainId | 'delivery' | 'memory-prompts' | 'channels-governance'
-export type ExplorerSubTab = 'documents' | 'memory' | 'prompts' | 'agentos' | 'workflow' | 'topology' | 'shield'
+export type ExplorerSubTab = 'documents' | 'memory' | 'prompts' | 'skills' | 'agentos' | 'workflow' | 'topology' | 'shield'
 export type DeliverySubTab = 'documents' | 'agentos' | 'workflow' | 'topology' | 'shield'
 export type MemoryPromptsSubTab = 'memory' | 'prompts'
 export type ContentSubTab = 'canvas' | 'pose' | 'image' | 'comfyui' | 'video' | 'wechat' | 'audio'
@@ -1025,6 +1035,7 @@ export interface AppActionResponse {
   comfyRun?: ComfyUiRunResult
   contextDiet?: ContextDietReport
   playbooks?: StudioPlaybookItem[]
+  skillHub?: SkillHubSummarySnapshot
   recallReport?: MemoryHubRecallReport
   qr?: {
     ok: boolean
@@ -1112,6 +1123,14 @@ export interface AppActionResponse {
     updatedCount: number
   }
   pluginUninstall?: PluginUninstallResultItem
+  skillHub?: SkillHubSummarySnapshot
+  skillDetail?: { skill: { skillMdPath: string; sha256: string; lineCount: number; editable: boolean; platformLabel: string }; content: string }
+  marketSearch?: SkillMarketSearchResult
+  marketPreview?: SkillMarketPreview
+  marketInstall?: SkillMarketInstallResult
+  composedWorkflow?: ComposedSkillWorkflow
+  uninstallPreview?: SkillUninstallPreviewResult
+  syncResult?: SkillSyncResult
   findingsCount?: number
   [key: string]: unknown
 }

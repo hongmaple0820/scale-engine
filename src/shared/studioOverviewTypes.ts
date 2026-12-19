@@ -42,7 +42,7 @@ export interface StudioPlaybookItem {
   title: string
   summary: string
   icon: 'layers' | 'book' | 'sparkles' | 'palette' | 'sliders' | 'zap'
-  domain: 'home' | 'delivery' | 'memory-prompts' | 'content' | 'channels-governance'
+  domain: 'home' | 'explorer' | 'delivery' | 'memory-prompts' | 'content' | 'channels-governance'
   subTab: string
   steps: string[]
   promptTemplate: string

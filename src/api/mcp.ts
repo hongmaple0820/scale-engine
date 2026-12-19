@@ -32,6 +32,7 @@ import {
 } from '../os/index.js'
 import { RuntimeEvidenceLedger, type RuntimeEvidenceStatus } from '../runtime/RuntimeEvidenceLedger.js'
 import { evaluateSkillRadar } from '../skills/SkillRadar.js'
+import { collectSkillHubSnapshot, composeTaskSkills, searchSkillMarket } from '../dashboard/SkillHubFacade.js'
 import type { OpenCommandDeps } from '../cli/openCommands.js'
 import {
   collectScaleAppState,
@@ -374,6 +375,48 @@ export class ScaleMCPServer {
             level: { type: 'string', description: 'Task level' },
             files: { type: 'array', items: { type: 'string' }, description: 'Relevant files' },
             services: { type: 'array', items: { type: 'string' }, description: 'Affected services' },
+          },
+          required: ['task'],
+        },
+      },
+      {
+        name: 'skill_hub_list',
+        description: 'List installed skills across project, universal (~/.agents/skills), agent, and plugin roots with duplicate/conflict and overload stats',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            platform: { type: 'string', description: 'Optional platformId filter' },
+            duplicatesOnly: { type: 'boolean', description: 'Return duplicate groups only' },
+            refresh: { type: 'boolean', description: 'Bypass scan cache' },
+          },
+        },
+      },
+      {
+        name: 'skill_market_search',
+        description: 'Search the open cloud skill market (maple-official, curated, skills.sh, github, well-known, registry-json)',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            query: { type: 'string', description: 'Search keyword' },
+            category: { type: 'string', description: 'Optional category filter' },
+            sourceId: { type: 'string', description: 'Optional market source id' },
+            offlineOnly: { type: 'boolean', description: 'Use local/cached catalogs only' },
+            limit: { type: 'number', description: 'Max results (default 80)' },
+          },
+        },
+      },
+      {
+        name: 'skill_compose_workflow',
+        description: 'Dynamically discover installed user skills and compose an acyclic staged skill workflow DAG (DEFINE -> PLAN -> BUILD -> VERIFY -> REVIEW -> SHIP)',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            task: { type: 'string', description: 'Task description' },
+            level: { type: 'string', enum: ['S', 'M', 'L', 'CRITICAL'], description: 'Task level' },
+            files: { type: 'array', items: { type: 'string' }, description: 'Relevant file paths' },
+            services: { type: 'array', items: { type: 'string' }, description: 'Affected services' },
+            maxSkills: { type: 'number', description: 'Max skills in DAG (default 8)' },
+            includeMarketSuggestions: { type: 'boolean', description: 'Include uninstalled recommended skills' },
           },
           required: ['task'],
         },
@@ -1044,6 +1087,57 @@ export class ScaleMCPServer {
           capabilities,
           fallbacks: radar.fallbacks,
         }
+      }
+
+      case 'skill_hub_list': {
+        const snapshot = collectSkillHubSnapshot({
+          projectDir: process.cwd(),
+          scaleDir: this.scaleDir,
+          forceRefresh: Boolean(args.refresh),
+        })
+        const platform = optionalString(args.platform)?.toLowerCase()
+        if (Boolean(args.duplicatesOnly)) {
+          return {
+            ok: true,
+            duplicateCount: snapshot.duplicateCount,
+            conflictCount: snapshot.conflictCount,
+            duplicates: snapshot.duplicates,
+          }
+        }
+        return {
+          ...snapshot,
+          skills: platform
+            ? snapshot.skills.filter(s => s.platformId.toLowerCase() === platform)
+            : snapshot.skills,
+        }
+      }
+
+      case 'skill_market_search': {
+        return await searchSkillMarket({
+          projectDir: process.cwd(),
+          scaleDir: this.scaleDir,
+          query: optionalString(args.query),
+          category: optionalString(args.category),
+          sourceId: optionalString(args.sourceId),
+          offlineOnly: Boolean(args.offlineOnly),
+          limit: typeof args.limit === 'number' ? args.limit : undefined,
+        })
+      }
+
+      case 'skill_compose_workflow': {
+        const task = requiredString(args.task, 'task')
+        const levelRaw = String(args.level ?? 'M').toUpperCase()
+        const level = levelRaw === 'S' || levelRaw === 'M' || levelRaw === 'L' || levelRaw === 'CRITICAL' ? levelRaw : 'M'
+        return composeTaskSkills({
+          task,
+          level,
+          files: mcpStringArray(args.files),
+          services: mcpStringArray(args.services),
+          maxSkills: typeof args.maxSkills === 'number' ? args.maxSkills : undefined,
+          projectDir: process.cwd(),
+          scaleDir: this.scaleDir,
+          includeMarketSuggestions: args.includeMarketSuggestions !== false,
+        })
       }
 
       case 'bridge_register': {

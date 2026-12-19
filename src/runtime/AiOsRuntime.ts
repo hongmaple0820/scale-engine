@@ -50,6 +50,8 @@ import {
   createAgentCollaborationPlan,
   type AgentCollaborationPlan,
 } from '../workflow/AgentCollaborationPlanner.js'
+import { composeSkillWorkflow } from '../skills/SkillComposer.js'
+import type { ComposedSkillWorkflow } from '../shared/skillHubTypes.js'
 
 export interface AiOsRuntimeInput {
   projectDir?: string
@@ -182,6 +184,7 @@ export interface AiOsRuntimePlan {
   context: BudgetedContextPack
   memory: AiOsMemoryRuntimeSummary
   skillPlan: SkillPlan
+  composedSkills?: ComposedSkillWorkflow
   sessionLearnings: LearningEntry[]
   roi: GovernanceRoiReport
   recommendations: string[]
@@ -740,6 +743,16 @@ export async function createAiOsPlan(input: AiOsRuntimeInput): Promise<AiOsRunti
     services,
     policy: skillPolicy,
   })
+  const composedSkills = composeSkillWorkflow({
+    taskId: taskId ?? `AIOS-${Date.now()}`,
+    task: input.task,
+    level,
+    files,
+    services,
+    projectDir,
+    scaleDir,
+    includeMarketSuggestions: false,
+  })
   const evaluator = createEvaluatorIntelligence({
     task: input.task,
     files,
@@ -797,6 +810,7 @@ export async function createAiOsPlan(input: AiOsRuntimeInput): Promise<AiOsRunti
       contextPack: memoryPack,
     },
     skillPlan,
+    composedSkills,
     sessionLearnings,
     roi,
     recommendations: recommendations({ governance, context, memoryRecall, skillPlan, evaluator, toolStrategy, agentCollaboration }),

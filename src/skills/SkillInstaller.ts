@@ -1,11 +1,16 @@
 // SCALE Engine - Skill Installer
-// Interactive skill installation with auto-detection and user confirmation
+// Interactive skill installation with supply-chain safety gate and real execution.
 
+import { execa } from 'execa'
 import type { SkillDefinition, SkillRegistry } from './SkillRegistry.js'
 import type { IEventBus } from '../core/eventBus.js'
 import { logger } from '../core/logger.js'
+import { parseCommandLine } from '../tools/SafeCommandRunner.js'
+import { evaluateSkillInstallSafety } from './SkillRepository.js'
+import type { SkillMarketClient } from './SkillMarketClient.js'
+import type { SkillMarketItem } from '../shared/skillHubTypes.js'
 
-export type InstallMethod = 'git-clone' | 'npm-install' | 'pip-install' | 'curl-download' | 'manual'
+export type InstallMethod = 'git-clone' | 'npm-install' | 'pip-install' | 'curl-download' | 'market-download' | 'manual'
 
 export interface SkillInstallConfig {
   skillId: string
@@ -15,6 +20,8 @@ export interface SkillInstallConfig {
   command?: string
   postInstall?: string[]
   verification?: string
+  marketItem?: SkillMarketItem
+  targetPlatformIds?: string[]
 }
 
 export interface InstallResult {
@@ -22,6 +29,22 @@ export interface InstallResult {
   success: boolean
   installedAt?: number
   error?: string
+  blocked?: boolean
+  output?: string
+}
+
+export type SkillCommandRunner = (
+  file: string,
+  args: string[],
+  options: { cwd?: string; timeoutMs: number },
+) => Promise<{ exitCode: number; stdout: string; stderr: string }>
+
+export interface SkillInstallerOptions {
+  dryRun?: boolean
+  cwd?: string
+  timeoutMs?: number
+  commandRunner?: SkillCommandRunner
+  marketClient?: SkillMarketClient
 }
 
 export interface ISkillInstaller {
@@ -35,6 +58,11 @@ export class SkillInstaller implements ISkillInstaller {
   private registry: SkillRegistry
   private eventBus: IEventBus
   private skillDir: string
+  private readonly dryRun: boolean
+  private readonly cwd?: string
+  private readonly timeoutMs: number
+  private readonly commandRunner?: SkillCommandRunner
+  private readonly marketClient?: SkillMarketClient
 
   private INSTALL_CONFIGS: Map<string, SkillInstallConfig> = new Map([
     ['agent-browser', { skillId: 'agent-browser', method: 'manual', sourceUrl: 'https://github.com/vercel-labs/agent-browser' }],
@@ -59,10 +87,20 @@ export class SkillInstaller implements ISkillInstaller {
     ['agency-agents-zh', { skillId: 'agency-agents-zh', method: 'git-clone', sourceUrl: 'https://github.com/jnMetaCode/agency-agents-zh', targetPath: '~/.claude/skills/agency-agents-zh' }],
   ])
 
-  constructor(registry: SkillRegistry, eventBus: IEventBus, skillDir = '~/.claude/skills') {
+  constructor(
+    registry: SkillRegistry,
+    eventBus: IEventBus,
+    skillDir = '~/.claude/skills',
+    options: SkillInstallerOptions = {},
+  ) {
     this.registry = registry
     this.eventBus = eventBus
     this.skillDir = skillDir
+    this.dryRun = options.dryRun ?? false
+    this.cwd = options.cwd
+    this.timeoutMs = options.timeoutMs ?? 60_000
+    this.commandRunner = options.commandRunner
+    this.marketClient = options.marketClient
   }
 
   async checkAndPrompt(): Promise<SkillInstallConfig[]> {
@@ -85,20 +123,34 @@ export class SkillInstaller implements ISkillInstaller {
 
   async install(config: SkillInstallConfig): Promise<InstallResult> {
     this.eventBus.emit('skill.install-started', { skillId: config.skillId })
+    const safety = evaluateSkillInstallSafety({
+      sourceUrl: config.sourceUrl,
+      installCommand: config.command,
+    })
+    if (safety.blocked) {
+      const reason = `Blocked by skill install safety policy: ${safety.findings.filter(f => f.severity === 'block').map(f => f.rule).join(', ')}`
+      this.eventBus.emit('skill.install-failed', { skillId: config.skillId, blocked: true, error: reason, findings: safety.findings })
+      return { skillId: config.skillId, success: false, blocked: true, error: reason }
+    }
+
     try {
+      let lastOutput = ''
       switch (config.method) {
-        case 'git-clone': await this.gitClone(config); break
-        case 'npm-install': await this.npmInstall(config); break
-        case 'pip-install': await this.pipInstall(config); break
+        case 'git-clone': lastOutput = await this.gitClone(config); break
+        case 'npm-install': lastOutput = await this.npmInstall(config); break
+        case 'pip-install': lastOutput = await this.pipInstall(config); break
+        case 'market-download': lastOutput = await this.marketDownload(config); break
+        case 'manual': lastOutput = `Manual install required: ${config.command || config.sourceUrl}`; break
+        default: lastOutput = await this.executeCommand(config.command ?? ''); break
       }
-      if (config.postInstall) for (const cmd of config.postInstall) await this.executeCommand(cmd)
-      if (config.verification) await this.executeCommand(config.verification)
+      if (config.postInstall) for (const cmd of config.postInstall) lastOutput = await this.executeCommand(cmd)
+      if (config.verification && config.method !== 'manual') await this.executeCommand(config.verification)
       this.registry.setInstalled(config.skillId, true)
-      const result = { skillId: config.skillId, success: true, installedAt: Date.now() }
+      const result: InstallResult = { skillId: config.skillId, success: true, installedAt: Date.now(), output: lastOutput }
       this.eventBus.emit('skill.installed', result)
       return result
     } catch (error) {
-      const result = { skillId: config.skillId, success: false, error: String(error) }
+      const result: InstallResult = { skillId: config.skillId, success: false, error: String(error) }
       this.eventBus.emit('skill.install-failed', result)
       return result
     }
@@ -133,9 +185,48 @@ export class SkillInstaller implements ISkillInstaller {
     return await this.executeCommand(config.command)
   }
 
+  private async marketDownload(config: SkillInstallConfig): Promise<string> {
+    if (!this.marketClient) throw new Error('market-download requires SkillInstallerOptions.marketClient')
+    if (!config.marketItem) throw new Error('market-download requires config.marketItem')
+    const res = await this.marketClient.installFromMarket({
+      item: config.marketItem,
+      targetPlatformIds: config.targetPlatformIds ?? ['universal'],
+      projectDir: this.cwd,
+      overwrite: true,
+    })
+    if (!res.ok) {
+      throw new Error(res.error || `Market install failed for ${config.skillId}`)
+    }
+    return `Installed ${res.slug} -> ${res.installedTargets.map(t => t.skillMdPath).join(', ')}`
+  }
+
   private async executeCommand(cmd: string): Promise<string> {
-    logger.info({ command: cmd }, 'Executing install command')
-    return `Executed: ${cmd}`
+    const trimmed = cmd.trim()
+    if (!trimmed) return ''
+    logger.info({ command: trimmed, dryRun: this.dryRun }, 'Executing install command')
+    if (this.dryRun) {
+      return `[dry-run] ${trimmed}`
+    }
+    const parsed = parseCommandLine(trimmed)
+    const run = this.commandRunner
+      ? await this.commandRunner(parsed.file, parsed.args, { cwd: this.cwd, timeoutMs: this.timeoutMs })
+      : await execa(parsed.file, parsed.args, {
+          cwd: this.cwd,
+          timeout: this.timeoutMs,
+          shell: false,
+          windowsHide: true,
+          reject: false,
+        }).then(r => ({
+          exitCode: r.exitCode ?? 1,
+          stdout: r.stdout ?? '',
+          stderr: r.stderr ?? '',
+        }))
+
+    if (run.exitCode !== 0) {
+      const detail = (run.stderr || run.stdout || '').trim().slice(0, 300)
+      throw new Error(`Command failed (exit=${run.exitCode}): ${trimmed}${detail ? ` — ${detail}` : ''}`)
+    }
+    return run.stdout.trim()
   }
 
   private generateDefaultConfig(skill: SkillDefinition): SkillInstallConfig {

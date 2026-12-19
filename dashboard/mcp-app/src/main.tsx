@@ -24,6 +24,7 @@ import { DeliveryView } from './views/DeliveryView'
 import { HomeView } from './views/HomeView'
 import { MemoryPromptsView } from './views/MemoryPromptsView'
 import { SettingsCenterView } from './views/SettingsCenterView'
+import { SkillsHubView } from './views/SkillsHubView'
 
 interface ToastMessage {
   id: number
@@ -52,6 +53,7 @@ function routeFromHash(rawHash: string = window.location.hash): Partial<RouteSta
   if (hash === 'explorer' || hash === 'delivery' || hash === 'documents') return { domain: 'explorer', explorerSub: 'documents' }
   if (hash === 'memory-prompts' || hash === 'memory' || hash === 'knowledge') return { domain: 'explorer', explorerSub: 'memory' }
   if (hash === 'prompts') return { domain: 'explorer', explorerSub: 'prompts' }
+  if (hash === 'skills' || hash === 'skill-hub' || hash === 'skill-market' || hash === 'skill-composer') return { domain: 'explorer', explorerSub: 'skills' }
   if (hash === 'agentos') return { domain: 'explorer', explorerSub: 'agentos' }
   if (hash === 'workflow') return { domain: 'explorer', explorerSub: 'workflow' }
   if (hash === 'topology') return { domain: 'explorer', explorerSub: 'topology' }
@@ -98,6 +100,7 @@ function buildCommandItems(
     { id: 'exp-docs', label: '文档与产物 · 分区文件树与媒体画廊 (Alt+2)', group: '文档与产物', run: () => navigate('explorer', 'documents') },
     { id: 'exp-mem', label: '文档与产物 · 多源记忆 Hub', group: '文档与产物', run: () => navigate('explorer', 'memory') },
     { id: 'exp-pr', label: '文档与产物 · Prompt 工坊', group: '文档与产物', run: () => navigate('explorer', 'prompts') },
+    { id: 'exp-skills', label: '文档与产物 · 技能中心 / 云市场 / 工作流编排', group: '文档与产物', run: () => navigate('explorer', 'skills') },
     { id: 'exp-os', label: '文档与产物 · AgentOS 任务队列', group: '文档与产物', run: () => navigate('explorer', 'agentos') },
     { id: 'exp-shield', label: '文档与产物 · Shield 拦截流', group: '文档与产物', run: () => navigate('explorer', 'shield') },
     { id: 'cnt-canvas', label: '创作中心 · 无限节点画布 (Alt+3)', group: '创作中心', run: () => navigate('content', 'canvas') },
@@ -230,6 +233,7 @@ function resolveSubTabItems(
         ['documents', `文件与资产 (${state.knowledge.documents.length})`],
         ['memory', `多源记忆 (${state.knowledge.memoryHub?.availableCount ?? state.knowledge.memory.totalNodes})`],
         ['prompts', `提示词库 · Prompt 工坊 (${promptTotal})`],
+        ['skills', `技能中心 (${state.skillHub?.uniqueSlugs ?? 0})`],
         ['agentos', `AgentOS (${state.workflow.taskCounts.total})`],
         ['workflow', `产物状态机 (${state.workflow.artifacts.length})`],
         ['topology', '多会话拓扑'],
@@ -333,6 +337,9 @@ function DomainBody({
   if (domain === 'explorer') {
     if (explorerSub === 'memory' || explorerSub === 'prompts') {
       return <MemoryPromptsView state={state} subTab={explorerSub} busy={busy} onRunAction={onRunAction} onToast={onToast} />
+    }
+    if (explorerSub === 'skills') {
+      return <SkillsHubView state={state} busy={busy} onRunAction={onRunAction} onToast={onToast} />
     }
     return (
       <DeliveryView

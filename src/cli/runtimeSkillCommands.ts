@@ -49,6 +49,19 @@ import {
   renderSkillRadarMarkdown,
 } from '../skills/SkillRadar.js'
 import { createSkillPlan, evaluateSkillGate, loadSkillRoutingPolicy, skillPlanMarkdown } from '../skills/routing/index.js'
+import { saveStudioPlaybook } from '../dashboard/PlaybookRegistry.js'
+import {
+  buildPlaybookFromWorkflow,
+  collectSkillHubSnapshot,
+  composeTaskSkills,
+  installMarketSkill,
+  listSkillOutcomes,
+  logSkillOutcome,
+  previewMarketSkill,
+  searchSkillMarket,
+  syncSkillToPlatforms,
+  toggleSkillEnabled,
+} from '../dashboard/SkillHubFacade.js'
 import { createThirdPartyUpdateReport } from '../workflow/UpgradeManager.js'
 import { CerebrumManager } from '../knowledge/CerebrumManager.js'
 import { collectSessionPreamble } from '../workflow/SessionPreamble.js'
@@ -1665,10 +1678,289 @@ const skillLockCommand = defineCommand({
   },
 })
 
+const skillHubCommand = defineCommand({
+  meta: { name: 'hub', description: 'List installed skills across project, universal, agent, and plugin roots' },
+  args: {
+    platform: { type: 'string', description: 'Filter by platform id (project, universal, claude-code, codex, etc.)' },
+    duplicates: { type: 'boolean', default: false, description: 'Show duplicate/content-drift groups only' },
+    dir: { type: 'string', default: PROJECT_DIR, description: 'Project directory' },
+    json: { type: 'boolean', default: false, description: 'Output as JSON' },
+  },
+  run({ args }) {
+    const projectDir = resolve(String(args.dir ?? PROJECT_DIR))
+    const scaleDir = resolveScaleDirForProject(projectDir)
+    const snapshot = collectSkillHubSnapshot({ projectDir, scaleDir })
+    const platform = args.platform ? String(args.platform).toLowerCase() : undefined
+    const skills = platform ? snapshot.skills.filter(s => s.platformId.toLowerCase() === platform) : snapshot.skills
+
+    if (args.json) {
+      console.log(JSON.stringify(args.duplicates ? {
+        ok: true,
+        duplicateCount: snapshot.duplicateCount,
+        conflictCount: snapshot.conflictCount,
+        duplicates: snapshot.duplicates,
+      } : { ...snapshot, skills }, null, 2))
+      return
+    }
+    console.log(`\nSCALE Unified Skills Hub`)
+    console.log(`  Total: ${snapshot.totalSkills} (${snapshot.uniqueSlugs} unique, ${snapshot.enabledCount} enabled, ${snapshot.disabledCount} disabled)`)
+    console.log(`  Duplicates: ${snapshot.duplicateCount} (content drift: ${snapshot.conflictCount}) | Overloaded roots: ${snapshot.overloadedRootCount}`)
+    if (args.duplicates) {
+      for (const dup of snapshot.duplicates) {
+        console.log(`  [${dup.hasContentDrift ? 'DRIFT' : 'DUP'}] ${dup.slug}: ${dup.platforms.join(', ')}`)
+      }
+      return
+    }
+    for (const root of snapshot.roots.filter(r => r.exists)) {
+      console.log(`  - ${root.label}: ${root.skillCount} skills${root.overloaded ? ' [OVERLOADED]' : ''} (${root.rootDir})`)
+    }
+  },
+})
+
+const skillToggleCommand = defineCommand({
+  meta: { name: 'toggle', description: 'Enable or disable an installed skill in a writable root' },
+  args: {
+    slug: { type: 'positional', required: true, description: 'Skill directory slug' },
+    platform: { type: 'string', default: 'universal', description: 'Target platform id' },
+    enable: { type: 'boolean', default: false, description: 'Enable skill' },
+    disable: { type: 'boolean', default: false, description: 'Disable skill' },
+    dir: { type: 'string', default: PROJECT_DIR, description: 'Project directory' },
+    json: { type: 'boolean', default: false },
+  },
+  run({ args }) {
+    const projectDir = resolve(String(args.dir ?? PROJECT_DIR))
+    const scaleDir = resolveScaleDirForProject(projectDir)
+    const snapshot = collectSkillHubSnapshot({ projectDir, scaleDir })
+    const targetPlatform = String(args.platform ?? 'universal').toLowerCase()
+    const root = snapshot.roots.find(r => r.platformId.toLowerCase() === targetPlatform || r.id.toLowerCase() === targetPlatform)
+    if (!root) {
+      console.error(`Skill root not found for platform: ${targetPlatform}`)
+      process.exitCode = 1
+      return
+    }
+    const enabled = args.disable ? false : true
+    const result = toggleSkillEnabled({ projectDir, scaleDir, rootDir: root.rootDir, slug: String(args.slug), enabled })
+    if (args.json) console.log(JSON.stringify(result, null, 2))
+    else console.log(result.ok ? `[OK] ${result.slug} -> ${result.enabled ? 'enabled' : 'disabled'}` : `[FAIL] ${result.error}`)
+    if (!result.ok) process.exitCode = 1
+  },
+})
+
+const skillSyncCommand = defineCommand({
+  meta: { name: 'sync', description: 'Sync an installed skill across multiple writable agent platforms' },
+  args: {
+    slug: { type: 'positional', required: true, description: 'Skill slug to sync' },
+    from: { type: 'string', default: 'universal', description: 'Source platform id' },
+    to: { type: 'string', required: true, description: 'Comma-separated target platform ids' },
+    overwrite: { type: 'boolean', default: false, description: 'Overwrite existing target directory' },
+    dir: { type: 'string', default: PROJECT_DIR, description: 'Project directory' },
+    json: { type: 'boolean', default: false },
+  },
+  run({ args }) {
+    const projectDir = resolve(String(args.dir ?? PROJECT_DIR))
+    const scaleDir = resolveScaleDirForProject(projectDir)
+    const snapshot = collectSkillHubSnapshot({ projectDir, scaleDir })
+    const fromPlatform = String(args.from ?? 'universal').toLowerCase()
+    const sourceSkill = snapshot.skills.find(
+      s => s.slug.toLowerCase() === String(args.slug).toLowerCase() && s.platformId.toLowerCase() === fromPlatform,
+    )
+    if (!sourceSkill) {
+      console.error(`Skill "${args.slug}" not found under platform "${fromPlatform}"`)
+      process.exitCode = 1
+      return
+    }
+    const result = syncSkillToPlatforms({
+      projectDir,
+      scaleDir,
+      sourceSkillDir: sourceSkill.skillDir,
+      slug: sourceSkill.slug,
+      targetPlatformIds: parseCommaList(args.to),
+      overwrite: isTruthyFlag(args.overwrite),
+    })
+    if (args.json) console.log(JSON.stringify(result, null, 2))
+    else {
+      console.log(`Synced ${result.slug}: ${result.synced.length} succeeded, ${result.skipped.length} skipped`)
+      for (const s of result.synced) console.log(`  [OK] ${s.platformId} -> ${s.targetDir}`)
+      for (const sk of result.skipped) console.log(`  [SKIP] ${sk.platformId}: ${sk.reason}`)
+    }
+    if (!result.ok) process.exitCode = 1
+  },
+})
+
+const skillMarketCommand = defineCommand({
+  meta: { name: 'market', description: 'Search, preview, or safely install skills from the open cloud market' },
+  args: {
+    action: { type: 'positional', required: false, description: 'search | preview | install | sources' },
+    query: { type: 'string', description: 'Search query keyword' },
+    slug: { type: 'string', description: 'Skill slug for preview/install' },
+    targets: { type: 'string', default: 'universal', description: 'Comma-separated target platform ids for install' },
+    category: { type: 'string', description: 'Category filter' },
+    offline: { type: 'boolean', default: false, description: 'Use local/cached market catalogs only' },
+    overwrite: { type: 'boolean', default: false, description: 'Overwrite existing skill when installing' },
+    dir: { type: 'string', default: PROJECT_DIR, description: 'Project directory' },
+    json: { type: 'boolean', default: false },
+  },
+  async run({ args }) {
+    const projectDir = resolve(String(args.dir ?? PROJECT_DIR))
+    const scaleDir = resolveScaleDirForProject(projectDir)
+    const action = String(args.action ?? 'search').toLowerCase()
+    const offlineOnly = isTruthyFlag(args.offline)
+
+    if (action === 'sources') {
+      const snapshot = collectSkillHubSnapshot({ projectDir, scaleDir })
+      if (args.json) console.log(JSON.stringify({ ok: true, sources: snapshot.marketSources }, null, 2))
+      else for (const s of snapshot.marketSources) console.log(`  [${s.enabled ? 'ON' : 'OFF'}] ${s.id} (${s.kind}) ${s.location}`)
+      return
+    }
+
+    if (action === 'preview' || action === 'install') {
+      const slug = String(args.slug ?? '').trim()
+      if (!slug) {
+        console.error(`--slug is required for "${action}"`)
+        process.exitCode = 1
+        return
+      }
+      const searchRes = await searchSkillMarket({ projectDir, scaleDir, query: slug, offlineOnly, limit: 20 })
+      const item = searchRes.items.find(i => i.slug.toLowerCase() === slug.toLowerCase())
+      if (!item) {
+        console.error(`Market skill not found: ${slug}`)
+        process.exitCode = 1
+        return
+      }
+      if (action === 'preview') {
+        const preview = await previewMarketSkill({ projectDir, scaleDir, item, offlineOnly })
+        if (args.json) console.log(JSON.stringify(preview, null, 2))
+        else console.log(`Preview ${item.slug}: risk=${preview.risk} blocked=${preview.blocked} sha256=${preview.verifiedSha256.slice(0, 12)}`)
+        return
+      }
+      const installed = await installMarketSkill({
+        projectDir,
+        scaleDir,
+        item,
+        targetPlatformIds: parseCommaList(args.targets),
+        overwrite: isTruthyFlag(args.overwrite),
+        offlineOnly,
+      })
+      if (args.json) console.log(JSON.stringify(installed, null, 2))
+      else console.log(installed.ok ? `[OK] Installed ${installed.slug}` : `[FAIL] ${installed.error}`)
+      if (!installed.ok) process.exitCode = 1
+      return
+    }
+
+    const res = await searchSkillMarket({
+      projectDir,
+      scaleDir,
+      query: args.query ? String(args.query) : undefined,
+      category: args.category ? String(args.category) : undefined,
+      offlineOnly,
+    })
+    if (args.json) {
+      console.log(JSON.stringify(res, null, 2))
+      return
+    }
+    console.log(`\nSCALE Skill Market (${res.total} results${res.offlineOnly ? ', offline' : ''})`)
+    for (const item of res.items.slice(0, 20)) {
+      console.log(`  [${item.installState ?? 'available'}] ${item.slug} (${item.sourceId}) — ${item.titleZh || item.title}`)
+    }
+    for (const err of res.errors) console.log(`  [WARN:${err.sourceId}] ${err.error}`)
+  },
+})
+
+const skillComposeCommand = defineCommand({
+  meta: { name: 'compose', description: 'Dynamically discover installed skills and compose a staged DAG workflow' },
+  args: {
+    task: { type: 'string', required: true, description: 'Task description' },
+    level: { type: 'string', default: 'M', description: 'Task level: S, M, L, or CRITICAL' },
+    files: { type: 'string', description: 'Comma-separated relevant file paths' },
+    'max-skills': { type: 'string', default: '8', description: 'Maximum skills in workflow' },
+    'save-playbook': { type: 'boolean', default: false, description: 'Save composed workflow as a Studio Playbook' },
+    output: { type: 'string', alias: 'o', description: 'Write markdown DAG workflow to file' },
+    dir: { type: 'string', default: PROJECT_DIR, description: 'Project directory' },
+    json: { type: 'boolean', default: false },
+  },
+  run({ args }) {
+    const projectDir = resolve(String(args.dir ?? PROJECT_DIR))
+    const scaleDir = resolveScaleDirForProject(projectDir)
+    const level = normalizeTaskArtifactLevel(args.level ?? 'M')
+    const maxSkills = parsePositiveIntArg(args['max-skills'], '--max-skills') ?? 8
+    const workflow = composeTaskSkills({
+      task: String(args.task),
+      level,
+      files: parseCommaList(args.files),
+      maxSkills,
+      projectDir,
+      scaleDir,
+    })
+    if (args.output) {
+      const outPath = resolve(projectDir, String(args.output))
+      ensureDir(dirname(outPath))
+      writeFileSync(outPath, workflow.workflowMarkdown, 'utf-8')
+    }
+    let savedPlaybookId: string | undefined
+    if (isTruthyFlag(args['save-playbook'])) {
+      const draft = buildPlaybookFromWorkflow(workflow)
+      savedPlaybookId = saveStudioPlaybook({
+        title: draft.title,
+        summary: draft.summary,
+        icon: 'sparkles',
+        domain: draft.domain,
+        subTab: draft.subTab,
+        steps: draft.steps,
+        promptTemplate: draft.promptTemplate,
+      }).playbook.id
+    }
+    if (args.json) {
+      console.log(JSON.stringify(savedPlaybookId ? { ...workflow, savedPlaybookId } : workflow, null, 2))
+      return
+    }
+    console.log(`\nSCALE Composed Skill Workflow (${workflow.id})`)
+    console.log(`  Scanned: ${workflow.totalCandidatesScanned} local skills | Budget: ~${workflow.contextBudgetTokens} tokens`)
+    for (const s of workflow.stages) console.log(`  ${s.stage}: ${s.nodeIds.join(', ')}`)
+    if (savedPlaybookId) console.log(`  Saved Playbook: ${savedPlaybookId}`)
+  },
+})
+
+const skillOutcomeCommand = defineCommand({
+  meta: { name: 'outcome', description: 'Record or inspect empirical skill workflow outcomes' },
+  args: {
+    skills: { type: 'string', description: 'Comma-separated skill ids' },
+    domain: { type: 'string', default: 'general', description: 'Task domain' },
+    success: { type: 'boolean', default: false, description: 'Whether task succeeded' },
+    'gate-passed': { type: 'boolean', default: false, description: 'Whether gates passed on completion' },
+    list: { type: 'boolean', default: false, description: 'List aggregated outcome stats' },
+    dir: { type: 'string', default: PROJECT_DIR, description: 'Project directory' },
+    json: { type: 'boolean', default: false },
+  },
+  run({ args }) {
+    const projectDir = resolve(String(args.dir ?? PROJECT_DIR))
+    const scaleDir = resolveScaleDirForProject(projectDir)
+    if (isTruthyFlag(args.list) || !args.skills) {
+      const stats = listSkillOutcomes(projectDir, scaleDir)
+      if (args.json) console.log(JSON.stringify({ ok: true, ...stats }, null, 2))
+      else for (const s of stats.skills) console.log(`  ${s.skillId}: runs=${s.runs} winRate=${(s.winRate * 100).toFixed(0)}% boost=${s.outcomeBoost}`)
+      return
+    }
+    const record = logSkillOutcome(projectDir, scaleDir, {
+      domain: String(args.domain ?? 'general'),
+      skillIds: parseCommaList(args.skills),
+      success: isTruthyFlag(args.success),
+      gatePassed: isTruthyFlag(args['gate-passed']),
+    })
+    if (args.json) console.log(JSON.stringify({ ok: true, record }, null, 2))
+    else console.log(`[OK] Recorded skill outcome ${record.id} (${record.skillIds.join(', ')})`)
+  },
+})
+
 export const skillCommand = defineCommand({
   meta: { name: 'skill', description: 'Skill discovery and management' },
   subCommands: {
     scan: skillScan,
+    hub: skillHubCommand,
+    toggle: skillToggleCommand,
+    sync: skillSyncCommand,
+    market: skillMarketCommand,
+    compose: skillComposeCommand,
+    outcome: skillOutcomeCommand,
     doctor: skillDoctorCommand,
     plan: skillPlanCommand,
     check: skillCheckCommand,

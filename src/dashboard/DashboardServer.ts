@@ -56,6 +56,7 @@ import { registerMediaApi } from './MediaControlPlane.js'
 import { registerStandardsApi } from './StandardsControlPlane.js'
 import { registerPromptRoutes } from './routes/prompts.js'
 import { registerCortexRoutes } from './routes/cortex.js'
+import { registerSkillRoutes } from './routes/skills.js'
 import { registerAgentRuntimeRoutes } from './routes/agents.js'
 import { registerEvidenceRoutes } from './routes/evidence.js'
 import { registerTaskReviewRoutes } from './routes/tasks.js'
@@ -2254,6 +2255,7 @@ export class DashboardServer {
     }
     registerPromptRoutes(routeCtx)
     registerCortexRoutes(routeCtx)
+    registerSkillRoutes(routeCtx)
     registerAgentRuntimeRoutes(routeCtx)
     registerEvidenceRoutes(routeCtx)
     registerTaskReviewRoutes(routeCtx)

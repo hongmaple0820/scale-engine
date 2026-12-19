@@ -55,6 +55,20 @@ export { TriggerEngine } from './skills/TriggerEngine.js'
 export { SkillExecutor } from './skills/SkillExecutor.js'
 export type { ISkillExecutor } from './skills/SkillExecutor.js'
 export { SkillDiscovery } from './skills/SkillDiscovery.js'
+export {
+  collectSkillHubRoots,
+  scanUnifiedSkills,
+  readUnifiedSkill,
+  saveUnifiedSkill,
+  toggleUnifiedSkill,
+  syncSkillAcrossPlatforms,
+  uninstallUnifiedSkill,
+  invalidateSkillHubCache,
+} from './skills/SkillHubManager.js'
+export { SkillMarketClient, reconcileInstallState } from './skills/SkillMarketClient.js'
+export { searchInstalledSkills, tokenizeBilingual } from './skills/SkillDynamicIndex.js'
+export { composeSkillWorkflow, toPlaybookDraft, executeComposedWorkflow } from './skills/SkillComposer.js'
+export { recordSkillOutcome, readSkillOutcomes, computeSkillOutcomeStats } from './skills/SkillOutcomeStore.js'
 export * from './skills/SkillRepository.js'
 export * from './prompts/PromptOptimizer.js'
 export * from './prompts/VibeTemplateGallery.js'
