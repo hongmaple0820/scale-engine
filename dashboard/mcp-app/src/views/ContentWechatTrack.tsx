@@ -452,7 +452,7 @@ export function ContentWechatTrack({
               data-testid="wechat-attached-cover"
             >
               <span class="mono" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {coverValid ? `封面资产: ${attachedCover.slice(0, 60)}` : `⚠ 幽灵封面警告：文件不可读 (${attachedCover.slice(0, 44)})`}
+                {coverValid ? `封面资产: ${attachedCover.slice(0, 60)}` : `封面文件不可读: ${attachedCover.slice(0, 44)}`}
               </span>
               {isWechat ? (
                 <button type="button" class="btn btn-soft btn-sm" onClick={() => setPublishOpen(true)}>
@@ -625,7 +625,7 @@ export function ContentWechatTrack({
                       ['往期精选', gate.lint.ending.past],
                       ['关注', gate.lint.ending.follow],
                     ] as const).map(([label, ok]) => (
-                      <span key={label} class={`pill ${ok ? 'pill-ok' : 'pill-neutral'}`}>{`${ok ? '✓' : '○'} ${label}`}</span>
+                      <span key={label} class={`pill ${ok ? 'pill-ok' : 'pill-neutral'}`}>{label}</span>
                     ))}
                   </div>
                 </div>

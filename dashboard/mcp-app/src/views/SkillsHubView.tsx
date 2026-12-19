@@ -58,6 +58,7 @@ export function SkillsHubView({ state, busy, onNavigate, onRunAction, onToast }:
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(() => readPageSizePref(SIZE_PREF_KEY, 24))
   const [remotePageData, setRemotePageData] = useState<{ items: UnifiedInstalledSkill[]; total: number; page: number; pageSize: number; totalPages: number } | null>(null)
+  const [queryNonce, setQueryNonce] = useState(0)
   const [loadingPage, setLoadingPage] = useState(false)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [editingSkill, setEditingSkill] = useState<{ skill: UnifiedInstalledSkill; content: string; editable: boolean } | null>(null)
@@ -122,7 +123,7 @@ export function SkillsHubView({ state, busy, onNavigate, onRunAction, onToast }:
       if (!cancelled) setLoadingPage(false)
     })
     return () => { cancelled = true }
-  }, [useServerPaging, section, debouncedSearch, platformFilter, statusFilter, sortBy, page, pageSize, hub.generatedAt, hub.totalSkills])
+  }, [useServerPaging, section, debouncedSearch, platformFilter, statusFilter, sortBy, page, pageSize, hub.generatedAt, hub.totalSkills, queryNonce])
 
   const filteredSkills = useMemo(() => {
     if (useServerPaging) return []
@@ -248,7 +249,11 @@ export function SkillsHubView({ state, busy, onNavigate, onRunAction, onToast }:
       { rootDir: skill.rootDir, slug: skill.slug, permanent: uninstallPermanent },
       uninstallPermanent ? `已永久删除 ${skill.slug}` : `已移入回收站 ${skill.slug}`,
     )
-    if (res.ok) setUninstallPreview(null)
+    if (res.ok) {
+      setUninstallPreview(null)
+      setRemotePageData(prev => prev ? { ...prev, items: prev.items.filter(s => s.id !== skill.id), total: Math.max(0, prev.total - 1) } : prev)
+      setQueryNonce(n => n + 1)
+    }
   }
 
   const scopePriorityForPreset = (preset: 'project-first' | 'universal-first' | 'agent-first'): SkillRootScope[] => {
@@ -273,6 +278,7 @@ export function SkillsHubView({ state, busy, onNavigate, onRunAction, onToast }:
       `已恢复 ${item.slug} 到 ${trashTargetPlatform}`,
     )
     if (res.trashItems) setTrashItems(res.trashItems)
+    if (res.ok) setQueryNonce(n => n + 1)
   }
 
   const runDedupePreview = async (preset = dedupePriorityPreset, keepPlatform = dedupeKeepPlatform) => {
@@ -289,12 +295,18 @@ export function SkillsHubView({ state, busy, onNavigate, onRunAction, onToast }:
   }
 
   const handleApplyDedupe = async () => {
+    if (!dedupePreview || !dedupePreview.dryRun || dedupePreview.plannedRemovals === 0) return
     const res = await onRunAction(
       'skill_hub_dedupe_apply',
       { keepScopePriority: scopePriorityForPreset(dedupePriorityPreset), keepPlatform: dedupeKeepPlatform || undefined },
       '已完成冗余技能去重治理（已移入可恢复回收站）',
     )
-    if (res.dedupeResult) setDedupePreview(res.dedupeResult)
+    if (res.dedupeResult) {
+      setDedupePreview(res.dedupeResult)
+      setQueryNonce(n => n + 1)
+    }
+    // Re-preview remaining duplicates so already-trashed items never remain actionable
+    await runDedupePreview(dedupePriorityPreset, dedupeKeepPlatform)
   }
 
   const toggleOneSkill = (skill: UnifiedInstalledSkill) => {
@@ -734,10 +746,12 @@ export function SkillsHubView({ state, busy, onNavigate, onRunAction, onToast }:
               type="button"
               class="btn btn-primary"
               data-testid="skills-dedupe-apply-btn"
-              disabled={busy || !dedupePreview || dedupePreview.plannedRemovals === 0}
+              disabled={busy || !dedupePreview || !dedupePreview.dryRun || dedupePreview.plannedRemovals === 0}
               onClick={() => void handleApplyDedupe()}
             >
-              {dedupePreview ? `移入回收站 (${dedupePreview.plannedRemovals})` : '移入回收站'}
+              {dedupePreview
+                ? (dedupePreview.plannedRemovals === 0 ? '已无冗余可清理' : `移入回收站 (${dedupePreview.plannedRemovals})`)
+                : '移入回收站'}
             </button>
           </>
         )}

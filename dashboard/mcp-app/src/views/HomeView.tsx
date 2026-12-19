@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
 import { ContextDietCard } from '../components/ContextDietCard'
+import { Drawer } from '../components/Drawer'
 import { HealPreviewDrawer } from '../components/HealPreviewDrawer'
 import { Icon } from '../components/Icon'
 import { PlaybooksSection } from '../components/PlaybooksSection'
@@ -243,9 +244,17 @@ function HealthTrendCard({ score, trend }: { score: number; trend: Array<{ date:
 /** Superagent 三问式场景总览首页：1. 需要我处理吗(Quiet-by-Default) → 2. 系统健康与 Context Diet → 3. 剧本启动与链路追踪。 */
 export function HomeView({ state, busy, onNavigate, onOpenShield, onRunAction, onToast }: HomeViewProps) {
   const [healPreview, setHealPreview] = useState<SelfHealPlanPreview | null>(null)
+  const [dietDrawerOpen, setDietDrawerOpen] = useState(false)
   const activeDir = state.workspace.activeWorkspace?.projectDir ?? state.workspace.activeDir ?? state.projectDir ?? '当前项目'
   const healthTrend = buildHealthScoreTrend(state.health.score, state.commandCenter.observationTrend)
   const defaultSession = state.integrations.sessions[0]
+
+  const openContextDietAudit = () => {
+    setDietDrawerOpen(true)
+    void onRunAction('analyze_context_diet', {}, '上下文体积体检已刷新')
+    const el = document.querySelector('[data-testid="context-diet-card"]')
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
 
   const openHealPreview = async (checkIds?: string[]) => {
     const res = await onRunAction('preview_self_heal', checkIds ? { checkIds } : {})
@@ -304,7 +313,13 @@ export function HomeView({ state, busy, onNavigate, onOpenShield, onRunAction, o
         projectDir={activeDir}
         hasSession={Boolean(defaultSession)}
         busy={busy}
-        onOpen={(domain, subTab) => onNavigate(domain, subTab)}
+        onOpen={(domain, subTab) => {
+          if (domain === 'home') {
+            openContextDietAudit()
+            return
+          }
+          onNavigate(domain, subTab)
+        }}
         onCopy={(title, prompt) => void copyPromptToast(title, prompt)}
         onDispatch={(title, prompt) => void dispatchPrompt(title, prompt)}
         onSavePlaybook={async input => {
@@ -318,6 +333,64 @@ export function HomeView({ state, busy, onNavigate, onOpenShield, onRunAction, o
       <WorkflowTraceCard state={state} onNavigate={onNavigate} />
 
       <HealPreviewDrawer preview={healPreview} busy={busy} onClose={() => setHealPreview(null)} onExecute={() => void executeHealedPlan()} />
+
+      <Drawer
+        open={dietDrawerOpen}
+        title="上下文体积与瘦身体检详情"
+        onClose={() => setDietDrawerOpen(false)}
+        footer={(
+          <>
+            <button type="button" class="btn btn-ghost" onClick={() => setDietDrawerOpen(false)}>关闭</button>
+            <button type="button" class="btn btn-primary" disabled={busy} onClick={() => void onRunAction('analyze_context_diet', {}, '已重新扫描上下文体积')}>重新扫描</button>
+          </>
+        )}
+      >
+        {state.contextDiet ? (
+          <div class="list" style={{ gap: '10px' }} data-testid="context-diet-drawer-body">
+            <div class="row-card">
+              <div class="row-main">
+                <div class="row-title">
+                  <span>静态上下文总占用</span>
+                  <span class="mono num">{`~${state.contextDiet.estimatedStaticTokens.toLocaleString()} tokens`}</span>
+                </div>
+                <div class="row-sub num">{`共扫描 ${state.contextDiet.totalFilesScanned} 项规则 / 技能 / MCP 配置 · 近 7 日已省 ${state.contextDiet.savedTokens7d.toLocaleString()} tokens`}</div>
+              </div>
+            </div>
+            {state.contextDiet.items.map(item => (
+              <div key={item.id} class="row-card">
+                <div class="row-main">
+                  <div class="row-title" style={{ justifyContent: 'space-between', width: '100%' }}>
+                    <span>{item.label}</span>
+                    <span class="mono num">{`~${item.estimatedTokens} tokens`}</span>
+                  </div>
+                  <div class="row-sub mono">{item.path}</div>
+                  <div class="row-sub">{item.tip}</div>
+                </div>
+              </div>
+            ))}
+            {state.contextDiet.recommendations.length > 0 ? (
+              <div class="list" style={{ gap: '6px' }}>
+                <span class="field-label">一键瘦身建议</span>
+                {state.contextDiet.recommendations.map(rec => (
+                  <div key={rec.id} class="row-card">
+                    <div class="row-main">
+                      <div class="row-title">{rec.title}</div>
+                    </div>
+                    <div class="row-actions">
+                      <button type="button" class="btn btn-ghost btn-sm" onClick={() => void copyPromptToast('上下文瘦身', rec.actionPrompt)}>复制指令</button>
+                      {defaultSession ? (
+                        <button type="button" class="btn btn-soft btn-sm" disabled={busy} onClick={() => void dispatchPrompt('上下文瘦身', rec.actionPrompt)}>派发执行</button>
+                      ) : null}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <div class="row-sub">正在扫描工作区静态上下文开销…</div>
+        )}
+      </Drawer>
     </>
   )
 }

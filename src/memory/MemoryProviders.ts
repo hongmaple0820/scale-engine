@@ -1,8 +1,10 @@
+import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { externalCommandExists } from '../core/ExternalCommand.js'
+import { openSafeExternalUrl } from '../core/ExternalUrlOpener.js'
 import { runGbrainCommandSync } from '../core/GbrainRuntime.js'
 import { isSqliteUnavailableError, MemoryBrain, SQLITE_STANDALONE_UNAVAILABLE_REASON, type MemoryNode } from './MemoryBrain.js'
 
@@ -1844,42 +1846,146 @@ export async function recallAcrossMemoryProviders(options: {
   }
 }
 
-/** 探测并返回 Memloom Studio 启动方式与本地目录就绪状态（绝不阻塞或抛错）。 */
+interface MemloomSessionFile {
+  pid?: number
+  port?: number
+  url?: string
+  authenticatedUrl?: string
+}
+
+function readAliveMemloomSession(homeDir: string, detectedPaths: string[]): MemloomSessionFile | null {
+  const dirs = new Set<string>([
+    ...detectedPaths,
+    join(homeDir, '.memloom'),
+    join(homeDir, '.mnemon'),
+  ])
+  for (const dir of dirs) {
+    const sessFile = join(dir, 'studio-session.json')
+    if (!existsSync(sessFile)) continue
+    try {
+      const parsed = JSON.parse(readFileSync(sessFile, 'utf-8')) as MemloomSessionFile
+      if (!parsed.url && !parsed.authenticatedUrl) continue
+      if (typeof parsed.pid === 'number' && parsed.pid > 0) {
+        try {
+          process.kill(parsed.pid, 0)
+          return parsed
+        } catch {
+          // stale session pid
+        }
+      }
+    } catch { /* ignore invalid session json */ }
+  }
+  return null
+}
+
+function resolveLocalMemloomCliEntry(projectDir?: string | null, homeDir?: string): string | null {
+  const candidates: string[] = []
+  if (process.env.MEMLOOM_CLI_PATH?.trim()) candidates.push(process.env.MEMLOOM_CLI_PATH.trim())
+  if (projectDir?.trim()) {
+    const base = resolve(projectDir)
+    candidates.push(
+      resolve(base, '..', 'memloom', 'dist', 'cli.js'),
+      resolve(base, '..', 'maple', 'memloom', 'dist', 'cli.js'),
+      resolve(base, 'node_modules', '@hongmaple0820', 'memloom', 'dist', 'cli.js'),
+    )
+  }
+  if (homeDir) {
+    candidates.push(join(homeDir, '.memloom', 'cli', 'dist', 'cli.js'))
+  }
+  for (const c of candidates) {
+    if (existsSync(c)) return c
+  }
+  return null
+}
+
+/** 探测并真实启动 Memloom Studio（优先复用已存活会话，其次拉起 CLI / 本地 dist/cli.js 并打开浏览器）。 */
 export function launchMemloomStudioAction(options: {
   projectDir?: string | null
   homeDir?: string
+  dryRun?: boolean
 } = {}): {
   ok: boolean
   available: boolean
   launched: boolean
-  mode: 'cli' | 'directory' | 'unavailable'
+  mode: 'session' | 'cli' | 'local-cli' | 'directory' | 'unavailable'
   command: string
+  url?: string
   detectedPaths: string[]
   message: string
 } {
   const homeDir = options.homeDir ?? homedir()
   const detectedPaths = detectMemloomRoots(options.projectDir, homeDir)
-  const cliReady = commandExists('memloom')
-  if (cliReady) {
+  const shouldSpawn = options.dryRun !== true && !process.env.VITEST
+
+  // 1. Reuse already-running Memloom Studio session immediately
+  const aliveSession = readAliveMemloomSession(homeDir, detectedPaths)
+  const liveUrl = aliveSession?.authenticatedUrl ?? aliveSession?.url
+  if (liveUrl) {
+    if (shouldSpawn) {
+      void openSafeExternalUrl(liveUrl).catch(() => {})
+    }
     return {
       ok: true,
       available: true,
-      launched: false,
-      mode: 'cli',
+      launched: shouldSpawn,
+      mode: 'session',
       command: 'memloom studio',
+      url: liveUrl,
       detectedPaths,
-      message: '已检测到 Memloom CLI，可执行 `memloom studio` 启动独立图形控制台',
+      message: `已打开运行中的 Memloom Studio (${aliveSession?.url ?? liveUrl})`,
     }
   }
+
+  // 2. Spawn global `memloom` CLI or sibling local `memloom/dist/cli.js`
+  const cliReady = commandExists('memloom')
+  const localCli = resolveLocalMemloomCliEntry(options.projectDir, homeDir)
+  const workspaceArgs = options.projectDir?.trim() ? ['--workspace', resolve(options.projectDir)] : []
+
+  if (cliReady || localCli) {
+    const cmdLabel = cliReady ? 'memloom studio' : `node "${localCli}" studio`
+    let launched = false
+    if (shouldSpawn) {
+      try {
+        const child = cliReady
+          ? spawn('memloom', ['studio', ...workspaceArgs], {
+              detached: true,
+              stdio: 'ignore',
+              shell: process.platform === 'win32',
+              windowsHide: true,
+            })
+          : spawn(process.execPath, [localCli!, 'studio', ...workspaceArgs], {
+              detached: true,
+              stdio: 'ignore',
+              windowsHide: true,
+            })
+        child.unref()
+        launched = true
+      } catch {
+        launched = false
+      }
+    }
+    return {
+      ok: true,
+      available: true,
+      launched,
+      mode: cliReady ? 'cli' : 'local-cli',
+      command: cmdLabel,
+      detectedPaths,
+      message: launched
+        ? '正在启动 Memloom Studio 并在系统浏览器中打开（若未自动弹出，请稍候 2 秒再点一次复用会话）'
+        : `已检测到 Memloom（${cmdLabel}），可执行该命令启动图形工作台`,
+    }
+  }
+
   if (detectedPaths.length > 0) {
     return {
       ok: true,
       available: true,
       launched: false,
       mode: 'directory',
-      command: 'npx memloom studio',
+      command: 'npx @hongmaple0820/memloom studio',
       detectedPaths,
-      message: `已挂载本地 Memloom 记忆目录（${detectedPaths[0]}），可直接执行实时召回`,
+      message: `已挂载本地 Memloom 记忆目录（${detectedPaths[0]}），未找到 memloom 可执行程序，请运行 npx @hongmaple0820/memloom studio`,
     }
   }
   return {
@@ -1887,8 +1993,8 @@ export function launchMemloomStudioAction(options: {
     available: false,
     launched: false,
     mode: 'unavailable',
-    command: 'memloom studio',
+    command: 'npx @hongmaple0820/memloom studio',
     detectedPaths: [],
-    message: '未检测到本地 Memloom 目录或 CLI，请先安装或初始化 Memloom',
+    message: '未检测到本地 Memloom 目录或 CLI，请先安装 @hongmaple0820/memloom',
   }
 }

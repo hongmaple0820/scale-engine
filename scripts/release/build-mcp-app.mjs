@@ -33,13 +33,20 @@ async function main() {
   const safeCss = css.replace(/<\/style>/gi, '<\\/style>')
   const safeJs = bundleCode.replace(/<\/script>/gi, '<\\/script>')
 
+  const themeBoot = "try{var m=localStorage.getItem('scale.studio.theme.v2')||'system';document.documentElement.setAttribute('data-theme',m);if(m==='light'||m==='dark'){document.documentElement.style.colorScheme=m}}catch(e){}"
+
+  const iconPath = resolve(ROOT, 'assets', 'brand', 'scale-engine-icon.svg')
+  const faviconHref = `data:image/svg+xml;base64,${readFileSync(iconPath).toString('base64')}`
+
   const html = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>SCALE Engine Dashboard — SCALE Governance Dashboard</title>
+  <title>SCALE Studio — SCALE Engine</title>
+  <link rel="icon" type="image/svg+xml" href="${faviconHref}">
+  <script>${themeBoot}</script>
   <style>${safeCss}</style>
 </head>
 <body>

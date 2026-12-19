@@ -1,6 +1,7 @@
 import { render } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { ActivityProgressDock, type ActivityTaskItem } from './components/ActivityProgressDock'
+import { BootSplash, shouldShowBootSplash } from './components/BootSplash'
 import { CommandPalette, type CommandItem } from './components/CommandPalette'
 import { Icon, type IconName } from './components/Icon'
 import { OnboardingGuide } from './components/OnboardingGuide'
@@ -105,6 +106,7 @@ function buildCommandItems(
   navigate: (domain: WorkspaceDomainId, subTab?: string) => void,
   runAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>,
   setTheme: (mode: ThemeMode) => void,
+  onReplayBoot: () => void,
   isEmbedded: boolean,
   openBrowser: () => void,
 ): CommandItem[] {
@@ -135,6 +137,7 @@ function buildCommandItems(
     { id: 'theme-light', label: '切换主题 · 亮色模式', group: '外观主题', run: () => setTheme('light') },
     { id: 'theme-dark', label: '切换主题 · 暗色模式', group: '外观主题', run: () => setTheme('dark') },
     { id: 'theme-system', label: '切换主题 · 跟随系统', group: '外观主题', run: () => setTheme('system') },
+    { id: 'theme-replay-boot', label: '重播开机加载动画 (5.4s)', group: '外观主题', run: onReplayBoot },
     ...(isEmbedded ? [{ id: 'act-browser', label: '在新窗口打开浏览器控制台', group: '快捷动作', run: openBrowser }] : []),
   ]
 }
@@ -190,7 +193,14 @@ function StudioTopbar({
     <header class="topbar">
       <div class="topbar-left">
         <div class="brand">
-          <span class="brand-mark">S</span>
+          <svg class="brand-logo-svg" viewBox="0 0 512 512" width="24" height="24" aria-hidden="true">
+            <rect x="16" y="16" width="480" height="480" rx="104" fill="#F6F8F5" />
+            <path d="M256 62 L410 136 L410 282 Q410 388 256 448 Q102 388 102 282 L102 136 Z" fill="none" stroke="#1F4D36" strokeWidth="24" strokeLinejoin="round" />
+            <path d="M350 155 H205 Q172 155 172 188 V204 Q172 235 203 248 L309 289 Q340 301 340 333 V347 Q340 378 309 378 H162" fill="none" stroke="#1F4D36" strokeWidth="45" strokeLinecap="square" strokeLinejoin="bevel" />
+            <path d="M172 309 V347 Q172 378 203 378 H244" fill="none" stroke="#56B36B" strokeWidth="45" strokeLinecap="square" />
+            <path d="M86 286 C105 369 218 404 331 354 C384 331 421 291 438 250" fill="none" stroke="#56B36B" strokeWidth="14" strokeLinecap="round" />
+            <path d="M438 205 L449 232 L476 243 L449 254 L438 281 L427 254 L400 243 L427 232 Z" fill="#56B36B" />
+          </svg>
           <span>SCALE Studio</span>
           <span class="brand-ver num">{`v${state.version}`}</span>
         </div>
@@ -583,7 +593,7 @@ function StudioSidebar({
           icon: 'cloud',
           domain: 'settings',
           subTab: 'sync',
-          badge: syncConflicts > 0 ? `${syncConflicts}!` : state.cloudSync?.config.enabled ? '✓' : undefined,
+          badge: syncConflicts > 0 ? `${syncConflicts}!` : state.cloudSync?.config.enabled ? 'ON' : undefined,
           badgeTone: syncConflicts > 0 ? 'warn' : state.cloudSync?.config.enabled ? 'ok' : 'neutral',
           match: r => r.domain === 'settings' && r.settingsSub === 'sync',
         },
@@ -786,6 +796,8 @@ function normalizeNavRoute(nextDomain: WorkspaceDomainId, subTab?: string): Part
 
 function App() {
   const s = useStudioAppState()
+  const [bootVisible, setBootVisible] = useState<boolean>(() => shouldShowBootSplash())
+  const [bootReplayKey, setBootReplayKey] = useState(0)
   const [activities, setActivities] = useState<ActivityTaskItem[]>([])
   const [dockOpen, setDockOpen] = useState(false)
   const [showBackTop, setShowBackTop] = useState(false)
@@ -990,73 +1002,90 @@ function App() {
     }
   }
   const commandItems = useMemo(
-    () => buildCommandItems(navigate, runAction, handleThemeChange, s.isEmbedded, () => void s.transport.openPageInBrowser('agents')),
+    () => buildCommandItems(
+      navigate,
+      runAction,
+      handleThemeChange,
+      () => { setBootReplayKey(k => k + 1); setBootVisible(true) },
+      s.isEmbedded,
+      () => void s.transport.openPageInBrowser('agents'),
+    ),
     [s.state?.workspace.activeDir, s.isEmbedded],
   )
-  if (!s.state) return <div class="content"><div class="card">正在加载 SCALE Studio...</div></div>
-
   return (
     <div class="studio">
-      <StudioTopbar state={s.state} busy={s.busy} theme={s.theme} onThemeChange={handleThemeChange} onOpenCmd={() => s.setCmdOpen(true)} onNavigate={navigate} onOpenGuide={() => s.setGuideOpen(true)} onRefresh={() => void s.transport.refreshState()} onRunAction={runAction} />
-      <div class="body">
-        <StudioSidebar
-          route={routeRef.current}
-          collapsed={s.collapsed}
-          state={s.state}
-          onToggleCollapse={() => s.setCollapsed(c => !c)}
-          onNavigate={navigate}
-        />
-        <div class="main-col">
-          <DomainSubNav domain={s.domain} state={s.state} explorerSub={s.explorerSub} contentSub={s.contentSub} settingsSub={s.settingsSub} onExplorerSub={t => applyRoute({ explorerSub: t })} onContentSub={t => applyRoute({ contentSub: t })} onSettingsSub={t => applyRoute({ settingsSub: t })} />
-          <main class="content" ref={contentRef}>
-            <OnboardingGuide open={s.guideOpen} onDemoStep={(step: OnboardingStep) => navigate(step.domain, step.subTab)} onClose={() => { markOnboardingDismissed(); s.setGuideOpen(false) }} />
-            <DomainBody
-              domain={s.domain} state={s.state} explorerSub={s.explorerSub} contentSub={s.contentSub} settingsSub={s.settingsSub} learningTab={s.learningTab} govMode={s.govMode}
-              busy={s.busy} shieldFilter={s.shieldFilter} pendingAsset={s.pendingAsset}
-              onConsumeAsset={() => s.setPendingAsset(null)} onDispatchAsset={dispatchAsset}
-              onLearningTabChange={t => applyRoute({ learningTab: t })}
-              onGovModeChange={m => applyRoute({ govMode: m })}
-              onShieldFilterChange={s.setShieldFilter} onNavigate={navigate}
-              onOpenShield={(q) => { applyRoute({ domain: 'explorer', explorerSub: 'shield' }); if (q !== undefined) s.setShieldFilter(q) }}
-              onRunAction={runAction} onToast={pushToast}
-            />
-          </main>
-        </div>
-      </div>
-      <CommandPalette open={s.cmdOpen} items={commandItems} onClose={() => s.setCmdOpen(false)} />
-      {showBackTop ? (
-        <button
-          type="button"
-          class="back-to-top-btn"
-          data-testid="back-to-top-btn"
-          aria-label="返回顶部"
-          title="返回顶部"
-          onClick={() => {
-            const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-            contentRef.current?.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })
-          }}
-        >
-          <Icon name="arrowUp" size={15} />
-        </button>
-      ) : null}
-      <ActivityProgressDock
-        items={activities}
-        open={dockOpen}
-        onToggleOpen={() => setDockOpen(o => !o)}
-        onClearDone={() => setActivities(prev => prev.filter(i => i.status === 'running'))}
-        onDismiss={id => setActivities(prev => prev.filter(i => i.id !== id))}
+      <BootSplash
+        key={bootReplayKey}
+        visible={bootVisible}
+        state={s.state}
+        onFinish={() => setBootVisible(false)}
       />
-      <div class="toast-wrap" aria-live="polite">
-        {s.toasts.map(t => (
-          <div key={t.id} class="toast toast-rich" style={{ borderColor: t.tone === 'error' ? 'var(--danger)' : 'var(--brand)' }}>
-            <Icon name={t.tone === 'error' ? 'xCircle' : 'checkCircle'} size={14} />
-            <span class="toast-body">{t.text}</span>
-            <button type="button" class="btn-icon-quiet" aria-label="关闭通知" onClick={() => dismissToast(t.id)}>
-              <Icon name="x" size={12} />
-            </button>
+      {!s.state ? (
+        <div class="content"><div class="card">正在加载 SCALE Studio...</div></div>
+      ) : (
+        <>
+          <StudioTopbar state={s.state} busy={s.busy} theme={s.theme} onThemeChange={handleThemeChange} onOpenCmd={() => s.setCmdOpen(true)} onNavigate={navigate} onOpenGuide={() => s.setGuideOpen(true)} onRefresh={() => void s.transport.refreshState()} onRunAction={runAction} />
+          <div class="body">
+            <StudioSidebar
+              route={routeRef.current}
+              collapsed={s.collapsed}
+              state={s.state}
+              onToggleCollapse={() => s.setCollapsed(c => !c)}
+              onNavigate={navigate}
+            />
+            <div class="main-col">
+              <DomainSubNav domain={s.domain} state={s.state} explorerSub={s.explorerSub} contentSub={s.contentSub} settingsSub={s.settingsSub} onExplorerSub={t => applyRoute({ explorerSub: t })} onContentSub={t => applyRoute({ contentSub: t })} onSettingsSub={t => applyRoute({ settingsSub: t })} />
+              <main class="content" ref={contentRef}>
+                <OnboardingGuide open={s.guideOpen} onDemoStep={(step: OnboardingStep) => navigate(step.domain, step.subTab)} onClose={() => { markOnboardingDismissed(); s.setGuideOpen(false) }} />
+                <DomainBody
+                  domain={s.domain} state={s.state} explorerSub={s.explorerSub} contentSub={s.contentSub} settingsSub={s.settingsSub} learningTab={s.learningTab} govMode={s.govMode}
+                  busy={s.busy} shieldFilter={s.shieldFilter} pendingAsset={s.pendingAsset}
+                  onConsumeAsset={() => s.setPendingAsset(null)} onDispatchAsset={dispatchAsset}
+                  onLearningTabChange={t => applyRoute({ learningTab: t })}
+                  onGovModeChange={m => applyRoute({ govMode: m })}
+                  onShieldFilterChange={s.setShieldFilter} onNavigate={navigate}
+                  onOpenShield={(q) => { applyRoute({ domain: 'explorer', explorerSub: 'shield' }); if (q !== undefined) s.setShieldFilter(q) }}
+                  onRunAction={runAction} onToast={pushToast}
+                />
+              </main>
+            </div>
           </div>
-        ))}
-      </div>
+          <CommandPalette open={s.cmdOpen} items={commandItems} onClose={() => s.setCmdOpen(false)} />
+          {showBackTop ? (
+            <button
+              type="button"
+              class="back-to-top-btn"
+              data-testid="back-to-top-btn"
+              aria-label="返回顶部"
+              title="返回顶部"
+              onClick={() => {
+                const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+                contentRef.current?.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' })
+              }}
+            >
+              <Icon name="arrowUp" size={15} />
+            </button>
+          ) : null}
+          <ActivityProgressDock
+            items={activities}
+            open={dockOpen}
+            onToggleOpen={() => setDockOpen(o => !o)}
+            onClearDone={() => setActivities(prev => prev.filter(i => i.status === 'running'))}
+            onDismiss={id => setActivities(prev => prev.filter(i => i.id !== id))}
+          />
+          <div class="toast-wrap" aria-live="polite">
+            {s.toasts.map(t => (
+              <div key={t.id} class="toast toast-rich" style={{ borderColor: t.tone === 'error' ? 'var(--danger)' : 'var(--brand)' }}>
+                <Icon name={t.tone === 'error' ? 'xCircle' : 'checkCircle'} size={14} />
+                <span class="toast-body">{t.text}</span>
+                <button type="button" class="btn-icon-quiet" aria-label="关闭通知" onClick={() => dismissToast(t.id)}>
+                  <Icon name="x" size={12} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   )
 }

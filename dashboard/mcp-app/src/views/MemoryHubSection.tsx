@@ -192,7 +192,11 @@ export function MemoryHubSection({ state, busy, onRunAction, onToast }: MemoryHu
   }
   const handleLaunchMemloom = async () => {
     const res = await onRunAction('launch_memloom_studio', {})
-    if (res.launch?.message) onToast(res.launch.message, res.launch.ok ? 'ok' : 'error')
+    const launch = res.launch as { ok?: boolean; url?: string; message?: string } | undefined
+    if (launch?.url) {
+      try { window.open(launch.url, '_blank', 'noopener') } catch { /* backend already opened */ }
+    }
+    if (launch?.message) onToast(launch.message, launch.ok ? 'ok' : 'error')
   }
 
   return (

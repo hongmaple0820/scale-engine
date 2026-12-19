@@ -192,6 +192,14 @@ html, body, #app {
   flex-shrink: 0;
 }
 
+.brand-logo-svg {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  display: block;
+}
+
 .brand-mark {
   width: 24px;
   height: 24px;
@@ -2416,10 +2424,343 @@ html, body, #app {
   .back-to-top-btn { right: 12px; bottom: 58px; }
 }
 
+/* ============================================================================
+ * SCALE Studio — Theme-Matched Boot Splash (>= 5s choreography, skippable)
+ * ============================================================================ */
+@keyframes boot-rotate-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes boot-draw-shield {
+  0% { stroke-dashoffset: 1320; opacity: 0.2; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes boot-draw-s {
+  0% { stroke-dashoffset: 960; opacity: 0; }
+  18% { opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes boot-draw-orbit {
+  0% { stroke-dashoffset: 520; opacity: 0; }
+  20% { opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+@keyframes boot-spark-pop {
+  0% { opacity: 0; transform: scale(0.45); }
+  65% { opacity: 1; transform: scale(1.12); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes boot-fade-rise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.boot-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 28px 24px;
+  background: var(--surface-0);
+  color: var(--ink-1);
+  overflow: hidden;
+  transition: opacity 0.36s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.36s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.boot-splash.exiting {
+  opacity: 0;
+  transform: scale(1.015);
+  pointer-events: none;
+}
+
+.boot-grid-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, var(--line-2) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--line-2) 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(circle at 50% 46%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.25) 55%, transparent 82%);
+  -webkit-mask-image: radial-gradient(circle at 50% 46%, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.25) 55%, transparent 82%);
+}
+.boot-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 38%, var(--brand-soft) 0%, transparent 52%);
+  opacity: 0.7;
+}
+
+.boot-top-actions {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 720px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.boot-sys-tag {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: var(--ink-3);
+}
+.boot-skip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.boot-skip-btn:hover {
+  border-color: var(--brand);
+  color: var(--ink-1);
+  background: var(--surface-2);
+}
+
+.boot-center-stage {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  animation: boot-fade-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.boot-emblem-wrap {
+  position: relative;
+  width: 148px;
+  height: 148px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.boot-orbit-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation: boot-rotate-slow 24s linear infinite;
+}
+.boot-ring-outer {
+  stroke: var(--line-1);
+  stroke-width: 1;
+  stroke-dasharray: 4 6;
+}
+.boot-ring-inner {
+  stroke: var(--brand-border);
+  stroke-width: 1;
+  stroke-dasharray: 24 14;
+}
+.boot-tick {
+  stroke: var(--brand);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  opacity: 0.7;
+}
+
+.boot-logo-svg {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  filter: drop-shadow(0 8px 20px rgba(15, 118, 110, 0.14));
+}
+.boot-logo-plate {
+  fill: var(--surface-1);
+  stroke: var(--line-1);
+  stroke-width: 10;
+}
+.boot-stroke-shield {
+  stroke: var(--ink-1);
+  stroke-dasharray: 1320;
+  stroke-dashoffset: 1320;
+  animation: boot-draw-shield 1.45s cubic-bezier(0.22, 0.8, 0.25, 1) 0.15s forwards;
+}
+.boot-stroke-s {
+  stroke: var(--brand);
+  stroke-dasharray: 960;
+  stroke-dashoffset: 960;
+  animation: boot-draw-s 1.55s cubic-bezier(0.22, 0.8, 0.25, 1) 0.95s forwards;
+}
+.boot-stroke-accent {
+  stroke: var(--ok);
+  stroke-dasharray: 320;
+  stroke-dashoffset: 320;
+  animation: boot-draw-orbit 0.9s cubic-bezier(0.22, 0.8, 0.25, 1) 1.85s forwards;
+}
+.boot-stroke-orbit {
+  stroke: var(--ok);
+  stroke-dasharray: 520;
+  stroke-dashoffset: 520;
+  animation: boot-draw-orbit 1.3s cubic-bezier(0.22, 0.8, 0.25, 1) 2.25s forwards;
+}
+.boot-spark-star {
+  fill: var(--ok);
+  transform-origin: 438px 243px;
+  opacity: 0;
+  animation: boot-spark-pop 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) 3.15s forwards;
+}
+
+.boot-brand-block {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.boot-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.boot-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--ink-1);
+}
+.boot-ver {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  color: var(--brand);
+  background: var(--brand-soft);
+  border: 1px solid var(--brand-border);
+}
+.boot-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.boot-progress-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.boot-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+.boot-stage-caption {
+  color: var(--ink-1);
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.boot-timer {
+  color: var(--ink-3);
+  font-size: 11.5px;
+  flex-shrink: 0;
+}
+.boot-bar-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.boot-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--brand) 0%, var(--ok) 100%);
+  transition: width 0.08s linear;
+}
+
+.boot-stage-list {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.boot-stage-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-3);
+  transition: color 0.18s ease, opacity 0.18s ease;
+}
+.boot-stage-row.pending { opacity: 0.55; }
+.boot-stage-row.active { color: var(--ink-1); font-weight: 550; }
+.boot-stage-row.active .boot-stage-indicator { color: var(--brand); }
+.boot-stage-row.done { color: var(--ink-2); }
+.boot-stage-row.done .boot-stage-indicator { color: var(--ok); font-weight: 700; }
+.boot-stage-indicator {
+  text-align: center;
+  font-size: 11px;
+}
+.boot-stage-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.boot-stage-detail {
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.boot-footer-hint {
+  position: relative;
+  z-index: 2;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+@media (max-width: 640px) {
+  .boot-splash { padding: 14px 16px 18px; }
+  .boot-emblem-wrap { width: 124px; height: 124px; }
+  .boot-logo-svg { width: 82px; height: 82px; }
+  .boot-title { font-size: 20px; }
+  .boot-stage-row { grid-template-columns: 16px minmax(0, 1fr); }
+  .boot-stage-detail { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .boot-stroke-shield,
+  .boot-stroke-s,
+  .boot-stroke-accent,
+  .boot-stroke-orbit {
+    stroke-dashoffset: 0 !important;
+    opacity: 1 !important;
+  }
+  .boot-spark-star {
+    opacity: 1 !important;
+    transform: scale(1) !important;
   }
 }
