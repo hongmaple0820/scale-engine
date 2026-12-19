@@ -862,6 +862,7 @@ function App() {
   const applyRoute = (next: Partial<RouteState>, options?: { fromHash?: boolean }) => {
     const merged: RouteState = { ...routeRef.current, ...next }
     routeRef.current = merged
+    setDockOpen(false)
     if (next.domain) s.setDomain(next.domain)
     if (next.explorerSub) s.setExplorerSub(next.explorerSub)
     if (next.contentSub) s.setContentSub(next.contentSub)

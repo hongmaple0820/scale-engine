@@ -15,8 +15,52 @@ export type {
   ModelCapabilitySpec,
 }
 
-/** 公众号排版预设主题标识。 */
-export type WechatThemeId = 'editorial' | 'tech-minimal' | 'warm-magazine' | 'dark-accent' | 'minimal-ink' | 'card-note'
+/** 公众号排版预设主题标识（完整对齐 wewrite-publish / ai-social-media 14 套官方主题 + 兼容旧标识）。 */
+export type WechatThemeId =
+  | 'magpie-editorial'
+  | 'professional-clean'
+  | 'gallery-weekly'
+  | 'warm-magazine'
+  | 'ink-solemn'
+  | 'tech-mono'
+  | 'soft-cotton'
+  | 'maple-accent'
+  | 'amber-latte'
+  | 'matcha-green'
+  | 'sakura-pink'
+  | 'midnight-dark'
+  | 'newsprint'
+  | 'notebook-paper'
+  | 'editorial'
+  | 'tech-minimal'
+  | 'dark-accent'
+  | 'minimal-ink'
+  | 'card-note'
+
+export interface WechatThemeMeta {
+  id: WechatThemeId
+  label: string
+  desc: string
+  accent: string
+  bg: string
+}
+
+export const WECHAT_THEME_CATALOG: readonly WechatThemeMeta[] = [
+  { id: 'magpie-editorial', label: '喜鹊编辑部', desc: '黑底胶囊章标 · 枫红点缀引号卡（编辑部默认）', accent: '#b3432b', bg: '#ffffff' },
+  { id: 'professional-clean', label: '极简商务 (wewrite)', desc: '黑字白底 · 28px 加粗大标题配细线底边', accent: '#111111', bg: '#ffffff' },
+  { id: 'gallery-weekly', label: '画报周刊', desc: '衬线大标题 · 米白底大间距杂志感', accent: '#6d4c3d', bg: '#faf7f0' },
+  { id: 'warm-magazine', label: '暖色杂志', desc: '米白衬底 · 赭红标题与左侧引用线', accent: '#8a3d2b', bg: '#fdfbf7' },
+  { id: 'ink-solemn', label: '墨色严肃', desc: '居中大标题 · 16px 正文 1.9 行距长文', accent: '#2f2f2f', bg: '#fbfaf8' },
+  { id: 'tech-mono', label: '科技等宽', desc: '色块小节标题 · 等宽强调与深色代码区', accent: '#0f766e', bg: '#ffffff' },
+  { id: 'soft-cotton', label: '柔和棉纸', desc: '2.0 行高大段距 · 灰绿呼吸感版式', accent: '#6b7f6e', bg: '#faf9f4' },
+  { id: 'maple-accent', label: '枫点强调', desc: '品牌枫红点亮标题与编号 · 白底深灰正文', accent: '#b3432b', bg: '#ffffff' },
+  { id: 'amber-latte', label: '琥珀拿铁', desc: '奶咖衬底 · 琥珀标题与暖棕代码块', accent: '#9a6b2f', bg: '#f7f1e8' },
+  { id: 'matcha-green', label: '抹茶绿', desc: '茶白底 · 深茶绿标题与圆角卡片引用', accent: '#3f5c46', bg: '#f4f6f0' },
+  { id: 'sakura-pink', label: '樱粉信笺', desc: '樱粉纸底 · 绛红标题与柔粉引用卡', accent: '#a04a52', bg: '#fbf3f1' },
+  { id: 'midnight-dark', label: '暗夜模式', desc: '墨黑衬底 · 暖白正文与琥珀标题', accent: '#d9a441', bg: '#1b1c22' },
+  { id: 'newsprint', label: '报纸风', desc: '衬线标题 · 黑白灰报纸长文专栏', accent: '#26241f', bg: '#f6f4ef' },
+  { id: 'notebook-paper', label: '手账风', desc: '格线纸感 · 蓝黑圆珠笔标题与便签引用', accent: '#2c3a50', bg: '#fdfcf8' },
+]
 
 /** 供应商请求协议偏好（兼容多种主流生图与本地网关协议）。 */
 export type ChannelProtocolPreference =

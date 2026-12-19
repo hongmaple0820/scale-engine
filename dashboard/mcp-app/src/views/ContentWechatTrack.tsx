@@ -1,8 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { WECHAT_THEME_CATALOG } from '../../../../src/shared/contentStudioTypes.js'
 import { buildPlatformAdaptation, runPublishingGate, utf8ByteLength } from '../../../../src/shared/writingLintAndGate.js'
+import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Icon } from '../components/Icon'
 import { PaginationBar } from '../components/PaginationBar'
 import { copyContentText, WECHAT_WIZARD_STAGES } from '../utils/contentStudio'
+import {
+  appendWechatEndingFourPieces,
+  buildEditorialAgentAssistPrompt,
+  deAiRewriteText,
+  renderPlatformNativePreviewHtml,
+  suggestTitlesAndDigest,
+} from '../utils/editorialAssist'
 import { renderMarkdownSafe } from '../utils/markdownPreview'
 import { paginateItems } from '../utils/pagination'
 import {
@@ -37,8 +46,9 @@ type InspectorTab = 'preview' | 'gate' | 'adapt' | 'wizard'
 
 /**
  * 全平台自媒体专注写作与排版台（首屏直达三栏布局）：
- * 左栏：选题与草稿切换（带分页）；中栏：无干扰 Markdown 写作（防抖自动保存 + 关页保底）；
- * 右栏：排版预览 / 实时去 AI 味质检闸门 / 多平台持久化改编 / AI 阶段向导。
+ * 左栏：产线选题 + 完整本地草稿库管理（新建/搜索/复制/安全删除/分页）；
+ * 中栏：AI 协同写作栏（选段去 AI 味重写 / 标题摘要提炼 / 补全四件套 / Agent 精修）+ 无干扰 Markdown 编辑器；
+ * 右栏：14 套 wewrite 公众号主题 + 非微信平台原生排版预览 / 实时质检闸门 / 多平台持久化改编 / wewrite 向导。
  */
 export function ContentWechatTrack({
   state,
@@ -68,18 +78,24 @@ export function ContentWechatTrack({
   const [promptResult, setPromptResult] = useState<ContentAgentPromptResult | null>(null)
   const [draftPath, setDraftPath] = useState(liveActiveEditorial?.draftPath ?? cs.wechat.drafts[0]?.path ?? 'article-draft.md')
   const [content, setContent] = useState('# 未命名草稿\n\n在这里开始写作……')
-  const [theme, setTheme] = useState<WechatThemeId>(() => cs.settings?.wechat.defaultTheme ?? 'editorial')
+  const [prevContentUndo, setPrevContentUndo] = useState<string | null>(null)
+  const [theme, setTheme] = useState<WechatThemeId>(() => cs.settings?.wechat.defaultTheme ?? 'magpie-editorial')
+  const [fontSize, setFontSize] = useState(15)
+  const [lineHeight, setLineHeight] = useState(1.8)
   const [phoneMode, setPhoneMode] = useState(false)
   const [styledHtml, setStyledHtml] = useState<string | null>(null)
   const [publishOpen, setPublishOpen] = useState(false)
   const [manualPublishUrl, setManualPublishUrl] = useState(liveActiveEditorial?.publishUrl ?? '')
   const [attachedCover, setAttachedCover] = useState(liveActiveEditorial?.coverRef ?? '')
   const [adaptedPreview, setAdaptedPreview] = useState<{ platform: EditorialPlatformId; text: string; score: number } | null>(null)
+  const [aiSuggestions, setAiSuggestions] = useState<{ titles: string[]; digest: string } | null>(null)
   const [draftSearch, setDraftSearch] = useState('')
   const [draftPage, setDraftPage] = useState(1)
   const [draftPageSize, setDraftPageSize] = useState(8)
+  const [confirmDeleteDraft, setConfirmDeleteDraft] = useState<WechatDraftSummary | null>(null)
   const [dirty, setDirty] = useState(false)
   const [coverValid, setCoverValid] = useState<boolean>(true)
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const loadSeqRef = useRef(0)
 
   const latestRef = useRef({
@@ -155,6 +171,20 @@ export function ContentWechatTrack({
     return () => window.clearTimeout(timer)
   }, [dirty, draftPath, content, title, digest, platform])
 
+  const refreshWechatThemePreview = (nextTheme = theme, nextFont = fontSize, nextLine = lineHeight) => {
+    if (platform !== 'wechat') return
+    void onRunAction('preview_wechat_html', {
+      markdown: content,
+      theme: nextTheme,
+      title,
+      digest,
+      fontSize: nextFont,
+      lineHeight: nextLine,
+    }).then(r => {
+      if (r.wechatPreview?.html) setStyledHtml(r.wechatPreview.html)
+    })
+  }
+
   const loadDraftFromDisk = async (path: string, fallbackTitle?: string) => {
     const seq = ++loadSeqRef.current
     const res = await onRunAction('read_wechat_draft', { draftPath: path })
@@ -165,6 +195,7 @@ export function ContentWechatTrack({
       setContent(loaded.content)
       setDirty(false)
       setStyledHtml(null)
+      setPrevContentUndo(null)
       if (!fallbackTitle) {
         const h1 = loaded.content.split(/\r?\n/).find(l => /^#\s+/.test(l.trim()))?.trim().replace(/^#\s+/, '')
         if (h1) setTitle(h1)
@@ -177,7 +208,7 @@ export function ContentWechatTrack({
     }
   }
 
-  // Hydrate Desk when activeEditorial switches (from Pipeline click or Rail click)
+  // Hydrate Desk when activeEditorial switches
   useEffect(() => {
     if (!liveActiveEditorial) return
     setPlatform(liveActiveEditorial.platform)
@@ -191,7 +222,7 @@ export function ContentWechatTrack({
     void loadDraftFromDisk(targetPath, liveActiveEditorial.title)
   }, [liveActiveEditorial?.id])
 
-  // Receive dispatched cover asset from Image/Canvas studio
+  // Receive dispatched cover asset
   useEffect(() => {
     if (!pendingAsset || pendingAsset.target !== 'wechat-cover') return
     setAttachedCover(pendingAsset.path || pendingAsset.dataUri || '')
@@ -201,7 +232,13 @@ export function ContentWechatTrack({
   }, [pendingAsset?.id])
 
   const defaultSession = state.integrations.sessions[0]
-  const fallbackHtml = useMemo(() => renderMarkdownSafe(content), [content])
+  const fallbackHtml = useMemo(() => {
+    if (platform !== 'wechat') {
+      return renderPlatformNativePreviewHtml(platform, title, content)
+    }
+    return renderMarkdownSafe(content)
+  }, [platform, title, content])
+
   const gate = useMemo(
     () => runPublishingGate({ title, digest, body: content, platform, hasCover: Boolean(attachedCover) && coverValid }),
     [title, digest, content, platform, attachedCover, coverValid],
@@ -217,6 +254,104 @@ export function ContentWechatTrack({
   const titleBytes = utf8ByteLength(title)
   const digestBytes = utf8ByteLength(digest)
 
+  const handleCreateNewDraft = async () => {
+    const stamp = new Date().toISOString().slice(5, 16).replace(/[-T:]/g, '')
+    const file = `draft-${stamp}.md`
+    const starter = '# 新建草稿\n\n从核心问题或实测数据切入……\n'
+    onSelectEditorial?.(null)
+    setTitle('新建草稿')
+    setDigest('')
+    setDraftPath(file)
+    setContent(starter)
+    setStyledHtml(null)
+    await onRunAction('save_wechat_draft', { draftPath: file, content: starter, title: '新建草稿', platform }, `已新建草稿 ${file}`)
+    setDirty(false)
+  }
+
+  const handleDuplicateDraft = async () => {
+    const base = draftPath.replace(/\.md$/i, '')
+    const copyPath = `${base}-copy-${Date.now().toString(36).slice(-4)}.md`
+    onSelectEditorial?.(null)
+    setDraftPath(copyPath)
+    await onRunAction('save_wechat_draft', { draftPath: copyPath, content, title: `${title} (副本)`, platform }, `已复制副本 ${copyPath}`)
+    setDirty(false)
+  }
+
+  const handleDeleteDraft = async (d: WechatDraftSummary) => {
+    setConfirmDeleteDraft(null)
+    const res = await onRunAction('delete_wechat_draft', { draftPath: d.path }, `已删除草稿 ${d.name}`)
+    if (res.ok !== false && draftPath === d.path) {
+      setDraftPath('article-draft.md')
+      setContent('# 未命名草稿\n\n')
+      setDirty(false)
+    }
+  }
+
+  const getSelectedSlice = (): { start: number; end: number; selected: string } => {
+    const el = textareaRef.current
+    if (!el) return { start: 0, end: 0, selected: '' }
+    const start = el.selectionStart ?? 0
+    const end = el.selectionEnd ?? 0
+    return { start, end, selected: end > start ? content.slice(start, end) : '' }
+  }
+
+  const handleAiDeAiRewrite = () => {
+    const { start, end, selected } = getSelectedSlice()
+    const target = selected || content
+    const { text, changes } = deAiRewriteText(target)
+    if (changes === 0) {
+      onToast('当前文本未检出明显 AI 套话，表现干净', 'ok')
+      return
+    }
+    setPrevContentUndo(content)
+    const nextFull = selected ? `${content.slice(0, start)}${text}${content.slice(end)}` : text
+    setContent(nextFull)
+    setStyledHtml(null)
+    setDirty(true)
+    onToast(`已自动去 AI 味重写（清理 ${changes} 处套话），可随时撤销`, 'ok')
+  }
+
+  const handleAiSuggestTitles = () => {
+    const res = suggestTitlesAndDigest(title, content)
+    setAiSuggestions(res)
+  }
+
+  const handleAppendFourPieces = () => {
+    const next = appendWechatEndingFourPieces(content)
+    if (next === content) {
+      onToast('底部四件套已完整，无需重复添加', 'ok')
+      return
+    }
+    setPrevContentUndo(content)
+    setContent(next)
+    setStyledHtml(null)
+    setDirty(true)
+    onToast('已补齐公众号底部四件套', 'ok')
+  }
+
+  const handleAiAgentRefine = async (goal: 'de-ai' | 'polish' | 'expand' | 'full-review', dispatch: boolean) => {
+    const { selected } = getSelectedSlice()
+    const prompt = buildEditorialAgentAssistPrompt({
+      platform,
+      platformLabel: EDITORIAL_PLATFORM_LABELS[platform],
+      title,
+      digest,
+      selectedText: selected,
+      fullBody: content,
+      goal,
+    })
+    if (dispatch && defaultSession) {
+      await onRunAction(
+        'send_control_message',
+        { sessionId: defaultSession.sessionId, text: prompt, dryRun: defaultSession.mode === 'dry-run' },
+        `已派发深度改稿任务至 ${defaultSession.name}`,
+      )
+      return
+    }
+    const ok = await copyContentText(prompt)
+    onToast(ok ? '已复制带质检清单与 wewrite 约束的改稿指令' : '改稿指令已生成', 'ok')
+  }
+
   const buildPrompt = async () => {
     const activeTopic = topic.trim() || title.trim()
     if (!activeTopic) return
@@ -229,12 +364,17 @@ export function ContentWechatTrack({
     if (res.promptResult) setPromptResult(res.promptResult)
   }
 
-  const copyWechatHtml = async () => {
-    const res = await onRunAction('preview_wechat_html', { markdown: content, theme, title, digest })
+  const copyRenderedHtml = async () => {
+    if (platform !== 'wechat') {
+      const ok = await copyContentText(content)
+      onToast(ok ? `已复制 ${EDITORIAL_PLATFORM_LABELS[platform]} 正文` : '正文已就绪', 'ok')
+      return
+    }
+    const res = await onRunAction('preview_wechat_html', { markdown: content, theme, title, digest, fontSize, lineHeight })
     const html = res.wechatPreview?.html ?? styledHtml ?? fallbackHtml
     if (res.wechatPreview?.html) setStyledHtml(res.wechatPreview.html)
     const ok = await copyContentText(html)
-    onToast(ok ? '已复制公众号原生排版 HTML，可直接粘贴到公众号后台' : '公众号 HTML 已生成', 'ok')
+    onToast(ok ? '已复制公众号内联排版 HTML，可直接粘贴到公众号后台' : '公众号 HTML 已生成', 'ok')
   }
 
   const handleAdapt = async (target: EditorialPlatformId) => {
@@ -279,6 +419,7 @@ export function ContentWechatTrack({
 
   const savedAdaptations = liveActiveEditorial?.adaptations ?? {}
   const isWechat = platform === 'wechat'
+  const activeThemeMeta = WECHAT_THEME_CATALOG.find(t => t.id === theme)
 
   return (
     <div class="desk-wrapper" data-testid="editorial-desk-view">
@@ -288,18 +429,23 @@ export function ContentWechatTrack({
           <button
             type="button"
             class="btn btn-ghost btn-sm"
-            title={railOpen ? '收起稿件列表' : '展开稿件列表'}
+            title={railOpen ? '收起稿件库' : '展开稿件库'}
             onClick={() => setRailOpen(v => !v)}
           >
             <Icon name="layers" size={13} />
-            <span>{railOpen ? '收起列表' : '稿件列表'}</span>
+            <span>{railOpen ? '收起库' : '稿件库'}</span>
           </button>
           <select
             class="select"
             style={{ width: '124px' }}
             data-testid="editorial-platform-select"
             value={platform}
-            onChange={e => { setPlatform((e.target as HTMLSelectElement).value as EditorialPlatformId); setDirty(true) }}
+            onChange={e => {
+              const nextPlat = (e.target as HTMLSelectElement).value as EditorialPlatformId
+              setPlatform(nextPlat)
+              setStyledHtml(null)
+              setDirty(true)
+            }}
           >
             {(Object.keys(EDITORIAL_PLATFORM_LABELS) as EditorialPlatformId[]).map(p => (
               <option key={p} value={p}>{EDITORIAL_PLATFORM_LABELS[p]}</option>
@@ -325,7 +471,7 @@ export function ContentWechatTrack({
         <div class="row-actions" style={{ flexWrap: 'wrap', gap: '6px' }}>
           <input
             class="input mono"
-            style={{ width: '150px' }}
+            style={{ width: '148px' }}
             data-testid="wechat-draft-path"
             value={draftPath}
             onInput={e => setDraftPath((e.target as HTMLInputElement).value)}
@@ -368,15 +514,15 @@ export function ContentWechatTrack({
 
       {/* Main 3-Column First-Screen Studio */}
       <div class={`desk-shell ${railOpen ? '' : 'rail-collapsed'}`}>
-        {/* Left Rail: Editorial Topics + Local Drafts */}
+        {/* Left Rail: Editorial Topics + Draft Library Management */}
         {railOpen ? (
           <aside class="desk-rail" data-testid="desk-left-rail">
             <div class="desk-rail-section">
-              <div class="desk-rail-head">
+              <div class="desk-rail-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span>产线选题 ({editorialItems.length})</span>
               </div>
               {editorialItems.length === 0 ? (
-                <div class="row-sub" style={{ padding: '6px 4px' }}>暂无产线选题</div>
+                <div class="row-sub" style={{ padding: '4px' }}>暂无产线选题</div>
               ) : (
                 <div class="desk-rail-list">
                   {editorialItems.slice(0, 12).map(item => (
@@ -399,32 +545,48 @@ export function ContentWechatTrack({
             </div>
 
             <div class="desk-rail-section">
-              <div class="desk-rail-head">
-                <span>本地草稿 ({cs.wechat.drafts.length})</span>
+              <div class="desk-rail-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>稿件库 ({cs.wechat.drafts.length})</span>
+                <div class="row-actions" style={{ gap: '4px' }}>
+                  <button type="button" class="btn btn-ghost btn-sm" style={{ padding: '2px 5px' }} data-testid="desk-new-draft-btn" title="新建草稿" onClick={() => void handleCreateNewDraft()}>
+                    <Icon name="plus" size={11} />
+                  </button>
+                  <button type="button" class="btn btn-ghost btn-sm" style={{ padding: '2px 5px' }} title="复制当前草稿副本" onClick={() => void handleDuplicateDraft()}>
+                    <Icon name="copy" size={11} />
+                  </button>
+                </div>
               </div>
-              {cs.wechat.drafts.length > 6 ? (
-                <input
-                  class="input"
-                  style={{ marginBottom: '6px' }}
-                  placeholder="筛选草稿…"
-                  value={draftSearch}
-                  onInput={e => { setDraftSearch((e.target as HTMLInputElement).value); setDraftPage(1) }}
-                />
-              ) : null}
+              <input
+                class="input"
+                style={{ marginBottom: '4px' }}
+                placeholder="搜索草稿标题或文件名…"
+                value={draftSearch}
+                onInput={e => { setDraftSearch((e.target as HTMLInputElement).value); setDraftPage(1) }}
+              />
               <div class="desk-rail-list">
                 {pagedDrafts.items.length === 0 ? (
-                  <div class="row-sub" style={{ padding: '6px 4px' }}>暂无本地草稿</div>
+                  <div class="row-sub" style={{ padding: '4px' }}>暂无匹配草稿</div>
                 ) : pagedDrafts.items.map(d => (
-                  <button
-                    key={d.path}
-                    type="button"
-                    class={`desk-rail-item ${draftPath === d.path ? 'active' : ''}`}
-                    data-testid="wechat-draft-item"
-                    onClick={() => { onSelectEditorial?.(null); void loadDraftFromDisk(d.path) }}
-                  >
-                    <span class="desk-rail-title">{d.title || d.name}</span>
-                    <span class="desk-rail-meta mono">{d.name}</span>
-                  </button>
+                  <div key={d.path} class={`desk-rail-item ${draftPath === d.path ? 'active' : ''}`} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: '4px', padding: '5px 7px' }}>
+                    <button
+                      type="button"
+                      data-testid="wechat-draft-item"
+                      style={{ flex: 1, minWidth: 0, textAlign: 'left', background: 'transparent', border: 0, color: 'inherit', font: 'inherit', cursor: 'pointer', padding: 0, display: 'flex', flexDirection: 'column', gap: '2px' }}
+                      onClick={() => { onSelectEditorial?.(null); void loadDraftFromDisk(d.path) }}
+                    >
+                      <span class="desk-rail-title">{d.title || d.name}</span>
+                      <span class="desk-rail-meta mono">{d.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm"
+                      style={{ padding: '2px 4px' }}
+                      title="删除草稿"
+                      onClick={() => setConfirmDeleteDraft(d)}
+                    >
+                      <Icon name="trash" size={11} />
+                    </button>
+                  </div>
                 ))}
               </div>
               {filteredDrafts.length > 8 ? (
@@ -443,7 +605,7 @@ export function ContentWechatTrack({
           </aside>
         ) : null}
 
-        {/* Center Pane: Immediate Distraction-Free Editor */}
+        {/* Center Pane: AI Co-Writing Bar + Immediate Distraction-Free Editor */}
         <section class="desk-editor-col">
           {attachedCover ? (
             <div
@@ -485,11 +647,75 @@ export function ContentWechatTrack({
             </div>
           </div>
 
+          {/* AI Co-Writing Toolbar */}
+          <div class="desk-ai-bar" data-testid="desk-ai-assist-bar">
+            <span class="meta-kind">AI 协同写作</span>
+            <button type="button" class="btn btn-soft btn-sm" data-testid="desk-ai-deai-btn" onClick={handleAiDeAiRewrite}>
+              去 AI 味重写
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="desk-ai-title-btn" onClick={handleAiSuggestTitles}>
+              提炼标题摘要
+            </button>
+            {isWechat ? (
+              <button type="button" class="btn btn-ghost btn-sm" data-testid="desk-ai-ending-btn" onClick={handleAppendFourPieces}>
+                补底部四件套
+              </button>
+            ) : null}
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="desk-ai-agent-copy-btn" onClick={() => void handleAiAgentRefine('polish', false)}>
+              <Icon name="copy" size={11} /><span>复制精修指令</span>
+            </button>
+            {defaultSession ? (
+              <button type="button" class="btn btn-soft btn-sm" disabled={busy} onClick={() => void handleAiAgentRefine('full-review', true)}>
+                <Icon name="play" size={11} /><span>派发 Agent 改稿</span>
+              </button>
+            ) : null}
+            {prevContentUndo !== null ? (
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                onClick={() => { setContent(prevContentUndo); setPrevContentUndo(null); setDirty(true) }}
+              >
+                撤销改写
+              </button>
+            ) : null}
+          </div>
+
+          {aiSuggestions ? (
+            <div class="desk-suggest-box" data-testid="desk-ai-suggestions">
+              <div class="row-actions" style={{ justifyContent: 'space-between' }}>
+                <span class="field-label" style={{ margin: 0 }}>候选标题与摘要（点击一键填入）</span>
+                <button type="button" class="btn btn-ghost btn-sm" style={{ padding: '1px 6px' }} onClick={() => setAiSuggestions(null)}>关闭</button>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                {aiSuggestions.titles.map((cand, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    class="desk-rail-item"
+                    style={{ padding: '4px 8px' }}
+                    onClick={() => { setTitle(cand); setDirty(true); onToast('已填入标题', 'ok') }}
+                  >
+                    <span style={{ fontSize: '12px' }}>{cand}</span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  class="desk-rail-item"
+                  style={{ padding: '4px 8px' }}
+                  onClick={() => { setDigest(aiSuggestions.digest); setDirty(true); onToast('已填入摘要', 'ok') }}
+                >
+                  <span class="row-sub">{`摘要建议：${aiSuggestions.digest}`}</span>
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           <textarea
+            ref={textareaRef}
             class="textarea desk-markdown-area"
             data-testid="wechat-draft-textarea"
             value={content}
-            placeholder="使用 Markdown 编写正文，Ctrl+S 保存并同步刷新质检分与产线阶段……"
+            placeholder="使用 Markdown 编写正文，选中段落可点上方「去 AI 味重写 / 精修指令」，Ctrl+S 保存并回写产线……"
             onInput={e => { setContent((e.target as HTMLTextAreaElement).value); setStyledHtml(null); setDirty(true) }}
             onKeyDown={e => {
               if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -500,11 +726,11 @@ export function ContentWechatTrack({
           />
         </section>
 
-        {/* Right Inspector: Preview / Gate / Adapt / AI Wizard */}
+        {/* Right Inspector: 14-Theme WeChat & Platform-Native Preview / Gate / Adapt / wewrite Wizard */}
         <aside class="desk-inspector" data-testid="wechat-gate-panel">
           <div class="desk-inspector-tabs">
             {([
-              ['preview', '排版预览'],
+              ['preview', isWechat ? '公众号排版' : `${EDITORIAL_PLATFORM_LABELS[platform].slice(0, 3)}预览`],
               ['gate', `质检 (${gate.score})`],
               ['adapt', `多平台 (${Object.keys(savedAdaptations).length})`],
               ['wizard', 'AI 向导'],
@@ -524,51 +750,86 @@ export function ContentWechatTrack({
           <div class="desk-inspector-body">
             {inspectorTab === 'preview' ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', height: '100%' }}>
-                <div class="row-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-                  <select
-                    class="select"
-                    style={{ width: '132px' }}
-                    data-testid="wechat-theme-select"
-                    value={theme}
-                    onChange={e => {
-                      const nextTheme = (e.target as HTMLSelectElement).value as WechatThemeId
-                      setTheme(nextTheme)
-                      void onRunAction('preview_wechat_html', { markdown: content, theme: nextTheme, title, digest }).then(r => {
-                        if (r.wechatPreview?.html) setStyledHtml(r.wechatPreview.html)
-                      })
-                    }}
-                  >
-                    <option value="editorial">深度编辑 (绿)</option>
-                    <option value="tech-minimal">极客蓝调</option>
-                    <option value="warm-magazine">暖刊杂志</option>
-                    <option value="dark-accent">夜航专栏</option>
-                    <option value="minimal-ink">留白水墨</option>
-                    <option value="card-note">卡片笔记</option>
-                  </select>
-                  <div class="row-actions">
-                    <button
-                      type="button"
-                      class={`btn btn-sm ${phoneMode ? 'btn-soft' : 'btn-ghost'}`}
-                      data-testid="wechat-phone-toggle"
-                      onClick={() => setPhoneMode(v => !v)}
-                    >
-                      <Icon name="monitor" size={12} /><span>{phoneMode ? '手机' : '标准'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-sm"
-                      data-testid="wechat-copy-html-btn"
-                      disabled={busy}
-                      onClick={() => void copyWechatHtml()}
-                    >
-                      <Icon name="copy" size={12} /><span>复制 HTML</span>
+                {isWechat ? (
+                  <>
+                    <div class="row-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
+                      <select
+                        class="select"
+                        style={{ flex: 1, minWidth: '140px' }}
+                        data-testid="wechat-theme-select"
+                        value={theme}
+                        onChange={e => {
+                          const nextTheme = (e.target as HTMLSelectElement).value as WechatThemeId
+                          setTheme(nextTheme)
+                          refreshWechatThemePreview(nextTheme, fontSize, lineHeight)
+                        }}
+                      >
+                        {WECHAT_THEME_CATALOG.map(t => (
+                          <option key={t.id} value={t.id}>{t.label}</option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        class={`btn btn-sm ${phoneMode ? 'btn-soft' : 'btn-ghost'}`}
+                        data-testid="wechat-phone-toggle"
+                        onClick={() => setPhoneMode(v => !v)}
+                      >
+                        <Icon name="monitor" size={12} /><span>{phoneMode ? '手机' : '标准'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        data-testid="wechat-copy-html-btn"
+                        disabled={busy}
+                        onClick={() => void copyRenderedHtml()}
+                      >
+                        <Icon name="copy" size={12} /><span>复制 HTML</span>
+                      </button>
+                    </div>
+                    <div class="theme-swatch-row">
+                      <span class="row-sub" style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {activeThemeMeta?.desc ?? 'wewrite 官方内联样式主题'}
+                      </span>
+                      <select
+                        class="select"
+                        style={{ width: '68px', padding: '2px 5px', fontSize: '11px' }}
+                        title="正文字号"
+                        value={String(fontSize)}
+                        onChange={e => {
+                          const n = Number((e.target as HTMLSelectElement).value)
+                          setFontSize(n)
+                          refreshWechatThemePreview(theme, n, lineHeight)
+                        }}
+                      >
+                        {[14, 15, 16, 17].map(n => <option key={n} value={String(n)}>{`${n}px`}</option>)}
+                      </select>
+                      <select
+                        class="select"
+                        style={{ width: '74px', padding: '2px 5px', fontSize: '11px' }}
+                        title="行距"
+                        value={String(lineHeight)}
+                        onChange={e => {
+                          const n = Number((e.target as HTMLSelectElement).value)
+                          setLineHeight(n)
+                          refreshWechatThemePreview(theme, fontSize, n)
+                        }}
+                      >
+                        {[1.65, 1.8, 1.95, 2.1].map(n => <option key={n} value={String(n)}>{`行距 ${n}`}</option>)}
+                      </select>
+                    </div>
+                  </>
+                ) : (
+                  <div class="row-actions" style={{ justifyContent: 'space-between' }}>
+                    <span class="row-sub">{`${EDITORIAL_PLATFORM_LABELS[platform]} 原生端内版式预览`}</span>
+                    <button type="button" class="btn btn-ghost btn-sm" onClick={() => void copyRenderedHtml()}>
+                      <Icon name="copy" size={12} /><span>复制正文</span>
                     </button>
                   </div>
-                </div>
+                )}
                 <div
-                  class={phoneMode ? 'wechat-phone-frame' : 'doc-preview desk-preview-pane'}
+                  class={phoneMode && isWechat ? 'wechat-phone-frame' : 'doc-preview desk-preview-pane'}
                   data-testid="wechat-draft-preview"
-                  dangerouslySetInnerHTML={{ __html: styledHtml ?? fallbackHtml }}
+                  dangerouslySetInnerHTML={{ __html: isWechat ? (styledHtml ?? fallbackHtml) : fallbackHtml }}
                 />
               </div>
             ) : null}
@@ -577,8 +838,7 @@ export function ContentWechatTrack({
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div class="row-actions" style={{ flexWrap: 'wrap' }}>
                   <span class={`pill pill-${gateTone} num`}>{`${gate.pass ? '可放行' : '红线拦截'} · ${gate.score} 分`}</span>
-                  <span class="pill pill-neutral num">{`「我」×${gate.lint.stats.firstPerson}`}</span>
-                  <span class="pill pill-neutral num">{`数据点 ×${gate.lint.stats.digits}`}</span>
+                  <span class="row-sub num">{`「我」×${gate.lint.stats.firstPerson} · 数据点 ×${gate.lint.stats.digits}`}</span>
                 </div>
                 {gate.lint.rhythm.length > 0 ? (
                   <div>
@@ -784,6 +1044,18 @@ export function ContentWechatTrack({
         busy={busy}
         onClose={() => setPublishOpen(false)}
         onRunAction={onRunAction}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteDraft)}
+        title="删除本地草稿文件"
+        message={`确认删除本地草稿「${confirmDeleteDraft?.name ?? ''}」？此操作不可撤销。`}
+        confirmLabel="确认删除"
+        danger
+        busy={busy}
+        testId="desk-delete-draft-confirm"
+        onCancel={() => setConfirmDeleteDraft(null)}
+        onConfirm={() => { if (confirmDeleteDraft) void handleDeleteDraft(confirmDeleteDraft) }}
       />
     </div>
   )

@@ -6,8 +6,10 @@ import {
 } from '../../../../src/shared/contentPresetsData.js'
 import { CodeVideoTrackView } from './CodeVideoTrackView'
 import { Icon } from '../components/Icon'
+import { InlinePosePicker } from '../components/InlinePosePicker'
 import { InspirationWall } from '../components/InspirationWall'
 import { MediaLightbox } from '../components/MediaLightbox'
+import { ModelDropdown } from '../components/ModelDropdown'
 import { PaginationBar } from '../components/PaginationBar'
 import { PromptTemplateDrawer } from '../components/PromptTemplateDrawer'
 import { ReferenceFramesBox } from '../components/ReferenceFramesBox'
@@ -41,6 +43,7 @@ interface TrackProps {
   busy: boolean
   pendingAsset?: CrossModuleAssetPayload | null
   onConsumeAsset?: () => void
+  onOpenPoseStudio?: () => void
   onDispatchAsset?: (target: AssetDispatchTarget, payload: { path?: string; name: string; dataUri?: string; kind?: string }) => void
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
   onToast: (text: string, tone?: 'ok' | 'error') => void
@@ -360,10 +363,11 @@ function shotsToStoryboardPayload(shots: DirectorShotItem[], title: string, aspe
 }
 
 function ImageWorkbenchSidebar({
-  cs, providerId, modelOverride, spec, aspectRatio, resolution, styleId, refImages, compareMode, compareModelsText,
-  onProvider, onModel, onAspect, onResolution, onStyle, onRefImages, onToggleCompare, onCompareText,
+  cs, busy, providerId, modelOverride, spec, aspectRatio, resolution, styleId, refImages, compareMode, compareModelsText,
+  onProvider, onModel, onAspect, onResolution, onStyle, onRefImages, onAttachPose, onOpenPoseStudio, onRunAction, onToggleCompare, onCompareText,
 }: {
   cs: ContentStudioSnapshot
+  busy: boolean
   providerId: string
   modelOverride: string
   spec: ReturnType<typeof describeImageModel>
@@ -379,6 +383,9 @@ function ImageWorkbenchSidebar({
   onResolution: (v: string) => void
   onStyle: (v: string) => void
   onRefImages: (imgs: string[]) => void
+  onAttachPose: (dataUrl: string, poseName: string) => void
+  onOpenPoseStudio?: () => void
+  onRunAction: TrackProps['onRunAction']
   onToggleCompare: () => void
   onCompareText: (v: string) => void
 }) {
@@ -390,13 +397,13 @@ function ImageWorkbenchSidebar({
       </div>
       <div class="field-group">
         <label class="field-label">供应商通道</label>
-        <select class="select" value={providerId} onChange={e => onProvider((e.target as HTMLSelectElement).value)}>
+        <select class="select" data-testid="image-provider-select" value={providerId} onChange={e => onProvider((e.target as HTMLSelectElement).value)}>
           {cs.providers.map(p => <option key={p.id} value={p.id}>{`${p.name ?? p.id}${p.enabled ? '' : ' (未启用)'}`}</option>)}
         </select>
       </div>
       <div class="field-group">
-        <label class="field-label">当前生图模型</label>
-        <input class="input mono" placeholder="如 gpt-image-1 / FLUX.1-dev" value={modelOverride} onInput={e => onModel((e.target as HTMLInputElement).value)} />
+        <label class="field-label">生图模型（按通道联动）</label>
+        <ModelDropdown track="image" cs={cs} providerId={providerId} value={modelOverride} onChange={onModel} testId="image-model-dropdown" />
       </div>
       <StudioParamPills spec={spec} aspectRatio={aspectRatio} resolution={resolution} onAspectChange={onAspect} onResolutionChange={onResolution} />
       <div class="field-group">
@@ -405,6 +412,12 @@ function ImageWorkbenchSidebar({
           {IMAGE_STYLE_PRESETS.map(s => <button key={s.id} type="button" class={`cat-pill ${styleId === s.id ? 'active' : ''}`} onClick={() => onStyle(s.id)}>{s.label}</button>)}
         </div>
       </div>
+      <InlinePosePicker
+        busy={busy}
+        onRunAction={onRunAction}
+        onAttachPose={onAttachPose}
+        onOpenFullPoseStudio={onOpenPoseStudio}
+      />
       <ReferenceFramesBox mode="image" maxImages={spec.maxRefImages} images={refImages} onImagesChange={onRefImages} />
       <Switch checked={compareMode} label="开启多模型并行对比" onChange={onToggleCompare} />
       {compareMode ? <input class="input mono" data-testid="compare-models-input" placeholder="模型A, 模型B" value={compareModelsText} onInput={e => onCompareText((e.target as HTMLInputElement).value)} /> : null}
@@ -478,7 +491,7 @@ function ImageStageCenter({
 }
 
 /** Track 2 AI 生图三栏工作台：左侧模型/参数/参考图栏、中间舞台与灵感画廊、右侧历史成片栏。 */
-export function ContentImageTrack({ state, cs, busy, pendingAsset, onConsumeAsset, onDispatchAsset, onRunAction, onToast }: TrackProps) {
+export function ContentImageTrack({ state, cs, busy, pendingAsset, onConsumeAsset, onOpenPoseStudio, onDispatchAsset, onRunAction, onToast }: TrackProps) {
   const [styleId, setStyleId] = useState<string>(IMAGE_STYLE_PRESETS[0].id)
   const [providerId, setProviderId] = useState(() => cs.providers.find(p => p.enabled)?.id ?? 'mock')
   const [modelOverride, setModelOverride] = useState(() => cs.settings?.image.model || 'gpt-image-1')
@@ -520,10 +533,22 @@ export function ContentImageTrack({ state, cs, busy, pendingAsset, onConsumeAsse
     <>
       <div class="studio-workbench-grid" data-testid="image-workbench-grid">
         <ImageWorkbenchSidebar
-          cs={cs} providerId={providerId} modelOverride={modelOverride} spec={spec} aspectRatio={aspectRatio} resolution={resolution}
+          cs={cs} busy={busy} providerId={providerId} modelOverride={modelOverride} spec={spec} aspectRatio={aspectRatio} resolution={resolution}
           styleId={styleId} refImages={refImages} compareMode={compareMode} compareModelsText={compareModelsText}
-          onProvider={setProviderId} onModel={setModelOverride} onAspect={setAspectRatio} onResolution={setResolution} onStyle={setStyleId}
-          onRefImages={setRefImages} onToggleCompare={() => setCompareMode(v => !v)} onCompareText={setCompareModelsText}
+          onProvider={nextProv => {
+            setProviderId(nextProv)
+            const matchedCh = cs.settings?.channels?.find(c => c.id === nextProv || c.presetId === nextProv)
+            if (matchedCh?.model) setModelOverride(matchedCh.model)
+          }}
+          onModel={setModelOverride} onAspect={setAspectRatio} onResolution={setResolution} onStyle={setStyleId}
+          onRefImages={setRefImages}
+          onAttachPose={(dataUrl, poseName) => {
+            setRefImages(prev => [...prev, dataUrl].slice(0, spec.maxRefImages))
+            onToast(`已将「${poseName}」骨架姿势注入参考图`, 'ok')
+          }}
+          onOpenPoseStudio={onOpenPoseStudio}
+          onRunAction={onRunAction}
+          onToggleCompare={() => setCompareMode(v => !v)} onCompareText={setCompareModelsText}
         />
         <ImageStageCenter
           state={state} busy={busy} prompt={prompt} maxChars={spec.promptCharLimit} estimateText={estimateText} compareMode={compareMode} imageJobs={imageJobs}
@@ -583,7 +608,7 @@ function VideoWorkbenchSidebar({
       </div>
       <div class="field-group">
         <label class="field-label">视频引擎模型</label>
-        <input class="input mono" value={videoModel} onInput={e => onModel((e.target as HTMLInputElement).value)} />
+        <ModelDropdown track="video" cs={cs} value={videoModel} onChange={onModel} testId="video-model-dropdown" />
       </div>
       <div class="field-group">
         <label class="field-label">分镜脚本模板</label>

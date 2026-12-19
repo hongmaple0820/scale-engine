@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { CanvasNodeCard } from '../components/CanvasNodeCard'
 import { Icon } from '../components/Icon'
+import { ModelDropdown } from '../components/ModelDropdown'
 import { EmptyState } from '../components/StateNotice'
-import type { AppActionResponse, CanvasDocument, CanvasNode, CanvasNodeKind, CrossModuleAssetPayload, IdentityAnchorItem } from '../types'
+import type { AppActionResponse, CanvasDocument, CanvasNode, CanvasNodeKind, ContentStudioSnapshot, CrossModuleAssetPayload, IdentityAnchorItem } from '../types'
 import {
   auditCanvasHealth,
   autoLayoutCanvasDag,
@@ -12,6 +13,7 @@ import {
 } from '../utils/canvasWorkflowRunner'
 
 interface CanvasWorkspaceViewProps {
+  cs?: ContentStudioSnapshot
   busy: boolean
   pendingAsset?: CrossModuleAssetPayload | null
   pinnedAnchors?: IdentityAnchorItem[]
@@ -101,17 +103,21 @@ function CanvasMinimap({ doc }: { doc: CanvasDocument }) {
 }
 
 function NodeInspectorPanel({
+  cs,
   node,
   edges,
   onPatch,
   onDuplicate,
   onPatchEdgeLabel,
+  onDeleteEdge,
 }: {
+  cs?: ContentStudioSnapshot
   node: CanvasNode | undefined
   edges: CanvasDocument['edges']
   onPatch: (patch: Partial<CanvasNode>) => void
   onDuplicate: () => void
   onPatchEdgeLabel: (edgeId: string, label: string) => void
+  onDeleteEdge: (edgeId: string) => void
 }) {
   if (!node) {
     return (
@@ -122,18 +128,28 @@ function NodeInspectorPanel({
     )
   }
   const relatedEdges = edges.filter(e => e.to === node.id || e.from === node.id)
+  const isModelNode = node.kind === 'generate-image' || node.kind === 'generate-video' || node.kind === 'storyboard'
+  const track: 'image' | 'video' = node.kind === 'generate-image' ? 'image' : 'video'
   return (
     <div class="card" data-testid="canvas-inspector">
       <div class="card-head">
         <h3 class="card-title">{`属性 · ${node.title}`}</h3>
         <div class="row-actions">
-          <span class="pill pill-neutral mono">{node.kind}</span>
+          <span class="meta-kind mono">{node.kind}</span>
           <button type="button" class="btn btn-ghost btn-sm" title="复制节点" onClick={onDuplicate}>复制</button>
         </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <input class="input" value={node.title} placeholder="节点标题" onInput={e => onPatch({ title: (e.target as HTMLInputElement).value })} />
-        <input class="input mono" value={node.model ?? ''} placeholder="指定模型（如 gpt-image-1 / sora-2）" onInput={e => onPatch({ model: (e.target as HTMLInputElement).value })} />
+        {isModelNode ? (
+          <ModelDropdown
+            track={track}
+            cs={cs}
+            value={node.model ?? (track === 'video' ? 'sora-2' : 'gpt-image-1')}
+            onChange={m => onPatch({ model: m })}
+            testId="canvas-node-model-dropdown"
+          />
+        ) : null}
         <div class="form-row">
           <select class="select" value={node.aspectRatio ?? '16:9'} onChange={e => onPatch({ aspectRatio: (e.target as HTMLSelectElement).value })}>
             <option value="16:9">16:9 横屏</option>
@@ -145,13 +161,18 @@ function NodeInspectorPanel({
         <textarea class="textarea" rows={3} placeholder="节点提示词 / 剧本描述" value={node.prompt ?? ''} onInput={e => onPatch({ prompt: (e.target as HTMLTextAreaElement).value })} />
         {relatedEdges.length > 0 ? (
           <div style={{ borderTop: '1px solid var(--line-2)', paddingTop: '8px', display: 'flex', flexDirection: 'column', gap: '5px' }}>
-            <div class="field-label">连线用途标签</div>
+            <div class="field-label">连线用途与断开</div>
             {relatedEdges.map(edge => (
-              <div key={edge.id} class="row-actions" style={{ justifyContent: 'space-between' }}>
-                <span class="mono" style={{ fontSize: '11px' }}>{`${edge.from} → ${edge.to}`}</span>
-                <select class="select" style={{ width: '116px', padding: '2px 6px' }} value={edge.label ?? '提示词输入'} onChange={e => onPatchEdgeLabel(edge.id, (e.target as HTMLSelectElement).value)}>
-                  {EDGE_LABELS.map(lbl => <option key={lbl} value={lbl}>{lbl}</option>)}
-                </select>
+              <div key={edge.id} class="row-actions" style={{ justifyContent: 'space-between', gap: '6px' }}>
+                <span class="mono" style={{ fontSize: '11px', overflow: 'hidden', textOverflow: 'ellipsis' }}>{`${edge.from} → ${edge.to}`}</span>
+                <div class="row-actions" style={{ gap: '4px' }}>
+                  <select class="select" style={{ width: '108px', padding: '2px 6px' }} value={edge.label ?? '提示词输入'} onChange={e => onPatchEdgeLabel(edge.id, (e.target as HTMLSelectElement).value)}>
+                    {EDGE_LABELS.map(lbl => <option key={lbl} value={lbl}>{lbl}</option>)}
+                  </select>
+                  <button type="button" class="btn btn-ghost btn-sm" style={{ padding: '2px 5px' }} data-testid={`canvas-edge-del-${edge.id}`} title="断开连线" onClick={() => onDeleteEdge(edge.id)}>
+                    <Icon name="x" size={11} />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -584,6 +605,7 @@ function useCanvasController(
 
 /** 无限节点画布工作区：多画布切换/新建/重命名、端口拖拽与点击连线、拓扑运行与结果缩略图展示。 */
 export function CanvasWorkspaceView({
+  cs,
   busy,
   pendingAsset,
   pinnedAnchors = [],
@@ -640,6 +662,14 @@ export function CanvasWorkspaceView({
       ...prev,
       edges: prev.edges.map(ed => ed.id === edgeId ? { ...ed, label } : ed),
     }))
+  }
+
+  const handleDeleteEdge = (edgeId: string) => {
+    c.commitDoc(prev => ({
+      ...prev,
+      edges: prev.edges.filter(ed => ed.id !== edgeId),
+    }))
+    onToast('已断开节点连线', 'ok')
   }
 
   const handleApplyPreset = (presetId: string) => {
@@ -719,7 +749,7 @@ export function CanvasWorkspaceView({
           onConnectEdge={c.connectEdge} onSetConnecting={c.setConnectingFrom} onDeleteNode={c.deleteNode} onPatchNode={c.patchNode}
         />
         <aside class="canvas-inspector-col">
-          <NodeInspectorPanel node={selectedNode} edges={doc.edges} onPatch={c.patchSelected} onDuplicate={handleDuplicate} onPatchEdgeLabel={handlePatchEdgeLabel} />
+          <NodeInspectorPanel cs={cs} node={selectedNode} edges={doc.edges} onPatch={c.patchSelected} onDuplicate={handleDuplicate} onPatchEdgeLabel={handlePatchEdgeLabel} onDeleteEdge={handleDeleteEdge} />
           {c.connectingFrom ? (
             <div class="card">
               <div class="row-sub">已选定输出端口，可拖拽到目标节点或点击「← 输入端口」完成连线。</div>

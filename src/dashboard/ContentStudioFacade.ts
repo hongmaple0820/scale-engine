@@ -2,7 +2,7 @@
 // 统一聚合四轨内容创作能力：Track 1 公众号 (wewrite) / Track 2 图像 / Track 3 视频与分镜 (huashu-motion) / Track 4 音乐 (Suno) 与语音 (TTS)。
 
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, extname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
@@ -590,6 +590,23 @@ export function saveWechatDraftAction(options: {
     bytes: Buffer.byteLength(options.content, 'utf-8'),
     updatedAt: st.mtime.toISOString(),
   }
+}
+
+/**
+ * 安全删除当前项目 `.scale/content/wechat/` 下的单个草稿文件（禁止路径穿越）。
+ */
+export function deleteWechatDraftAction(options: {
+  projectDir: string
+  scaleDir?: string
+  draftPath: string
+}): { ok: true; deleted: boolean; path: string } {
+  const absProject = requireProjectDir(options.projectDir)
+  const { absPath, relNorm } = resolveSafeWechatDraftPath(absProject, options.draftPath, options.scaleDir)
+  if (!existsSync(absPath)) {
+    return { ok: true, deleted: false, path: relNorm }
+  }
+  rmSync(absPath, { force: true })
+  return { ok: true, deleted: true, path: relNorm }
 }
 
 /**

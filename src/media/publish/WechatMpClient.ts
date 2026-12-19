@@ -21,75 +21,89 @@ interface ThemePalette {
   quoteBg: string
   codeBg: string
   border: string
+  headingStyle?: 'capsule' | 'underline' | 'leftbar' | 'centered'
+  fontSize?: number
+  lineHeight?: number
 }
 
-/** 四套公众号排版主题配色与字体风格定义。 */
+/** 14 套 wewrite / ai-social-media 官方公众号排版主题 + 兼容旧标识。 */
 export const WECHAT_THEMES: Readonly<Record<WechatThemeId, ThemePalette>> = {
-  editorial: {
-    id: 'editorial',
-    label: '深度编辑',
-    bg: '#ffffff',
-    text: '#222222',
-    muted: '#6b7280',
-    accent: '#07c160',
-    quoteBg: '#f6fbf8',
-    codeBg: '#f5f7f9',
-    border: '#e5e7eb',
+  'magpie-editorial': {
+    id: 'magpie-editorial', label: '喜鹊编辑部', bg: '#ffffff', text: '#2b2b2b', muted: '#757575',
+    accent: '#b3432b', quoteBg: '#fbf6f4', codeBg: '#f6f5f2', border: '#e8e2dc', headingStyle: 'capsule', fontSize: 15, lineHeight: 1.8,
   },
-  'tech-minimal': {
-    id: 'tech-minimal',
-    label: '极客蓝调',
-    bg: '#ffffff',
-    text: '#1e293b',
-    muted: '#64748b',
-    accent: '#2563eb',
-    quoteBg: '#eff6ff',
-    codeBg: '#f1f5f9',
-    border: '#dbeafe',
+  'professional-clean': {
+    id: 'professional-clean', label: '极简商务', bg: '#ffffff', text: '#1f1f1f', muted: '#888888',
+    accent: '#111111', quoteBg: '#f7f7f7', codeBg: '#f6f8fa', border: '#e5e7eb', headingStyle: 'underline', fontSize: 15, lineHeight: 1.75,
+  },
+  'gallery-weekly': {
+    id: 'gallery-weekly', label: '画报周刊', bg: '#faf7f0', text: '#33302a', muted: '#78716c',
+    accent: '#6d4c3d', quoteBg: '#f3ede1', codeBg: '#f1ece2', border: '#e5dccb', headingStyle: 'centered', fontSize: 15, lineHeight: 1.95,
   },
   'warm-magazine': {
-    id: 'warm-magazine',
-    label: '暖刊杂志',
-    bg: '#fffdf9',
-    text: '#2c2520',
-    muted: '#78716c',
-    accent: '#d97706',
-    quoteBg: '#fef3c7',
-    codeBg: '#faf5ef',
-    border: '#fde68a',
+    id: 'warm-magazine', label: '暖色杂志', bg: '#fdfbf7', text: '#3d3a36', muted: '#78716c',
+    accent: '#8a3d2b', quoteBg: '#f8f0e7', codeBg: '#f5efe6', border: '#eadbcc', headingStyle: 'leftbar', fontSize: 15, lineHeight: 1.8,
+  },
+  'ink-solemn': {
+    id: 'ink-solemn', label: '墨色严肃', bg: '#fbfaf8', text: '#2f2f2f', muted: '#6b7280',
+    accent: '#2f2f2f', quoteBg: '#f3f2ef', codeBg: '#f2f1ee', border: '#dedcd6', headingStyle: 'centered', fontSize: 16, lineHeight: 1.9,
+  },
+  'tech-mono': {
+    id: 'tech-mono', label: '科技等宽', bg: '#ffffff', text: '#24292f', muted: '#57606a',
+    accent: '#0f766e', quoteBg: '#f0fdfa', codeBg: '#1e1e28', border: '#d0d7de', headingStyle: 'leftbar', fontSize: 15, lineHeight: 1.75,
+  },
+  'soft-cotton': {
+    id: 'soft-cotton', label: '柔和棉纸', bg: '#faf9f4', text: '#4a4a44', muted: '#787a73',
+    accent: '#6b7f6e', quoteBg: '#f1f4ee', codeBg: '#f2f2eb', border: '#e2e5dc', headingStyle: 'leftbar', fontSize: 15, lineHeight: 2.0,
+  },
+  'maple-accent': {
+    id: 'maple-accent', label: '枫点强调', bg: '#ffffff', text: '#3a3a3a', muted: '#71717a',
+    accent: '#b3432b', quoteBg: '#fdf4f2', codeBg: '#f7f5f4', border: '#ebd8d3', headingStyle: 'leftbar', fontSize: 15, lineHeight: 1.8,
+  },
+  'amber-latte': {
+    id: 'amber-latte', label: '琥珀拿铁', bg: '#f7f1e8', text: '#443c33', muted: '#7c6f60',
+    accent: '#9a6b2f', quoteBg: '#f1e7d8', codeBg: '#efe5d6', border: '#e2d3bd', headingStyle: 'leftbar', fontSize: 15, lineHeight: 1.85,
+  },
+  'matcha-green': {
+    id: 'matcha-green', label: '抹茶绿', bg: '#f4f6f0', text: '#3c443c', muted: '#6a756b',
+    accent: '#3f5c46', quoteBg: '#eaf0e4', codeBg: '#ecf0e6', border: '#d6dfd0', headingStyle: 'leftbar', fontSize: 15, lineHeight: 1.85,
+  },
+  'sakura-pink': {
+    id: 'sakura-pink', label: '樱粉信笺', bg: '#fbf3f1', text: '#453b3c', muted: '#806d6f',
+    accent: '#a04a52', quoteBg: '#f7e6e4', codeBg: '#f5e8e6', border: '#ead4d2', headingStyle: 'leftbar', fontSize: 15, lineHeight: 1.9,
+  },
+  'midnight-dark': {
+    id: 'midnight-dark', label: '暗夜模式', bg: '#1b1c22', text: '#cfccc4', muted: '#959189',
+    accent: '#d9a441', quoteBg: '#252730', codeBg: '#131419', border: '#343746', headingStyle: 'leftbar', fontSize: 15, lineHeight: 1.85,
+  },
+  newsprint: {
+    id: 'newsprint', label: '报纸风', bg: '#f6f4ef', text: '#26241f', muted: '#6b675e',
+    accent: '#26241f', quoteBg: '#ece9e1', codeBg: '#eae7df', border: '#d3cfc4', headingStyle: 'centered', fontSize: 15, lineHeight: 1.9,
+  },
+  'notebook-paper': {
+    id: 'notebook-paper', label: '手账风', bg: '#fdfcf8', text: '#33372e', muted: '#6b7064',
+    accent: '#2c3a50', quoteBg: '#fef9e7', codeBg: '#f5f4ee', border: '#e3e1d6', headingStyle: 'underline', fontSize: 15, lineHeight: 1.95,
+  },
+  // Legacy aliases preserved for backward compatibility
+  editorial: {
+    id: 'editorial', label: '深度编辑', bg: '#ffffff', text: '#222222', muted: '#6b7280',
+    accent: '#07c160', quoteBg: '#f6fbf8', codeBg: '#f5f7f9', border: '#e5e7eb', headingStyle: 'leftbar', fontSize: 15, lineHeight: 1.8,
+  },
+  'tech-minimal': {
+    id: 'tech-minimal', label: '极客蓝调', bg: '#ffffff', text: '#1e293b', muted: '#64748b',
+    accent: '#2563eb', quoteBg: '#eff6ff', codeBg: '#f1f5f9', border: '#dbeafe', headingStyle: 'leftbar', fontSize: 15, lineHeight: 1.75,
   },
   'dark-accent': {
-    id: 'dark-accent',
-    label: '夜航专栏',
-    bg: '#111827',
-    text: '#f3f4f6',
-    muted: '#9ca3af',
-    accent: '#34d399',
-    quoteBg: '#1f2937',
-    codeBg: '#0b1220',
-    border: '#374151',
+    id: 'dark-accent', label: '夜航专栏', bg: '#111827', text: '#f3f4f6', muted: '#9ca3af',
+    accent: '#34d399', quoteBg: '#1f2937', codeBg: '#0b1220', border: '#374151', headingStyle: 'leftbar', fontSize: 15, lineHeight: 1.8,
   },
   'minimal-ink': {
-    id: 'minimal-ink',
-    label: '留白水墨',
-    bg: '#ffffff',
-    text: '#18181b',
-    muted: '#52525b',
-    accent: '#0f766e',
-    quoteBg: '#f4f4f5',
-    codeBg: '#fafafa',
-    border: '#e4e4e7',
+    id: 'minimal-ink', label: '留白水墨', bg: '#ffffff', text: '#18181b', muted: '#52525b',
+    accent: '#0f766e', quoteBg: '#f4f4f5', codeBg: '#fafafa', border: '#e4e4e7', headingStyle: 'leftbar', fontSize: 15, lineHeight: 1.8,
   },
   'card-note': {
-    id: 'card-note',
-    label: '卡片笔记',
-    bg: '#f8fafc',
-    text: '#0f172a',
-    muted: '#64748b',
-    accent: '#4f46e5',
-    quoteBg: '#eef2ff',
-    codeBg: '#f1f5f9',
-    border: '#e2e8f0',
+    id: 'card-note', label: '卡片笔记', bg: '#f8fafc', text: '#0f172a', muted: '#64748b',
+    accent: '#4f46e5', quoteBg: '#eef2ff', codeBg: '#f1f5f9', border: '#e2e8f0', headingStyle: 'capsule', fontSize: 15, lineHeight: 1.8,
   },
 }
 
@@ -184,9 +198,18 @@ export function renderWechatArticleHtml(options: {
   author?: string
   digest?: string
   theme?: WechatThemeId
+  fontSize?: number
+  lineHeight?: number
+  accentColor?: string
 }): WechatFormattedArticle {
-  const theme: WechatThemeId = options.theme && WECHAT_THEMES[options.theme] ? options.theme : 'editorial'
-  const palette = WECHAT_THEMES[theme]
+  const theme: WechatThemeId = options.theme && WECHAT_THEMES[options.theme] ? options.theme : 'magpie-editorial'
+  const basePalette = WECHAT_THEMES[theme]
+  const safeAccent = options.accentColor && /^#[0-9a-fA-F]{3,6}$/.test(options.accentColor.trim()) ? options.accentColor.trim() : basePalette.accent
+  const fontSize = typeof options.fontSize === 'number' && options.fontSize >= 13 && options.fontSize <= 19 ? options.fontSize : (basePalette.fontSize ?? 15)
+  const lineHeight = typeof options.lineHeight === 'number' && options.lineHeight >= 1.4 && options.lineHeight <= 2.3 ? options.lineHeight : (basePalette.lineHeight ?? 1.8)
+  const palette: ThemePalette = { ...basePalette, accent: safeAccent, fontSize, lineHeight }
+  const isDarkCode = palette.codeBg === '#1e1e28' || palette.codeBg === '#131419' || palette.codeBg === '#0b1220'
+  const codeTextColor = isDarkCode ? '#e5e7eb' : palette.text
   const meta = extractArticleMetadata(options.markdown, options.title, options.author, options.digest)
   const footnotes: Array<{ label: string; url: string }> = []
   const lines = options.markdown.replace(/\r\n/g, '\n').split('\n')
@@ -206,7 +229,7 @@ export function renderWechatArticleHtml(options: {
         i += 1
       }
       i += 1
-      blocks.push(`<pre style="background:${palette.codeBg};border:1px solid ${palette.border};border-radius:8px;padding:12px 14px;overflow-x:auto;font-size:13px;line-height:1.55;margin:14px 0;"><code style="font-family:Menlo,Consolas,monospace;color:${palette.text};">${codeLines.join('\n')}</code></pre>`)
+      blocks.push(`<pre style="background:${palette.codeBg};border:1px solid ${palette.border};border-radius:8px;padding:12px 14px;overflow-x:auto;font-size:13px;line-height:1.55;margin:14px 0;"><code style="font-family:Menlo,Consolas,monospace;color:${codeTextColor};">${codeLines.join('\n')}</code></pre>`)
       continue
     }
 
@@ -219,9 +242,16 @@ export function renderWechatArticleHtml(options: {
     const heading = trimmed.match(/^(#{1,4})\s+(.+)$/)
     if (heading) {
       const lvl = heading[1].length
-      const size = lvl === 1 ? '21px' : lvl === 2 ? '18px' : '16px'
-      const bar = lvl <= 2 ? `border-left:4px solid ${palette.accent};padding-left:10px;` : ''
-      blocks.push(`<h${lvl} style="margin:20px 0 10px;font-size:${size};font-weight:700;line-height:1.4;color:${palette.text};${bar}">${formatInlineWechat(heading[2], palette, footnotes)}</h${lvl}>`)
+      const size = lvl === 1 ? '22px' : lvl === 2 ? '18px' : '16px'
+      let deco = lvl <= 2 ? `border-left:4px solid ${palette.accent};padding-left:10px;` : ''
+      if (lvl === 2 && palette.headingStyle === 'capsule') {
+        deco = `display:inline-block;background:${palette.text};color:#ffffff;padding:4px 12px;border-radius:999px;font-size:15px;`
+      } else if (lvl <= 2 && palette.headingStyle === 'underline') {
+        deco = `border-bottom:1.5px solid ${palette.border};padding-bottom:6px;`
+      } else if (lvl <= 2 && palette.headingStyle === 'centered') {
+        deco = `text-align:center;letter-spacing:0.04em;`
+      }
+      blocks.push(`<h${lvl} style="margin:20px 0 10px;font-size:${size};font-weight:700;line-height:1.4;color:${palette.text};${deco}">${formatInlineWechat(heading[2], palette, footnotes)}</h${lvl}>`)
       i += 1
       continue
     }
@@ -265,7 +295,7 @@ export function renderWechatArticleHtml(options: {
       pLines.push(formatInlineWechat((lines[i] ?? '').trim(), palette, footnotes))
       i += 1
     }
-    blocks.push(`<p style="margin:12px 0;font-size:15px;line-height:1.8;color:${palette.text};letter-spacing:0.02em;">${pLines.join(' ')}</p>`)
+    blocks.push(`<p style="margin:12px 0;font-size:${fontSize}px;line-height:${lineHeight};color:${palette.text};letter-spacing:0.02em;">${pLines.join(' ')}</p>`)
   }
 
   if (footnotes.length > 0) {

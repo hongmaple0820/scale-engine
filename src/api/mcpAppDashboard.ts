@@ -1579,6 +1579,12 @@ function handleContentWechatAndPromptAction(
     const draft = ContentStudio.readWechatDraftAction({ projectDir: activeDir, scaleDir: ctx.scaleDir, draftPath })
     return { ok: true, action, draft }
   }
+  if (action === 'delete_wechat_draft') {
+    const draftPath = optionalTrimmedString(args.draftPath) ?? optionalTrimmedString(args.docPath)
+    if (!activeDir || !draftPath) throw new Error('projectDir and draftPath are required')
+    const deleted = ContentStudio.deleteWechatDraftAction({ projectDir: activeDir, scaleDir: ctx.scaleDir, draftPath })
+    return { ok: true, action, deleted, state: collectScaleAppState({ ...ctx, slim: true }) }
+  }
   if (action === 'build_wechat_prompt') {
     const topic = optionalTrimmedString(args.topic) ?? optionalTrimmedString(args.prompt) ?? optionalTrimmedString(args.title)
     if (!topic) throw new Error('topic is required')
@@ -1773,6 +1779,9 @@ async function handleContentStudioConfigAndPublishAction(
       author: optionalTrimmedString(args.author),
       digest: optionalTrimmedString(args.digest),
       theme: optionalTrimmedString(args.theme) as WechatThemeId | undefined,
+      fontSize: typeof args.fontSize === 'number' ? args.fontSize : undefined,
+      lineHeight: typeof args.lineHeight === 'number' ? args.lineHeight : undefined,
+      accentColor: optionalTrimmedString(args.accentColor),
     })
     return { ok: true, action, wechatPreview }
   }

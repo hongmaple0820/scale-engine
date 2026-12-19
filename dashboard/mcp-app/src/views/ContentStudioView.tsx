@@ -119,6 +119,7 @@ export function ContentStudioView({
       ) : null}
       {subTab === 'canvas' ? (
         <CanvasWorkspaceView
+          cs={cs}
           busy={busy}
           pendingAsset={pendingAsset}
           pinnedAnchors={cs.editorial?.anchors ?? []}
@@ -130,8 +131,8 @@ export function ContentStudioView({
         />
       ) : null}
       {subTab === 'pose' ? <PoseStudioView busy={busy} onRunAction={onRunAction} onDispatchAsset={onDispatchAsset} onToast={onToast} /> : null}
-      {subTab === 'image' ? <ContentImageTrack state={state} cs={cs} busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onDispatchAsset={onDispatchAsset} onRunAction={onRunAction} onToast={onToast} /> : null}
-      {subTab === 'comfyui' ? <ComfyUiStudioView cs={cs} busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onRunAction={onRunAction} onDispatchAsset={onDispatchAsset} onToast={onToast} /> : null}
+      {subTab === 'image' ? <ContentImageTrack state={state} cs={cs} busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onOpenPoseStudio={() => onSelectSubTab?.('pose')} onDispatchAsset={onDispatchAsset} onRunAction={onRunAction} onToast={onToast} /> : null}
+      {subTab === 'comfyui' ? <ComfyUiStudioView state={state} cs={cs} busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onRunAction={onRunAction} onDispatchAsset={onDispatchAsset} onToast={onToast} /> : null}
       {subTab === 'video' ? <ContentVideoTrack state={state} cs={cs} busy={busy} pendingAsset={pendingAsset} onConsumeAsset={onConsumeAsset} onDispatchAsset={onDispatchAsset} onRunAction={onRunAction} onToast={onToast} /> : null}
       {subTab === 'audio' ? <ContentAudioTrack state={state} cs={cs} busy={busy} onRunAction={onRunAction} onToast={onToast} /> : null}
       {subTab === 'wechat' ? (

@@ -24,9 +24,22 @@ import type {
 } from '../../shared/contentStudioTypes.js'
 
 const VALID_WECHAT_THEMES: readonly WechatThemeId[] = [
+  'magpie-editorial',
+  'professional-clean',
+  'gallery-weekly',
+  'warm-magazine',
+  'ink-solemn',
+  'tech-mono',
+  'soft-cotton',
+  'maple-accent',
+  'amber-latte',
+  'matcha-green',
+  'sakura-pink',
+  'midnight-dark',
+  'newsprint',
+  'notebook-paper',
   'editorial',
   'tech-minimal',
-  'warm-magazine',
   'dark-accent',
   'minimal-ink',
   'card-note',

@@ -1580,15 +1580,15 @@ html, body, #app {
   animation: sc-indeterminate 1.2s ease-in-out infinite;
 }
 
-/* Global Activity Progress Dock (bottom-left, below Drawers/Modals so it never blocks Drawer footers) */
+/* Global Activity Progress Dock (bottom-right, collapses on route change so it never blocks left sidebar/workbench rails) */
 .activity-dock {
   position: fixed;
-  left: 80px;
+  right: 22px;
   bottom: 18px;
   z-index: 65;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: flex-end;
   gap: 8px;
   max-width: min(410px, calc(100vw - 100px));
 }
@@ -2294,6 +2294,40 @@ html, body, #app {
   font-size: 13px;
   line-height: 1.7;
   padding: 12px 14px;
+}
+.desk-ai-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line-2);
+  background: var(--surface-0);
+}
+.desk-suggest-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--brand-border);
+  background: var(--brand-soft);
+}
+.theme-swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: var(--surface-0);
+  border: 1px solid var(--line-2);
+}
+.inline-pose-box {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line-1);
+  background: var(--surface-0);
 }
 .desk-inspector {
   display: flex;

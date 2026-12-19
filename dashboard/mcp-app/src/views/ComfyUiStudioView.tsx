@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Icon } from '../components/Icon'
 import { EmptyState } from '../components/StateNotice'
+import { copyContentText } from '../utils/contentStudio'
 import type {
   AppActionResponse,
   AssetDispatchTarget,
@@ -8,9 +9,11 @@ import type {
   ComfyUiWorkflowTemplate,
   ContentStudioSnapshot,
   CrossModuleAssetPayload,
+  StudioAppState,
 } from '../types'
 
 interface ComfyUiStudioViewProps {
+  state?: StudioAppState
   cs: ContentStudioSnapshot
   busy: boolean
   pendingAsset?: CrossModuleAssetPayload | null
@@ -32,6 +35,7 @@ function extractPlaceholders(workflowJson: string): string[] {
 
 /** ComfyUI 本地工作流引擎台：连接探测、Checkpoint/LoRA 自动枚举、模板参数化表单与结果出图。 */
 export function ComfyUiStudioView({
+  state,
   cs,
   busy,
   pendingAsset,
@@ -99,6 +103,37 @@ export function ComfyUiStudioView({
     }
   }
 
+  const defaultSession = state?.integrations.sessions[0]
+  const buildComfyAgentPrompt = () => {
+    const activeTpl = templates.find(t => t.id === selectedTplId)
+    const boundLines = Object.entries(bindings)
+      .filter(([, v]) => Boolean(v?.trim()))
+      .map(([k, v]) => `  - ${k}: ${v.slice(0, 140)}`)
+    return [
+      '请通过 SCALE Engine 的 ComfyUI 控制器执行本地工作流出图并验收结果：',
+      `- ComfyUI 地址：${baseUrl}`,
+      `- 工作流模板：${activeTpl ? `${activeTpl.name} (${activeTpl.id})` : '自定义 API JSON'}`,
+      probe?.ok ? `- 已探测模型：${probe.checkpoints.slice(0, 6).join(', ') || '无'} | LoRA: ${probe.loras.slice(0, 6).join(', ') || '无'}` : '- 请先执行 probe_comfyui 探测可用 Checkpoint 与 LoRA',
+      '- 当前绑定参数：',
+      ...(boundLines.length > 0 ? boundLines : ['  - (使用工作流默认参数)']),
+      '- 执行动作：调用 `POST /api/app/action` (`action: "run_comfyui"`) 或 MCP 对应工具，完成后汇报输出图片路径与耗时。',
+    ].join('\n')
+  }
+
+  const dispatchComfyToAgent = async (dispatch: boolean) => {
+    const prompt = buildComfyAgentPrompt()
+    if (dispatch && defaultSession) {
+      await onRunAction(
+        'send_control_message',
+        { sessionId: defaultSession.sessionId, text: prompt, dryRun: defaultSession.mode === 'dry-run' },
+        `已派发 ComfyUI 控制任务至 ${defaultSession.name}`,
+      )
+      return
+    }
+    const ok = await copyContentText(prompt)
+    onToast(ok ? '已复制 ComfyUI Agent 控制指令' : 'ComfyUI 控制指令已生成', 'ok')
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }} data-testid="comfyui-studio-view">
       <div class="card">
@@ -115,6 +150,14 @@ export function ComfyUiStudioView({
             <button type="button" class="btn btn-soft btn-sm" data-testid="comfyui-probe-btn" disabled={busy} onClick={() => void runProbe()}>
               <Icon name="refresh" size={12} /><span>探测连接 & 模型</span>
             </button>
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="comfyui-agent-copy-btn" onClick={() => void dispatchComfyToAgent(false)}>
+              <Icon name="copy" size={12} /><span>复制 Agent 控制指令</span>
+            </button>
+            {defaultSession ? (
+              <button type="button" class="btn btn-soft btn-sm" data-testid="comfyui-agent-dispatch-btn" disabled={busy} onClick={() => void dispatchComfyToAgent(true)}>
+                <Icon name="play" size={12} /><span>派发 Agent 执行</span>
+              </button>
+            ) : null}
             <button type="button" class="btn btn-primary btn-sm" data-testid="comfyui-run-btn" disabled={busy} onClick={() => void runWorkflow()}>
               <Icon name="play" size={12} /><span>运行 ComfyUI 工作流</span>
             </button>

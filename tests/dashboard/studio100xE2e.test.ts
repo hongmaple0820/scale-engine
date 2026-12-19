@@ -195,10 +195,14 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       await page.waitForTimeout(300)
       expect(await page.inputValue('[data-testid="wechat-draft-textarea"]')).toContain('E2E闭环实测自动化工作流')
 
-      // Test live De-AI red-line blocker -> then write clean prose & save back to EditorialStore
+      // Test live De-AI red-line blocker + AI Co-Writing one-click De-AI rewrite + Title Suggestion + 14 wewrite themes
       await page.fill('[data-testid="wechat-draft-textarea"]', '废话不多说，今天我们来聊聊这个里程碑！')
       await page.waitForTimeout(150)
       expect(await page.textContent('[data-testid="gate-score-badge"]')).toContain('红线拦截')
+      await page.click('[data-testid="desk-ai-deai-btn"]')
+      await page.waitForTimeout(150)
+      expect(await page.inputValue('[data-testid="wechat-draft-textarea"]')).not.toContain('废话不多说')
+      expect(await page.locator('[data-testid="wechat-theme-select"] option').count()).toBeGreaterThanOrEqual(14)
 
       await page.fill('[data-testid="wechat-digest-input"]', '实测冷启动耗时从 4364ms 降到 389ms 的完整方法与代码改造复盘。')
       await page.fill(
@@ -233,7 +237,19 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       await page.click('[data-testid="editorial-confirm-delete-cancel"]')
       await waitForNoOverflow(page, 'pipeline-1440')
 
-      // 6. Canvas (#canvas): Storyboard preset + Health Check + Auto-Layout
+      // 6a. Image Workbench ModelDropdown + Inline 17-joint Pose Picker + ComfyUI Agent Control Bridge
+      await page.goto(`${baseUrl}/#image`, { waitUntil: 'networkidle' })
+      await page.waitForSelector('[data-testid="image-model-dropdown"]')
+      await page.click('[data-testid="image-pose-toggle-btn"]')
+      await page.waitForSelector('[data-testid="image-pose-inject-btn"]')
+      await page.click('[data-testid="image-pose-inject-btn"]')
+      await waitForNoOverflow(page, 'image-1440')
+
+      await page.goto(`${baseUrl}/#comfyui`, { waitUntil: 'networkidle' })
+      await page.waitForSelector('[data-testid="comfyui-agent-copy-btn"]')
+      await waitForNoOverflow(page, 'comfyui-1440')
+
+      // 6b. Canvas (#canvas): Storyboard preset + Health Check + Auto-Layout + Inspector ModelDropdown
       await page.goto(`${baseUrl}/#canvas`, { waitUntil: 'networkidle' })
       await page.waitForSelector('[data-testid="canvas-workspace-view"]')
       await page.click('[data-testid="canvas-preset-wechat-pack"]')

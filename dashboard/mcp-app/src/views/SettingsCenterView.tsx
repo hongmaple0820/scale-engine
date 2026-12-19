@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks'
+import { WECHAT_THEME_CATALOG } from '../../../../src/shared/contentStudioTypes.js'
 import { Switch } from '../components/Switch'
 import type {
   AppActionResponse,
@@ -135,14 +136,11 @@ function WechatAndBudgetSection({
           <input class="input" value={defaultAuthor} onInput={e => setDefaultAuthor((e.target as HTMLInputElement).value)} />
         </div>
         <div class="field-group">
-          <label class="field-label">默认排版主题</label>
+          <label class="field-label">默认排版主题 (wewrite 14 套)</label>
           <select class="select" value={defaultTheme} onChange={e => setDefaultTheme((e.target as HTMLSelectElement).value as WechatThemeId)}>
-            <option value="editorial">深度编辑 (绿)</option>
-            <option value="tech-minimal">极客蓝调</option>
-            <option value="warm-magazine">暖刊杂志</option>
-            <option value="dark-accent">夜航专栏</option>
-            <option value="minimal-ink">留白水墨</option>
-            <option value="card-note">卡片笔记</option>
+            {WECHAT_THEME_CATALOG.map(t => (
+              <option key={t.id} value={t.id}>{`${t.label} — ${t.desc.slice(0, 14)}`}</option>
+            ))}
           </select>
         </div>
         <div class="field-group">
