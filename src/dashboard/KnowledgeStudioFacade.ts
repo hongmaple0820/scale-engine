@@ -145,7 +145,7 @@ function resolveScaleRoot(projectDir: string, scaleDir?: string): string {
   return join(projectDir, scaleDir ?? '.scale')
 }
 
-const MAX_DOCS_PER_GROUP = 60
+const MAX_DOCS_PER_GROUP = 80
 const MAX_TEXT_PREVIEW_BYTES = 512 * 1024
 const MAX_BINARY_PREVIEW_BYTES = 15 * 1024 * 1024
 const MAX_INLINE_MD_IMAGE_BYTES = 2 * 1024 * 1024
@@ -153,6 +153,7 @@ const MAX_INLINE_MD_IMAGES = 12
 
 const PREVIEW_META_BY_EXT: Record<string, { kind: PreviewDocumentKind; mimeType: string; binary?: boolean }> = {
   '.md': { kind: 'markdown', mimeType: 'text/markdown; charset=utf-8' },
+  '.mdx': { kind: 'markdown', mimeType: 'text/markdown; charset=utf-8' },
   '.markdown': { kind: 'markdown', mimeType: 'text/markdown; charset=utf-8' },
   '.json': { kind: 'json', mimeType: 'application/json; charset=utf-8' },
   '.yaml': { kind: 'yaml', mimeType: 'application/yaml; charset=utf-8' },
@@ -162,15 +163,31 @@ const PREVIEW_META_BY_EXT: Record<string, { kind: PreviewDocumentKind; mimeType:
   '.html': { kind: 'html', mimeType: 'text/html; charset=utf-8' },
   '.htm': { kind: 'html', mimeType: 'text/html; charset=utf-8' },
   '.svg': { kind: 'svg', mimeType: 'image/svg+xml' },
+  '.xml': { kind: 'code', mimeType: 'application/xml; charset=utf-8' },
   '.diff': { kind: 'diff', mimeType: 'text/x-diff; charset=utf-8' },
   '.patch': { kind: 'diff', mimeType: 'text/x-diff; charset=utf-8' },
   '.txt': { kind: 'text', mimeType: 'text/plain; charset=utf-8' },
   '.log': { kind: 'text', mimeType: 'text/plain; charset=utf-8' },
+  '.toml': { kind: 'code', mimeType: 'text/plain; charset=utf-8' },
+  '.ini': { kind: 'code', mimeType: 'text/plain; charset=utf-8' },
   '.ts': { kind: 'code', mimeType: 'text/typescript; charset=utf-8' },
   '.tsx': { kind: 'code', mimeType: 'text/tsx; charset=utf-8' },
   '.js': { kind: 'code', mimeType: 'text/javascript; charset=utf-8' },
+  '.jsx': { kind: 'code', mimeType: 'text/javascript; charset=utf-8' },
   '.mjs': { kind: 'code', mimeType: 'text/javascript; charset=utf-8' },
+  '.cjs': { kind: 'code', mimeType: 'text/javascript; charset=utf-8' },
   '.css': { kind: 'code', mimeType: 'text/css; charset=utf-8' },
+  '.scss': { kind: 'code', mimeType: 'text/css; charset=utf-8' },
+  '.less': { kind: 'code', mimeType: 'text/css; charset=utf-8' },
+  '.sql': { kind: 'code', mimeType: 'application/sql; charset=utf-8' },
+  '.py': { kind: 'code', mimeType: 'text/x-python; charset=utf-8' },
+  '.go': { kind: 'code', mimeType: 'text/x-go; charset=utf-8' },
+  '.rs': { kind: 'code', mimeType: 'text/x-rust; charset=utf-8' },
+  '.java': { kind: 'code', mimeType: 'text/x-java-source; charset=utf-8' },
+  '.vue': { kind: 'code', mimeType: 'text/plain; charset=utf-8' },
+  '.svelte': { kind: 'code', mimeType: 'text/plain; charset=utf-8' },
+  '.sh': { kind: 'code', mimeType: 'text/x-shellscript; charset=utf-8' },
+  '.ps1': { kind: 'code', mimeType: 'text/plain; charset=utf-8' },
   '.png': { kind: 'image', mimeType: 'image/png', binary: true },
   '.jpg': { kind: 'image', mimeType: 'image/jpeg', binary: true },
   '.jpeg': { kind: 'image', mimeType: 'image/jpeg', binary: true },
@@ -183,6 +200,20 @@ const PREVIEW_META_BY_EXT: Record<string, { kind: PreviewDocumentKind; mimeType:
   '.webm': { kind: 'video', mimeType: 'video/webm', binary: true },
   '.mp3': { kind: 'audio', mimeType: 'audio/mpeg', binary: true },
   '.wav': { kind: 'audio', mimeType: 'audio/wav', binary: true },
+}
+
+const EDITABLE_TEXT_EXTS = new Set(
+  Object.entries(PREVIEW_META_BY_EXT)
+    .filter(([, meta]) => !meta.binary)
+    .map(([ext]) => ext),
+)
+
+const BLOCKED_SECRET_FILE_RE = /(?:^|\/)(?:\.env(?:\.[^/]+)?|id_rsa(?:\.pub)?|secrets\/|.*\.(?:pem|key|p12|pfx|crt))$/i
+
+function isEditableProjectTextFile(relNorm: string): boolean {
+  if (BLOCKED_SECRET_FILE_RE.test(relNorm)) return false
+  const ext = extname(relNorm).toLowerCase()
+  return EDITABLE_TEXT_EXTS.has(ext)
 }
 
 function getPreviewMeta(filePath: string): { kind: PreviewDocumentKind; mimeType: string; binary: boolean } {
@@ -235,7 +266,19 @@ function walkProjectFiles(baseDir: string, rootDir: string, group: ProjectDocGro
 function collectRootItems(absRoot: string): ProjectDocItem[] {
   const rootItems: ProjectDocItem[] = []
   const seen = new Set<string>()
-  for (const name of ['README.md', 'AGENTS.md', 'CLAUDE.md', 'GEMINI.md', 'CHANGELOG.md', 'package.json']) {
+  for (const name of [
+    'README.md',
+    'AGENTS.md',
+    'CLAUDE.md',
+    'GEMINI.md',
+    'DESIGN.md',
+    'ROADMAP.md',
+    'SCALE_POLICY.md',
+    'CHANGELOG.md',
+    'package.json',
+    'tsconfig.json',
+    'Makefile',
+  ]) {
     const abs = join(absRoot, name)
     if (!existsSync(abs)) continue
     try {
@@ -249,7 +292,8 @@ function collectRootItems(absRoot: string): ProjectDocItem[] {
     for (const entry of readdirSync(absRoot, { withFileTypes: true })) {
       if (!entry.isFile() || entry.name.startsWith('.') || seen.has(entry.name)) continue
       const meta = getPreviewMeta(entry.name)
-      if (!['image', 'svg', 'pdf'].includes(meta.kind)) continue
+      if (!['image', 'svg', 'pdf', 'json', 'yaml', 'code'].includes(meta.kind)) continue
+      if (BLOCKED_SECRET_FILE_RE.test(entry.name)) continue
       rootItems.push({ path: entry.name, name: entry.name, bytes: statSync(join(absRoot, entry.name)).size, group: 'root', kind: meta.kind })
     }
   } catch {
@@ -265,6 +309,8 @@ function collectGroupItems(absRoot: string, scaleRoot: string): Record<ProjectDo
   const reportItems: ProjectDocItem[] = []
   const contentItems: ProjectDocItem[] = []
   walkProjectFiles(join(absRoot, 'docs'), absRoot, 'docs', docsItems)
+  walkProjectFiles(join(absRoot, 'standards'), absRoot, 'docs', docsItems)
+  walkProjectFiles(join(absRoot, 'src'), absRoot, 'root', rootItems, 2)
   for (const dir of [join(absRoot, 'assets'), join(absRoot, 'public'), join(absRoot, 'images'), join(scaleRoot, 'media')]) {
     walkProjectFiles(dir, absRoot, 'assets', assetsItems)
   }
@@ -583,7 +629,7 @@ export function readProjectDocumentAction(options: {
   if (!existsSync(absPath)) throw new Error(`文档不存在: ${relNorm}`)
   const st = statSync(absPath)
   const meta = getPreviewMeta(relNorm)
-  const editable = extname(relNorm).toLowerCase() === '.md'
+  const editable = isEditableProjectTextFile(relNorm)
 
   if (meta.binary) {
     if (st.size > MAX_BINARY_PREVIEW_BYTES) {
@@ -617,15 +663,15 @@ export function readProjectDocumentAction(options: {
   }
 }
 
-/** 安全写入当前工作区内的 Markdown 文档（仅允许 `.md` 后缀，严格拦截路径穿越）。 */
+/** 安全写入当前工作区内的多格式文本/代码/配置文档（白名单文本后缀，严禁二进制、密钥文件与路径穿越）。 */
 export function saveProjectDocumentAction(options: {
   projectDir: string
   relPath: string
   content: string
 }): { ok: boolean; path: string; bytes: number } {
   const { absPath, relNorm } = resolveSafeProjectDocPath(options.projectDir, options.relPath)
-  if (extname(relNorm).toLowerCase() !== '.md') {
-    throw new Error('为保证工作区安全，在线编辑器仅允许写入 .md 文档')
+  if (!isEditableProjectTextFile(relNorm)) {
+    throw new Error(`为保证工作区安全，在线编辑器不支持写入该文件类型: ${relNorm}`)
   }
   mkdirSync(dirname(absPath), { recursive: true })
   writeFileSync(absPath, options.content, 'utf-8')

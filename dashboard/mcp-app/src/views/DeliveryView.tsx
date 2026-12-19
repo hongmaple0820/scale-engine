@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Icon } from '../components/Icon'
 import { PaginationBar } from '../components/PaginationBar'
@@ -123,7 +123,7 @@ function DocTreeSidebar({
     <aside class="doc-tree-sidebar" data-testid="partitioned-doc-tree">
       <div class="doc-tree-controls">
         <div class="row-actions" style={{ justifyContent: 'space-between' }}>
-          <span class="field-label">项目分区文档树</span>
+          <span class="field-label">项目资源治理 (AIDE)</span>
           <button type="button" class="btn btn-ghost btn-sm" data-testid="doc-create-btn" onClick={onStartNewDoc}>
             <Icon name="plus" size={13} />
             <span>新建</span>
@@ -132,7 +132,7 @@ function DocTreeSidebar({
         <input
           class="input"
           data-testid="doc-tree-filter"
-          placeholder="筛选文档路径…"
+          placeholder="筛选代码、文档或媒体路径…"
           value={filter}
           onInput={e => onFilterChange((e.target as HTMLInputElement).value)}
         />
@@ -157,6 +157,7 @@ function MarkdownPaneHeader({
   activePath,
   dirty,
   editable,
+  canCopy,
   mode,
   busy,
   creating,
@@ -164,11 +165,14 @@ function MarkdownPaneHeader({
   onNewPathChange,
   onCancelCreate,
   onModeChange,
+  onCopyFull,
+  onDownload,
   onSave,
 }: {
   activePath: string | null
   dirty: boolean
   editable: boolean
+  canCopy: boolean
   mode: 'split' | 'edit' | 'preview'
   busy: boolean
   creating: boolean
@@ -176,6 +180,8 @@ function MarkdownPaneHeader({
   onNewPathChange: (val: string) => void
   onCancelCreate: () => void
   onModeChange: (m: 'split' | 'edit' | 'preview') => void
+  onCopyFull: () => void
+  onDownload: () => void
   onSave: () => void
 }) {
   return (
@@ -187,17 +193,17 @@ function MarkdownPaneHeader({
             class="input"
             style={{ maxWidth: '300px' }}
             data-testid="doc-new-path-input"
-            placeholder=".scale/content/note.md"
+            placeholder="docs/note.md 或 src/helper.ts"
             value={newPath}
             onInput={e => onNewPathChange((e.target as HTMLInputElement).value)}
           />
         ) : (
-          <span class="mono" style={{ color: 'var(--ink-1)', fontWeight: 600 }}>{activePath}</span>
+          <span class="mono" style={{ color: 'var(--ink-1)', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={activePath ?? ''}>{activePath}</span>
         )}
         {dirty ? <span class="pill pill-warn">未保存</span> : null}
         {!editable && !creating ? <span class="row-sub">只读</span> : null}
       </div>
-      <div class="row-actions">
+      <div class="row-actions" style={{ flexWrap: 'wrap', gap: '6px' }}>
         {editable || creating ? (
           <div class="seg">
             {([['split', '分栏'], ['edit', '编辑'], ['preview', '预览']] as const).map(([id, label]) => (
@@ -206,6 +212,16 @@ function MarkdownPaneHeader({
               </button>
             ))}
           </div>
+        ) : null}
+        {canCopy ? (
+          <button type="button" class="btn btn-ghost btn-sm" data-testid="doc-copy-btn" title="复制全文内容" onClick={onCopyFull}>
+            <Icon name="copy" size={12} /><span>复制</span>
+          </button>
+        ) : null}
+        {activePath || creating ? (
+          <button type="button" class="btn btn-ghost btn-sm" data-testid="doc-download-btn" title="下载当前文件" onClick={onDownload}>
+            <Icon name="download" size={12} /><span>下载</span>
+          </button>
         ) : null}
         {creating ? <button type="button" class="btn btn-ghost btn-sm" onClick={onCancelCreate}>取消</button> : null}
         {editable || creating ? (
@@ -267,12 +283,20 @@ function MarkdownSplitPane({
   onDispatchAsset?: (target: AssetDispatchTarget, payload: { path: string; dataUri?: string; kind?: string }) => void
   onToast?: (text: string, tone?: 'ok' | 'error') => void
 }) {
+  const splitWrapRef = useRef<HTMLDivElement | null>(null)
+  const [splitPct, setSplitPct] = useState<number>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem('scale.aide.splitPct'))
+      return Number.isFinite(saved) && saved >= 25 && saved <= 75 ? saved : 50
+    } catch { return 50 }
+  })
+
   if (!activePath && !creating) {
     return (
       <div class="doc-editor-pane" data-testid="doc-editor-empty">
-        <div class="drawer-body" style={{ alignItems: 'center', justifyContent: 'center', color: 'var(--ink-3)' }}>
+        <div class="drawer-body" style={{ alignItems: 'center', justifyContent: 'center', color: 'var(--ink-3)', gap: '8px' }}>
           <Icon name="file" size={24} />
-          <span>从左侧选择文件进行预览或编辑</span>
+          <span>从左侧选择文档、代码、配置或媒体文件进行预览、编辑与下载</span>
         </div>
       </div>
     )
@@ -280,13 +304,66 @@ function MarkdownSplitPane({
 
   const effectiveMode = editable || creating ? mode : 'preview'
   const effectivePath = creating ? (newPath || 'draft.md') : (activePath ?? 'document')
+  const isBinaryKind = docKind === 'image' || docKind === 'pdf' || docKind === 'video' || docKind === 'audio'
+
+  const handleCopyFull = () => {
+    const textToCopy = content || ''
+    if (!textToCopy) return
+    void navigator?.clipboard?.writeText(textToCopy).then(() => {
+      onToast?.(`已复制「${effectivePath.split('/').pop()}」全文`, 'ok')
+    }).catch(() => {
+      onToast?.('复制失败，请检查浏览器剪贴板权限', 'error')
+    })
+  }
+
+  const handleDownload = () => {
+    const fileName = effectivePath.split('/').pop() || 'file.txt'
+    if (activePath && !creating && typeof window !== 'undefined' && window.parent === window) {
+      const url = `/api/studio/knowledge/document/raw?path=${encodeURIComponent(activePath)}${projectDir ? `&projectDir=${encodeURIComponent(projectDir)}` : ''}&download=1`
+      const a = document.createElement('a')
+      a.href = url
+      a.download = fileName
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      onToast?.(`已开始下载 ${fileName}`, 'ok')
+      return
+    }
+    const href = dataUri || URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }))
+    const a = document.createElement('a')
+    a.href = href
+    a.download = fileName
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    if (!dataUri) window.setTimeout(() => URL.revokeObjectURL(href), 2000)
+    onToast?.(`已导出下载 ${fileName}`, 'ok')
+  }
+
+  const startSplitDrag = (e: MouseEvent) => {
+    e.preventDefault()
+    const rect = splitWrapRef.current?.getBoundingClientRect()
+    if (!rect || rect.width <= 0) return
+    const onMove = (ev: MouseEvent) => {
+      const pct = Math.max(25, Math.min(75, Math.round(((ev.clientX - rect.left) / rect.width) * 100)))
+      setSplitPct(pct)
+      try { window.localStorage.setItem('scale.aide.splitPct', String(pct)) } catch { /* ignore */ }
+    }
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
 
   return (
     <div class="doc-editor-pane" data-testid="doc-editor-pane">
       <MarkdownPaneHeader
         activePath={activePath}
-        dirty={editable && content !== savedContent}
+        dirty={(editable || creating) && content !== savedContent}
         editable={editable}
+        canCopy={!isBinaryKind && Boolean(content)}
         mode={effectiveMode}
         busy={busy}
         creating={creating}
@@ -294,9 +371,15 @@ function MarkdownSplitPane({
         onNewPathChange={onNewPathChange}
         onCancelCreate={onCancelCreate}
         onModeChange={onModeChange}
+        onCopyFull={handleCopyFull}
+        onDownload={handleDownload}
         onSave={onSave}
       />
-      <div class={`doc-split-body ${effectiveMode === 'split' ? '' : 'single'}`}>
+      <div
+        ref={splitWrapRef}
+        class={`doc-split-body ${effectiveMode === 'split' ? 'resizable' : 'single'}`}
+        style={effectiveMode === 'split' ? { gridTemplateColumns: `minmax(0, ${splitPct}fr) 6px minmax(0, ${100 - splitPct}fr)` } : undefined}
+      >
         {effectiveMode !== 'preview' ? (
           <textarea
             class="doc-textarea"
@@ -308,6 +391,20 @@ function MarkdownSplitPane({
                 e.preventDefault()
                 onSave()
               }
+            }}
+          />
+        ) : null}
+        {effectiveMode === 'split' ? (
+          <div
+            class="aide-resizer-v"
+            role="separator"
+            aria-orientation="vertical"
+            title="左右拖拽调整编辑/预览比例（双击恢复 50/50）"
+            data-testid="aide-split-resizer"
+            onMouseDown={startSplitDrag}
+            onDblClick={() => {
+              setSplitPct(50)
+              try { window.localStorage.setItem('scale.aide.splitPct', '50') } catch { /* ignore */ }
             }}
           />
         ) : null}
@@ -353,7 +450,7 @@ function useDocEditorController(
     setCreating(false)
     const res = await onRunAction('read_document', { docPath: doc.path })
     if (res.document) {
-      const nextEditable = res.document.editable !== false && res.document.path.toLowerCase().endsWith('.md')
+      const nextEditable = res.document.editable !== false
       setSelectedPath(res.document.path)
       setContent(res.document.content ?? '')
       setSavedContent(res.document.content ?? '')
@@ -579,7 +676,54 @@ function ProjectDocTreeSubView({
   const [tablePageSize, setTablePageSize] = useState(() => readPageSizePref('scale.pageSize.docs-table', 24))
   const [collapsed, setCollapsed] = useState<Record<ProjectDocGroup, boolean>>({ root: false, docs: false, assets: false, reports: false, content: false })
   const [pendingNav, setPendingNav] = useState<{ kind: 'open'; doc: ProjectDocItem } | { kind: 'new' } | null>(null)
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
+    try {
+      const n = Number(window.localStorage.getItem('scale.aide.sidebarWidth'))
+      return Number.isFinite(n) && n >= 180 && n <= 520 ? n : 280
+    } catch { return 280 }
+  })
+  const [workspaceHeight, setWorkspaceHeight] = useState<number | null>(() => {
+    try {
+      const n = Number(window.localStorage.getItem('scale.aide.height'))
+      return Number.isFinite(n) && n >= 460 && n <= 1200 ? n : null
+    } catch { return null }
+  })
+  const shellRef = useRef<HTMLDivElement | null>(null)
   const editor = useDocEditorController(onRunAction)
+
+  const startSidebarResize = (e: MouseEvent) => {
+    e.preventDefault()
+    const startX = e.clientX
+    const startW = sidebarWidth
+    const onMove = (ev: MouseEvent) => {
+      const next = Math.max(180, Math.min(520, Math.round(startW + (ev.clientX - startX))))
+      setSidebarWidth(next)
+      try { window.localStorage.setItem('scale.aide.sidebarWidth', String(next)) } catch { /* ignore */ }
+    }
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
+
+  const startHeightResize = (e: MouseEvent) => {
+    e.preventDefault()
+    const startY = e.clientY
+    const startH = shellRef.current?.getBoundingClientRect().height ?? 620
+    const onMove = (ev: MouseEvent) => {
+      const next = Math.max(460, Math.min(1200, Math.round(startH + (ev.clientY - startY))))
+      setWorkspaceHeight(next)
+      try { window.localStorage.setItem('scale.aide.height', String(next)) } catch { /* ignore */ }
+    }
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
   const defaultSession = state.integrations.sessions[0]
   const groups = useMemo(
     () => buildPartitionedDocTree(state.knowledge.documents, state.knowledge.docTree, filter),
@@ -697,7 +841,16 @@ function ProjectDocTreeSubView({
                       <td class="mono">{(doc.kind ?? 'file').toUpperCase()}</td>
                       <td class="mono num">{formatBytes(doc.bytes)}</td>
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                        <button type="button" class="btn btn-soft btn-sm" onClick={() => requestOpenDoc(doc)}>打开</button>
+                        <div class="row-actions" style={{ justifyContent: 'flex-end', gap: '4px' }}>
+                          <button type="button" class="btn btn-soft btn-sm" onClick={() => requestOpenDoc(doc)}>打开</button>
+                          <a
+                            class="btn btn-ghost btn-sm"
+                            href={`/api/studio/knowledge/document/raw?path=${encodeURIComponent(doc.path)}${state.workspace.activeDir ? `&projectDir=${encodeURIComponent(state.workspace.activeDir)}` : ''}&download=1`}
+                            download={doc.name}
+                          >
+                            下载
+                          </a>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -717,18 +870,51 @@ function ProjectDocTreeSubView({
           {editor.selectedPath || editor.creating ? renderSplitPane() : null}
         </div>
       ) : (
-        <div class="doc-tree-shell">
-          <DocTreeSidebar
-            groups={groups}
-            filter={filter}
-            selectedPath={editor.selectedPath}
-            collapsedGroups={collapsed}
-            onFilterChange={setFilter}
-            onToggleGroup={g => setCollapsed(prev => ({ ...prev, [g]: !prev[g] }))}
-            onSelectDoc={requestOpenDoc}
-            onStartNewDoc={requestStartNew}
+        <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+          <div
+            ref={shellRef}
+            class="doc-tree-shell aide-resizable-shell"
+            style={{
+              gridTemplateColumns: `${sidebarWidth}px 6px minmax(0, 1fr)`,
+              ...(workspaceHeight ? { height: `${workspaceHeight}px`, minHeight: `${workspaceHeight}px` } : {}),
+            }}
+          >
+            <DocTreeSidebar
+              groups={groups}
+              filter={filter}
+              selectedPath={editor.selectedPath}
+              collapsedGroups={collapsed}
+              onFilterChange={setFilter}
+              onToggleGroup={g => setCollapsed(prev => ({ ...prev, [g]: !prev[g] }))}
+              onSelectDoc={requestOpenDoc}
+              onStartNewDoc={requestStartNew}
+            />
+            <div
+              class="aide-resizer-v"
+              role="separator"
+              aria-orientation="vertical"
+              title="左右拖拽调整文件树宽度（双击恢复默认）"
+              data-testid="aide-sidebar-resizer"
+              onMouseDown={startSidebarResize}
+              onDblClick={() => {
+                setSidebarWidth(280)
+                try { window.localStorage.setItem('scale.aide.sidebarWidth', '280') } catch { /* ignore */ }
+              }}
+            />
+            {renderSplitPane()}
+          </div>
+          <div
+            class="aide-resizer-h"
+            role="separator"
+            aria-orientation="horizontal"
+            title="上下拖拽调整工作区高度（双击恢复自适应）"
+            data-testid="aide-height-resizer"
+            onMouseDown={startHeightResize}
+            onDblClick={() => {
+              setWorkspaceHeight(null)
+              try { window.localStorage.removeItem('scale.aide.height') } catch { /* ignore */ }
+            }}
           />
-          {renderSplitPane()}
         </div>
       )}
 
@@ -770,7 +956,7 @@ export function DeliveryView({
     return <ArtifactsSubView state={state} busy={busy} onRunAction={onRunAction} onToast={onToast} />
   }
   if (subTab === 'topology') {
-    return <TopologySubView state={state} />
+    return <TopologySubView state={state} busy={busy} onRunAction={onRunAction} />
   }
   if (subTab === 'shield') {
     return (

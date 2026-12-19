@@ -723,7 +723,6 @@ html, body, #app {
 .doc-node-name > svg { flex-shrink: 0; }
 .doc-node-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-node > .mono { flex-shrink: 0; white-space: nowrap; }
-}
 
 .doc-editor-pane {
   background: var(--surface-1);
@@ -2328,6 +2327,85 @@ html, body, #app {
   border-radius: 8px;
   border: 1px solid var(--line-1);
   background: var(--surface-0);
+}
+
+/* Sprint 2: AIDE Draggable Resizers, Topology Graph & Standards Template Bar */
+.aide-resizable-shell {
+  gap: 0 !important;
+}
+.aide-resizer-v {
+  width: 6px;
+  cursor: col-resize;
+  position: relative;
+  flex-shrink: 0;
+  transition: background 0.14s ease;
+}
+.aide-resizer-v::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 2px;
+  height: 36px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: var(--line-1);
+  transition: background 0.14s ease, height 0.14s ease;
+}
+.aide-resizer-v:hover::after {
+  background: var(--brand);
+  height: 64px;
+}
+.aide-resizer-h {
+  height: 8px;
+  cursor: row-resize;
+  position: relative;
+  margin-top: 2px;
+}
+.aide-resizer-h::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  width: 48px;
+  height: 2px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: var(--line-1);
+  transition: background 0.14s ease, width 0.14s ease;
+}
+.aide-resizer-h:hover::after {
+  background: var(--brand);
+  width: 84px;
+}
+.doc-split-body.resizable .doc-textarea {
+  border-right: none;
+}
+.topology-canvas-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line-1);
+  border-radius: 10px;
+  background: var(--surface-0);
+  padding: 6px;
+}
+.topology-neighbors {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line-2);
+}
+.standards-tpl-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+@media (max-width: 980px) {
+  .aide-resizer-v,
+  .aide-resizer-h { display: none; }
+  .aide-resizable-shell { grid-template-columns: 1fr !important; height: auto !important; gap: 12px !important; }
 }
 .desk-inspector {
   display: flex;

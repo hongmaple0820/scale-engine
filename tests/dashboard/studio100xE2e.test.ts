@@ -281,19 +281,39 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       await page.click('[data-testid="session-messages-view-toggle-table"]')
       await waitForNoOverflow(page, 'sessions-1440')
 
-      // Hard Pill Density Gate: every card/row across home, skills, agents, sessions, documents, providers, standards, workspace MUST have <= 3 pills
+      // 7b. Sprint 2 AIDE Resource Governance (#documents): resizable splitters, multi-format edit, copy & download + Topology (#topology) + Dual-Layer Standards (#standards)
       await page.goto(`${baseUrl}/#documents`, { waitUntil: 'networkidle' })
+      await page.waitForSelector('[data-testid="aide-sidebar-resizer"]')
+      await page.waitForSelector('[data-testid="aide-height-resizer"]')
+      await page.locator('[data-testid="doc-tree-node"]').first().click()
+      await page.waitForSelector('[data-testid="doc-copy-btn"]', { timeout: 8_000 })
+      await page.waitForSelector('[data-testid="doc-download-btn"]', { timeout: 8_000 })
+      await page.waitForSelector('[data-testid="aide-split-resizer"]', { timeout: 8_000 })
       await page.click('[data-testid="docs-view-table-btn"]')
       await page.waitForSelector('[data-testid="docs-table-pagination"]')
       await waitForNoOverflow(page, 'documents-table-1440')
+
+      await page.goto(`${baseUrl}/#topology`, { waitUntil: 'networkidle' })
+      await page.waitForSelector('[data-testid="topology-subview"]')
+      await waitForNoOverflow(page, 'topology-1440')
 
       await page.goto(`${baseUrl}/#standards`, { waitUntil: 'networkidle' })
       await page.waitForSelector('[data-testid="standards-gates-pagination"]')
       await page.click('[data-testid="standards-view-toggle-table"]')
       await page.waitForSelector('[data-testid="standards-gates-table"]')
+      // Verify Global Personal Rules & Built-in Persona Templates
+      await page.click('[data-testid="standards-tab-local"]')
+      await page.waitForSelector('[data-testid="global-persona-template-select"]')
+      // Verify Isolated Project Rules & Save to <project>/.scale/custom-standards.md
+      await page.click('[data-testid="standards-tab-project"]')
+      await page.waitForSelector('[data-testid="standards-project-local-panel"]')
+      await page.click('[data-testid="project-tpl-append-btn"]')
+      await page.click('[data-testid="standards-save-project-btn"]')
+      await page.waitForTimeout(400)
+      expect(existsSync(join(projectDir, '.scale', 'custom-standards.md'))).toBe(true)
       await waitForNoOverflow(page, 'standards-1440')
 
-      for (const routeHash of ['#home', '#skills', '#agents', '#sessions', '#documents', '#providers', '#standards', '#workspace', '#memory', '#prompts', '#learning', '#integrations']) {
+      for (const routeHash of ['#home', '#skills', '#agents', '#sessions', '#documents', '#providers', '#standards', '#workspace', '#memory', '#prompts', '#learning', '#integrations', '#topology']) {
         await page.goto(`${baseUrl}/${routeHash}`, { waitUntil: 'networkidle' })
         const maxPillsPerItem = await page.evaluate(() => {
           const cards = Array.from(document.querySelectorAll('main.content .item-card, main.content .launch-card, main.content .row-card, main.content .provider-card, main.content .channel-card, main.content .ld-item-card'))

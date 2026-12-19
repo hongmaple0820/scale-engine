@@ -112,7 +112,7 @@ function buildCommandItems(
 ): CommandItem[] {
   return [
     { id: 'home-main', label: '工作台 · 场景启动与待办收件箱 (Alt+1)', group: '工作台', run: () => navigate('home') },
-    { id: 'exp-docs', label: '文档与产物 · 分区文件树与媒体画廊 (Alt+2)', group: '文档与产物', run: () => navigate('explorer', 'documents') },
+    { id: 'exp-docs', label: '项目资源治理 (AIDE) · 多格式编辑/预览/下载 (Alt+2)', group: '能力与资产', run: () => navigate('explorer', 'documents') },
     { id: 'exp-mem', label: '文档与产物 · 多源记忆 Hub', group: '文档与产物', run: () => navigate('explorer', 'memory') },
     { id: 'exp-pr', label: '文档与产物 · Prompt 工坊', group: '文档与产物', run: () => navigate('explorer', 'prompts') },
     { id: 'exp-skills', label: '文档与产物 · 技能中心 / 云市场 / 工作流编排', group: '文档与产物', run: () => navigate('explorer', 'skills') },
@@ -566,7 +566,7 @@ function StudioSidebar({
         },
         {
           id: 'documents',
-          label: '项目文档',
+          label: '项目资源治理',
           icon: 'layers',
           domain: 'explorer',
           subTab: 'documents',

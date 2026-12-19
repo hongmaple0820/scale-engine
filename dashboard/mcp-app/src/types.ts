@@ -671,6 +671,9 @@ export interface StudioAppState {
       dir: string
       localMarkdownPath: string
       localMarkdown: string
+      projectMarkdownPath?: string
+      projectMarkdown?: string
+      projectMarkdownExists?: boolean
       disabledRules: string[]
       customRules: CustomRuleEntry[]
     }

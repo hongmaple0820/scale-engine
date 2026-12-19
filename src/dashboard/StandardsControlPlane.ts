@@ -1614,11 +1614,17 @@ export function registerStandardsApi(app: Hono, options: StandardsApiOptions): v
   app.get('/api/studio/knowledge/document/raw', (c) => {
     const projectDir = c.req.query('projectDir') || options.projectDir
     const relPath = c.req.query('path') || ''
+    const download = c.req.query('download') === '1'
     try {
       const raw = KnowledgeStudio.readRawProjectFileBuffer({ projectDir, relPath })
+      const fileName = raw.path.split('/').pop() || 'file'
+      const safeHeaderName = fileName.replace(/["\\\r\n]/g, '_')
       return c.body(new Uint8Array(raw.buffer), 200, {
         'Content-Type': raw.mimeType,
         'Cache-Control': 'no-store',
+        ...(download
+          ? { 'Content-Disposition': `attachment; filename="${safeHeaderName}"; filename*=UTF-8''${encodeURIComponent(fileName)}` }
+          : {}),
       })
     } catch (error) {
       return c.json({ error: error instanceof Error ? error.message : String(error) }, 400)

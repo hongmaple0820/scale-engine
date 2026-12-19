@@ -5,6 +5,7 @@ import { Drawer } from '../components/Drawer'
 import { PaginationBar } from '../components/PaginationBar'
 import { ViewModeToggle } from '../components/ViewModeToggle'
 import { paginateItems, readViewPref, saveViewPref, type ViewMode } from '../utils/pagination'
+import { STANDARDS_TEMPLATES, type StandardsTemplateItem } from '../utils/standardsTemplates'
 import type {
   AppActionResponse,
   CustomRuleEntry,
@@ -57,7 +58,7 @@ const EVO_STATUS_LABELS: Record<string, string> = {
 }
 
 function StandardsSubView({ state, busy, onRunAction }: SubViewProps) {
-  const [innerTab, setInnerTab] = useState<'gates' | 'custom' | 'local' | 'constitution'>('gates')
+  const [innerTab, setInnerTab] = useState<'gates' | 'custom' | 'local' | 'project' | 'constitution'>('gates')
   const [search, setSearch] = useState('')
   const [viewMode, setViewMode] = useState<ViewMode>(() => readViewPref('scale.view.standards', ['list', 'table'] as const, 'list'))
   const [page, setPage] = useState(1)
@@ -71,11 +72,39 @@ function StandardsSubView({ state, busy, onRunAction }: SubViewProps) {
   const [pattern, setPattern] = useState('')
   const [confirmDeleteRule, setConfirmDeleteRule] = useState<CustomRuleEntry | null>(null)
   const [localMd, setLocalMd] = useState(state.standards.custom.localMarkdown)
+  const [projectMd, setProjectMd] = useState(state.standards.custom.projectMarkdown ?? '')
+  const [globalTplId, setGlobalTplId] = useState<string>(STANDARDS_TEMPLATES.find(t => t.scope === 'global')?.id ?? '')
+  const [projectTplId, setProjectTplId] = useState<string>(STANDARDS_TEMPLATES.find(t => t.scope === 'project')?.id ?? '')
+  const [confirmReplaceTpl, setConfirmReplaceTpl] = useState<{ target: 'global' | 'project'; tpl: StandardsTemplateItem } | null>(null)
   const [selectedDocId, setSelectedDocId] = useState('constitution')
 
   useEffect(() => {
     setLocalMd(state.standards.custom.localMarkdown)
   }, [state.standards.custom.localMarkdown, state.standards.custom.localMarkdownPath])
+
+  useEffect(() => {
+    setProjectMd(state.standards.custom.projectMarkdown ?? '')
+  }, [state.standards.custom.projectMarkdown, state.standards.custom.projectMarkdownPath])
+
+  const globalTemplates = useMemo(() => STANDARDS_TEMPLATES.filter(t => t.scope === 'global'), [])
+  const projectTemplates = useMemo(() => STANDARDS_TEMPLATES.filter(t => t.scope === 'project'), [])
+  const activeGlobalTpl = globalTemplates.find(t => t.id === globalTplId) ?? globalTemplates[0]
+  const activeProjectTpl = projectTemplates.find(t => t.id === projectTplId) ?? projectTemplates[0]
+
+  const applyTemplate = (target: 'global' | 'project', tpl: StandardsTemplateItem | undefined, mode: 'append' | 'replace') => {
+    if (!tpl) return
+    const current = target === 'global' ? localMd : projectMd
+    const setter = target === 'global' ? setLocalMd : setProjectMd
+    if (mode === 'replace' && current.trim().length > 0) {
+      setConfirmReplaceTpl({ target, tpl })
+      return
+    }
+    if (mode === 'append' && current.trim().length > 0) {
+      setter(`${current.trimEnd()}\n\n${tpl.content}\n`)
+    } else {
+      setter(`${tpl.content}\n`)
+    }
+  }
 
   const q = search.trim().toLowerCase()
   const filteredGates = useMemo(() => (
@@ -129,10 +158,11 @@ function StandardsSubView({ state, busy, onRunAction }: SubViewProps) {
           {([
             ['gates', `内置门禁 (${state.standards.builtinGates.length})`],
             ['custom', `自定义规则 (${state.standards.customRulesCount})`],
-            ['local', '个人规范'],
+            ['local', '全局个人规范'],
+            ['project', `当前项目规范${state.standards.custom.projectMarkdownExists ? ' · 已启用' : ''}`],
             ['constitution', '全局宪法'],
           ] as const).map(([id, label]) => (
-            <button key={id} type="button" class="seg-btn" data-active={innerTab === id ? 'true' : 'false'} onClick={() => { setInnerTab(id); setPage(1) }}>
+            <button key={id} type="button" class="seg-btn" data-testid={`standards-tab-${id}`} data-active={innerTab === id ? 'true' : 'false'} onClick={() => { setInnerTab(id); setPage(1) }}>
               {label}
             </button>
           ))}
@@ -295,17 +325,89 @@ function StandardsSubView({ state, busy, onRunAction }: SubViewProps) {
       ) : null}
 
       {innerTab === 'local' ? (
-        <div class="card">
-          <div class="card-head">
-            <h3 class="card-title">个人工程规范（rules.local.md）</h3>
-            <span class="row-sub mono">{state.standards.custom.localMarkdownPath}</span>
-          </div>
-          <textarea class="textarea" style={{ minHeight: '240px' }} value={localMd} onInput={e => setLocalMd((e.target as HTMLTextAreaElement).value)} />
-          <div class="row-actions" style={{ justifyContent: 'flex-end', marginTop: '10px' }}>
-            <button type="button" class="btn btn-primary" disabled={busy} onClick={() => void onRunAction('save_local_markdown', { content: localMd }, '个人规范已保存并全平台同步')}>
+        <div class="card" data-testid="standards-global-local-panel">
+          <div class="card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
+            <div>
+              <div class="row-title">
+                <h3 class="card-title" style={{ margin: 0 }}>全局个人规范与默认人设</h3>
+                <span class="pill pill-accent">全局生效 · 跨所有项目</span>
+              </div>
+              <div class="row-sub mono" style={{ marginTop: '3px' }}>{state.standards.custom.localMarkdownPath}</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" data-testid="standards-save-local-btn" disabled={busy} onClick={() => void onRunAction('save_local_markdown', { content: localMd }, '全局个人规范已保存并同步全平台')}>
               保存并全平台同步
             </button>
           </div>
+          <div class="standards-tpl-bar">
+            <select
+              class="select"
+              style={{ flex: 1, minWidth: '220px' }}
+              data-testid="global-persona-template-select"
+              value={globalTplId}
+              onChange={e => setGlobalTplId((e.target as HTMLSelectElement).value)}
+            >
+              {globalTemplates.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
+            </select>
+            <button type="button" class="btn btn-soft btn-sm" data-testid="global-tpl-append-btn" onClick={() => applyTemplate('global', activeGlobalTpl, 'append')}>
+              追加人设模板
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="global-tpl-replace-btn" onClick={() => applyTemplate('global', activeGlobalTpl, 'replace')}>
+              套用覆盖
+            </button>
+          </div>
+          {activeGlobalTpl ? <div class="row-sub" style={{ marginBottom: '8px' }}>{activeGlobalTpl.summary}</div> : null}
+          <textarea class="textarea mono" style={{ minHeight: '280px' }} data-testid="standards-local-textarea" value={localMd} onInput={e => setLocalMd((e.target as HTMLTextAreaElement).value)} />
+        </div>
+      ) : null}
+
+      {innerTab === 'project' ? (
+        <div class="card" data-testid="standards-project-local-panel">
+          <div class="card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
+            <div>
+              <div class="row-title">
+                <h3 class="card-title" style={{ margin: 0 }}>当前项目独立规范</h3>
+                <span class="pill pill-ok">项目隔离 · 不污染全局</span>
+              </div>
+              <div class="row-sub mono" style={{ marginTop: '3px' }}>
+                {state.standards.custom.projectMarkdownPath || '请先在顶部绑定项目工作区'}
+              </div>
+            </div>
+            <button
+              type="button"
+              class="btn btn-primary btn-sm"
+              data-testid="standards-save-project-btn"
+              disabled={busy || !state.standards.custom.projectMarkdownPath}
+              onClick={() => void onRunAction('save_project_markdown', { content: projectMd }, '当前项目独立规范已保存到 .scale/custom-standards.md')}
+            >
+              保存项目规范
+            </button>
+          </div>
+          <div class="standards-tpl-bar">
+            <select
+              class="select"
+              style={{ flex: 1, minWidth: '220px' }}
+              data-testid="project-rule-template-select"
+              value={projectTplId}
+              onChange={e => setProjectTplId((e.target as HTMLSelectElement).value)}
+            >
+              {projectTemplates.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
+            </select>
+            <button type="button" class="btn btn-soft btn-sm" data-testid="project-tpl-append-btn" onClick={() => applyTemplate('project', activeProjectTpl, 'append')}>
+              追加项目模板
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="project-tpl-replace-btn" onClick={() => applyTemplate('project', activeProjectTpl, 'replace')}>
+              套用覆盖
+            </button>
+          </div>
+          {activeProjectTpl ? <div class="row-sub" style={{ marginBottom: '8px' }}>{activeProjectTpl.summary}</div> : null}
+          <textarea
+            class="textarea mono"
+            style={{ minHeight: '280px' }}
+            data-testid="standards-project-textarea"
+            placeholder="仅对当前项目生效的架构边界、发版门禁或代码约定（与全局 rules.local.md 严格隔离）……"
+            value={projectMd}
+            onInput={e => setProjectMd((e.target as HTMLTextAreaElement).value)}
+          />
         </div>
       ) : null}
 
@@ -376,6 +478,23 @@ function StandardsSubView({ state, busy, onRunAction }: SubViewProps) {
           const target = confirmDeleteRule
           setConfirmDeleteRule(null)
           void onRunAction('delete_custom_rule', { ruleId: target.id }, `规则 ${target.id} 已删除`)
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmReplaceTpl)}
+        title="覆盖当前规范内容"
+        message={`确认使用「${confirmReplaceTpl?.tpl.title ?? ''}」覆盖当前编辑器中的全部内容？如需保留原内容可点击「追加模板」。`}
+        confirmLabel="确认覆盖"
+        danger
+        testId="standards-tpl-replace-confirm"
+        onCancel={() => setConfirmReplaceTpl(null)}
+        onConfirm={() => {
+          if (!confirmReplaceTpl) return
+          const { target, tpl } = confirmReplaceTpl
+          setConfirmReplaceTpl(null)
+          if (target === 'global') setLocalMd(`${tpl.content}\n`)
+          else setProjectMd(`${tpl.content}\n`)
         }}
       />
     </>

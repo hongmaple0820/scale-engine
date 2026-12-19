@@ -2,7 +2,7 @@
 // 提供 scale_open_dashboard、app 专用工具 scale_app_state/scale_app_action 与单文件 HTML 资源 ui://scale/dashboard.html
 
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -277,6 +277,9 @@ export interface ScaleAppLiveState {
       dir: string
       localMarkdownPath: string
       localMarkdown: string
+      projectMarkdownPath?: string
+      projectMarkdown?: string
+      projectMarkdownExists?: boolean
       disabledRules: string[]
       customRules: CustomRuleEntry[]
     }
@@ -505,8 +508,11 @@ function isolateCommandCenterForProject(
 function buildStandardsSnapshot(
   bundle: ReturnType<typeof loadStandardsBundle>,
   pendingCandidatesCount: number,
+  activeDir: string | null,
 ): ScaleAppLiveState['standards'] {
   const disabledSet = new Set(bundle.overrides.disabledRules)
+  const projectMarkdownPath = activeDir ? join(activeDir, '.scale', 'custom-standards.md') : undefined
+  const projectMarkdownExists = Boolean(bundle.projectCustomPath && existsSync(bundle.projectCustomPath))
   return {
     customRulesCount: bundle.overrides.customRules.length,
     enabledCustomRulesCount: bundle.overrides.customRules.filter(r => r.enabled).length,
@@ -533,6 +539,9 @@ function buildStandardsSnapshot(
       dir: bundle.customDir,
       localMarkdownPath: bundle.localMarkdownPath,
       localMarkdown: bundle.localMarkdown,
+      projectMarkdownPath,
+      projectMarkdown: bundle.projectCustomMarkdown ?? '',
+      projectMarkdownExists,
       disabledRules: bundle.overrides.disabledRules,
       customRules: bundle.overrides.customRules,
     },
@@ -724,7 +733,7 @@ export function collectScaleAppState(options: {
     installMode: detectScaleInstallMode(bundle.packageRoot),
     workspace,
     health,
-    standards: buildStandardsSnapshot(bundle, pendingCount),
+    standards: buildStandardsSnapshot(bundle, pendingCount, activeDir),
     evolution: { candidates, audits: readEvolutionAuditLog(homeDir).slice(0, 20) },
     agents: inspectAllGlobalAgents({ homeDir }),
     pluginFleet: inspectAllPlatformPlugins({ homeDir, packageRoot: bundle.packageRoot }),
@@ -821,7 +830,17 @@ function handleStandardsAppAction(
     const bundle = loadStandardsBundle({ homeDir: ctx.homeDir })
     writeFileSync(bundle.localMarkdownPath, args.content, 'utf-8')
     const syncReport = syncGlobalStandards({ homeDir: ctx.homeDir })
-    return { ok: true, action, syncReport, state: collectScaleAppState(ctx) }
+    return { ok: true, action, syncReport, state: collectScaleAppState({ ...ctx, slim: true }) }
+  }
+  if (action === 'save_project_markdown') {
+    const activeDir = resolveActiveWorkspaceDir(ctx.workspaceDir ?? ctx.projectDir, ctx.homeDir)
+    if (!activeDir || typeof args.content !== 'string') {
+      throw new Error('active projectDir and content string are required')
+    }
+    const targetPath = join(activeDir, '.scale', 'custom-standards.md')
+    mkdirSync(join(activeDir, '.scale'), { recursive: true })
+    writeFileSync(targetPath, args.content, 'utf-8')
+    return { ok: true, action, projectMarkdownPath: targetPath, state: collectScaleAppState({ ...ctx, slim: true }) }
   }
   return null
 }

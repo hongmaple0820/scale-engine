@@ -24,7 +24,7 @@ export function WorkView({ state, subTab, busy, onOpenShield, onRunAction, onToa
     return <AgentOsTasksSubView state={state} busy={busy} onOpenShield={onOpenShield} onRunAction={onRunAction} />
   }
   if (subTab === 'topology') {
-    return <TopologySubView state={state} />
+    return <TopologySubView state={state} busy={busy} onRunAction={onRunAction} />
   }
   return <ArtifactsSubView state={state} busy={busy} onRunAction={onRunAction} onToast={onToast} />
 }
@@ -538,30 +538,76 @@ export function AgentOsTasksSubView({ state, busy, onOpenShield, onRunAction }: 
   )
 }
 
-/** 多会话与工程架构分层拓扑子视图。 */
-export function TopologySubView({ state }: { state: StudioAppState }) {
+/** 多会话与工程架构分层拓扑子视图（清晰导览 + 交互式代码依赖图谱 + 并发文件冲突监测）。 */
+export function TopologySubView({
+  state,
+  busy = false,
+  onRunAction,
+}: {
+  state: StudioAppState
+  busy?: boolean
+  onRunAction?: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
+}) {
   const wf = state.workflow
+  const riskCount = wf.coordination.fileOverlaps.length + wf.coordination.conflicts.length
   return (
-    <div class="list" style={{ gap: '12px' }}>
+    <div class="list" style={{ gap: '12px' }} data-testid="topology-subview">
+      <div class="kpi-grid">
+        <div class="kpi">
+          <span class="kpi-label">架构依赖节点</span>
+          <span class="kpi-val">{String(wf.topology.totalNodes)}</span>
+          <span class="row-sub num">{`依赖连线 ${wf.topology.totalEdges} 条`}</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label">当前并发任务</span>
+          <span class="kpi-val">{String(wf.coordination.activeTasks.length)}</span>
+          <span class="row-sub num">{`活跃会话 ${wf.coordination.activeSessions} 个`}</span>
+        </div>
+        <div class="kpi">
+          <span class="kpi-label">并发文件冲突预警</span>
+          <span class="kpi-val">{String(riskCount)}</span>
+          <span class="row-sub">{riskCount === 0 ? '无并发写冲突' : '建议错峰或切分支'}</span>
+        </div>
+      </div>
+
       <div class="card">
-        <div class="card-head"><h3 class="card-title">多会话与工程架构分层拓扑</h3></div>
+        <div class="card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
+          <div>
+            <h3 class="card-title">项目架构依赖图谱</h3>
+            <div class="row-sub">按接口 / 业务 / 数据 / 界面自动分层，点击任意模块即可查看「谁依赖我」和「我依赖谁」，改代码前先评影响面。</div>
+          </div>
+          {onRunAction ? (
+            <button
+              type="button"
+              class="btn btn-soft btn-sm"
+              disabled={busy}
+              onClick={() => void onRunAction('scan_workspace', {}, '已刷新工作区架构扫描')}
+            >
+              刷新扫描
+            </button>
+          ) : null}
+        </div>
         <TopologyGraph {...wf.topology} />
       </div>
+
       <div class="card">
         <div class="card-head">
-          <h3 class="card-title">多会话文件重叠与冲突监测</h3>
-          <span class="pill pill-neutral num">{`活跃任务 ${wf.coordination.activeTasks.length}`}</span>
+          <div>
+            <h3 class="card-title">多 Agent 并发写冲突监测</h3>
+            <div class="row-sub">同时跑多个 Agent 会话时，实时监测是否改动同一批文件，提前拦截覆盖冲突。</div>
+          </div>
+          <span class="row-sub num">{`活跃任务 ${wf.coordination.activeTasks.length}`}</span>
         </div>
         <div class="list">
           {wf.coordination.fileOverlaps.length === 0 && wf.coordination.conflicts.length === 0 ? (
-            <div class="row-card"><span class="row-sub">当前未检测到并发文件写入重叠或冲突</span></div>
+            <div class="row-card"><span class="row-sub">当前未检测到并发文件写入重叠或冲突，可安全并行开发。</span></div>
           ) : (
             <>
               {wf.coordination.fileOverlaps.map((ov, i) => (
                 <div key={i} class="row-card">
                   <div class="row-main">
                     <div class="row-title">
-                      <span class={`pill pill-${ov.risk === 'high' ? 'error' : 'warn'}`}>{ov.risk}</span>
+                      <span class={`pill pill-${ov.risk === 'high' ? 'error' : 'warn'}`}>{ov.risk === 'high' ? '高风险' : '注意'}</span>
                       <span class="mono">{ov.file}</span>
                     </div>
                     <div class="row-sub">{ov.suggestion}</div>
@@ -571,8 +617,8 @@ export function TopologySubView({ state }: { state: StudioAppState }) {
               {wf.coordination.conflicts.map(c => (
                 <div key={c.id} class="row-card">
                   <div class="row-main">
-                    <div class="row-title"><span class="mono">{c.file}</span><span class="pill pill-accent">{c.resolution}</span></div>
-                    <div class="row-sub">{`sessions: ${c.sessions.join(', ')}`}</div>
+                    <div class="row-title"><span class="mono">{c.file}</span><span class="meta-kind">{c.resolution}</span></div>
+                    <div class="row-sub">{`涉及会话: ${c.sessions.join(', ')}`}</div>
                   </div>
                 </div>
               ))}

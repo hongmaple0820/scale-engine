@@ -48,7 +48,10 @@ describe('KnowledgeStudioFacade', () => {
 
     expect(() => readProjectDocumentAction({ projectDir: tmpProj, relPath: '../secret.md' })).toThrow()
     expect(() => readProjectDocumentAction({ projectDir: tmpProj, relPath: '.env' })).toThrow()
-    expect(() => saveProjectDocumentAction({ projectDir: tmpProj, relPath: 'docs/bad.ts', content: 'x' })).toThrow()
+    const codeSave = saveProjectDocumentAction({ projectDir: tmpProj, relPath: 'docs/sample.ts', content: 'export const ok = true\n' })
+    expect(codeSave.ok).toBe(true)
+    expect(readProjectDocumentAction({ projectDir: tmpProj, relPath: 'docs/sample.ts' }).editable).toBe(true)
+    expect(() => saveProjectDocumentAction({ projectDir: tmpProj, relPath: 'docs/bad.exe', content: 'x' })).toThrow()
 
     const node = addMemoryNodeAction({
       projectDir: tmpProj,
