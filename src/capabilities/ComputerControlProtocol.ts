@@ -632,6 +632,23 @@ export class EmergencyStopLatch {
   }
 }
 
+export type ComputerControlMode = 'dry-run' | 'guide' | 'drive'
+
+export interface PrivateWindowBinding {
+  pid: number
+  startTime: number
+  processName?: string
+  hwnd?: number
+}
+
+export interface LiveWindowIdentity {
+  pid?: number
+  startTime?: number
+  processName?: string
+  hwnd?: number
+  title?: string
+}
+
 export interface ScreenBounds {
   minX: number
   minY: number
@@ -641,6 +658,8 @@ export interface ScreenBounds {
 
 export interface SafetyGuardOptions {
   safetyMode?: 'strict' | 'standard'
+  controlMode?: ComputerControlMode
+  privateBinding?: PrivateWindowBinding | null
   screenBounds?: ScreenBounds
   doubleEscWindowMs?: number
   latch?: EmergencyStopLatch
@@ -654,7 +673,21 @@ export type HighRiskCategory =
   | 'destructive_shortcut'
 
 export interface SafetyCheckRequest {
-  type: 'click' | 'type' | 'scroll' | 'key' | 'uia_action' | 'intent'
+  type:
+    | 'click'
+    | 'double_click'
+    | 'right_click'
+    | 'drag'
+    | 'type'
+    | 'scroll'
+    | 'key'
+    | 'uia_action'
+    | 'focus_window'
+    | 'clipboard_set'
+    | 'clipboard_get'
+    | 'wait_ms'
+    | 'act_batch'
+    | 'intent'
   coordinate?: [number, number]
   text?: string
   keys?: string[]
@@ -664,6 +697,7 @@ export interface SafetyCheckRequest {
   targetName?: string
   isPasswordField?: boolean
   confirmed?: boolean
+  liveWindow?: LiveWindowIdentity
 }
 
 export interface SafetyVerdict {
@@ -672,6 +706,8 @@ export interface SafetyVerdict {
   blockedByEmergencyStop: boolean
   blockedByUserInterrupt: boolean
   blockedByInvalidCoordinate: boolean
+  blockedByGuideMode?: boolean
+  blockedByPrivateBinding?: boolean
   riskCategory?: HighRiskCategory
   reason?: string
 }
@@ -809,13 +845,26 @@ function detectHighRisk(req: SafetyCheckRequest): { category: HighRiskCategory; 
   return null
 }
 
+const NON_INPUT_ACTION_TYPES = new Set<SafetyCheckRequest['type']>([
+  'clipboard_get',
+  'wait_ms',
+])
+
+function isInputPostingAction(type: SafetyCheckRequest['type']): boolean {
+  return !NON_INPUT_ACTION_TYPES.has(type)
+}
+
 export class ComputerSafetyGuard {
   private readonly safetyMode: 'strict' | 'standard'
+  private controlMode: ComputerControlMode
+  private privateBinding: PrivateWindowBinding | null
   private screenBounds: ScreenBounds
   private readonly latch: EmergencyStopLatch
 
   constructor(options: SafetyGuardOptions = {}) {
     this.safetyMode = options.safetyMode ?? 'strict'
+    this.controlMode = options.controlMode ?? 'drive'
+    this.privateBinding = options.privateBinding ? { ...options.privateBinding } : null
     this.screenBounds = options.screenBounds
       ? { ...options.screenBounds }
       : { ...DEFAULT_SCREEN_BOUNDS }
@@ -826,6 +875,66 @@ export class ComputerSafetyGuard {
 
   getSafetyMode(): 'strict' | 'standard' {
     return this.safetyMode
+  }
+
+  getControlMode(): ComputerControlMode {
+    return this.controlMode
+  }
+
+  setControlMode(mode: ComputerControlMode): void {
+    this.controlMode = mode
+  }
+
+  bindPrivateTarget(binding: PrivateWindowBinding): void {
+    this.privateBinding = { ...binding }
+  }
+
+  clearPrivateTarget(): void {
+    this.privateBinding = null
+  }
+
+  getPrivateTarget(): PrivateWindowBinding | null {
+    return this.privateBinding ? { ...this.privateBinding } : null
+  }
+
+  /**
+   * Freefall Private-mode fail-closed invariant:
+   * verifies that the live target window still matches the bound `(pid, startTime)` (and optional `hwnd`),
+   * blocking foreign windows and PID reuse immediately.
+   */
+  verifyPrivateTarget(liveWindow?: LiveWindowIdentity): { ok: true } | { ok: false; reason: string } {
+    if (!this.privateBinding) {
+      return { ok: true }
+    }
+    if (!liveWindow || typeof liveWindow.pid !== 'number' || typeof liveWindow.startTime !== 'number') {
+      return {
+        ok: false,
+        reason: `Private mode fail-closed: missing live window (pid, startTime) for bound PID ${this.privateBinding.pid}`,
+      }
+    }
+    if (liveWindow.pid !== this.privateBinding.pid) {
+      return {
+        ok: false,
+        reason: `Private mode fail-closed: active PID ${liveWindow.pid} does not match bound PID ${this.privateBinding.pid}`,
+      }
+    }
+    if (liveWindow.startTime !== this.privateBinding.startTime) {
+      return {
+        ok: false,
+        reason: `Private mode fail-closed: PID ${liveWindow.pid} start_time mismatch (process exited or PID reused)`,
+      }
+    }
+    if (
+      this.privateBinding.hwnd !== undefined &&
+      liveWindow.hwnd !== undefined &&
+      liveWindow.hwnd !== this.privateBinding.hwnd
+    ) {
+      return {
+        ok: false,
+        reason: `Private mode fail-closed: window HWND ${liveWindow.hwnd} does not match bound HWND ${this.privateBinding.hwnd}`,
+      }
+    }
+    return { ok: true }
   }
 
   getLatch(): EmergencyStopLatch {
@@ -887,6 +996,33 @@ export class ComputerSafetyGuard {
         blockedByUserInterrupt: true,
         blockedByInvalidCoordinate: false,
         reason: latchState.pauseReason ?? 'Automation paused due to user interrupt',
+      }
+    }
+
+    if (this.controlMode === 'guide' && isInputPostingAction(request.type)) {
+      return {
+        allowed: false,
+        requiresConfirmation: false,
+        blockedByEmergencyStop: false,
+        blockedByUserInterrupt: false,
+        blockedByInvalidCoordinate: false,
+        blockedByGuideMode: true,
+        reason: `Guide mode never posts input (refused "${request.type}"); switch controlMode to "drive" or "dry-run"`,
+      }
+    }
+
+    if (this.privateBinding && isInputPostingAction(request.type)) {
+      const bindingCheck = this.verifyPrivateTarget(request.liveWindow)
+      if (!bindingCheck.ok) {
+        return {
+          allowed: false,
+          requiresConfirmation: false,
+          blockedByEmergencyStop: false,
+          blockedByUserInterrupt: false,
+          blockedByInvalidCoordinate: false,
+          blockedByPrivateBinding: true,
+          reason: bindingCheck.reason,
+        }
       }
     }
 

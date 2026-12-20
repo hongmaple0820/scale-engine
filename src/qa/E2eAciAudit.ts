@@ -11,6 +11,7 @@ export type E2eAciCheckId =
   | 'runtime-error-trap'
   | 'no-fragile-nth-chain'
   | 'semantic-locator-preference'
+  | 'hybrid-e2e-deterministic-assert'
 
 export interface E2eAciAuditOptions {
   strict?: boolean
@@ -54,6 +55,7 @@ const ALL_CHECKS: readonly E2eAciCheckId[] = [
   'runtime-error-trap',
   'no-fragile-nth-chain',
   'semantic-locator-preference',
+  'hybrid-e2e-deterministic-assert',
 ]
 
 const DEFAULT_EXCLUDE_DIRS = new Set([
@@ -76,7 +78,9 @@ const E2E_FILENAME_RE =
   /(?:^|[._/\\-])(?:e2e|playwright|cua|browser[-_]?qa|computer[-_]?use)(?:[._/\\-]|$)|(?:RealE2e|E2e)(?:[._/\\-]|$)|(?:[Pp]laywright|[Bb]rowserQa|[Cc]omputerUse)(?:[A-Z._/\\-]|$)/
 
 const AUTOMATION_CALL_RE =
-  /\b(?:page\.(?:goto|click|fill|press|type|locator|getBy[A-Z]\w*|waitFor(?:Selector|Function|Timeout|LoadState|URL|Event)?|evaluate|screenshot|setViewportSize|on|mouse|keyboard|accessibility)|browser\.(?:newPage|newContext|close)|chromium\.launch|mouse\.(?:click|move)|win_Click|BrowserQACapability)\b/
+  /\b(?:page\.(?:goto|click|fill|press|type|locator|getBy[A-Z]\w*|waitFor(?:Selector|Function|Timeout|LoadState|URL|Event)?|evaluate|screenshot|setViewportSize|on|mouse|keyboard|accessibility)|browser\.(?:newPage|newContext|close)|chromium\.launch|mouse\.(?:click|move)|win_Click|BrowserQACapability|agent\.(?:act|assert)|HybridE2eReplayRunner)\b/
+
+const AGENT_AI_STEP_RE = /\bagent\.(?:act|assert)\s*\(/
 
 const WAIT_FOR_TIMEOUT_RE = /(?:^|[^\w$])waitForTimeout\s*\([^)]*\)/
 const PAGE_WAIT_FOR_NUM_RE = /\bpage\.waitFor\s*\(\s*\d+/
@@ -175,6 +179,7 @@ function auditSingleFile(relPath: string, content: string, findings: E2eAciFindi
   const hasRuntimeTrap = RUNTIME_ERROR_TRAP_RE.test(content)
 
   let firstInteractiveLine: number | undefined
+  let firstAgentStepLine: number | undefined
   let hasAssertion = false
   let firstPlaywrightPageLine: number | undefined
 
@@ -210,11 +215,14 @@ function auditSingleFile(relPath: string, content: string, findings: E2eAciFindi
       })
     }
 
-    // Track (4) post-state-assertions
+    // Track (4) post-state-assertions & (8) hybrid-e2e-deterministic-assert
     if (firstInteractiveLine === undefined && INTERACTIVE_ACTION_RE.test(line)) {
       firstInteractiveLine = lineNumber
     }
-    if (!hasAssertion && ASSERTION_RE.test(line)) {
+    if (firstAgentStepLine === undefined && AGENT_AI_STEP_RE.test(line)) {
+      firstAgentStepLine = lineNumber
+    }
+    if (!hasAssertion && ASSERTION_RE.test(line) && !/\bagent\.assert\s*\(/.test(line)) {
       hasAssertion = true
     }
 
@@ -267,6 +275,17 @@ function auditSingleFile(relPath: string, content: string, findings: E2eAciFindi
       file: relPath,
       line: firstPlaywrightPageLine,
       message: "Playwright script uses page.* without page.on('pageerror' | 'console', ...) runtime error trap.",
+    })
+  }
+
+  // (8) hybrid-e2e-deterministic-assert
+  if (firstAgentStepLine !== undefined && !hasAssertion) {
+    findings.push({
+      checkId: 'hybrid-e2e-deterministic-assert',
+      severity: 'warn',
+      file: relPath,
+      line: firstAgentStepLine,
+      message: 'Hybrid AI E2E script uses agent.act()/agent.assert() without deterministic expect()/assert() verification; pair AI actions with explicit code assertions for business state truth.',
     })
   }
 }

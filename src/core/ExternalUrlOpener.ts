@@ -2,6 +2,8 @@
 // 安全打开官方控制台、OAuth 授权页、App Manifest 与 Key 申请链接（Windows 下避免 cmd /c 截断 & 参数）。
 
 import { execFile } from 'node:child_process'
+import { isWslEnvironment } from '../capabilities/OsPlatformProfile.js'
+import { externalCommandExists } from './ExternalCommand.js'
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
 
@@ -46,18 +48,35 @@ export function validateSafeExternalUrl(rawUrl: string): URL {
  */
 export async function openSafeExternalUrl(
   rawUrl: string,
-  deps: { execFileFn?: typeof execFile; platform?: NodeJS.Platform } = {},
+  deps: {
+    execFileFn?: typeof execFile
+    platform?: NodeJS.Platform
+    env?: NodeJS.ProcessEnv
+    osRelease?: string
+    commandExists?: (cmd: string) => boolean
+  } = {},
 ): Promise<OpenExternalUrlResult> {
   const parsed = validateSafeExternalUrl(rawUrl)
   const targetUrl = parsed.toString()
   const platform = deps.platform ?? process.platform
   const execFn = deps.execFileFn ?? execFile
+  const cmdExists = deps.commandExists ?? externalCommandExists
 
-  const [cmd, args] = platform === 'win32'
-    ? ['rundll32.exe', ['url.dll,FileProtocolHandler', targetUrl]]
-    : platform === 'darwin'
-      ? ['open', [targetUrl]]
-      : ['xdg-open', [targetUrl]]
+  let cmd: string
+  let args: string[]
+  if (platform === 'win32') {
+    cmd = 'rundll32.exe'
+    args = ['url.dll,FileProtocolHandler', targetUrl]
+  } else if (platform === 'darwin') {
+    cmd = 'open'
+    args = [targetUrl]
+  } else if (isWslEnvironment(platform, deps.env, deps.osRelease) && cmdExists('wslview')) {
+    cmd = 'wslview'
+    args = [targetUrl]
+  } else {
+    cmd = 'xdg-open'
+    args = [targetUrl]
+  }
 
   return new Promise(resolve => {
     try {

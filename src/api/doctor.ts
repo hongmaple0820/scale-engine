@@ -17,6 +17,8 @@ import { inspectCodeIntelligence, type CodeIntelligenceStatusReport } from '../c
 import { inspectMemoryProviders, type MemoryProviderStatusReport } from '../memory/MemoryProviders.js'
 import { inspectToolCapabilities, type ToolCapabilityReport } from '../tools/ToolCapabilityRegistry.js'
 import { inspectBetterSqlite3Runtime } from '../env/EnvironmentDoctor.js'
+import { diagnoseOsControlReadiness } from '../capabilities/OsPlatformProfile.js'
+import { detectTesterArmyE2eRuntime } from '../qa/HybridE2eReplay.js'
 
 export interface DiagnosticResult {
   name: string
@@ -46,6 +48,22 @@ export interface DoctorReport {
     defaultOrder: string[]
     mode: string
   }
+  osControl?: {
+    ready: boolean
+    os: string
+    displayServer: string
+    recommendedBridge: string
+    availableBackends: string[]
+  }
+  hybridE2e?: {
+    hostOs: string
+    nodeCompatible: boolean
+    nodeRecommended: boolean
+    playwrightAvailable: boolean
+    e2eCliInstalled: boolean
+    cachedFlows: number
+    cachedSteps: number
+  }
 }
 
 interface DoctorDeps {
@@ -54,6 +72,8 @@ interface DoctorDeps {
   inspectMemoryProvidersImpl?: typeof inspectMemoryProviders
   inspectToolCapabilitiesImpl?: typeof inspectToolCapabilities
   inspectBetterSqlite3RuntimeImpl?: typeof inspectBetterSqlite3Runtime
+  diagnoseOsControlReadinessImpl?: typeof diagnoseOsControlReadiness
+  detectTesterArmyE2eRuntimeImpl?: typeof detectTesterArmyE2eRuntime
   nodeVersionImpl?: () => string
   nodeRequirementImpl?: () => string
 }
@@ -154,6 +174,34 @@ export class Doctor {
     runtimeEvidenceCheck.category = 'runtime'
     checks.push(runtimeEvidenceCheck)
 
+    const osControlReport = (this.deps.diagnoseOsControlReadinessImpl ?? diagnoseOsControlReadiness)()
+    const osControlCheck: DiagnosticResult = {
+      name: 'OS Desktop Control',
+      status: osControlReport.ready ? 'ok' : 'warn',
+      message: osControlReport.ready
+        ? `${osControlReport.profile.label} (${osControlReport.displayServer}) · bridge=${osControlReport.recommendedBridge} [${osControlReport.availableBackends.join(', ')}]`
+        : `${osControlReport.profile.label} (${osControlReport.displayServer}) · ${osControlReport.missingPrereqs[0] ?? 'desktop bridge not configured'}`,
+      ...(osControlReport.ready ? {} : { fix: osControlReport.nextActions[0] ?? 'Run: scale qa os-readiness' }),
+      optional: true,
+      category: 'runtime',
+    }
+    checks.push(osControlCheck)
+
+    const hybridE2eReport = (this.deps.detectTesterArmyE2eRuntimeImpl ?? detectTesterArmyE2eRuntime)({
+      projectDir: this.projectDir,
+      scaleDir: this.scaleDir,
+    })
+    const hybridE2eReady = hybridE2eReport.nodeCompatible && (hybridE2eReport.playwrightAvailable || hybridE2eReport.e2eCliInstalled)
+    const hybridE2eCheck: DiagnosticResult = {
+      name: 'Hybrid AI E2E Runtime',
+      status: hybridE2eReady ? 'ok' : 'warn',
+      message: `Node ${hybridE2eReport.nodeVersion} · Playwright=${hybridE2eReport.playwrightAvailable ? 'ok' : 'missing'} · e2e=${hybridE2eReport.e2eCliInstalled ? 'ok' : 'not-installed'} · cache=${hybridE2eReport.replayCache.flowFiles} flow(s)/${hybridE2eReport.replayCache.totalCachedSteps} step(s)`,
+      ...(hybridE2eReady ? {} : { fix: hybridE2eReport.recommendations[0] ?? 'Run: scale qa hybrid' }),
+      optional: true,
+      category: 'runtime',
+    }
+    checks.push(hybridE2eCheck)
+
     const configHealthCheck = this.checkConfigHealth()
     configHealthCheck.optional = true
     configHealthCheck.category = 'governance'
@@ -212,6 +260,22 @@ export class Doctor {
         hrainAvailable: Boolean(memoryProviders.providers.find(provider => provider.id === 'hrain')?.available),
         defaultOrder: [...memoryProviders.routing.defaultOrder],
         mode: memoryProviders.routing.mode,
+      },
+      osControl: {
+        ready: osControlReport.ready,
+        os: osControlReport.os,
+        displayServer: osControlReport.displayServer,
+        recommendedBridge: osControlReport.recommendedBridge,
+        availableBackends: [...osControlReport.availableBackends],
+      },
+      hybridE2e: {
+        hostOs: hybridE2eReport.hostOs,
+        nodeCompatible: hybridE2eReport.nodeCompatible,
+        nodeRecommended: hybridE2eReport.nodeRecommended,
+        playwrightAvailable: hybridE2eReport.playwrightAvailable,
+        e2eCliInstalled: hybridE2eReport.e2eCliInstalled,
+        cachedFlows: hybridE2eReport.replayCache.flowFiles,
+        cachedSteps: hybridE2eReport.replayCache.totalCachedSteps,
       },
     }
   }

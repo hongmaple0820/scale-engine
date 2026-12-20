@@ -44,6 +44,7 @@ export interface DesktopBridgeProbeResult {
 export interface InspectAccessibilityTreeOptions {
   hwnd?: number
   query?: string
+  role?: string
   interactiveOnly?: boolean
   maxDepth?: number
   limit?: number
@@ -52,6 +53,7 @@ export interface InspectAccessibilityTreeOptions {
 export interface AccessibilityTreeSnapshot {
   tableId?: string
   window?: DesktopWindowSummary
+  searchMode?: 'com_condition' | 'bfs' | 'bfs_fallback'
   nodes: UIANode[]
   capturedAtMs: number
   observeMs: number
@@ -60,6 +62,8 @@ export interface AccessibilityTreeSnapshot {
 
 export interface CaptureScreenOptions {
   hwnd?: number
+  /** Physical screen crop rectangle `[x, y, width, height]` for 1:1 high-DPI inspection. */
+  region?: [number, number, number, number]
   maxWidth?: number
   quality?: number
 }
@@ -69,27 +73,57 @@ export interface ScreenFrameCapture {
   mimeType: 'image/jpeg' | 'image/png' | 'application/octet-stream'
   width: number
   height: number
+  origin?: [number, number]
+  sourceSize?: [number, number]
+  scale?: number
   capturedAtMs: number
   observeMs: number
   dryRun: boolean
 }
 
 export interface DesktopBridgeAction {
-  type: 'click' | 'type' | 'scroll' | 'key' | 'uia_action'
+  type:
+    | 'click'
+    | 'double_click'
+    | 'right_click'
+    | 'drag'
+    | 'type'
+    | 'scroll'
+    | 'key'
+    | 'uia_action'
+    | 'focus_window'
+    | 'clipboard_set'
+    | 'clipboard_get'
+    | 'wait_ms'
+    | 'act_batch'
   coordinate?: [number, number]
+  fromCoordinate?: [number, number]
+  toCoordinate?: [number, number]
   text?: string
+  html?: string
   delta?: number
   direction?: 'up' | 'down'
+  horizontal?: boolean
   keys?: string[]
   shortcut?: string
   tableId?: string
   elementId?: number
+  /** Optional accessibility tree path (e.g. macOS `mac_ui_elements` path `"1.3.2"`). */
+  elementPath?: string
+  /** Optional target application process name (e.g. macOS `mac_window` / `mac_ui_action`). */
+  app?: string
   uiaAction?: 'press' | 'focus' | 'set_value'
   expectedRole?: string
   expectedName?: string
   hwnd?: number
   pid?: number
   startTime?: number
+  query?: string
+  ms?: number
+  steps?: DesktopBridgeAction[]
+  dragSteps?: number
+  foreground?: boolean
+  stopOnError?: boolean
   dryRun?: boolean
 }
 
@@ -294,6 +328,7 @@ export class StdioMcpBridgeTransport implements IMcpBridgeTransport {
 // ============================================================================
 
 export const WIN_NATIVE_BIN_ENV = 'SCALE_WIN_NATIVE_BIN'
+export const HUB_WIN_NATIVE_BIN_ENV = 'LOCAL_MCP_HUB_WIN_NATIVE_BIN'
 
 export const WIN_NATIVE_MCP_TOOLS = [
   'system_info',
@@ -302,6 +337,7 @@ export const WIN_NATIVE_MCP_TOOLS = [
   'ui_action',
   'background_input',
   'screenshot',
+  'act',
 ] as const
 
 export interface DetectBinaryOptions {
@@ -322,6 +358,10 @@ export function detectWinNativeBinaryPath(options: DetectBinaryOptions = {}): st
   const fromEnv = env[WIN_NATIVE_BIN_ENV]?.trim()
   if (fromEnv) {
     candidates.push(fromEnv)
+  }
+  const fromHubEnv = env[HUB_WIN_NATIVE_BIN_ENV]?.trim()
+  if (fromHubEnv) {
+    candidates.push(fromHubEnv)
   }
   if (options.candidatePaths) {
     for (const candidate of options.candidatePaths) {
@@ -377,19 +417,32 @@ function parseFirstTextJson(result: McpToolCallResult): Record<string, unknown> 
 }
 
 function parseRawUiaNode(raw: Record<string, unknown>, fallbackIndex: number): UIANode {
-  const rect = (raw.rect ?? raw.bounds) as Record<string, unknown> | undefined
-  const x = typeof rect?.x === 'number' ? rect.x : typeof rect?.left === 'number' ? rect.left : 0
-  const y = typeof rect?.y === 'number' ? rect.y : typeof rect?.top === 'number' ? rect.top : 0
-  const width = typeof rect?.width === 'number'
-    ? rect.width
-    : typeof rect?.right === 'number'
-      ? Math.max(0, rect.right - x)
-      : 0
-  const height = typeof rect?.height === 'number'
-    ? rect.height
-    : typeof rect?.bottom === 'number'
-      ? Math.max(0, rect.bottom - y)
-      : 0
+  const rawRect = raw.rect ?? raw.bounds
+  let x = 0
+  let y = 0
+  let width = 0
+  let height = 0
+  if (Array.isArray(rawRect) && rawRect.length >= 4) {
+    // win-native-mcp v0.2.0 Rust sidecar emits `rect: [x, y, w, h]`
+    x = typeof rawRect[0] === 'number' ? rawRect[0] : 0
+    y = typeof rawRect[1] === 'number' ? rawRect[1] : 0
+    width = typeof rawRect[2] === 'number' ? rawRect[2] : 0
+    height = typeof rawRect[3] === 'number' ? rawRect[3] : 0
+  } else if (rawRect && typeof rawRect === 'object') {
+    const rect = rawRect as Record<string, unknown>
+    x = typeof rect.x === 'number' ? rect.x : typeof rect.left === 'number' ? rect.left : 0
+    y = typeof rect.y === 'number' ? rect.y : typeof rect.top === 'number' ? rect.top : 0
+    width = typeof rect.width === 'number'
+      ? rect.width
+      : typeof rect.right === 'number'
+        ? Math.max(0, rect.right - x)
+        : 0
+    height = typeof rect.height === 'number'
+      ? rect.height
+      : typeof rect.bottom === 'number'
+        ? Math.max(0, rect.bottom - y)
+        : 0
+  }
 
   const role = typeof raw.role === 'string' ? raw.role : 'unknown'
   const name = typeof raw.name === 'string' ? raw.name : ''
@@ -492,13 +545,33 @@ export class WinNativeMcpBridge implements IDesktopBridge {
     const infoResult = await activeTransport.callTool('system_info', {})
     const infoJson = parseFirstTextJson(infoResult)
 
-    const virtualScreen = infoJson?.virtual_screen as Record<string, unknown> | undefined
-    const screenBounds: DesktopScreenBounds = {
-      x: typeof virtualScreen?.x === 'number' ? virtualScreen.x : this.defaultScreenBounds.x,
-      y: typeof virtualScreen?.y === 'number' ? virtualScreen.y : this.defaultScreenBounds.y,
-      width: typeof virtualScreen?.width === 'number' ? virtualScreen.width : this.defaultScreenBounds.width,
-      height: typeof virtualScreen?.height === 'number' ? virtualScreen.height : this.defaultScreenBounds.height,
-      dpiScale: typeof virtualScreen?.dpi_scale === 'number' ? virtualScreen.dpi_scale : 1,
+    const rawVScreen = infoJson?.virtual_screen
+    const monitors = Array.isArray(infoJson?.monitors) ? (infoJson?.monitors as Array<Record<string, unknown>>) : []
+    const primaryMon = monitors.find((m) => m.primary === true) ?? monitors[0]
+    const primaryScale = typeof primaryMon?.scale === 'number'
+      ? primaryMon.scale
+      : typeof primaryMon?.dpi_scale === 'number'
+        ? primaryMon.dpi_scale
+        : undefined
+    let screenBounds: DesktopScreenBounds
+    if (Array.isArray(rawVScreen) && rawVScreen.length >= 4) {
+      // win-native-mcp v0.2.0 Rust sidecar emits `virtual_screen: [x, y, width, height]`
+      screenBounds = {
+        x: typeof rawVScreen[0] === 'number' ? rawVScreen[0] : this.defaultScreenBounds.x,
+        y: typeof rawVScreen[1] === 'number' ? rawVScreen[1] : this.defaultScreenBounds.y,
+        width: typeof rawVScreen[2] === 'number' ? rawVScreen[2] : this.defaultScreenBounds.width,
+        height: typeof rawVScreen[3] === 'number' ? rawVScreen[3] : this.defaultScreenBounds.height,
+        dpiScale: primaryScale ?? 1,
+      }
+    } else {
+      const virtualScreen = rawVScreen as Record<string, unknown> | undefined
+      screenBounds = {
+        x: typeof virtualScreen?.x === 'number' ? virtualScreen.x : this.defaultScreenBounds.x,
+        y: typeof virtualScreen?.y === 'number' ? virtualScreen.y : this.defaultScreenBounds.y,
+        width: typeof virtualScreen?.width === 'number' ? virtualScreen.width : this.defaultScreenBounds.width,
+        height: typeof virtualScreen?.height === 'number' ? virtualScreen.height : this.defaultScreenBounds.height,
+        dpiScale: typeof virtualScreen?.dpi_scale === 'number' ? virtualScreen.dpi_scale : (primaryScale ?? 1),
+      }
     }
 
     const fg = infoJson?.foreground_window as Record<string, unknown> | undefined
@@ -551,6 +624,7 @@ export class WinNativeMcpBridge implements IDesktopBridge {
     const args: Record<string, unknown> = {}
     if (options.hwnd !== undefined) args.hwnd = options.hwnd
     if (options.query !== undefined) args.query = options.query
+    if (options.role !== undefined) args.role = options.role
     if (options.interactiveOnly !== undefined) args.interactive_only = options.interactiveOnly
     if (options.maxDepth !== undefined) args.max_depth = options.maxDepth
     if (options.limit !== undefined) args.limit = options.limit
@@ -573,15 +647,31 @@ export class WinNativeMcpBridge implements IDesktopBridge {
           isBrowser: isBrowserActive({ activeAppName: typeof winRaw.process_name === 'string' ? winRaw.process_name : '' }),
           foreground: Boolean(winRaw.foreground ?? true),
         }
-      : this.lastWindow
+      : typeof parsed?.hwnd === 'number'
+        ? {
+            hwnd: parsed.hwnd,
+            pid: typeof parsed.pid === 'number' ? parsed.pid : this.lastWindow?.pid,
+            startTime: typeof parsed.start_time === 'number' ? parsed.start_time : this.lastWindow?.startTime,
+            title: this.lastWindow?.title ?? '',
+            processName: this.lastWindow?.processName ?? '',
+            isBrowser: this.lastWindow?.isBrowser ?? false,
+            foreground: true,
+          }
+        : this.lastWindow
 
     if (windowSummary) {
       this.lastWindow = windowSummary
     }
 
+    const searchModeRaw = parsed?.search_mode
+    const searchMode = searchModeRaw === 'com_condition' || searchModeRaw === 'bfs' || searchModeRaw === 'bfs_fallback'
+      ? searchModeRaw
+      : undefined
+
     return {
       tableId: typeof parsed?.table_id === 'string' ? parsed.table_id : undefined,
       window: windowSummary,
+      ...(searchMode ? { searchMode } : {}),
       nodes,
       capturedAtMs: Date.now(),
       observeMs: Date.now() - start,
@@ -596,8 +686,9 @@ export class WinNativeMcpBridge implements IDesktopBridge {
       return {
         data: Buffer.from('dry-run-frame:win-native-mcp', 'utf-8'),
         mimeType: 'application/octet-stream',
-        width: this.defaultScreenBounds.width,
-        height: this.defaultScreenBounds.height,
+        width: options.region ? options.region[2] : this.defaultScreenBounds.width,
+        height: options.region ? options.region[3] : this.defaultScreenBounds.height,
+        ...(options.region ? { origin: [options.region[0], options.region[1]] as [number, number], scale: 1 } : {}),
         capturedAtMs: Date.now(),
         observeMs: Date.now() - start,
         dryRun: true,
@@ -607,12 +698,19 @@ export class WinNativeMcpBridge implements IDesktopBridge {
     await this.ensureInitialized(activeTransport)
     const args: Record<string, unknown> = {}
     if (options.hwnd !== undefined) args.hwnd = options.hwnd
+    if (options.region !== undefined) args.region = options.region
     if (options.maxWidth !== undefined) args.max_width = options.maxWidth
     if (options.quality !== undefined) args.quality = options.quality
 
     const result = await activeTransport.callTool('screenshot', args)
     const imageItem = result.content.find((item) => item.type === 'image')
     const meta = parseFirstTextJson(result)
+    const originRaw = Array.isArray(meta?.origin) && meta.origin.length >= 2
+      ? [Number(meta.origin[0]) || 0, Number(meta.origin[1]) || 0] as [number, number]
+      : undefined
+    const sourceSizeRaw = Array.isArray(meta?.source_size) && meta.source_size.length >= 2
+      ? [Number(meta.source_size[0]) || 0, Number(meta.source_size[1]) || 0] as [number, number]
+      : undefined
 
     return {
       data: imageItem && imageItem.type === 'image' ? imageItem.data : '',
@@ -621,17 +719,100 @@ export class WinNativeMcpBridge implements IDesktopBridge {
         : 'image/jpeg',
       width: typeof meta?.width === 'number' ? meta.width : this.defaultScreenBounds.width,
       height: typeof meta?.height === 'number' ? meta.height : this.defaultScreenBounds.height,
+      ...(originRaw ? { origin: originRaw } : {}),
+      ...(sourceSizeRaw ? { sourceSize: sourceSizeRaw } : {}),
+      ...(typeof meta?.scale === 'number' ? { scale: meta.scale } : {}),
       capturedAtMs: Date.now(),
       observeMs: Date.now() - start,
       dryRun: false,
     }
   }
 
+  private toWinNativeActStep(step: DesktopBridgeAction): Record<string, unknown> {
+    switch (step.type) {
+      case 'focus_window':
+        return {
+          type: 'focus_window',
+          ...(step.hwnd !== undefined ? { hwnd: step.hwnd } : {}),
+          ...(step.query ? { query: step.query } : {}),
+        }
+      case 'click':
+        return { type: 'click', x: step.coordinate?.[0] ?? 0, y: step.coordinate?.[1] ?? 0, button: 'left', clicks: 1 }
+      case 'double_click':
+        return { type: 'double_click', x: step.coordinate?.[0] ?? 0, y: step.coordinate?.[1] ?? 0 }
+      case 'right_click':
+        return { type: 'right_click', x: step.coordinate?.[0] ?? 0, y: step.coordinate?.[1] ?? 0 }
+      case 'drag':
+        return {
+          type: 'drag',
+          from_x: step.fromCoordinate?.[0] ?? step.coordinate?.[0] ?? 0,
+          from_y: step.fromCoordinate?.[1] ?? step.coordinate?.[1] ?? 0,
+          to_x: step.toCoordinate?.[0] ?? 0,
+          to_y: step.toCoordinate?.[1] ?? 0,
+          ...(step.dragSteps !== undefined ? { steps: step.dragSteps } : {}),
+        }
+      case 'scroll':
+        return {
+          type: 'wheel',
+          delta: step.delta ?? (step.direction === 'up' ? 3 : -3),
+          ...(step.coordinate ? { x: step.coordinate[0], y: step.coordinate[1] } : {}),
+          ...(step.horizontal ? { horizontal: true } : {}),
+        }
+      case 'type':
+        return { type: 'type', text: step.text ?? '' }
+      case 'key':
+        return { type: 'shortcut', keys: step.shortcut ?? step.keys?.join('+') ?? '' }
+      case 'clipboard_set':
+        return {
+          type: 'clipboard_set',
+          ...(step.text !== undefined ? { text: step.text } : {}),
+          ...(step.html !== undefined ? { html: step.html } : {}),
+        }
+      case 'clipboard_get':
+        return { type: 'clipboard_get' }
+      case 'wait_ms':
+        return { type: 'wait_ms', ms: step.ms ?? 100 }
+      case 'uia_action':
+        return {
+          type: 'ui_action',
+          table_id: step.tableId ?? '',
+          element_id: step.elementId ?? 1,
+          op: step.uiaAction ?? 'press',
+          ...(step.text !== undefined ? { value: step.text } : {}),
+          ...(step.expectedRole ? { expected_role: step.expectedRole } : {}),
+          ...(step.expectedName ? { expected_name: step.expectedName } : {}),
+        }
+      default:
+        return { type: 'wait_ms', ms: 0 }
+    }
+  }
+
+  private requiresActTool(action: DesktopBridgeAction): boolean {
+    if (action.foreground) return true
+    if (
+      action.type === 'act_batch' ||
+      action.type === 'double_click' ||
+      action.type === 'drag' ||
+      action.type === 'focus_window' ||
+      action.type === 'clipboard_set' ||
+      action.type === 'clipboard_get' ||
+      action.type === 'wait_ms'
+    ) {
+      return true
+    }
+    if (action.type === 'key') {
+      const expr = (action.shortcut ?? action.keys?.join('+') ?? '').trim()
+      if (expr.includes('+')) return true
+    }
+    return false
+  }
+
   async executeAction(action: DesktopBridgeAction): Promise<DesktopBridgeActionResult> {
     const dispatchStart = Date.now()
     const activeTransport = this.getActiveTransport()
-    const isUiaAction = action.type === 'uia_action'
-    const targetTool = isUiaAction ? 'ui_action' : 'background_input'
+    const isUiaAction = action.type === 'uia_action' && !action.foreground
+    const useAct = this.requiresActTool(action)
+    const targetTool = useAct ? 'act' : isUiaAction ? 'ui_action' : 'background_input'
 
     if (!activeTransport || action.dryRun === true) {
       return {
@@ -647,7 +828,16 @@ export class WinNativeMcpBridge implements IDesktopBridge {
     await this.ensureInitialized(activeTransport)
 
     let toolArgs: Record<string, unknown>
-    if (isUiaAction) {
+    if (useAct) {
+      const stepList = action.type === 'act_batch'
+        ? (action.steps ?? []).map((s) => this.toWinNativeActStep(s))
+        : [this.toWinNativeActStep(action)]
+      toolArgs = {
+        actions: stepList,
+        dry_run: false,
+        stop_on_error: action.stopOnError ?? true,
+      }
+    } else if (isUiaAction) {
       toolArgs = {
         table_id: action.tableId ?? '',
         element_id: action.elementId ?? 1,
@@ -765,6 +955,19 @@ function formatFreefallCommandLine(action: DesktopBridgeAction): string {
       const [x, y] = action.coordinate ?? [0, 0]
       return `click ${x} ${y}`
     }
+    case 'double_click': {
+      const [x, y] = action.coordinate ?? [0, 0]
+      return `double_click ${x} ${y}`
+    }
+    case 'right_click': {
+      const [x, y] = action.coordinate ?? [0, 0]
+      return `right_click ${x} ${y}`
+    }
+    case 'drag': {
+      const [fx, fy] = action.fromCoordinate ?? action.coordinate ?? [0, 0]
+      const [tx, ty] = action.toCoordinate ?? [fx, fy]
+      return `drag ${fx} ${fy} ${tx} ${ty}`
+    }
     case 'type': {
       const escaped = (action.text ?? '').replace(/\\/g, '\\\\').replace(/"/g, '\\"')
       return `type "${escaped}"`
@@ -787,6 +990,16 @@ function formatFreefallCommandLine(action: DesktopBridgeAction): string {
       }
       return `press #${num}`
     }
+    case 'focus_window':
+      return `focus_window ${action.query ?? action.hwnd ?? ''}`.trim()
+    case 'clipboard_set':
+      return `clipboard_set ${action.html ? 'html' : 'text'}`
+    case 'clipboard_get':
+      return 'clipboard_get'
+    case 'wait_ms':
+      return `wait ${action.ms ?? 100}`
+    case 'act_batch':
+      return (action.steps ?? []).map((s) => formatFreefallCommandLine(s)).join('\n')
   }
 }
 

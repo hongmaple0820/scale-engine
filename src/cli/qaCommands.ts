@@ -9,6 +9,13 @@ import {
   validateFailureEvidenceBundle,
   type FailureEvidencePlatform,
 } from '../qa/FailureEvidenceBundle.js'
+import {
+  auditReplayCache,
+  detectTesterArmyE2eRuntime,
+  pruneReplayCache,
+  scaffoldHybridE2eSpec,
+} from '../qa/HybridE2eReplay.js'
+import { diagnoseOsControlReadiness } from '../capabilities/OsPlatformProfile.js'
 import { logger } from '../core/logger.js'
 
 function isBoolFlag(value: unknown): boolean {
@@ -194,10 +201,92 @@ export const qaEvidenceCommand = defineCommand({
   },
 })
 
+export const qaHybridCommand = defineCommand({
+  meta: {
+    name: 'hybrid',
+    description: 'Hybrid AI E2E (TesterArmy e2e + SCALE record-and-replay) runtime check, cache audit & scaffolding',
+  },
+  args: {
+    dir: { type: 'string', default: process.cwd(), description: 'Project root directory (default: cwd)' },
+    scaffold: { type: 'string', description: 'Output directory to scaffold a hybrid AI + deterministic E2E spec' },
+    engine: { type: 'string', default: 'scale-replay', description: 'Spec engine template: web|mobile|scale-replay' },
+    flow: { type: 'string', default: 'workspace-upgrade', description: 'Flow name for --scaffold' },
+    url: { type: 'string', default: '/settings/billing', description: 'Entry URL/path for --scaffold' },
+    'audit-cache': { type: 'boolean', default: false, description: 'Audit .scale/qa/replay-cache/ hit/heal telemetry' },
+    'prune-cache': { type: 'boolean', default: false, description: 'Clear cached replay traces under .scale/qa/replay-cache/' },
+    json: { type: 'boolean', default: false, description: 'Output machine-readable JSON' },
+  },
+  run({ args }) {
+    const projectDir = resolve(String(args.dir ?? process.cwd()))
+    const jsonMode = isBoolFlag(args.json)
+
+    if (isBoolFlag(args['prune-cache'])) {
+      const pruned = pruneReplayCache(projectDir)
+      writeLine(jsonMode ? JSON.stringify({ ok: true, ...pruned }, null, 2) : `Pruned ${pruned.removedFiles} replay cache file(s) from ${pruned.cacheDir}`)
+      return
+    }
+
+    if (typeof args.scaffold === 'string' && args.scaffold.trim()) {
+      const rawEngine = String(args.engine ?? 'scale-replay').trim().toLowerCase()
+      const engine = rawEngine === 'web' || rawEngine === 'mobile' ? rawEngine : 'scale-replay'
+      const created = scaffoldHybridE2eSpec({
+        outputDir: resolve(projectDir, args.scaffold.trim()),
+        engine,
+        flowName: String(args.flow ?? 'workspace-upgrade'),
+        entryUrl: String(args.url ?? '/settings/billing'),
+      })
+      writeLine(jsonMode ? JSON.stringify({ ok: true, filePath: created.filePath, engine: created.engine }, null, 2) : `Scaffolded hybrid E2E spec (${created.engine}): ${created.filePath}`)
+      return
+    }
+
+    if (isBoolFlag(args['audit-cache'])) {
+      const summary = auditReplayCache(projectDir)
+      writeLine(jsonMode ? JSON.stringify({ ok: true, ...summary }, null, 2) : `Replay Cache (${summary.cacheDir}): ${summary.flowFiles} flow(s), ${summary.totalCachedSteps} cached step(s), ${summary.totalHits} replay hit(s), ${summary.totalHeals} self-heal(s), ${summary.staleCount} stale`)
+      return
+    }
+
+    const status = detectTesterArmyE2eRuntime({ projectDir })
+    if (jsonMode) {
+      writeLine(JSON.stringify(status, null, 2))
+    } else {
+      writeLine(`Hybrid AI E2E Readiness (${status.hostOs}${status.isWsl ? '/WSL' : ''}, Node ${status.nodeVersion})`)
+      writeLine(`  e2e CLI: ${status.e2eCliInstalled ? 'installed' : 'not installed'} | Playwright: ${status.playwrightAvailable ? 'available' : 'missing'}`)
+      writeLine(`  Mobile Engines: iOS Simulator=${status.mobileEngines.iosSimulatorReady ? 'ready' : 'unavailable'}, Android ADB=${status.mobileEngines.androidAdbReady ? 'ready' : 'unavailable'}`)
+      writeLine(`  Replay Cache: ${status.replayCache.flowFiles} flow(s), ${status.replayCache.totalCachedSteps} cached step(s), ${status.replayCache.totalHits} hit(s), ${status.replayCache.totalHeals} heal(s)`)
+      for (const w of status.warnings) writeLine(`  [WARN] ${w}`)
+      for (const r of status.recommendations) writeLine(`  [NEXT] ${r}`)
+    }
+  },
+})
+
+export const qaOsReadinessCommand = defineCommand({
+  meta: {
+    name: 'os-readiness',
+    description: 'Diagnose cross-OS desktop control & workflow adaptation readiness (Windows / macOS / Linux)',
+  },
+  args: {
+    json: { type: 'boolean', default: false, description: 'Output machine-readable JSON' },
+  },
+  run({ args }) {
+    const report = diagnoseOsControlReadiness()
+    if (isBoolFlag(args.json)) {
+      writeLine(JSON.stringify(report, null, 2))
+      return
+    }
+    writeLine(`OS Control Readiness: ${report.ready ? 'READY' : 'NEEDS SETUP'} (${report.profile.label} / ${report.displayServer})`)
+    writeLine(`  Recommended Bridge: ${report.recommendedBridge}`)
+    writeLine(`  Available Backends: ${report.availableBackends.length > 0 ? report.availableBackends.join(', ') : '(none)'}`)
+    for (const m of report.missingPrereqs) writeLine(`  [MISSING] ${m}`)
+    for (const a of report.nextActions) writeLine(`  [NEXT] ${a}`)
+  },
+})
+
 export const qaCommand = defineCommand({
-  meta: { name: 'qa', description: 'Browser QA — E2E, visual regression, daemon management, ACI audit & evidence' },
+  meta: { name: 'qa', description: 'Browser QA — E2E, hybrid AI replay, OS readiness, daemon management, ACI audit & evidence' },
   subCommands: {
     e2e: qaE2eCommand,
+    hybrid: qaHybridCommand,
+    'os-readiness': qaOsReadinessCommand,
     daemon: qaDaemonCommand,
     audit: qaAuditCommand,
     evidence: qaEvidenceCommand,

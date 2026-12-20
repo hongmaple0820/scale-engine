@@ -747,11 +747,24 @@ export {
   FrameChangeGate,
   dedupePerceptionElements,
   ComputerSafetyGuard,
+  type ComputerControlMode,
+  type PrivateWindowBinding,
+  type LiveWindowIdentity,
 } from './capabilities/ComputerControlProtocol.js'
 export {
   WinNativeMcpBridge,
   FreefallMcpBridge,
 } from './capabilities/WinNativeBridge.js'
+export {
+  MacNativeBridge,
+  LinuxDesktopBridge,
+  createCrossOsDesktopBridge,
+  getOsWorkflowProfile,
+  diagnoseOsControlReadiness,
+  isSecureMacAxElement,
+  isGlobalMacShortcut,
+  explainMacPermissionError,
+} from './capabilities/OsPlatformProfile.js'
 export {
   buildAstRepoMap,
   queryAstRepoMap,
@@ -759,3 +772,32 @@ export {
 export {
   UnifiedSearchRouter,
 } from './capabilities/SearchCapability.js'
+export {
+  HybridE2eReplayRunner,
+  auditReplayCache,
+  pruneReplayCache,
+  detectTesterArmyE2eRuntime,
+  scaffoldHybridE2eSpec,
+  resolveReplayCacheDir,
+  isSensitiveFillStep,
+  sanitizeRecordedActionsForCache,
+  createPlaywrightHybridExecutor,
+  createCuaHybridExecutor,
+  type HybridE2ePlatform,
+  type HybridReplayStateMatchMode,
+  type SemanticActionLocator,
+  type RecordedActionStep,
+  type HybridE2eStep,
+  type HybridE2eFlowSpec,
+  type ReplayCacheRecord,
+  type IHybridE2eExecutor,
+  type HybridStepRunResult,
+  type HybridE2eRunReport,
+  type ReplayCacheAuditSummary,
+  type TesterArmyE2eRuntimeStatus,
+  type PlaywrightLocatorLike,
+  type PlaywrightPageLike,
+  type CreatePlaywrightHybridExecutorOptions,
+  type CuaHybridHostLike,
+  type CreateCuaHybridExecutorOptions,
+} from './qa/HybridE2eReplay.js'

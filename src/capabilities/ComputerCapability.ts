@@ -13,6 +13,7 @@ import {
   recordCuaClockTrace,
   summarizeCuaClockTraces,
   tryInstantShortcut,
+  type ComputerControlMode,
   type CuaClockTrace,
   type CuaTelemetrySummary,
   type EscapeKeyResult,
@@ -20,13 +21,13 @@ import {
   type HybridPerceptionElement,
   type InstantShortcutContext,
   type InstantShortcutMatch,
+  type PrivateWindowBinding,
   type ScreenBounds,
   type UIANode,
   type VisionBox,
 } from './ComputerControlProtocol.js'
 import {
   FreefallMcpBridge,
-  WinNativeMcpBridge,
   type DesktopBridgeAction,
   type DesktopBridgeActionResult,
   type DesktopBridgeProbeResult,
@@ -35,26 +36,60 @@ import {
   type InspectAccessibilityTreeOptions,
   type CaptureScreenOptions,
 } from './WinNativeBridge.js'
+import {
+  createCrossOsDesktopBridge,
+  diagnoseOsControlReadiness,
+  getOsWorkflowProfile,
+  type OsControlReadinessReport,
+  type OsDetectOptions,
+  type OsWorkflowProfile,
+} from './OsPlatformProfile.js'
 
 // ============================================================================
 // Public Types & Options
 // ============================================================================
 
 export interface CUAExecuteAction {
-  type: 'click' | 'type' | 'scroll' | 'key' | 'uia_action'
+  type:
+    | 'click'
+    | 'double_click'
+    | 'right_click'
+    | 'drag'
+    | 'type'
+    | 'scroll'
+    | 'key'
+    | 'uia_action'
+    | 'focus_window'
+    | 'clipboard_set'
+    | 'clipboard_get'
+    | 'wait_ms'
+    | 'act_batch'
   coordinate?: [number, number]
+  fromCoordinate?: [number, number]
+  toCoordinate?: [number, number]
   text?: string
+  html?: string
   delta?: number
   direction?: 'up' | 'down'
+  horizontal?: boolean
   keys?: string[]
   shortcut?: string
   tableId?: string
   elementId?: number
+  elementPath?: string
+  app?: string
   uiaAction?: 'press' | 'focus' | 'set_value'
   expectedRole?: string
   expectedName?: string
   targetRole?: string
   targetName?: string
+  hwnd?: number
+  query?: string
+  ms?: number
+  steps?: CUAExecuteAction[]
+  dragSteps?: number
+  foreground?: boolean
+  stopOnError?: boolean
   isPasswordField?: boolean
   intentText?: string
   confirmed?: boolean
@@ -64,6 +99,8 @@ export interface CUAExecuteAction {
 export interface CUACapabilityOptions {
   bridge?: IDesktopBridge
   safetyGuard?: ComputerSafetyGuard
+  controlMode?: ComputerControlMode
+  privateBinding?: PrivateWindowBinding | null
   frameGate?: FrameChangeGate
   scaleDir?: string
   screenBounds?: ScreenBounds
@@ -87,6 +124,7 @@ export interface CUACapabilityOptions {
 export interface PerceiveHybridOptions {
   hwnd?: number
   query?: string
+  role?: string
   interactiveOnly?: boolean
   maxDepth?: number
   limit?: number
@@ -132,6 +170,8 @@ export interface ExecuteIntentResult {
   riskCategory?: string
   blockedByEmergencyStop?: boolean
   blockedByUserInterrupt?: boolean
+  blockedByGuideMode?: boolean
+  blockedByPrivateBinding?: boolean
   clockTrace: CuaClockTrace
 }
 
@@ -140,10 +180,7 @@ export interface ExecuteIntentResult {
 // ============================================================================
 
 function createDefaultDesktopBridge(): IDesktopBridge {
-  if (process.platform === 'win32') {
-    return new WinNativeMcpBridge({ enableLive: false })
-  }
-  return new FreefallMcpBridge({ enableLive: false, mode: 'dry-run' })
+  return createCrossOsDesktopBridge({ enableLive: false })
 }
 
 // ============================================================================
@@ -175,6 +212,8 @@ export class CUACapability implements IComputerCapability {
     this.bridge = options.bridge ?? createDefaultDesktopBridge()
     this.safetyGuard = options.safetyGuard ?? new ComputerSafetyGuard({
       safetyMode: config.safetyMode,
+      controlMode: options.controlMode,
+      privateBinding: options.privateBinding,
       screenBounds: options.screenBounds,
       doubleEscWindowMs: options.doubleEscWindowMs,
     })
@@ -228,6 +267,34 @@ export class CUACapability implements IComputerCapability {
     return this.lastProbe
   }
 
+  getOsProfile(options?: OsDetectOptions): OsWorkflowProfile {
+    return getOsWorkflowProfile(options)
+  }
+
+  diagnoseOsReadiness(options?: OsDetectOptions): OsControlReadinessReport {
+    return diagnoseOsControlReadiness(options)
+  }
+
+  getControlMode(): ComputerControlMode {
+    return this.safetyGuard.getControlMode()
+  }
+
+  setControlMode(mode: ComputerControlMode): void {
+    this.safetyGuard.setControlMode(mode)
+  }
+
+  bindPrivateWindow(binding: PrivateWindowBinding): void {
+    this.safetyGuard.bindPrivateTarget(binding)
+  }
+
+  clearPrivateWindow(): void {
+    this.safetyGuard.clearPrivateTarget()
+  }
+
+  getPrivateWindowBinding(): PrivateWindowBinding | null {
+    return this.safetyGuard.getPrivateTarget()
+  }
+
   /**
    * Records an Escape key press into the EmergencyStopLatch.
    * Double-Esc within 1000ms halts all subsequent automation actions until resetEmergencyStop().
@@ -274,6 +341,7 @@ export class CUACapability implements IComputerCapability {
     const uiaOpts: InspectAccessibilityTreeOptions = {
       hwnd: options.hwnd,
       query: options.query,
+      role: options.role,
       interactiveOnly: options.interactiveOnly,
       maxDepth: options.maxDepth,
       limit: options.limit,
@@ -282,6 +350,21 @@ export class CUACapability implements IComputerCapability {
     const uiaSnapshot = await this.bridge.inspectAccessibilityTree(uiaOpts)
     if (uiaSnapshot.window) {
       this.lastWindow = uiaSnapshot.window
+    }
+
+    const privateCheck = this.safetyGuard.verifyPrivateTarget(uiaSnapshot.window ?? this.lastWindow)
+    if (!privateCheck.ok) {
+      const totalMs = Date.now() - totalStart
+      this.emitSafeEvent('tool.blocked', {
+        capability: this.name,
+        actionType: 'perceive_hybrid',
+        reason: privateCheck.reason,
+      })
+      return {
+        success: false,
+        error: privateCheck.reason,
+        durationMs: totalMs,
+      }
     }
 
     let frameDecision: FrameGateDecision | undefined
@@ -360,6 +443,62 @@ export class CUACapability implements IComputerCapability {
     }
   }
 
+  private toBridgeAction(a: CUAExecuteAction, forceDryRun: boolean): DesktopBridgeAction {
+    return {
+      type: a.type,
+      coordinate: a.coordinate,
+      fromCoordinate: a.fromCoordinate,
+      toCoordinate: a.toCoordinate,
+      text: a.text,
+      html: a.html,
+      delta: a.delta,
+      direction: a.direction,
+      horizontal: a.horizontal,
+      keys: a.keys,
+      shortcut: a.shortcut,
+      tableId: a.tableId,
+      elementId: a.elementId,
+      elementPath: a.elementPath,
+      app: a.app,
+      uiaAction: a.uiaAction,
+      expectedRole: a.expectedRole,
+      expectedName: a.expectedName,
+      hwnd: a.hwnd,
+      query: a.query,
+      ms: a.ms,
+      steps: a.steps ? a.steps.map(step => this.toBridgeAction(step, forceDryRun)) : undefined,
+      dragSteps: a.dragSteps,
+      foreground: a.foreground,
+      stopOnError: a.stopOnError,
+      dryRun: forceDryRun ? true : a.dryRun,
+    }
+  }
+
+  private evaluateBatchStepSafety(action: CUAExecuteAction) {
+    if (action.type !== 'act_batch' || !Array.isArray(action.steps)) {
+      return null
+    }
+    for (const step of action.steps) {
+      const stepSafety = this.safetyGuard.evaluate({
+        type: step.type,
+        coordinate: step.coordinate ?? step.toCoordinate,
+        text: step.text,
+        keys: step.keys,
+        shortcut: step.shortcut,
+        intentText: step.intentText ?? action.intentText,
+        targetRole: step.targetRole ?? step.expectedRole,
+        targetName: step.targetName ?? step.expectedName,
+        isPasswordField: step.isPasswordField,
+        confirmed: step.confirmed ?? action.confirmed,
+        liveWindow: this.lastWindow,
+      })
+      if (!stepSafety.allowed) {
+        return { step, stepSafety }
+      }
+    }
+    return null
+  }
+
   /**
    * Backward-compatible low-level execution entry point (`IComputerCapability.execute`).
    * Routes through ComputerSafetyGuard -> IDesktopBridge -> 6-clock telemetry.
@@ -377,6 +516,7 @@ export class CUACapability implements IComputerCapability {
       targetName: action.targetName ?? action.expectedName,
       isPasswordField: action.isPasswordField,
       confirmed: action.confirmed,
+      liveWindow: this.lastWindow,
     })
 
     if (!safety.allowed) {
@@ -409,21 +549,25 @@ export class CUACapability implements IComputerCapability {
       }
     }
 
-    const bridgeAction: DesktopBridgeAction = {
-      type: action.type,
-      coordinate: action.coordinate,
-      text: action.text,
-      delta: action.delta,
-      direction: action.direction,
-      keys: action.keys,
-      shortcut: action.shortcut,
-      tableId: action.tableId,
-      elementId: action.elementId,
-      uiaAction: action.uiaAction,
-      expectedRole: action.expectedRole,
-      expectedName: action.expectedName,
-      dryRun: action.dryRun,
+    const batchViolation = this.evaluateBatchStepSafety(action)
+    if (batchViolation) {
+      const durationMs = Date.now() - start
+      this.emitSafeEvent('tool.blocked', {
+        capability: this.name,
+        actionType: batchViolation.step.type,
+        reason: batchViolation.stepSafety.reason,
+        riskCategory: batchViolation.stepSafety.riskCategory,
+        requiresConfirmation: batchViolation.stepSafety.requiresConfirmation,
+      })
+      return {
+        success: false,
+        error: batchViolation.stepSafety.reason ?? `Batch step "${batchViolation.step.type}" blocked by ComputerSafetyGuard`,
+        durationMs,
+      }
     }
+
+    const forceDryRun = this.safetyGuard.getControlMode() === 'dry-run'
+    const bridgeAction = this.toBridgeAction(action, forceDryRun)
 
     const transportStart = Date.now()
     const bridgeResult = await this.bridge.executeAction(bridgeAction)
@@ -488,7 +632,7 @@ export class CUACapability implements IComputerCapability {
       isBrowser: ctx.isBrowser ?? this.lastWindow?.isBrowser,
     }
 
-    // Gate 1: check emergency stop / user interrupt / high-risk intent before any bypass or planner call
+    // Gate 1: check emergency stop / user interrupt / guide mode / private binding / high-risk intent
     const intentSafety = this.safetyGuard.evaluate({
       type: 'intent',
       intentText,
@@ -496,6 +640,7 @@ export class CUACapability implements IComputerCapability {
       targetName: resolvedCtx.targetName,
       isPasswordField: resolvedCtx.isPasswordField,
       confirmed: resolvedCtx.confirmed,
+      liveWindow: this.lastWindow,
     })
 
     if (!intentSafety.allowed) {
@@ -526,11 +671,15 @@ export class CUACapability implements IComputerCapability {
           riskCategory: intentSafety.riskCategory,
           blockedByEmergencyStop: intentSafety.blockedByEmergencyStop,
           blockedByUserInterrupt: intentSafety.blockedByUserInterrupt,
+          blockedByGuideMode: intentSafety.blockedByGuideMode,
+          blockedByPrivateBinding: intentSafety.blockedByPrivateBinding,
           clockTrace,
         },
         durationMs: totalMs,
       }
     }
+
+    const forceDryRun = this.safetyGuard.getControlMode() === 'dry-run'
 
     // Path A: Freefall 1ms Instant Shortcut Bypass (0 planner calls)
     const shortcut = tryInstantShortcut(intentText, resolvedCtx)
@@ -560,6 +709,7 @@ export class CUACapability implements IComputerCapability {
         shortcut: mappedAction.shortcut,
         intentText,
         confirmed: resolvedCtx.confirmed,
+        liveWindow: this.lastWindow,
       })
 
       if (!actionSafety.allowed) {
@@ -604,7 +754,7 @@ export class CUACapability implements IComputerCapability {
         delta: mappedAction.delta,
         keys: mappedAction.keys,
         shortcut: mappedAction.shortcut,
-        dryRun: mappedAction.dryRun,
+        dryRun: forceDryRun ? true : mappedAction.dryRun,
       })
       const totalMs = Date.now() - totalStart
       const clockTrace: CuaClockTrace = {
@@ -647,6 +797,35 @@ export class CUACapability implements IComputerCapability {
       if (perceived.success && perceived.data) {
         perception = perceived.data
         observeMs = perceived.data.observeMs
+      } else if (this.safetyGuard.getPrivateTarget()) {
+        const totalMs = Date.now() - totalStart
+        const clockTrace: CuaClockTrace = {
+          actionType: 'intent',
+          intent: intentText,
+          observeMs,
+          transportMs: 0,
+          inferMs: 0,
+          dispatchMs: 0,
+          appResponseMs: 0,
+          feedbackMs: 0,
+          totalMs,
+          shortcutBypassed: false,
+          success: false,
+          bridge: this.bridge.name,
+        }
+        this.recordTrace(clockTrace)
+        return {
+          success: false,
+          error: perceived.error ?? 'Private mode fail-closed during pre-plan perception',
+          data: {
+            intentText,
+            shortcutBypassed: false,
+            plannerCalls: 0,
+            blockedByPrivateBinding: true,
+            clockTrace,
+          },
+          durationMs: totalMs,
+        }
       }
     }
 
@@ -722,7 +901,7 @@ export class CUACapability implements IComputerCapability {
       ...plannedAction,
       intentText: plannedAction.intentText ?? intentText,
       confirmed: plannedAction.confirmed ?? resolvedCtx.confirmed,
-      dryRun: plannedAction.dryRun ?? resolvedCtx.dryRun,
+      dryRun: forceDryRun ? true : (plannedAction.dryRun ?? resolvedCtx.dryRun),
     }
 
     const plannedSafety = this.safetyGuard.evaluate({
@@ -736,9 +915,13 @@ export class CUACapability implements IComputerCapability {
       targetName: actionWithMeta.targetName ?? actionWithMeta.expectedName,
       isPasswordField: actionWithMeta.isPasswordField,
       confirmed: actionWithMeta.confirmed,
+      liveWindow: this.lastWindow,
     })
 
-    if (!plannedSafety.allowed) {
+    const plannedBatchViolation = this.evaluateBatchStepSafety(actionWithMeta)
+    const effectiveSafety = plannedBatchViolation ? plannedBatchViolation.stepSafety : plannedSafety
+
+    if (!effectiveSafety.allowed) {
       const totalMs = Date.now() - totalStart
       const clockTrace: CuaClockTrace = {
         actionType: actionWithMeta.type,
@@ -757,37 +940,25 @@ export class CUACapability implements IComputerCapability {
       this.recordTrace(clockTrace)
       return {
         success: false,
-        error: plannedSafety.reason ?? 'Planned action blocked by safety guard',
+        error: effectiveSafety.reason ?? 'Planned action blocked by safety guard',
         data: {
           intentText,
           shortcutBypassed: false,
           plannerCalls: 1,
           action: actionWithMeta,
-          requiresConfirmation: plannedSafety.requiresConfirmation,
-          riskCategory: plannedSafety.riskCategory,
-          blockedByEmergencyStop: plannedSafety.blockedByEmergencyStop,
-          blockedByUserInterrupt: plannedSafety.blockedByUserInterrupt,
+          requiresConfirmation: effectiveSafety.requiresConfirmation,
+          riskCategory: effectiveSafety.riskCategory,
+          blockedByEmergencyStop: effectiveSafety.blockedByEmergencyStop,
+          blockedByUserInterrupt: effectiveSafety.blockedByUserInterrupt,
+          blockedByGuideMode: effectiveSafety.blockedByGuideMode,
+          blockedByPrivateBinding: effectiveSafety.blockedByPrivateBinding,
           clockTrace,
         },
         durationMs: totalMs,
       }
     }
 
-    const bridgeResult = await this.bridge.executeAction({
-      type: actionWithMeta.type,
-      coordinate: actionWithMeta.coordinate,
-      text: actionWithMeta.text,
-      delta: actionWithMeta.delta,
-      direction: actionWithMeta.direction,
-      keys: actionWithMeta.keys,
-      shortcut: actionWithMeta.shortcut,
-      tableId: actionWithMeta.tableId,
-      elementId: actionWithMeta.elementId,
-      uiaAction: actionWithMeta.uiaAction,
-      expectedRole: actionWithMeta.expectedRole,
-      expectedName: actionWithMeta.expectedName,
-      dryRun: actionWithMeta.dryRun,
-    })
+    const bridgeResult = await this.bridge.executeAction(this.toBridgeAction(actionWithMeta, forceDryRun))
     const totalMs = Date.now() - totalStart
     const clockTrace: CuaClockTrace = {
       actionType: actionWithMeta.type,
