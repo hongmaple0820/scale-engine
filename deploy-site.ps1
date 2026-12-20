@@ -4,9 +4,9 @@ SCALE Engine Dual-Host Website Deploy Wrapper (GitHub Pages & Cloudflare + Custo
 #>
 param(
   [ValidateSet('github-pages', 'cloudflare', 'both')]
-  [string]$Target = 'github-pages',
+  [string]$Target = 'both',
   [string]$Project = 'scale-engine',
-  [string]$Domain = '',
+  [string]$Domain = 'scale-engine.hongmaple.top',
   [string]$PagesDomain = '',
   [string]$VerifyUrl = '',
   [switch]$DryRun,

@@ -81,7 +81,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File E:\project\scale-engine\scri
 ## 五、发版渠道说明（已停用 GitHub Actions npm 发版）
 
 - 原 `.github/workflows/publish.yml` 与 GitHub Deployments 的 `npm` 环境已移除，日常发布统一通过本机 `local-release.ps1` / `local-release.mjs`（含本地 2FA/WebAuthn 授权与 `post-publish-smoke --mode registry` 实装回测）执行，不再由 GitHub Actions `npm` Deployment 触发发包。
-- GitHub Actions 仅保留源码质量门禁（`ci-source.yml`）、已发包预检（`scale-gate.yml`）与官网文档部署（`docs.yml` -> `github-pages`）。
+- GitHub Actions 仅保留源码质量门禁（`ci-source.yml`）、已发包预检（`scale-gate.yml`）与官网双托管部署（`docs.yml` -> `github-pages` 与 `deploy-cloudflare-pages.yml` -> Cloudflare Pages）。
+- **官网双托管与自定义域名（`scale-engine.hongmaple.top`）**：
+  - Secrets 初始化：`node scripts/setup-secrets.mjs --domain scale-engine.hongmaple.top`（优先无回显读取当前终端 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`，缺失时走隐藏输入，可用 `--prompt` 强制交互覆盖环境变量；写入 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` 与仓库变量 `CLOUDFLARE_PAGES_DOMAIN` 后自动触发 Cloudflare 部署工作流）。
+  - 双端一键直传：`deploy-site.ps1 -Target both -Domain scale-engine.hongmaple.top` / `node scripts/deploy-site.mjs --target both`（锁定 `wrangler@4.160.0` 防镜像兼容异常，自动建 Pages 项目、绑定自定义域名并写入 `hongmaple.top` 代理 CNAME，随后触发 GitHub Pages 并重试核验 HTTPS 200）。
 - 附属包策略参见 [../RELEASE_READINESS.md](../RELEASE_READINESS.md) 与 [../GITLAB_FLOW.md](../GITLAB_FLOW.md)：`vscode-extension`（`0.45.0`）独立暂停维护，不纳入主包发布流水线；完整版本记录见 [../../CHANGELOG.md](../../CHANGELOG.md)。
 
 ---

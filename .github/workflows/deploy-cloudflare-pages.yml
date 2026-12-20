@@ -32,28 +32,55 @@ jobs:
           fi
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
+      - name: Ensure Cloudflare Pages project exists
+        if: steps.cf_check.outputs.ready == 'true'
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer ${CF_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/pages/projects/scale-engine")
+          if [ "$code" != "200" ]; then
+            curl -fsS -X POST \
+              -H "Authorization: Bearer ${CF_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -d '{"name":"scale-engine","production_branch":"master"}' \
+              "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/pages/projects" >/dev/null
+          fi
+
       - name: Deploy to Cloudflare Pages
         if: steps.cf_check.outputs.ready == 'true'
         uses: cloudflare/wrangler-action@v3
         with:
+          wranglerVersion: '4.160.0'
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy docs --project-name=scale-engine
 
       - name: Bind custom domain (optional)
-        if: ${{ vars.CLOUDFLARE_PAGES_DOMAIN != '' }}
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages domain add ${{ vars.CLOUDFLARE_PAGES_DOMAIN }} --project-name=scale-engine
+        if: steps.cf_check.outputs.ready == 'true'
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_DOMAIN: ${{ vars.CLOUDFLARE_PAGES_DOMAIN || 'scale-engine.hongmaple.top' }}
+        run: |
+          if [ -z "$CF_DOMAIN" ] || [ "$CF_DOMAIN" = "none" ]; then exit 0; fi
+          resp=$(curl -sS -X POST \
+            -H "Authorization: Bearer ${CF_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "{\"name\":\"${CF_DOMAIN}\"}" \
+            "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/pages/projects/scale-engine/domains")
+          echo "$resp" | grep -qE '"success":\s*true|"code":\s*8000018' || {
+            echo "::warning::Custom domain binding response: $resp"
+          }
 
       - name: Verify HTTPS 200
         env:
-          CF_DOMAIN: ${{ vars.CLOUDFLARE_PAGES_DOMAIN }}
+          CF_DOMAIN: ${{ vars.CLOUDFLARE_PAGES_DOMAIN || 'scale-engine.hongmaple.top' }}
         run: |
           URL="https://scale-engine.pages.dev/"
-          if [ -n "$CF_DOMAIN" ]; then URL="https://${CF_DOMAIN}/"; fi
+          if [ -n "$CF_DOMAIN" ] && [ "$CF_DOMAIN" != "none" ]; then URL="https://${CF_DOMAIN}/"; fi
           for attempt in $(seq 1 10); do
             code=$(curl -sS -o /dev/null -w '%{http_code}' -L "$URL" || echo 000)
             if [ "$code" = "200" ]; then echo "Verified $URL -> HTTP 200"; exit 0; fi

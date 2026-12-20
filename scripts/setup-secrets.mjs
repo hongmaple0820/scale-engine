@@ -22,6 +22,7 @@ const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_WORKFLOW = 'deploy-cloudflare-pages.yml';
 const DEFAULT_REF = 'master';
+const DEFAULT_DOMAIN = 'scale-engine.hongmaple.top';
 const GITHUB_API_BASE = 'https://api.github.com';
 const CLOUDFLARE_API_BASE = 'https://api.cloudflare.com/client/v4';
 
@@ -41,6 +42,8 @@ export function parseArgs(argv) {
     workflow: DEFAULT_WORKFLOW,
     ref: DEFAULT_REF,
     accountId: '',
+    domain: DEFAULT_DOMAIN,
+    prompt: false,
     dryRun: false,
     json: false,
     help: false,
@@ -50,6 +53,8 @@ export function parseArgs(argv) {
     if (a === '-h' || a === '--help') opts.help = true;
     else if (a === '--dry-run') opts.dryRun = true;
     else if (a === '--json') opts.json = true;
+    else if (a === '--prompt') opts.prompt = true;
+    else if (a === '--no-domain') opts.domain = '';
     else if (a === '--repo' && argv[i + 1]) opts.repo = String(argv[++i]).trim();
     else if (a.startsWith('--repo=')) opts.repo = a.slice('--repo='.length).trim();
     else if (a === '--workflow' && argv[i + 1]) opts.workflow = String(argv[++i]).trim();
@@ -58,8 +63,11 @@ export function parseArgs(argv) {
     else if (a.startsWith('--ref=')) opts.ref = a.slice('--ref='.length).trim();
     else if (a === '--account-id' && argv[i + 1]) opts.accountId = String(argv[++i]).trim();
     else if (a.startsWith('--account-id=')) opts.accountId = a.slice('--account-id='.length).trim();
+    else if (a === '--domain' && argv[i + 1]) opts.domain = String(argv[++i]).trim();
+    else if (a.startsWith('--domain=')) opts.domain = a.slice('--domain='.length).trim();
     else throw new Error(`未知参数: ${a}`);
   }
+  if (opts.domain.toLowerCase() === 'none') opts.domain = '';
   return opts;
 }
 
@@ -258,6 +266,35 @@ export async function putGithubRepoSecret({
   return { name, stored: true, status: res.status };
 }
 
+export async function putGithubRepoVariable({
+  repo,
+  name,
+  value,
+  ghToken,
+  fetchImpl = globalThis.fetch,
+}) {
+  const patchRes = await fetchImpl(`${GITHUB_API_BASE}/repos/${repo}/actions/variables/${encodeURIComponent(name)}`, {
+    method: 'PATCH',
+    headers: { ...githubHeaders(ghToken), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, value }),
+  });
+  if (patchRes.status === 204 || patchRes.status === 200) {
+    return { name, value, stored: true, status: patchRes.status, updated: true };
+  }
+  if (patchRes.status !== 404) {
+    throw new Error(`更新 Variable ${name} 失败: HTTP ${patchRes.status}`);
+  }
+  const postRes = await fetchImpl(`${GITHUB_API_BASE}/repos/${repo}/actions/variables`, {
+    method: 'POST',
+    headers: { ...githubHeaders(ghToken), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, value }),
+  });
+  if (postRes.status !== 201 && postRes.status !== 204) {
+    throw new Error(`创建 Variable ${name} 失败: HTTP ${postRes.status}`);
+  }
+  return { name, value, stored: true, status: postRes.status, created: true };
+}
+
 export async function dispatchGithubWorkflow({
   repo,
   workflow = DEFAULT_WORKFLOW,
@@ -351,7 +388,7 @@ export async function runSetupSecrets(argv = process.argv.slice(2)) {
   const opts = parseArgs(argv);
   if (opts.help) {
     console.log(
-      '用法: node scripts/setup-secrets.mjs [--repo owner/name] [--workflow deploy-cloudflare-pages.yml] [--ref master] [--account-id id] [--dry-run] [--json]',
+      '用法: node scripts/setup-secrets.mjs [--repo owner/name] [--workflow deploy-cloudflare-pages.yml] [--ref master] [--account-id id] [--domain scale-engine.hongmaple.top|--no-domain] [--prompt] [--dry-run] [--json]',
     );
     return { ok: true, help: true };
   }
@@ -384,6 +421,8 @@ export async function runSetupSecrets(argv = process.argv.slice(2)) {
         CLOUDFLARE_API_TOKEN: encFirst.length,
         CLOUDFLARE_ACCOUNT_ID: encSecond.length,
       },
+      customDomain: opts.domain || null,
+      tokenSource: opts.prompt ? 'prompt (--prompt)' : (process.env.CLOUDFLARE_API_TOKEN ? 'env:CLOUDFLARE_API_TOKEN' : 'prompt'),
       uploaded: false,
       workflowTriggered: false,
     };
@@ -394,14 +433,22 @@ export async function runSetupSecrets(argv = process.argv.slice(2)) {
       console.log(`- GitHub API 可达 · 授权来源=${ghSource} · repo admin 校验通过`);
       console.log(`- Actions 公钥获取成功: key_id=${keyId}`);
       console.log(`- PyNaCl 加密成功 (${summary.pythonCommand}): CLOUDFLARE_API_TOKEN(${encFirst.length}B), CLOUDFLARE_ACCOUNT_ID(${encSecond.length}B)`);
+      console.log(`- Token 来源=${summary.tokenSource} · 自定义域名=${opts.domain || '(未启用)'}`);
       console.log('- 未上传任何 Secret，未触发任何 workflow');
     }
     return summary;
   }
 
-  printTokenGuide();
-  const cfCredential = await readHiddenInput('请粘贴 Cloudflare API Token（隐藏输入，回车确认）: ');
-  const cfInfo = await verifyCloudflareTokenAndAccount({ token: cfCredential, accountId: opts.accountId });
+  let cfCredential = opts.prompt ? '' : String(process.env.CLOUDFLARE_API_TOKEN || '').trim();
+  const tokenSource = cfCredential ? 'env:CLOUDFLARE_API_TOKEN' : (opts.prompt ? 'prompt (--prompt)' : 'prompt');
+  if (cfCredential) {
+    console.log('[setup-secrets] 已从当前终端环境变量 CLOUDFLARE_API_TOKEN 读取凭据（不回显明文）');
+  } else {
+    printTokenGuide();
+    cfCredential = await readHiddenInput('请粘贴 Cloudflare API Token（隐藏输入，回车确认）: ');
+  }
+  const preferredAccountId = opts.accountId || (opts.prompt ? '' : String(process.env.CLOUDFLARE_ACCOUNT_ID || '').trim());
+  const cfInfo = await verifyCloudflareTokenAndAccount({ token: cfCredential, accountId: preferredAccountId });
 
   const encFirst = encryptSecretWithPyNaCl({ publicKeyBase64: publicKey, secretValue: cfCredential, pyCmd });
   const encSecond = encryptSecretWithPyNaCl({
@@ -414,6 +461,13 @@ export async function runSetupSecrets(argv = process.argv.slice(2)) {
   console.log('[setup-secrets] CLOUDFLARE_API_TOKEN: secret stored');
   await putGithubRepoSecret({ repo, name: 'CLOUDFLARE_ACCOUNT_ID', encryptedValue: encSecond, keyId, ghToken });
   console.log('[setup-secrets] CLOUDFLARE_ACCOUNT_ID: secret stored');
+
+  let domainStored = false;
+  if (opts.domain) {
+    await putGithubRepoVariable({ repo, name: 'CLOUDFLARE_PAGES_DOMAIN', value: opts.domain, ghToken });
+    domainStored = true;
+    console.log(`[setup-secrets] CLOUDFLARE_PAGES_DOMAIN: variable stored (${opts.domain})`);
+  }
 
   let workflowTriggered = false;
   if (fs.existsSync(path.join(REPO_ROOT, '.github', 'workflows', opts.workflow))) {
@@ -428,8 +482,11 @@ export async function runSetupSecrets(argv = process.argv.slice(2)) {
     ok: true,
     dryRun: false,
     repo,
+    tokenSource,
     accountId: cfInfo.accountId,
     secretsStored: ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'],
+    customDomain: opts.domain || null,
+    domainStored,
     workflow: opts.workflow,
     workflowTriggered,
   };

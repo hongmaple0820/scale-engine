@@ -7,18 +7,23 @@ import {
   parseArgs,
   parseGithubRepoFromRemote,
   putGithubRepoSecret,
+  putGithubRepoVariable,
   verifyCloudflareTokenAndAccount,
 } from './setup-secrets.mjs';
 
 test('parseArgs handles scale-engine defaults and explicit flags', () => {
   const def = parseArgs([]);
   assert.equal(def.dryRun, false);
+  assert.equal(def.prompt, false);
+  assert.equal(def.domain, 'scale-engine.hongmaple.top');
   assert.equal(def.workflow, 'deploy-cloudflare-pages.yml');
   assert.equal(def.ref, 'master');
 
-  const custom = parseArgs(['--repo', 'hongmaple0820/scale-engine', '--account-id=acct_1', '--dry-run', '--json']);
+  const custom = parseArgs(['--repo', 'hongmaple0820/scale-engine', '--account-id=acct_1', '--prompt', '--no-domain', '--dry-run', '--json']);
   assert.equal(custom.repo, 'hongmaple0820/scale-engine');
   assert.equal(custom.accountId, 'acct_1');
+  assert.equal(custom.prompt, true);
+  assert.equal(custom.domain, '');
   assert.equal(custom.dryRun, true);
   assert.equal(custom.json, true);
 });
@@ -147,4 +152,14 @@ test('putGithubRepoSecret and dispatchGithubWorkflow handle success and HTTP fai
     fetchImpl: async () => ({ status: 204 }),
   });
   assert.equal(triggered.triggered, true);
+
+  const createdVar = await putGithubRepoVariable({
+    repo: 'hongmaple0820/scale-engine',
+    name: 'CLOUDFLARE_PAGES_DOMAIN',
+    value: 'scale-engine.hongmaple.top',
+    ghToken: 'tok',
+    fetchImpl: async (_url, init) => ({ status: init.method === 'PATCH' ? 404 : 201 }),
+  });
+  assert.equal(createdVar.stored, true);
+  assert.equal(createdVar.created, true);
 });
