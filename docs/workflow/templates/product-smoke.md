@@ -59,3 +59,13 @@ scale runtime record \
 - [ ] Async task or eventual state was polled to terminal status when relevant.
 - [ ] Failure output is specific enough to diagnose the failing layer.
 - [ ] Runtime artifacts are ignored or deliberately promoted according to resource governance.
+
+## Desktop Clean-Room & Edge Deployment Boundary Checks
+
+When shipping desktop installers (Tauri / Electron / NSIS) or edge/web deployments, also verify:
+
+- [ ] **Clean-room desktop run**: Stop dev port (`localhost:3000`), strip `.env` and workspace env vars, keep minimal system `PATH`, inject temporary `LOCALAPPDATA`, and launch the real Release executable.
+- [ ] **All-route browser 5 metrics**: `HTTP 4xx/5xx === 0`, `console/pageerror === 0`, `brokenImgs (naturalWidth === 0) === 0`, `scrollWidth <= innerWidth` across viewports, and key business copy present.
+- [ ] **Binary & server log integrity**: Media/export endpoints verified for non-zero bytes + magic headers (`PNG/JPG/WebP`, `MP4 ftyp`) and `server.log` has zero `ENOENT` / `ERR_DLOPEN_FAILED` / `ChunkLoadError`.
+- [ ] **Clean exit & process-tree teardown**: 3s after `CloseMainWindow()`, zero desktop `.exe` and child `node.exe` remain; after stopping local AI engines, zero orphan `python.exe` GPU workers remain (`taskkill /F /T /PID` on Windows).
+- [ ] **Edge deployment boundary checks**: Concurrent verification of `OPTIONS` CORS preflight, missing-param `400` handling, live feed frame/field validity, SEO/PWA metadata, and installer binary `HEAD` reachability + `Content-Type`.

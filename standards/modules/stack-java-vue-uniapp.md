@@ -11,7 +11,8 @@
 - **请求与状态**：所有接口放 `src/api/` 并写 JSDoc；提交按钮必须绑定 `:loading` 防连点；导出下载记得 `URL.revokeObjectURL` 释放内存。
 - **样式与 UI**：优先复用项目公共组件（如 `ProTable`、`StatusTag`、`PageHeader`）和 Element Plus Token，不手写冗余行内样式和多余 `form-hint`。
 
-## 3. uni-app 小程序（C 端）
-- **跨端兼容**：**iOS 真机不支持 `new Date("yyyy-MM-dd HH:mm:ss")`**，必须统一走项目公共日期解析工具替换为 `yyyy/MM/dd HH:mm:ss` 后再解析。
-- **请求与环境变量**：注意构建脚本中的环境注入方式（若脚手架忽略 `--mode`，遵循 `package.json` 约定的 `APP_ENV`）。
-- **样式与性能**：避免在模板中写复杂计算表达式，长列表分页加载，按钮防连点。
+## 3. uni-app / uni-app x 小程序（C 端）
+- **UTS 强类型与模板传参防御**：严禁用宽泛 `as TargetType` 绕过编译器检查；字面量优先显式声明类型变量；模板传参严格区分数值绑定与字符串（例如 `:block-size="16"` 而非 `block-size="16"`）；对空值、数组越界、NaN 与异常返回做显式防御。
+- **跨端兼容与动态布局**：**iOS 真机不支持 `new Date("yyyy-MM-dd HH:mm:ss")`**，必须统一走公共日期解析工具替换为 `yyyy/MM/dd HH:mm:ss`；`uni-app x` 避免依赖支持度不一致的 `vh`/`%`，改用 `uni.getWindowInfo()` 动态计算像素；自定义顶栏避让 `uni.getMenuButtonBoundingClientRect()` 胶囊安全区。
+- **隐私合规与性能体积前置**：冷启动严禁强弹授权框，统一采用「用户主动点击 → 按需申请最小权限（如模糊定位）」；重渲染模块（WebGL2/Canvas/3D）与低频重页面拆入独立分包或懒加载 chunk，高频绘制限 DPR 上限与节流，主包严控体积阈值。
+- **静态门禁与全端构建**：按 `tsc --noEmit` → 平台 LSP 静态扫描（如 HBuilderX `cli lsp lint`）→ `node --check` 顺序拦截；合入前绝不只信 Dev Server 热更新，必须跑全目标端（微信/支付宝/Web）生产构建并核对时间戳、体积与路由注册表；若脚手架忽略 `--mode`，遵循 `package.json` 约定的 `APP_ENV`。

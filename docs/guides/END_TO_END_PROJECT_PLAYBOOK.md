@@ -147,11 +147,16 @@ git status --short
 
 完整发版指南见 [RELEASE_DEPLOYMENT.md](RELEASE_DEPLOYMENT.md)、[RELEASE_READINESS.md](../RELEASE_READINESS.md)、[V1.0_READINESS.md](../V1.0_READINESS.md) 与 [.scale/skills/release/SKILL.md](../../.scale/skills/release/SKILL.md)。
 
-1. **全栈质量门禁**：静态检查（`typecheck`、`tsc -p dashboard/mcp-app/tsconfig.json --noEmit`、`lint`）、全量单元测试（`npm test`）、4 套 Playwright 真实浏览器 E2E（[knowledgeViewUi.test.ts](../../tests/dashboard/knowledgeViewUi.test.ts)、[studioV2Ui.test.ts](../../tests/dashboard/studioV2Ui.test.ts)、[studioRealE2e.test.ts](../../tests/dashboard/studioRealE2e.test.ts)、[studio100xE2e.test.ts](../../tests/dashboard/studio100xE2e.test.ts)）、专项安装/包体烟测（`eval:golden`、`smoke:setup`、`smoke:install` 含 Windows 临时目录句柄容错、`smoke:agent-install`、`smoke:workbuddy`、`smoke:package`、`smoke:tarball`）、伴生子包构建与 `npm audit --omit=dev --audit-level=high`。
-2. **版本三方一致与衍生同步**：
+1. **全栈质量门禁**：静态检查优先（`typecheck` → 平台 LSP 静态扫描 → `node --check`、`tsc -p dashboard/mcp-app/tsconfig.json --noEmit`、`lint`）、全量单元测试（`npm test`）、4 套 Playwright 真实浏览器 E2E（[knowledgeViewUi.test.ts](../../tests/dashboard/knowledgeViewUi.test.ts)、[studioV2Ui.test.ts](../../tests/dashboard/studioV2Ui.test.ts)、[studioRealE2e.test.ts](../../tests/dashboard/studioRealE2e.test.ts)、[studio100xE2e.test.ts](../../tests/dashboard/studio100xE2e.test.ts)）、Hybrid AI E2E 录制回放与跨 OS 就绪诊断（`scale qa hybrid`、`scale qa os-readiness`、`scale qa audit`）、专项安装/包体烟测（`eval:golden`、`smoke:setup`、`smoke:install` 含 Windows 临时目录句柄容错、`smoke:agent-install`、`smoke:workbuddy`、`smoke:package`、`smoke:tarball`）、伴生子包构建与 `npm audit --omit=dev --audit-level=high`。
+2. **四阶段交付硬卡点与桌面打包前四门禁**（跨仓通用细则与自动审计脚手架见伴生库 `maple-skills` 的 `maple-dev-playbook` v2.4 / `computer-use-and-e2e` v1.1）：
+   - **开发提交前**：类型检查 + 平台 LSP 扫描 + `node --check` + 关键路径回归（0 错误、控制台零异常）；
+   - **多端构建期**：绝不只信 Dev Server 热更新，必跑全部目标端生产构建 + 平台红线（CF 单文件 `<25 MiB` / 小程序主包 / 桌面四门禁：种子库 `wal_checkpoint(TRUNCATE)` + `VACUUM` 清洗 → 符号链接零残留 → 内置 `node`/`sharp`/`ffmpeg` 打包内真烟测 → 黑名单瘦身 + NTFS 冒号/0 字节分片拦截）；
+   - **部署发布期**：鉴权校验 + Preview 并发边界验收（`OPTIONS` CORS、缺参 `400`、实时帧字段、SEO/PWA、二进制直链 `HEAD` + `Content-Type`）；桌面端须在剥离 `.env`、极简 `PATH`、临时 `LOCALAPPDATA` 的干净孤立态启动 Release `.exe` 并核验退出后进程树零残留；
+   - **发版收尾**：版本三方一致 + Changelog + 附注 Git Tag（`ls-remote` 复核）+ `SHA256SUMS.txt` 可回滚闭环。
+3. **版本三方一致与衍生同步**：
    - [check-site-sync.mjs](../../scripts/release/check-site-sync.mjs) 硬校验 `package.json#version === docs/releases.js#current === CHANGELOG.md 最新版本段与日期`；
    - 更新 [catalog/source.json](../../catalog/source.json) 后运行 `npm run marketplace:sync`（[sync-marketplace.mjs](../../scripts/sync-marketplace.mjs)），再运行 `npm run build` 与 [verify-release-manifest.mjs](../../scripts/release/verify-release-manifest.mjs)。
-3. **只读预演与一键幂等发布**：
+4. **只读预演与一键幂等发布**：
 
 ```powershell
 # 1. 本地只读预演（工作区干净后执行）
