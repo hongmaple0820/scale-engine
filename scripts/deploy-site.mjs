@@ -92,7 +92,9 @@ async function resolveCloudflareAccountId(token) {
 
 async function ensurePagesProject(token, accountId, projectName, productionBranch) {
   const getRes = await cfApi(token, `/accounts/${accountId}/pages/projects/${encodeURIComponent(projectName)}`);
-  if (getRes.ok) return { created: false };
+  if (getRes.ok) {
+    return { created: false, subdomain: getRes.json?.result?.subdomain || `${projectName}.pages.dev` };
+  }
   const createRes = await cfApi(token, `/accounts/${accountId}/pages/projects`, {
     method: 'POST',
     body: JSON.stringify({ name: projectName, production_branch: productionBranch }),
@@ -101,33 +103,42 @@ async function ensurePagesProject(token, accountId, projectName, productionBranc
     const msg = createRes.json?.errors?.[0]?.message || `HTTP ${createRes.status}`;
     throw new Error(`创建 Cloudflare Pages 项目 ${projectName} 失败: ${msg}`);
   }
-  return { created: true };
+  return { created: true, subdomain: createRes.json?.result?.subdomain || `${projectName}.pages.dev` };
 }
 
-async function bindPagesCustomDomain(token, accountId, projectName, domain, steps) {
-  const domRes = await cfApi(token, `/accounts/${accountId}/pages/projects/${encodeURIComponent(projectName)}/domains`, {
-    method: 'POST',
-    body: JSON.stringify({ name: domain }),
-  });
-  const errCode = domRes.json?.errors?.[0]?.code;
-  if (domRes.ok || errCode === 8000018 || domRes.status === 409) {
-    steps.push(`[Cloudflare] 自定义域名已绑定到 Pages 项目 ${projectName}: ${domain}`);
+async function bindPagesCustomDomain(token, accountId, projectName, domain, steps, pagesSubdomain = `${projectName}.pages.dev`) {
+  const domainsPath = `/accounts/${accountId}/pages/projects/${encodeURIComponent(projectName)}/domains`;
+  const listRes = await cfApi(token, domainsPath);
+  const existingDomains = Array.isArray(listRes.json?.result) ? listRes.json.result : [];
+  const alreadyBound = existingDomains.some((d) => String(d?.name || '').toLowerCase() === domain.toLowerCase());
+
+  if (alreadyBound) {
+    steps.push(`[Cloudflare] 自定义域名已在 Pages 项目 ${projectName} 绑定（跳过重复 POST）: ${domain}`);
   } else {
-    const msg = domRes.json?.errors?.[0]?.message || `HTTP ${domRes.status}`;
-    throw new Error(`绑定自定义域名 ${domain} 失败: ${msg}`);
+    const domRes = await cfApi(token, domainsPath, {
+      method: 'POST',
+      body: JSON.stringify({ name: domain }),
+    });
+    const errCode = domRes.json?.errors?.[0]?.code;
+    if (domRes.ok || errCode === 8000018 || domRes.status === 409) {
+      steps.push(`[Cloudflare] 自定义域名已绑定到 Pages 项目 ${projectName}: ${domain}`);
+    } else {
+      const msg = domRes.json?.errors?.[0]?.message || `HTTP ${domRes.status}`;
+      throw new Error(`绑定自定义域名 ${domain} 失败: ${msg}`);
+    }
   }
 
-  // Upsert proxied CNAME in root zone (hongmaple.top) when token grants Zone DNS Edit
+  // Upsert proxied CNAME in root zone (hongmaple.top) using real project result.subdomain
+  const targetCname = String(pagesSubdomain || `${projectName}.pages.dev`).replace(/^https?:\/\//i, '').replace(/\/+$/, '');
   const zoneName = domain.endsWith(`.${ROOT_CUSTOM_ZONE}`) || domain === ROOT_CUSTOM_ZONE
     ? ROOT_CUSTOM_ZONE
     : domain.split('.').slice(-2).join('.');
   const zRes = await cfApi(token, `/zones?name=${encodeURIComponent(zoneName)}`);
   const zone = Array.isArray(zRes.json?.result) ? zRes.json.result[0] : null;
   if (!zone?.id) {
-    steps.push(`[Cloudflare] 未检测到 Zone(${zoneName}) 读取权限或域名未托管于当前账号，请确认 DNS CNAME: ${domain} -> ${projectName}.pages.dev (Proxied)`);
+    steps.push(`[Cloudflare] 未检测到 Zone(${zoneName}) 读取权限或域名未托管于当前账号，请确认 DNS CNAME: ${domain} -> ${targetCname} (Proxied)`);
     return;
   }
-  const targetCname = `${projectName}.pages.dev`;
   const recRes = await cfApi(token, `/zones/${zone.id}/dns_records?type=CNAME&name=${encodeURIComponent(domain)}`);
   const existing = Array.isArray(recRes.json?.result) ? recRes.json.result[0] : null;
   const payload = { type: 'CNAME', name: domain, content: targetCname, ttl: 1, proxied: true };
@@ -142,7 +153,7 @@ async function bindPagesCustomDomain(token, accountId, projectName, domain, step
   }
 }
 
-async function verifyHttps200(url, { attempts = 10, delayMs = 4000 } = {}) {
+async function verifyHttps200(url, { attempts = 10, delayMs = 4000, expectedSubdomain = '' } = {}) {
   let lastStatus = 0;
   let lastErr = '';
   for (let i = 1; i <= attempts; i++) {
@@ -150,7 +161,17 @@ async function verifyHttps200(url, { attempts = 10, delayMs = 4000 } = {}) {
       const res = await fetch(url, { redirect: 'follow' });
       lastStatus = res.status;
       if (res.ok) return { url, status: res.status };
+      if (res.status === 403) {
+        const body = await res.text().catch(() => '');
+        if (/error code:\s*1014/i.test(body)) {
+          const hint = expectedSubdomain
+            ? `（Cloudflare Error 1014 CNAME Cross-User Banned：请确认 DNS CNAME 指向真实子域 ${expectedSubdomain}）`
+            : '（Cloudflare Error 1014 CNAME Cross-User Banned：DNS CNAME 指向了他人账号的 pages.dev 子域）';
+          throw new Error(`站点核验失败 ${url}: HTTP 403 ${hint}`);
+        }
+      }
     } catch (err) {
+      if (err instanceof Error && err.message.includes('Error 1014')) throw err;
       lastErr = err instanceof Error ? err.message : String(err);
     }
     if (i < attempts) await new Promise((r) => setTimeout(r, delayMs));
@@ -164,10 +185,10 @@ async function executeCloudflareTarget(opts, steps) {
   const targetUrl = opts.verifyUrl || (opts.domain ? `https://${opts.domain}/` : `https://${opts.project}.pages.dev/`);
   if (toolUsed === 'cf') {
     steps.push(`[Cloudflare] 未检测到 Wrangler 配置文件，按规范使用 cf 生态 + CLOUDFLARE_API_TOKEN 直接部署 ${relDir} -> ${opts.project}`);
-    if (opts.domain) steps.push(`[Cloudflare] 绑定自定义域名与 CNAME: ${opts.domain} -> ${opts.project}.pages.dev (Proxied, SSL Full Strict)`);
+    if (opts.domain) steps.push(`[Cloudflare] 绑定自定义域名与 CNAME: ${opts.domain} -> <project result.subdomain> (Proxied, SSL Full Strict)`);
   } else {
     steps.push(`[Cloudflare] 检测到 Wrangler 配置文件，使用 wrangler pages deploy ${relDir} --project-name=${opts.project}`);
-    if (opts.domain) steps.push(`[Cloudflare] 绑定自定义域名 ${opts.domain} -> ${opts.project}.pages.dev (SSL Full Strict)`);
+    if (opts.domain) steps.push(`[Cloudflare] 绑定自定义域名 ${opts.domain} -> <project result.subdomain> (SSL Full Strict)`);
   }
   steps.push(`[Cloudflare] HTTPS 200 核验: ${targetUrl}`);
 
@@ -178,15 +199,16 @@ async function executeCloudflareTarget(opts, steps) {
     }
     const accountId = await resolveCloudflareAccountId(cfToken);
     const projState = await ensurePagesProject(cfToken, accountId, opts.project, opts.branch);
-    steps.push(`[Cloudflare] Pages 项目 ${opts.project} ${projState.created ? '已自动创建' : '已就绪'} (account=${accountId.slice(0, 6)}…)`);
+    steps.push(`[Cloudflare] Pages 项目 ${opts.project} ${projState.created ? '已自动创建' : '已就绪'} (subdomain=${projState.subdomain}, account=${accountId.slice(0, 6)}…)`);
     runCmd('npx', ['-y', WRANGLER_SPEC, 'pages', 'deploy', relDir, '--project-name', opts.project, '--branch', opts.branch], {
       CLOUDFLARE_API_TOKEN: cfToken,
       CLOUDFLARE_ACCOUNT_ID: accountId,
     });
     if (opts.domain) {
-      await bindPagesCustomDomain(cfToken, accountId, opts.project, opts.domain, steps);
+      await bindPagesCustomDomain(cfToken, accountId, opts.project, opts.domain, steps, projState.subdomain);
     }
-    const check = await verifyHttps200(targetUrl);
+    const finalUrl = opts.verifyUrl || (opts.domain ? `https://${opts.domain}/` : `https://${projState.subdomain}/`);
+    const check = await verifyHttps200(finalUrl, { expectedSubdomain: projState.subdomain });
     steps.push(`[Cloudflare] 验证通过: HTTP ${check.status}`);
   }
   return toolUsed;

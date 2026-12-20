@@ -84,7 +84,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File E:\project\scale-engine\scri
 - GitHub Actions 仅保留源码质量门禁（`ci-source.yml`）、已发包预检（`scale-gate.yml`）与官网双托管部署（`docs.yml` -> `github-pages` 与 `deploy-cloudflare-pages.yml` -> Cloudflare Pages）。
 - **官网双托管与自定义域名（`scale-engine.hongmaple.top`）**：
   - Secrets 初始化：`node scripts/setup-secrets.mjs --domain scale-engine.hongmaple.top`（优先无回显读取当前终端 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`，缺失时走隐藏输入，可用 `--prompt` 强制交互覆盖环境变量；写入 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` 与仓库变量 `CLOUDFLARE_PAGES_DOMAIN` 后自动触发 Cloudflare 部署工作流）。
-  - 双端一键直传：`deploy-site.ps1 -Target both -Domain scale-engine.hongmaple.top` / `node scripts/deploy-site.mjs --target both`（锁定 `wrangler@4.160.0` 防镜像兼容异常，自动建 Pages 项目、绑定自定义域名并写入 `hongmaple.top` 代理 CNAME，随后触发 GitHub Pages 并重试核验 HTTPS 200）。
+  - 双端一键直传：`deploy-site.ps1 -Target both -Domain scale-engine.hongmaple.top` / `node scripts/deploy-site.mjs --target both`（锁定 `wrangler@4.160.0` 防镜像兼容异常，自动读取 Pages 项目真实 `result.subdomain` 如 `scale-engine-ews.pages.dev`、以幂等 `GET/POST` 绑定自定义域名并写入 `hongmaple.top` 代理 CNAME，随后触发 GitHub Pages 并重试核验 HTTPS 200；GitHub Pages 镜像如需单独域名使用 `--pages-domain`）。
 - 附属包策略参见 [../RELEASE_READINESS.md](../RELEASE_READINESS.md) 与 [../GITLAB_FLOW.md](../GITLAB_FLOW.md)：`vscode-extension`（`0.45.0`）独立暂停维护，不纳入主包发布流水线；完整版本记录见 [../../CHANGELOG.md](../../CHANGELOG.md)。
 
 ---
@@ -94,3 +94,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File E:\project\scale-engine\scri
 1. **发版途中 2FA 超时或取消**：直接重跑同一命令。Phase 4 会自动跳过已成功的包，仅继续尚未完成的发布与推送。
 2. **本地 `master` 分支无法 fast-forward `origin/master`**：先执行 `git checkout master` 检查本地历史分歧，对齐后再重跑脚本。
 3. **需要同步到 Gitee 镜像**：发版脚本不再内置 Gitee 推送，发布完成后由 Agent 单独执行 `git push gitee master && git push gitee vX.Y.Z` 与 `npm run release:sync-gitee`。
+4. **自定义域名返回 `HTTP 403` / `error code: 1014`（CNAME Cross-User Banned）**：说明 DNS CNAME 误指向了其他账号占用的 `scale-engine.pages.dev`。须将 `hongmaple.top` 下的 `scale-engine` CNAME 指向本账号 Pages 项目真实 `result.subdomain`（`scale-engine-ews.pages.dev`，开启 Proxied），且在 Pages 项目中确认已绑定 `scale-engine.hongmaple.top`。

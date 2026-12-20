@@ -522,6 +522,116 @@ function checkCompanionPluginHygiene(root) {
   }
 }
 
+function checkReleaseDeploymentCoupling(root) {
+  const failures = []
+  const detail = { checkedFiles: 0, wranglerSpec: '' }
+  const relDocPath = 'docs/guides/RELEASE_DEPLOYMENT.md'
+  const setupSecretsPath = 'scripts/setup-secrets.mjs'
+  const deploySitePath = 'scripts/deploy-site.mjs'
+  const cfWorkflowPath = '.github/workflows/deploy-cloudflare-pages.yml'
+
+  const requiredFiles = [relDocPath, setupSecretsPath, deploySitePath, cfWorkflowPath]
+  const contents = new Map()
+  for (const relPath of requiredFiles) {
+    const absPath = join(root, relPath)
+    if (!existsSync(absPath)) {
+      failures.push({
+        id: 'release-deployment-coupling',
+        file: relPath,
+        message: `required release/deployment file is missing: ${relPath}`,
+      })
+      continue
+    }
+    detail.checkedFiles += 1
+    contents.set(relPath, readText(absPath))
+  }
+  if (failures.length > 0) {
+    return { id: 'release-deployment-coupling', failures, detail }
+  }
+
+  const relDoc = contents.get(relDocPath)
+  const setupSecrets = contents.get(setupSecretsPath)
+  const deploySite = contents.get(deploySitePath)
+  const cfWorkflow = contents.get(cfWorkflowPath)
+
+  const wranglerMatch = /const\s+WRANGLER_SPEC\s*=\s*['"](wrangler@[^'"]+)['"]/.exec(deploySite)
+  const wranglerSpec = wranglerMatch ? wranglerMatch[1] : ''
+  const wranglerVersion = wranglerSpec.replace(/^wrangler@/, '')
+  detail.wranglerSpec = wranglerSpec
+
+  if (!wranglerSpec) {
+    failures.push({
+      id: 'release-deployment-coupling',
+      file: deploySitePath,
+      message: 'scripts/deploy-site.mjs must pin WRANGLER_SPEC (e.g. wrangler@4.160.0)',
+    })
+  }
+  for (const token of ['--target', '--dry-run', '--domain', '--pages-domain', 'subdomain', 'verifyHttps200']) {
+    if (!deploySite.includes(token)) {
+      failures.push({
+        id: 'release-deployment-coupling',
+        file: deploySitePath,
+        message: `scripts/deploy-site.mjs is missing dual-deploy contract marker: ${token}`,
+      })
+    }
+  }
+
+  for (const token of ['--prompt', '--dry-run', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_PAGES_DOMAIN']) {
+    if (!setupSecrets.includes(token)) {
+      failures.push({
+        id: 'release-deployment-coupling',
+        file: setupSecretsPath,
+        message: `scripts/setup-secrets.mjs is missing v2.8 contract marker: ${token}`,
+      })
+    }
+  }
+
+  if (/\bpages\s+domain\s+add\b/.test(cfWorkflow)) {
+    failures.push({
+      id: 'release-deployment-coupling',
+      file: cfWorkflowPath,
+      message: 'Cloudflare workflow must not call nonexistent "wrangler pages domain add"; use idempotent REST API',
+    })
+  }
+  for (const token of ['wrangler-action@v3', 'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_PAGES_DOMAIN', '/pages/projects/scale-engine/domains', 'subdomain', 'exit 1']) {
+    if (!cfWorkflow.includes(token)) {
+      failures.push({
+        id: 'release-deployment-coupling',
+        file: cfWorkflowPath,
+        message: `Cloudflare workflow is missing deployment contract marker: ${token}`,
+      })
+    }
+  }
+  if (wranglerVersion && !cfWorkflow.includes(`wranglerVersion: '${wranglerVersion}'`) && !cfWorkflow.includes(`wranglerVersion: "${wranglerVersion}"`)) {
+    failures.push({
+      id: 'release-deployment-coupling',
+      file: cfWorkflowPath,
+      message: `Cloudflare workflow wranglerVersion must match deploy-site.mjs (${wranglerVersion})`,
+    })
+  }
+
+  const requiredDocTokens = [
+    '--prompt',
+    'CLOUDFLARE_API_TOKEN',
+    'CLOUDFLARE_ACCOUNT_ID',
+    'CLOUDFLARE_PAGES_DOMAIN',
+    'scale-engine.hongmaple.top',
+    'result.subdomain',
+  ]
+  if (wranglerSpec) requiredDocTokens.push(wranglerSpec)
+  for (const token of requiredDocTokens) {
+    if (!relDoc.includes(token)) {
+      failures.push({
+        id: 'release-deployment-coupling',
+        file: relDocPath,
+        message: `RELEASE_DEPLOYMENT.md must stay coupled with deployment scripts and document: ${token}`,
+      })
+    }
+  }
+
+  return { id: 'release-deployment-coupling', failures, detail }
+}
+
 const CHECKS = new Map([
   ['source-doc-health', checkSourceDocHealth],
   ['config-health', checkConfigHealth],
@@ -532,6 +642,7 @@ const CHECKS = new Map([
   ['site-release-sync', checkSiteSync],
   ['cli-command-contract', checkCliCommandContract],
   ['companion-plugin-hygiene', checkCompanionPluginHygiene],
+  ['release-deployment-coupling', checkReleaseDeploymentCoupling],
 ])
 
 export function runDocsHealth(options = {}) {

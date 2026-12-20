@@ -33,21 +33,27 @@ jobs:
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Ensure Cloudflare Pages project exists
+        id: cf_project
         if: steps.cf_check.outputs.ready == 'true'
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          code=$(curl -sS -o /dev/null -w '%{http_code}' \
+          resp=$(curl -sS -w '\n%{http_code}' \
             -H "Authorization: Bearer ${CF_TOKEN}" \
             "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/pages/projects/scale-engine")
+          code=$(printf '%s' "$resp" | tail -n1)
+          body=$(printf '%s' "$resp" | sed '$d')
           if [ "$code" != "200" ]; then
-            curl -fsS -X POST \
+            body=$(curl -fsS -X POST \
               -H "Authorization: Bearer ${CF_TOKEN}" \
               -H "Content-Type: application/json" \
               -d '{"name":"scale-engine","production_branch":"master"}' \
-              "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/pages/projects" >/dev/null
+              "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/pages/projects")
           fi
+          subdomain=$(printf '%s' "$body" | python3 -c "import json,sys; d=json.load(sys.stdin); print((d.get('result') or {}).get('subdomain') or 'scale-engine.pages.dev')")
+          echo "Resolved Pages subdomain: ${subdomain}"
+          echo "subdomain=${subdomain}" >> "$GITHUB_OUTPUT"
 
       - name: Deploy to Cloudflare Pages
         if: steps.cf_check.outputs.ready == 'true'
@@ -64,26 +70,73 @@ jobs:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CF_DOMAIN: ${{ vars.CLOUDFLARE_PAGES_DOMAIN || 'scale-engine.hongmaple.top' }}
+          CF_SUBDOMAIN: ${{ steps.cf_project.outputs.subdomain || 'scale-engine.pages.dev' }}
         run: |
           if [ -z "$CF_DOMAIN" ] || [ "$CF_DOMAIN" = "none" ]; then exit 0; fi
-          resp=$(curl -sS -X POST \
-            -H "Authorization: Bearer ${CF_TOKEN}" \
-            -H "Content-Type: application/json" \
-            -d "{\"name\":\"${CF_DOMAIN}\"}" \
-            "https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/pages/projects/scale-engine/domains")
-          echo "$resp" | grep -qE '"success":\s*true|"code":\s*8000018' || {
-            echo "::warning::Custom domain binding response: $resp"
-          }
+          DOMAINS_URL="https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/pages/projects/scale-engine/domains"
+          list_resp=$(curl -sS -H "Authorization: Bearer ${CF_TOKEN}" "$DOMAINS_URL" || true)
+          if printf '%s' "$list_resp" | python3 -c "import json,os,sys; d=json.load(sys.stdin); dom=os.environ['CF_DOMAIN'].lower(); sys.exit(0 if any(str(x.get('name','')).lower()==dom for x in (d.get('result') or [])) else 1)" 2>/dev/null; then
+            echo "Custom domain already bound on Pages project: ${CF_DOMAIN}"
+          else
+            resp=$(curl -sS -X POST \
+              -H "Authorization: Bearer ${CF_TOKEN}" \
+              -H "Content-Type: application/json" \
+              -d "{\"name\":\"${CF_DOMAIN}\"}" \
+              "$DOMAINS_URL")
+            echo "$resp" | grep -qE '"success":\s*true|"code":\s*8000018' || {
+              echo "::warning::Custom domain binding response: $resp"
+            }
+          fi
+          # Upsert proxied CNAME pointing to real result.subdomain when token grants Zone DNS Edit
+          ZONE_NAME="${CF_DOMAIN#*.}"
+          if echo "$CF_DOMAIN" | grep -qE '(^|\.)hongmaple\.top$'; then ZONE_NAME="hongmaple.top"; fi
+          z_resp=$(curl -sS -H "Authorization: Bearer ${CF_TOKEN}" "https://api.cloudflare.com/client/v4/zones?name=${ZONE_NAME}" || true)
+          zone_id=$(printf '%s' "$z_resp" | python3 -c "import json,sys; d=json.load(sys.stdin); r=d.get('result') or []; print(r[0]['id'] if r else '')" 2>/dev/null || true)
+          if [ -n "$zone_id" ]; then
+            rec_resp=$(curl -sS -H "Authorization: Bearer ${CF_TOKEN}" "https://api.cloudflare.com/client/v4/zones/${zone_id}/dns_records?type=CNAME&name=${CF_DOMAIN}" || true)
+            rec_info=$(printf '%s' "$rec_resp" | python3 -c "import json,sys; d=json.load(sys.stdin); r=d.get('result') or []; print((r[0].get('id','') + ' ' + r[0].get('content','')) if r else '')" 2>/dev/null || true)
+            rec_id=$(printf '%s' "$rec_info" | awk '{print $1}')
+            rec_content=$(printf '%s' "$rec_info" | awk '{print $2}')
+            if [ -n "$rec_id" ] && [ "$rec_content" = "$CF_SUBDOMAIN" ]; then
+              echo "DNS CNAME already points to ${CF_SUBDOMAIN}"
+            elif [ -n "$rec_id" ]; then
+              upsert=$(curl -sS -X PUT \
+                -H "Authorization: Bearer ${CF_TOKEN}" \
+                -H "Content-Type: application/json" \
+                -d "{\"type\":\"CNAME\",\"name\":\"${CF_DOMAIN}\",\"content\":\"${CF_SUBDOMAIN}\",\"ttl\":1,\"proxied\":true}" \
+                "https://api.cloudflare.com/client/v4/zones/${zone_id}/dns_records/${rec_id}" || true)
+              echo "Updated DNS CNAME ${CF_DOMAIN} -> ${CF_SUBDOMAIN} (was ${rec_content})"
+              echo "$upsert" | grep -qE '"success":\s*true' || echo "::warning::DNS CNAME update response: $upsert"
+            else
+              upsert=$(curl -sS -X POST \
+                -H "Authorization: Bearer ${CF_TOKEN}" \
+                -H "Content-Type: application/json" \
+                -d "{\"type\":\"CNAME\",\"name\":\"${CF_DOMAIN}\",\"content\":\"${CF_SUBDOMAIN}\",\"ttl\":1,\"proxied\":true}" \
+                "https://api.cloudflare.com/client/v4/zones/${zone_id}/dns_records" || true)
+              echo "Created DNS CNAME ${CF_DOMAIN} -> ${CF_SUBDOMAIN}"
+              echo "$upsert" | grep -qE '"success":\s*true' || echo "::warning::DNS CNAME create response: $upsert"
+            fi
+          else
+            echo "::warning::Token lacks Zone(${ZONE_NAME}) read/edit permission; verify DNS CNAME ${CF_DOMAIN} -> ${CF_SUBDOMAIN} (Proxied)"
+          fi
 
       - name: Verify HTTPS 200
         env:
           CF_DOMAIN: ${{ vars.CLOUDFLARE_PAGES_DOMAIN || 'scale-engine.hongmaple.top' }}
+          CF_SUBDOMAIN: ${{ steps.cf_project.outputs.subdomain || 'scale-engine.pages.dev' }}
         run: |
-          URL="https://scale-engine.pages.dev/"
+          URL="https://${CF_SUBDOMAIN}/"
           if [ -n "$CF_DOMAIN" ] && [ "$CF_DOMAIN" != "none" ]; then URL="https://${CF_DOMAIN}/"; fi
           for attempt in $(seq 1 10); do
-            code=$(curl -sS -o /dev/null -w '%{http_code}' -L "$URL" || echo 000)
-            if [ "$code" = "200" ]; then echo "Verified $URL -> HTTP 200"; exit 0; fi
+            body_file=$(mktemp)
+            code=$(curl -sS -o "$body_file" -w '%{http_code}' -L "$URL" || echo 000)
+            if [ "$code" = "200" ]; then echo "Verified $URL -> HTTP 200"; rm -f "$body_file"; exit 0; fi
+            if [ "$code" = "403" ] && grep -qi 'error code: 1014' "$body_file"; then
+              echo "::error::$URL returned HTTP 403 (Cloudflare Error 1014 CNAME Cross-User Banned). Ensure DNS CNAME points to ${CF_SUBDOMAIN}."
+              rm -f "$body_file"
+              exit 1
+            fi
+            rm -f "$body_file"
             echo "Waiting for $URL (attempt ${attempt}/10, HTTP ${code})..."
             sleep 6
           done

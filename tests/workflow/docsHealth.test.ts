@@ -623,3 +623,61 @@ describe('companion-plugin-hygiene gate', () => {
     expect(report.failures).toEqual([])
   })
 })
+
+function makeReleaseDeploymentProject(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'scale-release-deploy-'))
+  dirs.push(dir)
+  for (const relPath of [
+    'docs/guides/RELEASE_DEPLOYMENT.md',
+    'scripts/setup-secrets.mjs',
+    'scripts/deploy-site.mjs',
+    '.github/workflows/deploy-cloudflare-pages.yml',
+  ]) {
+    write(dir, relPath, readFileSync(join(REPO_ROOT, relPath), 'utf8'))
+  }
+  return dir
+}
+
+describe('release-deployment-coupling gate', () => {
+  it('RELEASE_DEPLOYMENT.md 与双部署脚本、工作流一致时通过', async () => {
+    const dir = makeReleaseDeploymentProject()
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks: ['release-deployment-coupling'] })
+
+    expect(report.ok).toBe(true)
+    expect(report.failures).toEqual([])
+  })
+
+  it('RELEASE_DEPLOYMENT.md 缺失 --prompt 或 wrangler 版本漂移时阻断', async () => {
+    const dir = makeReleaseDeploymentProject()
+    const docPath = join(dir, 'docs/guides/RELEASE_DEPLOYMENT.md')
+    const raw = readFileSync(docPath, 'utf8')
+    write(dir, 'docs/guides/RELEASE_DEPLOYMENT.md', raw.replaceAll('--prompt', '--interactive').replaceAll('wrangler@4.160.0', 'wrangler@3.0.0'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks: ['release-deployment-coupling'] })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(f => f.message.includes('--prompt'))).toBe(true)
+    expect(report.failures.some(f => f.message.includes('wrangler@4.160.0'))).toBe(true)
+  })
+
+  it('Cloudflare 工作流误用不存在的 pages domain add 或版本与 deploy-site.mjs 不一致时阻断', async () => {
+    const dir = makeReleaseDeploymentProject()
+    const wfPath = join(dir, '.github/workflows/deploy-cloudflare-pages.yml')
+    const raw = readFileSync(wfPath, 'utf8')
+    write(
+      dir,
+      '.github/workflows/deploy-cloudflare-pages.yml',
+      raw.replace("wranglerVersion: '4.160.0'", "wranglerVersion: '4.176.0'") + '\n# wrangler pages domain add demo\n',
+    )
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks: ['release-deployment-coupling'] })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(f => f.message.includes('pages domain add'))).toBe(true)
+    expect(report.failures.some(f => f.message.includes('wranglerVersion must match deploy-site.mjs'))).toBe(true)
+  })
+})
