@@ -100,11 +100,9 @@ packages/dsh-scale/lib/
 !packages/opencode-scale/
 packages/opencode-scale/node_modules/
 packages/opencode-scale/dist/
-packages/opencode-scale/LICENSE
 !packages/magpie-scale/
 packages/magpie-scale/node_modules/
 packages/magpie-scale/dist/
-packages/magpie-scale/LICENSE
 test-fixtures/
 # Machine-local runtime state and release artifacts
 .hook-state/
