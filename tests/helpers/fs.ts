@@ -2,8 +2,8 @@ import { existsSync, renameSync, rmSync } from 'node:fs'
 
 export function safeRmSync(path: string): void {
   if (!existsSync(path)) return
-  const attempts = process.platform === 'win32' ? 80 : 8
-  const delayMs = process.platform === 'win32' ? 250 : 50
+  const attempts = process.platform === 'win32' ? 8 : 5
+  const delayMs = process.platform === 'win32' ? 60 : 30
   let lastError: unknown
 
   for (let attempt = 0; attempt < attempts; attempt += 1) {
@@ -12,7 +12,7 @@ export function safeRmSync(path: string): void {
         recursive: true,
         force: true,
         maxRetries: 1,
-        retryDelay: delayMs,
+        retryDelay: 20,
       })
       return
     } catch (error) {
@@ -26,13 +26,14 @@ export function safeRmSync(path: string): void {
   const quarantinePath = `${path}.delete-pending-${process.pid}-${Date.now()}`
   try {
     renameSync(path, quarantinePath)
-    for (let attempt = 0; attempt < attempts; attempt += 1) {
+    const qAttempts = process.platform === 'win32' ? 3 : 2
+    for (let attempt = 0; attempt < qAttempts; attempt += 1) {
       try {
         rmSync(quarantinePath, {
           recursive: true,
           force: true,
           maxRetries: 1,
-          retryDelay: delayMs,
+          retryDelay: 20,
         })
         return
       } catch (error) {

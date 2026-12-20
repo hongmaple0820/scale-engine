@@ -27,7 +27,7 @@ describe('DashboardServer API', () => {
 
     const vue = await app.request('/')
     expect(vue.status).toBe(200)
-    expect(await vue.text()).toContain('SCALE Engine Dashboard')
+    expect(await vue.text()).toMatch(/SCALE (Studio|Engine Dashboard)/)
 
     const health = await app.request('/api/health')
     expect(health.status).toBe(200)

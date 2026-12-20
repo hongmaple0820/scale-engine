@@ -1146,7 +1146,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
 
     await page.getByTestId('provider-toggle-gbrain').click()
     await page.getByTestId('provider-up-gbrain').click()
-    await page.getByText('全局多源记忆引擎矩阵').waitFor({ state: 'visible' })
+    await page.getByText(/全局记忆引擎/).waitFor({ state: 'visible' })
 
     await page.getByTestId('memory-recall-input').fill('鉴权幂等')
     await page.getByTestId('memory-recall-btn').click()
@@ -1160,7 +1160,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     }
 
     // 2. Prompt Library Workbench: 3 domains, search, {{var}} live interpolation, copy, dispatch, fork, custom CRUD
-    await page.locator('.subtab', { hasText: '提示词库' }).click()
+    await page.locator('.subtab', { hasText: '提示词工坊' }).click()
     await page.getByTestId('prompt-scope-content').click()
     await page.getByTestId('prompt-item-cnt-wechat').waitFor({ state: 'visible' })
     await page.getByTestId('prompt-scope-all').click()
@@ -1201,7 +1201,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     recordedActions.length = 0
 
     await page.getByTestId('theme-btn-light').click()
-    await page.goto(`${baseUrl}/#content`, { waitUntil: 'networkidle' })
+    await page.goto(`${baseUrl}/#image`, { waitUntil: 'networkidle' })
 
     // 1. Readiness strip + Editable Content Config Drawer (test connection + save config)
     await page.getByTestId('content-readiness-bar').waitFor({ state: 'visible' })
@@ -1213,7 +1213,9 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     expect(recordedActions.some(a => a.action === 'save_content_config')).toBe(true)
     await page.locator('.drawer-head button', { hasText: '关闭' }).click()
 
-    // 2. Track 1: WeChat 5-stage wizard + 4-theme preview + phone toggle + draft push drawer
+    // 2. Track 1: WeChat 5-stage wizard + 14-theme preview + phone toggle + draft push drawer
+    await page.goto(`${baseUrl}/#content`, { waitUntil: 'networkidle' })
+    await page.getByTestId('desk-insp-wizard').click()
     await page.getByTestId('wechat-stage-write').click()
     await page.getByTestId('wechat-topic-input').fill('AI Agent 治理实践')
     await page.getByTestId('wechat-build-prompt-btn').click()
@@ -1221,9 +1223,10 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('wechat-dispatch-prompt-btn').click()
     expect(recordedActions.some(a => a.action === 'send_control_message')).toBe(true)
 
+    await page.getByTestId('desk-insp-preview').click()
     await page.getByTestId('wechat-draft-item').first().click()
     await page.waitForFunction(() => document.querySelector('[data-testid="wechat-draft-preview"] strong')?.textContent === '正文')
-    await page.getByTestId('wechat-theme-select').selectOption('tech-minimal')
+    await page.getByTestId('wechat-theme-select').selectOption('tech-mono')
     expect(recordedActions.some(a => a.action === 'preview_wechat_html')).toBe(true)
     await page.getByTestId('wechat-phone-toggle').click()
     await page.getByTestId('wechat-save-draft-btn').click()
@@ -1239,6 +1242,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     }
 
     // 3. Track 2: AI Image + Cost Estimate + Generate + Asset Gallery & Lightbox
+    await page.getByTestId('nav-item-media-hub').click()
     await page.locator('.subtab', { hasText: 'AI 生图' }).click()
     await page.getByTestId('image-prompt-input').fill('SCALE Studio 架构封面')
     await page.getByTestId('image-estimate-btn').click()
@@ -1330,7 +1334,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
 
     // 4. Governance & Hosts sub-tab in Dark theme + full 5-domain navigation + backward-compatible hashes
     await page.getByTestId('theme-btn-dark').click()
-    await page.locator('.subtab', { hasText: '多平台插件' }).click()
+    await page.getByTestId('nav-item-agents').click()
     await page.getByText('Antigravity').first().waitFor({ state: 'visible' })
     if (shotDir) {
       await page.evaluate(() => { const el = document.querySelector('main.content'); if (el) el.scrollTop = 0 })
@@ -1368,11 +1372,11 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('im-modal-console-btn-slack').click()
     expect(recordedActions.some(a => a.action === 'open_external_url')).toBe(true)
     await page.locator('[data-testid="im-onboarding-modal-slack"] button').first().click()
-    await page.locator('.subtab', { hasText: 'Agent 控制队列' }).click()
+    await page.locator('.subtab', { hasText: '控制队列' }).click()
     await page.getByTestId('host-sessions-isolation-card').waitFor({ state: 'visible' })
 
-    // 3. Content Studio v4: 11 presets + 3-column workbench + templates + inspiration + diagnostics
-    await page.goto(`${baseUrl}/#content`, { waitUntil: 'networkidle' })
+    // 3. Content Studio v4: presets + 3-column workbench + templates + inspiration + diagnostics
+    await page.goto(`${baseUrl}/#image`, { waitUntil: 'networkidle' })
     await page.getByTestId('content-config-btn').click()
     await page.getByTestId('content-preset-grid').waitFor({ state: 'visible' })
     await page.getByTestId('preset-chip-siliconflow').click()
@@ -1380,7 +1384,6 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     expect(recordedActions.some(a => a.action === 'save_content_channel')).toBe(true)
     await page.locator('.drawer-head button', { hasText: '关闭' }).click()
 
-    await page.locator('.subtab', { hasText: 'AI 生图' }).click()
     await page.getByTestId('image-workbench-grid').waitFor({ state: 'visible' })
     await page.getByTestId('studio-param-pills').waitFor({ state: 'visible' })
     await page.getByTestId('inspiration-wall').waitFor({ state: 'visible' })
@@ -1453,13 +1456,13 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     state = buildStateForProject(workspaces, wsAlpha, 'alpha')
     recordedActions.length = 0
 
-    // 1. Home domain shortcut strip & Alt+2..4..1 global keyboard shortcuts (skipping inputs)
+    // 1. Home view & Alt+2..4..1 global keyboard shortcuts (skipping inputs)
     await page.goto(`${baseUrl}/#home`, { waitUntil: 'networkidle' })
-    await page.getByTestId('home-domain-shortcuts').waitFor({ state: 'visible' })
+    await page.getByTestId('context-diet-card').waitFor({ state: 'visible' })
     await page.keyboard.press('Alt+2')
     await page.getByTestId('partitioned-doc-tree').waitFor({ state: 'visible' })
     await page.keyboard.press('Alt+3')
-    await page.getByTestId('content-readiness-bar').waitFor({ state: 'visible' })
+    await page.locator('[data-testid="editorial-desk-view"], [data-testid="content-readiness-bar"]').first().waitFor({ state: 'visible' })
     await page.keyboard.press('Alt+4')
     await page.getByTestId('settings-providers-panel').waitFor({ state: 'visible' })
     await page.keyboard.press('Alt+1')

@@ -4,22 +4,27 @@ import { OpenClawAdapter } from '../../src/adapters/OpenClawAdapter.js'
 import { createAdapter, SUPPORTED_AGENTS } from '../../src/adapters/index.js'
 import { Doctor } from '../../src/api/doctor.js'
 import { SkillDiscovery } from '../../src/skills/SkillDiscovery.js'
-import { rmSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { safeRmSync } from '../helpers/fs.js'
 
-const TMP = './tmp/test-openclaw'
+let TMP = ''
+
+function createFreshTmp(): string {
+  return mkdtempSync(join(tmpdir(), 'scale-test-openclaw-'))
+}
 
 describe('OpenClawAdapter', () => {
   let adapter: OpenClawAdapter
 
   beforeEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
-    mkdirSync(TMP, { recursive: true })
+    TMP = createFreshTmp()
     adapter = new OpenClawAdapter()
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    if (TMP && existsSync(TMP)) safeRmSync(TMP)
   })
 
   it('agentType is openclaw', () => {
@@ -117,12 +122,11 @@ describe('createAdapter / SUPPORTED_AGENTS — openclaw', () => {
 
 describe('SkillDiscovery — openclaw platform', () => {
   beforeEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
-    mkdirSync(TMP, { recursive: true })
+    TMP = createFreshTmp()
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    if (TMP && existsSync(TMP)) safeRmSync(TMP)
   })
 
   it('detectPlatform returns openclaw when .openclaw/settings.json exists', async () => {
@@ -143,12 +147,11 @@ describe('SkillDiscovery — openclaw platform', () => {
 
 describe('Doctor — openclaw-aware', () => {
   beforeEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
-    mkdirSync(TMP, { recursive: true })
+    TMP = createFreshTmp()
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    if (TMP && existsSync(TMP)) safeRmSync(TMP)
   })
 
   it('reports healthy after scale init --agent openclaw', async () => {

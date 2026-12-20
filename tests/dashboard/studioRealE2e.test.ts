@@ -306,13 +306,13 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
       await page.goto(`${baseUrl}/#home`, { waitUntil: 'domcontentloaded' })
       await page.getByTestId('home-score-hero').waitFor({ state: 'visible', timeout: 45_000 })
       await page.getByRole('button', { name: '重新体检' }).click()
-      await page.getByTestId('home-domain-shortcuts').waitFor({ state: 'visible' })
+      await page.getByTestId('context-diet-card').waitFor({ state: 'visible' })
       await assertCleanLayout(page)
 
       await page.keyboard.press('Alt+2')
       await page.getByTestId('partitioned-doc-tree').waitFor({ state: 'visible' })
       await page.keyboard.press('Alt+3')
-      await page.getByTestId('content-readiness-bar').waitFor({ state: 'visible' })
+      await page.getByTestId('editorial-desk-view').waitFor({ state: 'visible' })
       await page.keyboard.press('Alt+4')
       await page.getByTestId('settings-providers-panel').waitFor({ state: 'visible' })
       await page.keyboard.press('Alt+1')
@@ -568,8 +568,8 @@ describe.runIf(chromiumReady && bundleHtmlReady && mcpBundleReady)('SCALE Studio
       expect(brokenGallery).toEqual([])
 
       // 2. Pose PNG -> Send to Canvas inside sandboxed iframe renders dataUri without broken img
-      await frame.getByTestId('nav-domain-content').click()
-      await frame.locator('.subtab', { hasText: '姿势图库' }).click()
+      await frame.getByTestId('nav-item-media-hub').click()
+      await frame.locator('.subtab', { hasText: '3D 姿势库' }).click()
       await frame.getByTestId('pose-send-canvas-btn').click()
       await frame.getByTestId('canvas-workspace-view').waitFor({ state: 'visible', timeout: 10000 })
       const brokenCanvasImgs = await frame.locator('img').evaluateAll(

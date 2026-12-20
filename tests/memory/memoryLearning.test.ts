@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { safeRmSync } from '../helpers/fs.js'
 import { MemoryFabric } from '../../src/memory/MemoryFabric.js'
 import { settleMemoryLearning } from '../../src/memory/MemoryLearning.js'
 import { RuntimeEvidenceLedger } from '../../src/runtime/RuntimeEvidenceLedger.js'
@@ -10,7 +11,7 @@ import { SessionLedger } from '../../src/runtime/SessionLedger.js'
 let dirs: string[] = []
 
 afterEach(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+  for (const dir of dirs) safeRmSync(dir)
   dirs = []
 })
 

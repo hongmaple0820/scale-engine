@@ -143,7 +143,7 @@ describe('ScaleMCPServer SEP-1865 Dashboard App & scale_open_dashboard', () => {
     const contents = (readRes.result as { contents: Array<{ uri: string; mimeType: string; text: string }> }).contents
     expect(contents).toHaveLength(1)
     expect(contents[0].mimeType).toBe(SCALE_DASHBOARD_APP_MIME)
-    expect(contents[0].text).toContain('SCALE Governance Dashboard')
+    expect(contents[0].text).toMatch(/SCALE (Studio|Governance Dashboard)/)
     expect(contents[0].text).toContain('ui/initialize')
     expect(contents[0].text).toContain('ui/notifications/initialized')
     expect(contents[0].text).toContain('ui/notifications/tool-result')

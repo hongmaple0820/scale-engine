@@ -1,7 +1,8 @@
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { safeRmSync } from '../helpers/fs.js'
 import { MemoryBrain } from '../../src/memory/MemoryBrain.js'
 import {
   bindProjectMemorySpace,
@@ -28,7 +29,7 @@ describe('Memloom & Memory Hub Multi-Provider', () => {
 
   afterEach(() => {
     for (const dir of [tmpHome, tmpProjA, tmpProjB]) {
-      if (existsSync(dir)) rmSync(dir, { recursive: true, force: true })
+      if (existsSync(dir)) safeRmSync(dir)
     }
   })
 

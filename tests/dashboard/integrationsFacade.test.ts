@@ -141,7 +141,8 @@ describe('IntegrationsFacade', () => {
     expect(updated.projectRouteIsolation).toBe(true)
 
     const snap = collectIntegrationsSnapshot({ homeDir: tmpHome, projectDir: tmpProj })
-    expect(snap.imHub.descriptors).toHaveLength(7)
+    expect(snap.imHub.descriptors).toHaveLength(8)
+    expect(snap.imHub.descriptors.some(d => d.kind === 'qq')).toBe(true)
     expect(snap.imHub.scenarios.dailyGovernanceDigest).toBe(true)
     expect(snap.imHub.dailyDigest?.projectDir).toBeTruthy()
     expect(snap.imHub.dailyDigest?.markdown).toContain('每日治理简报')

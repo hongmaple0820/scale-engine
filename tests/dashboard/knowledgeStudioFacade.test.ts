@@ -1,8 +1,9 @@
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Hono } from 'hono'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { safeRmSync } from '../helpers/fs.js'
 import { executeScaleAppAction } from '../../src/api/mcpAppDashboard.js'
 import {
   addMemoryNodeAction,
@@ -26,13 +27,7 @@ describe('KnowledgeStudioFacade', () => {
   })
 
   afterEach(() => {
-    if (existsSync(tmpProj)) {
-      try {
-        rmSync(tmpProj, { recursive: true, force: true, maxRetries: 6, retryDelay: 80 })
-      } catch {
-        // Ignore transient Windows SQLite/directory lock on temp cleanup
-      }
-    }
+    if (existsSync(tmpProj)) safeRmSync(tmpProj)
   })
 
   it('reads/saves safe project docs, blocks path traversal, manages memory nodes, and optimizes prompts', () => {
@@ -162,7 +157,7 @@ describe('KnowledgeStudioFacade', () => {
       expect(snapOther.documents.some(d => d.path.includes('launch.md'))).toBe(false)
       expect(snapOther.docTree.find(g => g.id === 'content')?.count).toBe(1)
     } finally {
-      if (existsSync(projOther)) rmSync(projOther, { recursive: true, force: true })
+      if (existsSync(projOther)) safeRmSync(projOther)
     }
   })
 
@@ -235,7 +230,7 @@ describe('KnowledgeStudioFacade', () => {
       const delHttp = await app.request(`/api/studio/prompts/custom/${forkedId}?scope=project`, { method: 'DELETE' })
       expect(delHttp.status).toBe(200)
     } finally {
-      if (existsSync(tmpHome)) rmSync(tmpHome, { recursive: true, force: true })
+      if (existsSync(tmpHome)) safeRmSync(tmpHome)
     }
   })
 

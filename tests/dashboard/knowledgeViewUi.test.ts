@@ -530,7 +530,7 @@ describe.runIf(chromiumReady)('KnowledgeView UI (Playwright Chromium)', () => {
     )
 
     // 0c. AgentOS blocked task jumps directly to Shield observation stream & filters by taskId
-    await page.locator('.nav-btn', { hasText: '文档与产物' }).click()
+    await page.getByTestId('nav-item-runtime').click()
     await page.locator('.subtab', { hasText: 'AgentOS' }).click()
     await page.getByTestId('task-jump-shield').first().click()
     await page.getByTestId('shield-filter-input').waitFor({ state: 'visible' })
@@ -538,7 +538,7 @@ describe.runIf(chromiumReady)('KnowledgeView UI (Playwright Chromium)', () => {
     await page.getByText('检测到硬编码密钥字面量').waitFor({ state: 'visible' })
 
     // 0d. Completing a running AgentOS task with outcome=blocked auto-jumps to Shield
-    await page.locator('.nav-btn', { hasText: '文档与产物' }).click()
+    await page.getByTestId('nav-item-runtime').click()
     await page.locator('.subtab', { hasText: 'AgentOS' }).click()
     await page.locator('.row-card', { hasText: 'TASK-RUN-2' }).locator('button', { hasText: '完成' }).click()
     await page.locator('.drawer-panel select.select').selectOption('blocked')
@@ -546,34 +546,34 @@ describe.runIf(chromiumReady)('KnowledgeView UI (Playwright Chromium)', () => {
     await page.getByTestId('shield-filter-input').waitFor({ state: 'visible' })
     expect(await page.getByTestId('shield-filter-input').inputValue()).toBe('TASK-RUN-2')
 
-    // 1. Navigate to 文档与产物 -> 多源记忆 subtab
-    await page.locator('.nav-btn', { hasText: '文档与产物' }).click()
+    // 1. Navigate to 记忆与提示词 -> 多源记忆 subtab
+    await page.getByTestId('nav-item-memory-prompts').click()
     await page.locator('.subtab', { hasText: '多源记忆' }).click()
-    await page.getByTestId('memory-page-info').waitFor({ state: 'visible' })
-    expect((await page.getByTestId('memory-page-info').textContent())?.trim()).toBe('第 1/3 页 · 显示 1-10 / 共 25 条')
+    await page.getByTestId('memory-pagination').waitFor({ state: 'visible' })
+    expect((await page.getByTestId('memory-pagination').textContent())?.trim()).toContain('第 1–12 条记忆 / 共 25 条记忆')
     expect(await page.getByText('记忆节点 #1', { exact: true }).isVisible()).toBe(true)
 
-    // 2. Paginate to page 2 and assert item #11 is shown
-    await page.getByTestId('memory-next-page').click()
-    await page.getByText('记忆节点 #11', { exact: true }).waitFor({ state: 'visible' })
-    expect((await page.getByTestId('memory-page-info').textContent())?.trim()).toBe('第 2/3 页 · 显示 11-20 / 共 25 条')
+    // 2. Paginate to page 2 and assert item #13 is shown
+    await page.getByTestId('memory-pagination-next').click()
+    await page.getByText('记忆节点 #13', { exact: true }).waitFor({ state: 'visible' })
+    expect((await page.getByTestId('memory-pagination').textContent())?.trim()).toContain('第 13–24 条记忆 / 共 25 条记忆')
 
     // 3. Search narrows results and resets page to 1
     await page.getByTestId('memory-search-input').fill('支付网关')
     await page.getByText('支付网关幂等拦截规范').waitFor({ state: 'visible' })
-    expect((await page.getByTestId('memory-page-info').textContent())?.trim()).toBe('第 1/1 页 · 显示 1-1 / 共 1 条')
+    expect((await page.getByTestId('memory-pagination').textContent())?.trim()).toContain('第 1–1 条记忆 / 共 1 条记忆')
 
     // 4. Clear search & filter by stale status
     await page.getByTestId('memory-search-input').fill('')
     await page.getByTestId('memory-status-filter').selectOption('stale')
     await page.getByText('记忆节点 #2', { exact: true }).waitFor({ state: 'visible' })
-    expect((await page.getByTestId('memory-page-info').textContent())?.trim()).toBe('第 1/1 页 · 显示 1-1 / 共 1 条')
+    expect((await page.getByTestId('memory-pagination').textContent())?.trim()).toContain('第 1–1 条记忆 / 共 1 条记忆')
 
-    // 5. Reset status filter and switch page size to 20
+    // 5. Reset status filter and switch page size to 24
     await page.getByTestId('memory-status-filter').selectOption('all')
-    await page.getByTestId('memory-page-size').selectOption('20')
+    await page.getByTestId('memory-pagination-size').selectOption('24')
     await page.waitForFunction(
-      () => document.querySelector('[data-testid="memory-page-info"]')?.textContent?.includes('显示 1-20 / 共 25 条'),
+      () => document.querySelector('[data-testid="memory-pagination"]')?.textContent?.includes('第 1–24 条记忆 / 共 25 条记忆'),
     )
 
     // 6. Add memory node via Drawer
@@ -589,9 +589,8 @@ describe.runIf(chromiumReady)('KnowledgeView UI (Playwright Chromium)', () => {
     await page.getByText('节点已采纳').waitFor({ state: 'visible' })
     expect(recordedActions.some(a => a.action === 'review_memory_node' && a.memoryAction === 'approve')).toBe(true)
 
-    // 8. Documents sub-tab in 文档与产物: filter, open split editor, and save document
-    await page.locator('.nav-btn', { hasText: '文档与产物' }).click()
-    await page.locator('.subtab', { hasText: '文件与资产' }).click()
+    // 8. Documents view (项目资源治理): filter, open split editor, and save document
+    await page.getByTestId('nav-domain-explorer').click()
     await page.getByTestId('doc-tree-filter').fill('architecture')
     await page.locator('[data-testid="doc-tree-node"][data-doc-path="docs/architecture.md"]').waitFor({ state: 'visible' })
     await page.locator('[data-testid="doc-tree-node"][data-doc-path="docs/architecture.md"]').click()
@@ -604,8 +603,8 @@ describe.runIf(chromiumReady)('KnowledgeView UI (Playwright Chromium)', () => {
     expect(recordedActions.some(a => a.action === 'save_document' && a.docPath === 'docs/architecture.md')).toBe(true)
 
     // 9. Prompts sub-tab: optimize prompt, /bro, rules audit, align & reframe workbench
-    await page.locator('.nav-btn', { hasText: '文档与产物' }).click()
-    await page.locator('.subtab', { hasText: 'Prompt 工坊' }).click()
+    await page.getByTestId('nav-item-memory-prompts').click()
+    await page.locator('.subtab', { hasText: '提示词工坊' }).click()
     await page.locator('textarea[placeholder*="输入原始需求"]').fill('重构 MemoryBrain 列表并补齐端到端测试')
     await page.getByRole('button', { name: '结构化优化' }).click()
     await page.getByText('88/100').waitFor({ state: 'visible' })
@@ -627,8 +626,8 @@ describe.runIf(chromiumReady)('KnowledgeView UI (Playwright Chromium)', () => {
     expect(recordedActions.some(a => a.action === 'pstack_align')).toBe(true)
     expect(recordedActions.some(a => a.action === 'pstack_reframe')).toBe(true)
 
-    // 10. Media sub-tab in 创作中心: create a new media task from Studio
-    await page.locator('.nav-btn', { hasText: '创作中心' }).click()
+    // 10. Media sub-tab in 内容创作: create a new media task from Studio
+    await page.getByTestId('nav-domain-content').click()
     await page.getByTestId('media-create-btn').click()
     await page.getByTestId('media-prompt-input').fill('生成 SCALE Studio 产品封面图')
     await page.getByTestId('media-submit-btn').click()

@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { execa } from 'execa'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { delimiter, join, resolve } from 'node:path'
+import { safeRmSync } from '../helpers/fs.js'
 
 let dirs: string[] = []
 
 afterEach(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  for (const dir of dirs) safeRmSync(dir)
   dirs = []
 })
 
