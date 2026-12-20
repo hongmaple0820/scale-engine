@@ -156,6 +156,7 @@ async function bindPagesCustomDomain(token, accountId, projectName, domain, step
 async function verifyHttps200(url, { attempts = 10, delayMs = 4000, expectedSubdomain = '' } = {}) {
   let lastStatus = 0;
   let lastErr = '';
+  let saw1014 = false;
   for (let i = 1; i <= attempts; i++) {
     try {
       const res = await fetch(url, { redirect: 'follow' });
@@ -163,18 +164,21 @@ async function verifyHttps200(url, { attempts = 10, delayMs = 4000, expectedSubd
       if (res.ok) return { url, status: res.status };
       if (res.status === 403) {
         const body = await res.text().catch(() => '');
-        if (/error code:\s*1014/i.test(body)) {
-          const hint = expectedSubdomain
-            ? `（Cloudflare Error 1014 CNAME Cross-User Banned：请确认 DNS CNAME 指向真实子域 ${expectedSubdomain}）`
-            : '（Cloudflare Error 1014 CNAME Cross-User Banned：DNS CNAME 指向了他人账号的 pages.dev 子域）';
-          throw new Error(`站点核验失败 ${url}: HTTP 403 ${hint}`);
-        }
+        saw1014 = /error code:\s*1014/i.test(body);
+      } else {
+        saw1014 = false;
       }
     } catch (err) {
-      if (err instanceof Error && err.message.includes('Error 1014')) throw err;
+      saw1014 = false;
       lastErr = err instanceof Error ? err.message : String(err);
     }
     if (i < attempts) await new Promise((r) => setTimeout(r, delayMs));
+  }
+  if (saw1014) {
+    const hint = expectedSubdomain
+      ? `（Cloudflare Error 1014 CNAME Cross-User Banned：请确认 DNS CNAME 指向真实子域 ${expectedSubdomain}）`
+      : '（Cloudflare Error 1014 CNAME Cross-User Banned：DNS CNAME 指向了他人账号的 pages.dev 子域）';
+    throw new Error(`站点核验失败 ${url}: HTTP 403 ${hint}`);
   }
   throw new Error(`站点核验失败 ${url}: ${lastStatus ? `HTTP ${lastStatus}` : lastErr || 'unreachable'}`);
 }

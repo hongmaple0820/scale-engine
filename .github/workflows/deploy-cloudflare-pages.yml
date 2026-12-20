@@ -127,18 +127,24 @@ jobs:
         run: |
           URL="https://${CF_SUBDOMAIN}/"
           if [ -n "$CF_DOMAIN" ] && [ "$CF_DOMAIN" != "none" ]; then URL="https://${CF_DOMAIN}/"; fi
+          saw_1014=0
           for attempt in $(seq 1 10); do
             body_file=$(mktemp)
             code=$(curl -sS -o "$body_file" -w '%{http_code}' -L "$URL" || echo 000)
             if [ "$code" = "200" ]; then echo "Verified $URL -> HTTP 200"; rm -f "$body_file"; exit 0; fi
             if [ "$code" = "403" ] && grep -qi 'error code: 1014' "$body_file"; then
-              echo "::error::$URL returned HTTP 403 (Cloudflare Error 1014 CNAME Cross-User Banned). Ensure DNS CNAME points to ${CF_SUBDOMAIN}."
-              rm -f "$body_file"
-              exit 1
+              saw_1014=1
+              echo "Waiting for $URL (attempt ${attempt}/10, HTTP 403 / Error 1014, waiting for CNAME propagation to ${CF_SUBDOMAIN})..."
+            else
+              saw_1014=0
+              echo "Waiting for $URL (attempt ${attempt}/10, HTTP ${code})..."
             fi
             rm -f "$body_file"
-            echo "Waiting for $URL (attempt ${attempt}/10, HTTP ${code})..."
             sleep 6
           done
-          echo "::error::$URL did not return HTTP 200 in time"
+          if [ "$saw_1014" = "1" ]; then
+            echo "::error::$URL returned HTTP 403 (Cloudflare Error 1014 CNAME Cross-User Banned). Ensure DNS CNAME points to ${CF_SUBDOMAIN}."
+          else
+            echo "::error::$URL did not return HTTP 200 in time"
+          fi
           exit 1

@@ -94,4 +94,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File E:\project\scale-engine\scri
 1. **发版途中 2FA 超时或取消**：直接重跑同一命令。Phase 4 会自动跳过已成功的包，仅继续尚未完成的发布与推送。
 2. **本地 `master` 分支无法 fast-forward `origin/master`**：先执行 `git checkout master` 检查本地历史分歧，对齐后再重跑脚本。
 3. **需要同步到 Gitee 镜像**：发版脚本不再内置 Gitee 推送，发布完成后由 Agent 单独执行 `git push gitee master && git push gitee vX.Y.Z` 与 `npm run release:sync-gitee`。
-4. **自定义域名返回 `HTTP 403` / `error code: 1014`（CNAME Cross-User Banned）**：说明 DNS CNAME 误指向了其他账号占用的 `scale-engine.pages.dev`。须将 `hongmaple.top` 下的 `scale-engine` CNAME 指向本账号 Pages 项目真实 `result.subdomain`（`scale-engine-ews.pages.dev`，开启 Proxied），且在 Pages 项目中确认已绑定 `scale-engine.hongmaple.top`。
+4. **自定义域名返回 `HTTP 403` / `error code: 1014`（CNAME Cross-User Banned）**：说明 DNS CNAME 误指向了其他账号占用的 `scale-engine.pages.dev`。须将 `hongmaple.top` 下的 `scale-engine` CNAME 指向本账号 Pages 项目真实 `result.subdomain`（`scale-engine-ews.pages.dev`，开启 Proxied），且在 Pages 项目中确认已绑定 `scale-engine.hongmaple.top`；部署核验阶段若遇到瞬时 `1014` 会自动重试直至传播完成。
