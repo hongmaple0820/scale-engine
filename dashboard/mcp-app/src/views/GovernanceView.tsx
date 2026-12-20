@@ -5,7 +5,16 @@ import { Drawer } from '../components/Drawer'
 import { PaginationBar } from '../components/PaginationBar'
 import { ViewModeToggle } from '../components/ViewModeToggle'
 import { paginateItems, readViewPref, saveViewPref, type ViewMode } from '../utils/pagination'
-import { STANDARDS_TEMPLATES, type StandardsTemplateItem } from '../utils/standardsTemplates'
+import {
+  DEFAULT_PERSONA_ADDRESSING,
+  PROJECT_TEMPLATE_GROUP_LABELS,
+  STANDARDS_TEMPLATES,
+  extractPersonaAddressing,
+  filterProjectTemplates,
+  renderStandardsTemplate,
+  upsertPersonaAddressing,
+  type StandardsTemplateItem,
+} from '../utils/standardsTemplates'
 import type {
   AppActionResponse,
   CustomRuleEntry,
@@ -73,13 +82,20 @@ function StandardsSubView({ state, busy, onRunAction }: SubViewProps) {
   const [confirmDeleteRule, setConfirmDeleteRule] = useState<CustomRuleEntry | null>(null)
   const [localMd, setLocalMd] = useState(state.standards.custom.localMarkdown)
   const [projectMd, setProjectMd] = useState(state.standards.custom.projectMarkdown ?? '')
+  const [agentName, setAgentName] = useState<string>(() => extractPersonaAddressing(state.standards.custom.localMarkdown).agentName || DEFAULT_PERSONA_ADDRESSING.agentName)
+  const [userTitle, setUserTitle] = useState<string>(() => extractPersonaAddressing(state.standards.custom.localMarkdown).userTitle || DEFAULT_PERSONA_ADDRESSING.userTitle)
   const [globalTplId, setGlobalTplId] = useState<string>(STANDARDS_TEMPLATES.find(t => t.scope === 'global')?.id ?? '')
+  const [projectTplGroup, setProjectTplGroup] = useState<'all' | 'language' | 'architecture' | 'business'>('all')
+  const [projectTplQuery, setProjectTplQuery] = useState('')
   const [projectTplId, setProjectTplId] = useState<string>(STANDARDS_TEMPLATES.find(t => t.scope === 'project')?.id ?? '')
   const [confirmReplaceTpl, setConfirmReplaceTpl] = useState<{ target: 'global' | 'project'; tpl: StandardsTemplateItem } | null>(null)
   const [selectedDocId, setSelectedDocId] = useState('constitution')
 
   useEffect(() => {
     setLocalMd(state.standards.custom.localMarkdown)
+    const parsed = extractPersonaAddressing(state.standards.custom.localMarkdown)
+    if (parsed.agentName) setAgentName(parsed.agentName)
+    if (parsed.userTitle) setUserTitle(parsed.userTitle)
   }, [state.standards.custom.localMarkdown, state.standards.custom.localMarkdownPath])
 
   useEffect(() => {
@@ -87,9 +103,34 @@ function StandardsSubView({ state, busy, onRunAction }: SubViewProps) {
   }, [state.standards.custom.projectMarkdown, state.standards.custom.projectMarkdownPath])
 
   const globalTemplates = useMemo(() => STANDARDS_TEMPLATES.filter(t => t.scope === 'global'), [])
-  const projectTemplates = useMemo(() => STANDARDS_TEMPLATES.filter(t => t.scope === 'project'), [])
+  const allProjectTemplates = useMemo(() => STANDARDS_TEMPLATES.filter(t => t.scope === 'project'), [])
+  const projectTemplates = useMemo(
+    () => filterProjectTemplates(allProjectTemplates, projectTplGroup, projectTplQuery),
+    [allProjectTemplates, projectTplGroup, projectTplQuery],
+  )
   const activeGlobalTpl = globalTemplates.find(t => t.id === globalTplId) ?? globalTemplates[0]
   const activeProjectTpl = projectTemplates.find(t => t.id === projectTplId) ?? projectTemplates[0]
+
+  const saveLocalStandards = async () => {
+    const existing = extractPersonaAddressing(localMd)
+    const nextAgent = agentName.trim()
+    const nextUser = userTitle.trim()
+    const needsMerge = Boolean(
+      (nextAgent && nextAgent !== existing.agentName) ||
+      (nextUser && nextUser !== existing.userTitle),
+    )
+    const finalContent = needsMerge
+      ? upsertPersonaAddressing(localMd, { agentName: nextAgent || existing.agentName, userTitle: nextUser || existing.userTitle })
+      : localMd
+    if (needsMerge) setLocalMd(finalContent)
+    await onRunAction('save_local_markdown', { content: finalContent }, '全局个人规范已保存并同步全平台')
+  }
+
+  const resolveTemplateBody = (target: 'global' | 'project', tpl: StandardsTemplateItem) => (
+    target === 'global'
+      ? renderStandardsTemplate(tpl, { agentName, userTitle })
+      : renderStandardsTemplate(tpl)
+  )
 
   const applyTemplate = (target: 'global' | 'project', tpl: StandardsTemplateItem | undefined, mode: 'append' | 'replace') => {
     if (!tpl) return
@@ -99,10 +140,11 @@ function StandardsSubView({ state, busy, onRunAction }: SubViewProps) {
       setConfirmReplaceTpl({ target, tpl })
       return
     }
+    const rendered = resolveTemplateBody(target, tpl)
     if (mode === 'append' && current.trim().length > 0) {
-      setter(`${current.trimEnd()}\n\n${tpl.content}\n`)
+      setter(`${current.trimEnd()}\n\n${rendered}\n`)
     } else {
-      setter(`${tpl.content}\n`)
+      setter(`${rendered}\n`)
     }
   }
 
@@ -334,8 +376,39 @@ function StandardsSubView({ state, busy, onRunAction }: SubViewProps) {
               </div>
               <div class="row-sub mono" style={{ marginTop: '3px' }}>{state.standards.custom.localMarkdownPath}</div>
             </div>
-            <button type="button" class="btn btn-primary btn-sm" data-testid="standards-save-local-btn" disabled={busy} onClick={() => void onRunAction('save_local_markdown', { content: localMd }, '全局个人规范已保存并同步全平台')}>
+            <button type="button" class="btn btn-primary btn-sm" data-testid="standards-save-local-btn" disabled={busy} onClick={() => void saveLocalStandards()}>
               保存并全平台同步
+            </button>
+          </div>
+          <div class="persona-addressing-bar" data-testid="persona-addressing-bar">
+            <div class="field-group" style={{ flex: 1, minWidth: '150px' }}>
+              <label class="field-label">Agent 称呼（自称）</label>
+              <input
+                class="input"
+                data-testid="persona-agent-name-input"
+                placeholder="如：小枫 / SCALE 主程助手"
+                value={agentName}
+                onInput={e => setAgentName((e.target as HTMLInputElement).value)}
+              />
+            </div>
+            <div class="field-group" style={{ flex: 1, minWidth: '150px' }}>
+              <label class="field-label">对我的称呼（用户称呼）</label>
+              <input
+                class="input"
+                data-testid="persona-user-title-input"
+                placeholder="如：老板 / 枫哥 / 架构师"
+                value={userTitle}
+                onInput={e => setUserTitle((e.target as HTMLInputElement).value)}
+              />
+            </div>
+            <button
+              type="button"
+              class="btn btn-soft btn-sm"
+              style={{ alignSelf: 'flex-end' }}
+              data-testid="persona-apply-addressing-btn"
+              onClick={() => setLocalMd(prev => upsertPersonaAddressing(prev, { agentName, userTitle }))}
+            >
+              写入称呼约定
             </button>
           </div>
           <div class="standards-tpl-bar">
@@ -382,20 +455,59 @@ function StandardsSubView({ state, busy, onRunAction }: SubViewProps) {
               保存项目规范
             </button>
           </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: '8px' }}>
+            <div class="seg" style={{ width: 'fit-content', maxWidth: '100%' }} data-testid="project-tpl-group-filter">
+              {(['all', 'language', 'architecture', 'business'] as const).map(grp => {
+                const cnt = grp === 'all' ? allProjectTemplates.length : allProjectTemplates.filter(t => t.group === grp).length
+                return (
+                  <button
+                    key={grp}
+                    type="button"
+                    class="seg-btn"
+                    data-testid={`project-tpl-group-${grp}`}
+                    data-active={projectTplGroup === grp ? 'true' : 'false'}
+                    onClick={() => {
+                      setProjectTplGroup(grp)
+                      const nextList = filterProjectTemplates(allProjectTemplates, grp, projectTplQuery)
+                      if (nextList[0]) setProjectTplId(nextList[0].id)
+                    }}
+                  >
+                    {`${PROJECT_TEMPLATE_GROUP_LABELS[grp]} (${cnt})`}
+                  </button>
+                )
+              })}
+            </div>
+            <input
+              class="input"
+              style={{ flex: '1 1 200px', minWidth: '180px' }}
+              data-testid="project-tpl-search-input"
+              placeholder="搜索语言 / 架构 / 业务模板（如 Rust、支付、E2E）…"
+              value={projectTplQuery}
+              onInput={e => {
+                const nextQ = (e.target as HTMLInputElement).value
+                setProjectTplQuery(nextQ)
+                const nextList = filterProjectTemplates(allProjectTemplates, projectTplGroup, nextQ)
+                if (nextList[0]) setProjectTplId(nextList[0].id)
+              }}
+            />
+          </div>
           <div class="standards-tpl-bar">
             <select
               class="select"
               style={{ flex: 1, minWidth: '220px' }}
               data-testid="project-rule-template-select"
-              value={projectTplId}
+              value={activeProjectTpl?.id ?? ''}
+              disabled={projectTemplates.length === 0}
               onChange={e => setProjectTplId((e.target as HTMLSelectElement).value)}
             >
-              {projectTemplates.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
+              {projectTemplates.length === 0
+                ? <option value="">未找到匹配模板</option>
+                : projectTemplates.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
             </select>
-            <button type="button" class="btn btn-soft btn-sm" data-testid="project-tpl-append-btn" onClick={() => applyTemplate('project', activeProjectTpl, 'append')}>
+            <button type="button" class="btn btn-soft btn-sm" data-testid="project-tpl-append-btn" disabled={!activeProjectTpl} onClick={() => applyTemplate('project', activeProjectTpl, 'append')}>
               追加项目模板
             </button>
-            <button type="button" class="btn btn-ghost btn-sm" data-testid="project-tpl-replace-btn" onClick={() => applyTemplate('project', activeProjectTpl, 'replace')}>
+            <button type="button" class="btn btn-ghost btn-sm" data-testid="project-tpl-replace-btn" disabled={!activeProjectTpl} onClick={() => applyTemplate('project', activeProjectTpl, 'replace')}>
               套用覆盖
             </button>
           </div>
@@ -493,8 +605,9 @@ function StandardsSubView({ state, busy, onRunAction }: SubViewProps) {
           if (!confirmReplaceTpl) return
           const { target, tpl } = confirmReplaceTpl
           setConfirmReplaceTpl(null)
-          if (target === 'global') setLocalMd(`${tpl.content}\n`)
-          else setProjectMd(`${tpl.content}\n`)
+          const rendered = resolveTemplateBody(target, tpl)
+          if (target === 'global') setLocalMd(`${rendered}\n`)
+          else setProjectMd(`${rendered}\n`)
         }}
       />
     </>

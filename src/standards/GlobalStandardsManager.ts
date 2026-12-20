@@ -97,6 +97,11 @@ export interface GlobalSyncReport {
 const DEFAULT_LOCAL_MARKDOWN = `# 用户自定义工程规范（升级永不覆盖）
 
 > 在此添加或修改你的个人/团队规范；运行 \`scale sync-global\` 或通过 Dashboard 保存后会自动同步到全部已安装 Agent。
+
+## 称呼与协作约定
+- Agent 称呼：SCALE 主程助手
+- 用户称呼：老板
+- 沟通风格：结论前置、直接干练、给出文件行号与真实命令输出证据。
 `
 
 const DEFAULT_OVERRIDES: StandardsOverridesFile = {

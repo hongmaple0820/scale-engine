@@ -2402,6 +2402,17 @@ html, body, #app {
   gap: 8px;
   margin-bottom: 8px;
 }
+.persona-addressing-bar {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line-2);
+  background: var(--surface-0);
+}
 .modality-matrix-strip {
   margin-top: 10px;
   padding: 10px 12px;
