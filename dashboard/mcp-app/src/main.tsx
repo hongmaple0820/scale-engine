@@ -1,5 +1,5 @@
 import { render } from 'preact'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { ActivityProgressDock, type ActivityTaskItem } from './components/ActivityProgressDock'
 import { BootSplash, shouldShowBootSplash } from './components/BootSplash'
 import { CommandPalette, type CommandItem } from './components/CommandPalette'
@@ -736,9 +736,12 @@ function MobileNavDrawer({
   onOpenGuide: () => void
   onRunAction: (action: string, params: Record<string, unknown>, okMessage?: string) => Promise<AppActionResponse>
 }) {
-  useEffect(() => {
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+  // Register synchronously on DOM commit so Escape works immediately once the mobile drawer is visible
+  useLayoutEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); onCloseRef.current() } }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
@@ -748,7 +751,7 @@ function MobileNavDrawer({
 
   return (
     <div class="mobile-nav-backdrop" data-testid="mobile-nav-drawer" onClick={onClose}>
-      <aside class="mobile-nav-sheet" role="dialog" aria-modal="true" aria-label="移动端主导航" onClick={e => e.stopPropagation()}>
+      <div class="mobile-nav-sheet" role="dialog" aria-modal="true" aria-label="移动端主导航" onClick={e => e.stopPropagation()}>
         <div class="mobile-nav-head">
           <div class="row-actions" style={{ gap: '8px' }}>
             <strong style={{ fontSize: '14px' }}>SCALE Studio</strong>
@@ -804,7 +807,7 @@ function MobileNavDrawer({
             </div>
           ))}
         </div>
-      </aside>
+      </div>
     </div>
   )
 }

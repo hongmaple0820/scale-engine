@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'preact/hooks'
 import { DiffViewer } from './DiffViewer'
 import { Icon } from './Icon'
 import { highlightCodeLine, parseRichMarkdown, type TocHeading } from '../utils/markdownPreview'
@@ -190,9 +190,10 @@ export function UniversalFilePreview({
     [content, kind, path, inlineImages, projectDir],
   )
 
-  useEffect(() => {
+  // Register synchronously on DOM commit so Escape exits fullscreen immediately
+  useLayoutEffect(() => {
     if (!fullscreen) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setFullscreen(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setFullscreen(false) } }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [fullscreen])

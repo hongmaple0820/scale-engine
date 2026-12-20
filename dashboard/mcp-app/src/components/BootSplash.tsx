@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Icon } from './Icon'
 import type { StudioAppState } from '../types'
 
@@ -153,6 +153,8 @@ export function BootSplash({
       triggerExit()
     }
   }
+  const handleSkipRef = useRef(handleSkip)
+  handleSkipRef.current = handleSkip
 
   useEffect(() => {
     if (!visible) return
@@ -184,13 +186,13 @@ export function BootSplash({
     }
   }, [visible, skipRequested, Boolean(state)])
 
-  // Keyboard skip (Escape / Space)
-  useEffect(() => {
+  // Keyboard skip (Escape / Space) — registered synchronously on DOM commit to avoid race
+  useLayoutEffect(() => {
     if (!visible) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === ' ') {
         e.preventDefault()
-        handleSkip()
+        handleSkipRef.current()
       }
     }
     window.addEventListener('keydown', onKey)

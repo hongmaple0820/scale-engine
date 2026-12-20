@@ -30,6 +30,11 @@ async function waitForNoOverflow(page: import('playwright').Page, label: string)
   expect(res.scrollW, `horizontal overflow on ${label}`).toBeLessThanOrEqual(res.clientW + 2)
 }
 
+async function closeDrawerWithEscape(page: import('playwright').Page): Promise<void> {
+  await page.keyboard.press('Escape')
+  await page.locator('.drawer-backdrop').waitFor({ state: 'detached', timeout: 5_000 })
+}
+
 describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Headless Browser E2E', () => {
   let root = ''
   let homeDir = ''
@@ -180,7 +185,7 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       await page.fill('[data-testid="anchor-ref-input"]', 'https://example.com/anchor.png')
       await page.click('[data-testid="anchor-save-submit"]')
       await page.waitForSelector('[data-testid^="anchor-item-"]', { timeout: 10_000 })
-      await page.keyboard.press('Escape')
+      await closeDrawerWithEscape(page)
 
       await page.click('[data-testid="pipeline-new-btn"]')
       await page.fill('[data-testid="pipeline-new-title"]', 'E2E闭环实测自动化工作流')
@@ -216,7 +221,7 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       await page.click('[data-testid="wechat-push-open-btn"]')
       await page.waitForSelector('[data-testid="wechat-push-title"]', { timeout: 5_000 })
       expect(await page.inputValue('[data-testid="wechat-push-title"]')).toBe('E2E闭环实测自动化工作流')
-      await page.keyboard.press('Escape')
+      await closeDrawerWithEscape(page)
 
       // Persist multi-platform adaptation via Inspector -> Adapt tab
       await page.click('[data-testid="desk-insp-adapt"]')
@@ -301,15 +306,40 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       await page.waitForSelector('[data-testid="standards-gates-pagination"]')
       await page.click('[data-testid="standards-view-toggle-table"]')
       await page.waitForSelector('[data-testid="standards-gates-table"]')
-      // Verify Global Personal Rules & Built-in Persona Templates
+      // Verify Global Personal Rules, Persona Addressing (Agent/User names) & Auto-Merge on Save
       await page.click('[data-testid="standards-tab-local"]')
+      await page.waitForSelector('[data-testid="persona-addressing-bar"]')
+      await page.fill('[data-testid="persona-agent-name-input"]', '小枫')
+      await page.fill('[data-testid="persona-user-title-input"]', '枫哥')
+      await page.click('[data-testid="persona-apply-addressing-btn"]')
+      const localMdVal = await page.locator('[data-testid="standards-local-textarea"]').inputValue()
+      expect(localMdVal).toContain('Agent 称呼：小枫')
+      expect(localMdVal).toContain('用户称呼：枫哥')
+      // Update addressing inputs and save directly without clicking apply -> auto-merges into rules.local.md
+      await page.fill('[data-testid="persona-agent-name-input"]', '枫影主程')
+      await page.fill('[data-testid="persona-user-title-input"]', '老板')
+      await page.click('[data-testid="standards-save-local-btn"]')
+      await page.waitForFunction(() => {
+        const el = document.querySelector('[data-testid="standards-local-textarea"]') as HTMLTextAreaElement | null
+        return Boolean(el && el.value.includes('Agent 称呼：枫影主程') && el.value.includes('用户称呼：老板'))
+      }, { timeout: 8_000 })
       await page.waitForSelector('[data-testid="global-persona-template-select"]')
-      // Verify Isolated Project Rules & Save to <project>/.scale/custom-standards.md
+      // Verify Isolated Project Rules, 28-Template Search & Category Filter & Save to <project>/.scale/custom-standards.md
       await page.click('[data-testid="standards-tab-project"]')
       await page.waitForSelector('[data-testid="standards-project-local-panel"]')
+      await page.fill('[data-testid="project-tpl-search-input"]', 'Rust')
+      const rustSelected = await page.locator('[data-testid="project-rule-template-select"]').inputValue()
+      expect(rustSelected).toBe('project-rust-systems')
+      await page.fill('[data-testid="project-tpl-search-input"]', '')
+      await page.click('[data-testid="project-tpl-group-business"]')
       await page.click('[data-testid="project-tpl-append-btn"]')
+      const saveProjectResp = page.waitForResponse(
+        res => res.url().includes('/api/app/action') && res.request().method() === 'POST',
+        { timeout: 8_000 },
+      )
       await page.click('[data-testid="standards-save-project-btn"]')
-      await page.waitForTimeout(400)
+      const projRes = await saveProjectResp
+      expect(projRes.ok()).toBe(true)
       expect(existsSync(join(projectDir, '.scale', 'custom-standards.md'))).toBe(true)
       await waitForNoOverflow(page, 'standards-1440')
 
@@ -330,6 +360,7 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       await page.click('[data-testid="im-channel-guide-qq"]')
       await page.waitForSelector('[data-testid="qq-onboard-section"]', { timeout: 8_000 })
       await page.keyboard.press('Escape')
+      await page.locator('[data-testid="im-onboarding-modal-qq"]').waitFor({ state: 'detached', timeout: 5_000 })
       await waitForNoOverflow(page, 'integrations-1440')
 
       // 7d. Vault Hub (#vault) & Human+AI Learning Academy (#academy) end-to-end loops
@@ -348,7 +379,7 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       const aiPromptText = await page.textContent('[data-testid="vault-ai-prompt-text"]')
       expect(aiPromptText).toContain('10.10.0.88')
       expect(aiPromptText).toContain('vault:vault_item.')
-      await page.keyboard.press('Escape')
+      await closeDrawerWithEscape(page)
       await page.locator('[data-testid^="vault-reveal-btn-"]').first().click()
       await page.waitForSelector('[data-testid="vault-reveal-bar"]', { timeout: 5_000 })
       await waitForNoOverflow(page, 'vault-1440')
@@ -361,7 +392,7 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       await page.click('[data-testid="academy-feynman-coach-btn"]')
       await page.waitForSelector('[data-testid="academy-coach-prompt-text"]', { timeout: 5_000 })
       expect(await page.textContent('[data-testid="academy-coach-prompt-text"]')).toContain('苏格拉底')
-      await page.keyboard.press('Escape')
+      await closeDrawerWithEscape(page)
       await page.click('[data-testid="academy-reveal-answer-btn"]')
       await page.waitForSelector('[data-testid="academy-answer-box"]')
       await page.click('[data-testid="academy-rate-3"]')

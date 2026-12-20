@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from '../components/Icon'
 import type {
   AppActionResponse,
@@ -440,6 +440,8 @@ export function ImOnboardingModal({
   onToast,
 }: ImOnboardingModalProps) {
   const [kit, setKit] = useState<ImOnboardingKit | null>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
 
   const loadKit = async (appId?: string, agentId?: string) => {
     if (!target) return
@@ -457,9 +459,10 @@ export function ImOnboardingModal({
     if (target) void loadKit()
   }, [target?.desc.kind])
 
-  useEffect(() => {
+  // Register synchronously on DOM commit so Escape works immediately once the modal is visible
+  useLayoutEffect(() => {
     if (!target) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); onCloseRef.current() } }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [Boolean(target)])

@@ -10,6 +10,24 @@ interface InlinePosePickerProps {
   onOpenFullPoseStudio?: () => void
 }
 
+function toPoseRigParams(raw: Record<string, number>, fallback: PoseRigParams): PoseRigParams {
+  const pick = (key: keyof PoseRigParams): number => {
+    const val = raw[key]
+    return typeof val === 'number' && Number.isFinite(val) ? val : fallback[key]
+  }
+  return {
+    yaw: pick('yaw'),
+    pitch: pick('pitch'),
+    zoom: pick('zoom'),
+    torsoTilt: pick('torsoTilt'),
+    headTurn: pick('headTurn'),
+    leftArmLift: pick('leftArmLift'),
+    rightArmLift: pick('rightArmLift'),
+    leftLegLift: pick('leftLegLift'),
+    rightLegLift: pick('rightLegLift'),
+  }
+}
+
 /**
  * 生图侧栏内嵌 17 关节姿势参考选择器（借鉴 dsh-imagegen-video 姿势参考抽屉）：
  * 无需跳出 AI 生图台即可实时预览骨架姿势并一键注入为生图参考帧。
@@ -33,8 +51,9 @@ export function InlinePosePicker({
     }).catch(() => {})
   }, [open])
 
-  const allPoses = [
-    ...customPoses.map(c => ({ id: c.id, name: c.name, category: c.category, params: c.params })),
+  const defaultParams = POSE_PRESETS[0]!.params
+  const allPoses: Array<{ id: string; name: string; category: string; params: PoseRigParams }> = [
+    ...customPoses.map(c => ({ id: c.id, name: c.name, category: c.category, params: toPoseRigParams(c.params, defaultParams) })),
     ...POSE_PRESETS,
   ]
   const current = allPoses.find(p => p.id === selectedId) ?? POSE_PRESETS[0]!
@@ -42,7 +61,7 @@ export function InlinePosePicker({
 
   useEffect(() => {
     if (!open || !canvasRef.current) return
-    renderPoseToCanvas(canvasRef.current, activeParams, true)
+    renderPoseToCanvas(canvasRef.current, activeParams, { darkBackground: true, showGrid: true })
   }, [open, selectedId, yaw, customPoses.length])
 
   const handleSelect = (id: string) => {
@@ -55,7 +74,7 @@ export function InlinePosePicker({
     const offscreen = document.createElement('canvas')
     offscreen.width = 512
     offscreen.height = 512
-    renderPoseToCanvas(offscreen, activeParams, true)
+    renderPoseToCanvas(offscreen, activeParams, { darkBackground: true, showGrid: false })
     const dataUrl = offscreen.toDataURL('image/png')
     onAttachPose(dataUrl, current.name)
   }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { Drawer } from '../components/Drawer'
 import { Icon } from '../components/Icon'
@@ -121,9 +121,12 @@ function FeishuQrModal({
   onPoll: () => void
   onClose: () => void
 }) {
-  useEffect(() => {
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+  // Register synchronously on DOM commit so Escape works immediately once the modal is visible
+  useLayoutEffect(() => {
     if (!qr) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); onCloseRef.current() } }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [Boolean(qr)])

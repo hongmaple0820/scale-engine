@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks'
+import { useLayoutEffect, useRef } from 'preact/hooks'
 import { Icon } from './Icon'
 import type { ContentStudioJobItem } from '../types'
 
@@ -10,14 +10,20 @@ interface MediaLightboxProps {
 
 /** 媒体作品高清灯箱弹窗：放大查看图像/音视频产物、元信息与一键复制引用。 */
 export function MediaLightbox({ job, onClose, onCopyRef }: MediaLightboxProps) {
-  useEffect(() => {
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+  // Register synchronously on DOM commit so Escape works immediately once the lightbox is visible
+  useLayoutEffect(() => {
     if (!job) return
     const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === 'Escape') onClose()
+      if (ev.key === 'Escape') {
+        ev.preventDefault()
+        onCloseRef.current()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [job, onClose])
+  }, [Boolean(job)])
 
   if (!job) return null
   const preview = job.previews[0]

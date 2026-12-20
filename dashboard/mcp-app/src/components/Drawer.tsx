@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useRef } from 'preact/hooks'
+import { useLayoutEffect, useRef } from 'preact/hooks'
 
 interface DrawerProps {
   open: boolean
@@ -14,7 +14,8 @@ export function Drawer({ open, title, onClose, footer, children }: DrawerProps) 
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
 
-  useEffect(() => {
+  // Register synchronously on DOM commit so Escape works immediately once the drawer is visible
+  useLayoutEffect(() => {
     if (!open) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
