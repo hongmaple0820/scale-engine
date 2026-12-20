@@ -56,7 +56,7 @@ window.SCALE_DOC_MANIFEST = {
       "file": "CHANGELOG.md",
       "group": "project",
       "title": "更新日志 / Changelog",
-      "hash": "1d84f75a6a"
+      "hash": "032f09960e"
     },
     {
       "slug": "license",

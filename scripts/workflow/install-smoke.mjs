@@ -64,7 +64,12 @@ function main() {
       console.error(String(result.stderr).split('\n').slice(-12).join('\n'))
     }
   } finally {
-    rmSync(workDir, { recursive: true, force: true })
+    try {
+      rmSync(workDir, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 })
+    } catch (err) {
+      const code = err && typeof err === 'object' ? err.code : undefined
+      if (code !== 'EPERM' && code !== 'EBUSY' && code !== 'ENOTEMPTY') throw err
+    }
   }
 
   const failed = results.filter(item => !item.ok)
