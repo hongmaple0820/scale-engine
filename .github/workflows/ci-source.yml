@@ -115,7 +115,7 @@ jobs:
           path: dist/
 
       - name: Dashboard real-browser E2E
-        run: npm run test:e2e:dashboard
+        run: npm run test:e2e
 
       - name: Test
         run: npm test
@@ -201,7 +201,7 @@ jobs:
           path: dist/
 
       - name: Dashboard real-browser E2E
-        run: npm run test:e2e:dashboard
+        run: npm run test:e2e
 
       - name: SCALE source fast-lane preflight
         id: gate-fast-lane

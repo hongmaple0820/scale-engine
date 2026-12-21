@@ -33,7 +33,13 @@ const BANNER_CJS_COMPAT = [
   "const __dirname = __scalePathDirname(__filename);",
 ].join(' ')
 
-const SHIMMED_OPTIONAL_DEPS = new Set(['better-sqlite3', 'playwright', 'pino-pretty'])
+const SHIMMED_OPTIONAL_DEPS = new Set([
+  'better-sqlite3',
+  'playwright',
+  'pino-pretty',
+  '@typescript-eslint/typescript-estree',
+  'typescript',
+])
 
 function optionalDepsPlugin() {
   return {
@@ -47,6 +53,20 @@ function optionalDepsPlugin() {
     load(id) {
       if (!id.startsWith('\0scale-shim:')) return null
       const pkgName = id.slice('\0scale-shim:'.length)
+      if (pkgName === '@typescript-eslint/typescript-estree') {
+        return [
+          `let __loaded = null;`,
+          `try { __loaded = require('@typescript-eslint/typescript-estree'); } catch {}`,
+          `export const AST_NODE_TYPES = (__loaded && __loaded.AST_NODE_TYPES) || {};`,
+          `export const parse = (__loaded && typeof __loaded.parse === 'function')`,
+          `  ? __loaded.parse`,
+          `  : function parseUnavailable() {`,
+          `      throw new Error('Optional dependency @typescript-eslint/typescript-estree is unavailable in standalone plugin runtime.');`,
+          `    };`,
+          `const __resolved = __loaded || { AST_NODE_TYPES, parse };`,
+          `export default __resolved;`,
+        ].join('\n')
+      }
       return [
         `const __pkgName = ${JSON.stringify(pkgName)};`,
         `let __loaded = null;`,

@@ -5,7 +5,7 @@
   "type": "module",
   "main": "./dist/bin/scale-mcp.mjs",
   "bin": {
-    "magpie-scale-mcp": "./dist/bin/scale-mcp.mjs"
+    "magpie-scale-mcp": "dist/bin/scale-mcp.mjs"
   },
   "files": [
     "dist",

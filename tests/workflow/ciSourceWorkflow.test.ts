@@ -64,6 +64,29 @@ describe('source CI workflow', () => {
     expect(scaleStep?.run).not.toContain('@hongmaple0820/scale-engine')
   })
 
+  it('invokes only npm scripts declared in package.json and wires test:e2e into test and gate', () => {
+    const workflow = loadWorkflow('.github/workflows/ci-source.yml')
+    const pkg = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf-8')) as {
+      scripts?: Record<string, string>
+    }
+    const scripts = pkg.scripts ?? {}
+    const invoked: Array<{ job: string; script: string }> = []
+
+    for (const [jobName, job] of Object.entries(workflow.jobs)) {
+      for (const step of job.steps) {
+        const command = step.run ?? ''
+        for (const match of command.matchAll(/\bnpm\s+run\s+([a-zA-Z0-9:_-]+)/g)) {
+          invoked.push({ job: jobName, script: match[1] })
+        }
+      }
+    }
+
+    const missing = invoked.filter(entry => !scripts[entry.script])
+    expect(missing).toEqual([])
+    expect(invoked.some(entry => entry.job === 'test' && entry.script === 'test:e2e')).toBe(true)
+    expect(invoked.some(entry => entry.job === 'gate' && entry.script === 'test:e2e')).toBe(true)
+  })
+
   it('keeps the published package gate clearly separated from source CI', () => {
     const workflow = loadWorkflow('.github/workflows/scale-gate.yml')
     const job = workflow.jobs['published-package-gates']

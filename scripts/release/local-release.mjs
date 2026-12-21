@@ -290,8 +290,49 @@ function readNpmDebugLogTail(logsDir, maxChars = 16384) {
   }
 }
 
+function errorTextOf(errOrText) {
+  return typeof errOrText === 'string'
+    ? errOrText
+    : [errOrText?.code, errOrText?.message, errOrText?.output, errOrText?.stderr].filter(Boolean).join('\n')
+}
+
+export function isWebAuthSessionExpiredError(errOrText) {
+  const text = errorTextOf(errOrText)
+  if (!text) return false
+  const has404 = /\bE404\b|\b404\s+Not\s+Found\b/i.test(text)
+  const hasDonePoll = /\/-\/v1\/done\b|\bauthId=/i.test(text)
+  return has404 && hasDonePoll
+}
+
+export function isNpmPublishPermission404Error(errOrText) {
+  const text = errorTextOf(errOrText)
+  if (!text) return false
+  const hasPut = /\bPUT\s+https?:\/\//i.test(text)
+  const has404OrPerm = /\bE404\b|\b404\s+Not\s+Found\b|could not be found or you do not have permission/i.test(text)
+  return hasPut && has404OrPerm
+}
+
+export function formatNpmPublishFailureHint(errOrText, { registry = DEFAULT_REGISTRY } = {}) {
+  if (isWebAuthSessionExpiredError(errOrText)) {
+    return [
+      '诊断提示：浏览器 Web 2FA 轮询会话（/-/v1/done?authId=...）已超时或被取消。',
+      `1) 推荐使用一次性验证码直接绕开浏览器轮询：追加 --otp <6位动态码> 重跑；`,
+      `2) 或先刷新登录态：npm login --registry=${registry}，重跑后立即在浏览器完成确认。`,
+    ].join('\n')
+  }
+  if (isNpmPublishPermission404Error(errOrText)) {
+    return [
+      '诊断提示：npm 对 PUT 发布请求返回 404，通常表示当前生效 Token 无该包写权限或已失效（而非包名不存在）。',
+      `1) 若使用 Granular Access Token，确认已对目标包勾选 Read and write 权限；`,
+      `2) 检查当前终端是否残留旧 NPM_TOKEN，并显式指定官方源重新登录：npm logout --registry=${registry} && npm login --registry=${registry}。`,
+    ].join('\n')
+  }
+  return ''
+}
+
 function runNpmPublishInteractive(args, { cwd = REPO_ROOT, env = process.env } = {}) {
   const logsDir = mkdtempSync(join(tmpdir(), 'scale-npm-pub-'))
+  let succeeded = false
   try {
     const publishEnv = {
       ...env,
@@ -301,7 +342,10 @@ function runNpmPublishInteractive(args, { cwd = REPO_ROOT, env = process.env } =
     const res = IS_WIN
       ? spawnSync('cmd.exe', ['/d', '/c', 'npm', ...args], { cwd, env: publishEnv, stdio: 'inherit', shell: false })
       : spawnSync('npm', args, { cwd, env: publishEnv, stdio: 'inherit', shell: false })
-    if ((res.status ?? 1) === 0) return
+    if ((res.status ?? 1) === 0) {
+      succeeded = true
+      return
+    }
     const logText = readNpmDebugLogTail(logsDir)
     const errLines = logText
       .split(/\r?\n/)
@@ -309,12 +353,15 @@ function runNpmPublishInteractive(args, { cwd = REPO_ROOT, env = process.env } =
       .slice(-8)
       .join('\n')
     const detail = errLines ? `\n${errLines}` : ''
-    const err = new Error(`npm ${args.join(' ')} 执行失败（exit=${res.status ?? 1}）${detail}`)
+    const err = new Error(`npm ${args.join(' ')} 执行失败（exit=${res.status ?? 1}）${detail}\n[debug-log retained] ${logsDir}`)
     err.exitCode = res.status ?? 1
     err.output = logText
+    err.logDir = logsDir
     throw err
   } finally {
-    rmSync(logsDir, { recursive: true, force: true })
+    if (succeeded) {
+      rmSync(logsDir, { recursive: true, force: true })
+    }
   }
 }
 
@@ -341,6 +388,10 @@ async function publishPackageWithRetry({ name, version, cwd, registry, otpArgs, 
         logInfo(`npm publish 遇到瞬时网络错误（${(waitMs / 1000).toFixed(1)}s 后重试）: ${err instanceof Error ? err.message : String(err)}`)
         await sleep(waitMs)
         continue
+      }
+      const hint = formatNpmPublishFailureHint(err, { registry })
+      if (hint && err instanceof Error) {
+        err.message = `${err.message}\n${hint}`
       }
       throw err
     }
@@ -731,7 +782,9 @@ async function main() {
   logInfo(`Commit: ${releaseSha}`)
 }
 
-main().catch((error) => {
-  process.stderr.write(`\n[local-release] ERROR: ${error instanceof Error ? error.message : String(error)}\n`)
-  process.exit(1)
-})
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    process.stderr.write(`\n[local-release] ERROR: ${error instanceof Error ? error.message : String(error)}\n`)
+    process.exit(1)
+  })
+}

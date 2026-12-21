@@ -3,6 +3,11 @@ import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import {
+  formatNpmPublishFailureHint,
+  isNpmPublishPermission404Error,
+  isWebAuthSessionExpiredError,
+} from '../../scripts/release/local-release.mjs'
 
 const REPO_ROOT = resolve(process.cwd())
 const SCRIPT_PATH = join(REPO_ROOT, 'scripts', 'release', 'local-release.mjs')
@@ -71,5 +76,38 @@ describe('local-release script', () => {
     )
     const plan = JSON.parse(out.slice(out.indexOf('{'))) as { ok: boolean }
     expect(plan.ok).toBe(true)
+  })
+
+  it('classifies npm web 2FA done-poll E404 and returns actionable --otp hint', () => {
+    const sample = [
+      'npm error code E404',
+      'npm error 404 Not Found - GET https://registry.npmjs.org/-/v1/done?authId=***',
+    ].join('\n')
+    expect(isWebAuthSessionExpiredError(sample)).toBe(true)
+    expect(isNpmPublishPermission404Error(sample)).toBe(false)
+    const hint = formatNpmPublishFailureHint(sample, { registry: 'https://registry.npmjs.org' })
+    expect(hint).toContain('--otp')
+    expect(hint).toContain('npm login --registry=https://registry.npmjs.org')
+  })
+
+  it('classifies npm PUT E404 permission error and returns token/re-login hint', () => {
+    const sample = [
+      'npm error code E404',
+      'npm error 404 Not Found - PUT https://registry.npmjs.org/@hongmaple0820%2fmaple-skills - Not found',
+      "npm error 404  The requested resource '@hongmaple0820/maple-skills@1.2.1' could not be found or you do not have permission to access it.",
+    ].join('\n')
+    expect(isWebAuthSessionExpiredError(sample)).toBe(false)
+    expect(isNpmPublishPermission404Error(sample)).toBe(true)
+    const hint = formatNpmPublishFailureHint(sample, { registry: 'https://registry.npmjs.org' })
+    expect(hint).toContain('Granular Access Token')
+    expect(hint).toContain('NPM_TOKEN')
+    expect(hint).toContain('npm logout --registry=https://registry.npmjs.org')
+  })
+
+  it('returns empty hint for unrelated publish errors', () => {
+    const sample = 'npm error code E500\nnpm error 500 Internal Server Error'
+    expect(isWebAuthSessionExpiredError(sample)).toBe(false)
+    expect(isNpmPublishPermission404Error(sample)).toBe(false)
+    expect(formatNpmPublishFailureHint(sample, { registry: 'https://registry.npmjs.org' })).toBe('')
   })
 })
