@@ -32,8 +32,8 @@ export interface AgentUiPanelDescription {
 }
 
 export interface GlobalAgentSpec {
-  /** 平台标识（覆盖全部 23 个 AgentPlatform + 扩展目标如 codebuddy / magpie） */
-  id: AgentPlatform | 'codebuddy' | 'magpie'
+  /** 平台标识（覆盖全部 23 个 AgentPlatform + 扩展目标如 codebuddy / magpie / orca） */
+  id: AgentPlatform | 'codebuddy' | 'magpie' | 'orca'
   displayName: string
   /** 用于自动探测本机是否已安装该 Agent 的用户目录相对路径 */
   detectDirs: string[]
@@ -324,6 +324,17 @@ export const GLOBAL_AGENT_REGISTRY: readonly GlobalAgentSpec[] = [
     supportsHooks: false,
     supportsAlwaysOnFrontmatter: false,
     uiPanelMode: 'browser-fallback',
+  },
+  {
+    id: 'orca',
+    displayName: 'Orca (stablyai/orca)',
+    detectDirs: ['.orca', '.config/orca'],
+    globalRulePath: '.orca/rules/scale-standards.md',
+    globalSkillsDir: '.orca/skills',
+    ruleMergeMode: 'standalone-file',
+    supportsHooks: false,
+    supportsAlwaysOnFrontmatter: false,
+    uiPanelMode: 'mcp-app-capable',
   },
   {
     id: 'magpie',
