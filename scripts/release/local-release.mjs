@@ -90,7 +90,7 @@ function printHelp() {
 选项:
   --dry-run               预演发版计划与只读构建/质检，不登录、不改分支、不发版、不推送
   --plan-only             仅输出发版上下文、授权状态与计划清单，跳过耗时构建与烟测
-  --json                  搭配 --plan-only 输出结构化 JSON 计划
+  --json                  搭配 --plan-only 静默 Phase 文本日志，仅向 stdout 输出可直接 JSON.parse 的纯 JSON 计划
   --registry <url>        指定 npm registry，默认 ${DEFAULT_REGISTRY}
   --target-branch <name>  指定生产发布分支，默认 master
   --no-merge-master       留在当前分支构建打标，不自动合入 master
@@ -108,11 +108,19 @@ function printHelp() {
 `)
 }
 
+let quietTextLogs = false
+
+export function shouldSilenceTextLogs(opts) {
+  return Boolean(opts?.planOnly && opts?.json)
+}
+
 function logPhase(title) {
+  if (quietTextLogs) return
   process.stdout.write(`\n=== ${title} ===\n`)
 }
 
 function logInfo(msg) {
+  if (quietTextLogs) return
   process.stdout.write(`[local-release] ${msg}\n`)
 }
 
@@ -461,6 +469,16 @@ async function main() {
     printHelp()
     return
   }
+
+  quietTextLogs = shouldSilenceTextLogs(opts)
+  try {
+    await runMain(opts)
+  } finally {
+    quietTextLogs = false
+  }
+}
+
+async function runMain(opts) {
 
   logPhase('Phase 0: 预检仓库状态与版本元数据')
   if (existsSync(join(REPO_ROOT, '.git', 'MERGE_HEAD')) || existsSync(join(REPO_ROOT, '.git', 'REBASE_HEAD'))) {

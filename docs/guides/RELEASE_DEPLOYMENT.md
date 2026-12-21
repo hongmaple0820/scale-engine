@@ -65,7 +65,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File E:\project\scale-engine\scri
 
 | 参数 | 作用 |
 | --- | --- |
-| `--dry-run` | 只演练计划与构建/门禁（或搭配 `--plan-only` 秒级预览计划） |
+| `--dry-run` | 只演练计划与构建/门禁（或搭配 `--plan-only` 秒级预览计划；追加 `--json` 静默 Phase 文本日志并向 stdout 输出可直接 `JSON.parse` 的纯 JSON） |
 | `--full-tests` | 用全量 `npm test` 替代默认的快速门禁 `npm run test:quick` |
 | `--skip-tests` / `--skip-e2e` | 跳过 Vitest 或 Playwright E2E（同 Commit 已人工验过时使用） |
 | `--skip-audit` | 本机访问 `registry.npmjs.org` audit 接口异常时跳过生产审计 |

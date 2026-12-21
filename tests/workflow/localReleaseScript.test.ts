@@ -7,6 +7,7 @@ import {
   formatNpmPublishFailureHint,
   isNpmPublishPermission404Error,
   isWebAuthSessionExpiredError,
+  shouldSilenceTextLogs,
 } from '../../scripts/release/local-release.mjs'
 
 const REPO_ROOT = resolve(process.cwd())
@@ -39,9 +40,11 @@ describe('local-release script', () => {
       },
     )
 
-    const jsonStart = out.indexOf('{')
-    expect(jsonStart).toBeGreaterThanOrEqual(0)
-    const plan = JSON.parse(out.slice(jsonStart)) as {
+    // --plan-only --json 必须静默所有 Phase/Info 文本日志，stdout 可直接 JSON.parse
+    expect(out.trimStart().startsWith('{')).toBe(true)
+    expect(out).not.toContain('=== Phase')
+    expect(out).not.toContain('[local-release]')
+    const plan = JSON.parse(out) as {
       ok: boolean
       dryRun: boolean
       planOnly: boolean
@@ -64,6 +67,23 @@ describe('local-release script', () => {
     expect(plan.steps.length).toBeGreaterThanOrEqual(5)
   })
 
+  it('keeps human-readable Phase text logs when --plan-only is used without --json', () => {
+    expect(shouldSilenceTextLogs({ planOnly: true, json: true })).toBe(true)
+    expect(shouldSilenceTextLogs({ planOnly: true, json: false })).toBe(false)
+    expect(shouldSilenceTextLogs({ planOnly: false, json: true })).toBe(false)
+
+    const out = execFileSync(
+      process.execPath,
+      [SCRIPT_PATH, '--dry-run', '--plan-only', '--allow-dirty'],
+      {
+        cwd: tmpdir(),
+        encoding: 'utf8',
+      },
+    )
+    expect(out).toContain('=== Phase 0:')
+    expect(out).toContain('[local-release] [plan]')
+  })
+
   it('excludes Gitee sync from plan steps when --skip-gitee is passed', () => {
     const out = execFileSync(
       process.execPath,
@@ -73,7 +93,7 @@ describe('local-release script', () => {
         encoding: 'utf8',
       },
     )
-    const plan = JSON.parse(out.slice(out.indexOf('{'))) as { ok: boolean; steps: string[] }
+    const plan = JSON.parse(out) as { ok: boolean; steps: string[] }
     expect(plan.ok).toBe(true)
     expect(plan.steps.some(step => step.includes('跳过 Gitee 同步'))).toBe(true)
     expect(plan.steps.some(step => step.includes('同步 Gitee 单版本 Release'))).toBe(false)
