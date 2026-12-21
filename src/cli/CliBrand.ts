@@ -11,10 +11,11 @@ export const SCALE_BRAND = {
   taglineEn: 'Executable AI agent governance and workflow engine',
   author: '鸿枫 / hongmaple',
   authorUrl: 'https://scale-os.hongmaple.top/',
-  siteUrl: 'https://hongmaple0820.github.io/scale-engine/',
+  siteUrl: 'https://scale-engine.hongmaple.top/',
+  mirrorSiteUrl: 'https://hongmaple0820.github.io/scale-engine/',
   repoUrl: 'https://github.com/hongmaple0820/scale-engine',
-  changelogUrl: 'https://hongmaple0820.github.io/scale-engine/#changelog',
-  roadmapUrl: 'https://hongmaple0820.github.io/scale-engine/#roadmap',
+  changelogUrl: 'https://scale-engine.hongmaple.top/#changelog',
+  roadmapUrl: 'https://scale-engine.hongmaple.top/#roadmap',
   license: 'Community License v2.0 (artifacts free, commercial use included)',
   email: '2496155694@qq.com',
   wechat: 'mapleCx330',
@@ -24,6 +25,18 @@ export const SCALE_BRAND = {
   bilibili: 'https://space.bilibili.com/435181713',
   wechatMp: '鸿枫技术栈',
 } as const
+
+const DEFAULT_HIGHLIGHTS_ZH = [
+  '覆盖 23+ AI 宿主的全局规范、工作流门禁与 Shield 拦截引擎',
+  '一键同步 10 大原生平台插件、MCP 工具与 Hooks 自动接线',
+  '内置本地 Unified Studio 工作台、长期记忆与持续进化闭环',
+] as const
+
+const DEFAULT_HIGHLIGHTS_EN = [
+  'Global engineering standards, workflow gates & Shield across 23+ AI hosts',
+  'One-step sync for 10 native platform plugins, MCP tools & Hooks wiring',
+  'Local Unified Studio, persistent memory & continuous evolution loop',
+] as const
 
 export type CliBrandLang = 'zh' | 'en'
 
@@ -74,27 +87,54 @@ export interface BrandBannerOptions {
   subtitle?: string
   version?: string
   styler?: CliStyler
+  highlights?: string[]
+  scopeNote?: string
 }
 
-/** 品牌横幅：产品名 + 当前版本 + 一句话价值 + 作者/官网/协议署名。 */
+/** 品牌横幅卡片：几何徽标 + 产品名/版本 + 3 条核心价值 + 作者/双官网/协议/作用域说明。 */
 export function renderBrandBanner(options: BrandBannerOptions): string[] {
   const zh = options.lang === 'zh'
-  const styler = options.styler ?? createCliStyler()
+  const s = options.styler ?? createCliStyler()
   const version = options.version ?? cliVersion()
   const tagline = options.subtitle ?? (zh ? SCALE_BRAND.taglineZh : SCALE_BRAND.taglineEn)
-  const rule = styler.dim(`  ${'─'.repeat(64)}`)
-  return [
+  const highlights = options.highlights ?? (zh ? [...DEFAULT_HIGHLIGHTS_ZH] : [...DEFAULT_HIGHLIGHTS_EN])
+  const width = 66
+  const top = s.dim(`  ┌${'─'.repeat(width)}┐`)
+  const bottom = s.dim(`  └${'─'.repeat(width)}┘`)
+  const sep = s.dim(`  ├${'─'.repeat(width)}┤`)
+  const row = (text: string) => `  ${s.dim('│')} ${text}`
+  const lines = [
     '',
-    rule,
-    `  ${styler.bold(styler.cyan(`${SCALE_BRAND.name} v${version}`))}  ${styler.dim('·')}  ${tagline}`,
-    `  ${styler.dim(zh ? '作者' : 'Author')}  ${SCALE_BRAND.author}  ${styler.dim('·')}  ${SCALE_BRAND.authorUrl}`,
-    `  ${styler.dim(zh ? '官网' : 'Site')}  ${SCALE_BRAND.siteUrl}  ${styler.dim('·')}  GitHub  ${SCALE_BRAND.repoUrl}`,
-    `  ${styler.dim(zh ? '协议' : 'License')}  ${SCALE_BRAND.license}`,
-    rule,
+    top,
+    row(`${s.cyan(s.bold('◈ SCALE'))}  ${s.bold(`${SCALE_BRAND.name} v${version}`)}  ${s.dim('·')}  ${tagline}`),
+    sep,
+    ...highlights.slice(0, 3).map(item => row(`${s.cyan('•')} ${item}`)),
+    sep,
+    row(`${s.dim(zh ? '作者' : 'Author')}   ${SCALE_BRAND.author}  ${s.dim('·')}  ${SCALE_BRAND.authorUrl}`),
+    row(`${s.dim(zh ? '主站' : 'Primary')}  ${SCALE_BRAND.siteUrl}  ${s.dim('·')}  ${s.dim(zh ? '镜像' : 'Mirror')}  ${SCALE_BRAND.mirrorSiteUrl}`),
+    row(`${s.dim('GitHub')}   ${SCALE_BRAND.repoUrl}`),
+    row(`${s.dim(zh ? '协议' : 'License')}  ${SCALE_BRAND.license}`),
+  ]
+  if (options.scopeNote) {
+    lines.push(sep)
+    lines.push(row(`${s.cyan('▸')} ${options.scopeNote}`))
+  }
+  lines.push(bottom)
+  return lines
+}
+
+/** 通用卡片区块（用于变更预览、执行结果总结等结构化展示）。 */
+export function renderSectionBox(title: string, bodyLines: string[], styler?: CliStyler): string[] {
+  const s = styler ?? createCliStyler()
+  const rule = s.dim('─'.repeat(58))
+  return [
+    `  ${s.cyan('┌')} ${s.bold(title)} ${rule}`,
+    ...bodyLines.map(line => `  ${s.dim('│')} ${line}`),
+    `  ${s.dim('└')}${s.dim('─'.repeat(64))}`,
   ]
 }
 
-/** 结果总结底部统一署名与出口。 */
+/** 结果总结底部统一署名与出口（含主站与镜像双入口）。 */
 export function renderBrandFooter(lang: CliBrandLang, styler?: CliStyler): string[] {
   const zh = lang === 'zh'
   const s = styler ?? createCliStyler()
@@ -102,9 +142,8 @@ export function renderBrandFooter(lang: CliBrandLang, styler?: CliStyler): strin
     '',
     s.dim(`  ${'─'.repeat(64)}`),
     `  ${s.dim(zh ? '作者' : 'Author')} ${SCALE_BRAND.author} ${s.dim('·')} ${SCALE_BRAND.authorUrl}`,
-    `  ${s.dim(zh ? '官网' : 'Site')} ${SCALE_BRAND.siteUrl}`,
-    `  ${s.dim(zh ? '更新日志' : 'Changelog')} ${SCALE_BRAND.changelogUrl}`,
-    `  ${s.dim(zh ? '路线图' : 'Roadmap')} ${SCALE_BRAND.roadmapUrl}`,
+    `  ${s.dim(zh ? '主站' : 'Primary')} ${SCALE_BRAND.siteUrl} ${s.dim('·')} ${s.dim(zh ? '镜像' : 'Mirror')} ${SCALE_BRAND.mirrorSiteUrl}`,
+    `  ${s.dim(zh ? '更新日志' : 'Changelog')} ${SCALE_BRAND.changelogUrl} ${s.dim('·')} ${s.dim(zh ? '路线图' : 'Roadmap')} ${SCALE_BRAND.roadmapUrl}`,
     `  ${s.dim(zh ? '反馈' : 'Issues')} ${SCALE_BRAND.repoUrl}/issues ${s.dim('·')} ${SCALE_BRAND.email}`,
     `  ${s.dim(zh ? '社群' : 'Community')} ${zh ? '微信' : 'WeChat'} ${SCALE_BRAND.wechat} ${s.dim('·')} QQ${zh ? '群' : ' Group'} ${SCALE_BRAND.qqGroup} (${zh ? '仅限技术交流' : 'tech only'}) ${s.dim('·')} ${zh ? '公众号' : 'MP'}「${SCALE_BRAND.wechatMp}」`,
     `  ${s.dim(zh ? '动态' : 'Social')} X ${SCALE_BRAND.x} ${s.dim('·')} B${zh ? '站' : 'ilibili'} ${SCALE_BRAND.bilibili}`,

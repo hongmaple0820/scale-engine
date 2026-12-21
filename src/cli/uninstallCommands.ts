@@ -27,6 +27,7 @@ import {
 } from '../standards/GlobalLifecycleManager.js'
 import {
   askCliConfirm,
+  askCliSelect,
   askCliText,
   createCliPromptSession,
   isCliCancelledError,
@@ -374,7 +375,7 @@ export async function runInteractiveUninstallFlow(options: InteractiveUninstallO
       write(`  ${zh ? '需人工确认的平台配置' : 'Platform configs needing manual review'}：${[...result.manual, ...result.unregistered].join(', ')}`)
     }
     for (const warning of result.warnings) write(`  ${styler.yellow('!')} ${warning}`)
-    write(`  ${zh ? '重新安装' : 'Reinstall'}：npx -y @hongmaple0820/scale-engine@latest install --dir .`)
+    write(`  ${zh ? '重新安装' : 'Reinstall'}：npx -y @hongmaple0820/scale-engine@latest install --project`)
     for (const line of renderBrandFooter(lang, styler)) write(line)
     return { uninstalled: true, purged: purgeData, result }
   } catch (error) {
@@ -396,7 +397,7 @@ export const uninstallCommand = defineCommand({
     yes: { type: 'boolean', default: false, description: 'Non-interactive confirmation; stdout is pure JSON' },
     'dry-run': { type: 'boolean', default: false, description: 'Preview only; never delete or modify files' },
     'purge-data': { type: 'boolean', default: false, description: 'Also delete personal memory data (requires double confirmation; non-TTY requires --yes)' },
-    dir: { type: 'string', default: '.', description: 'Project directory' },
+    dir: { type: 'string', default: '', description: 'Project directory (switches to project uninstall when explicitly provided)' },
     'keep-evidence': { type: 'boolean', default: true, description: 'Archive evidence/specs/config into scale-archive-<date>.tar.gz before removing .scale (default true; --no-keep-evidence to skip)' },
     global: { type: 'boolean', default: false, description: 'Uninstall SCALE global standards/hooks/MCP/plugins from user home instead of project' },
     agents: { type: 'string', default: '', description: 'Comma-separated global agent ids (with --global)' },
@@ -412,9 +413,39 @@ export const uninstallCommand = defineCommand({
     }
     const lang = String(args.lang ?? '').trim().toLowerCase() === 'en' ? 'en' : 'zh'
     const zh = lang === 'zh'
-    const projectDir = String(args.dir || '.')
+    const explicitDir = String(args.dir ?? '').trim()
+    const projectDir = explicitDir || '.'
     const keepEvidence = args['keep-evidence'] !== false
     const machineOutput = Boolean(args.json) || Boolean(args.yes) || !isInteractiveTty()
+
+    if (!explicitDir && !args.exec && !args['dry-run'] && !machineOutput) {
+      const session = createCliPromptSession(process.stdin, process.stdout)
+      let scope: 'global' | 'project' = 'global'
+      try {
+        scope = await askCliSelect<'global' | 'project'>(session, {
+          title: zh ? '请选择卸载范围' : 'Choose uninstall scope',
+          lang,
+          defaultValue: 'global',
+          choices: [
+            { value: 'global', label: zh ? '全局卸载（移除各 AI 宿主规范 / Hooks / MCP / 插件）' : 'Global uninstall (agent rules / hooks / MCP / plugins)', hint: zh ? '默认保留 ~/.scale 个人记忆与自定义规范' : 'Keeps ~/.scale personal data by default' },
+            { value: 'project', label: zh ? '当前项目卸载（清理 .scale 与 AGENTS.md 段落）' : 'Project uninstall (clean .scale & AGENTS.md section)', hint: zh ? '默认归档 evidence/specs 并保留记忆' : 'Archives evidence/specs and keeps memory by default' },
+          ],
+        })
+      } catch (error) {
+        if (isCliCancelledError(error)) {
+          console.error(cancellationMessage(lang))
+          process.exitCode = 130
+          return
+        }
+        throw error
+      } finally {
+        session.rl.close()
+      }
+      if (scope === 'global') {
+        await runGlobalUninstallCli({ ...args, global: true })
+        return
+      }
+    }
 
     if (args['dry-run']) {
       const plan = buildProjectUninstallPlan(projectDir, { keepEvidence })
@@ -507,7 +538,8 @@ function renderGlobalPlan(plan: GlobalUninstallPlan, lang: 'zh' | 'en', write: (
   }
 }
 
-async function runGlobalUninstallCli(args: Record<string, unknown>): Promise<void> {
+/** 执行全局卸载 CLI（支持交互式复用外层 session 或非交互 JSON）。 */
+export async function runGlobalUninstallCli(args: Record<string, unknown>): Promise<void> {
   const lang = String(args.lang ?? '').trim().toLowerCase() === 'en' ? 'en' : 'zh'
   const zh = lang === 'zh'
   const agents = String(args.agents ?? '')
@@ -515,9 +547,11 @@ async function runGlobalUninstallCli(args: Record<string, unknown>): Promise<voi
     .map(item => item.trim())
     .filter(Boolean)
   const homeDir = homedir()
-  const machineOutput = Boolean(args.json) || Boolean(args.yes) || !isInteractiveTty()
-  const styler = createCliStyler(process.stdout)
-  const write = (line = '') => console.log(line)
+  const output = (args.output as NodeJS.WritableStream | undefined) ?? process.stdout
+  const externalSession = args.session as CliPromptSession | undefined
+  const machineOutput = Boolean(args.json) || Boolean(args.yes) || (!externalSession && !isInteractiveTty())
+  const styler = createCliStyler(output)
+  const write = (line = '') => output.write(`${line}\n`)
   const preservedDataPaths = collectGlobalPersonalData(homeDir)
   const wantPurgeCustom = Boolean(args['purge-custom'])
   const dryRunFlag = Boolean(args['dry-run'])
@@ -576,7 +610,8 @@ async function runGlobalUninstallCli(args: Record<string, unknown>): Promise<voi
 
   let purgeCustom = false
   if (!args.exec) {
-    const session = createCliPromptSession(process.stdin, process.stdout)
+    const ownsSession = !externalSession
+    const session = externalSession ?? createCliPromptSession(process.stdin, output)
     try {
       const confirm = await askCliConfirm(session, { title: zh ? '确认执行全局卸载？' : 'Proceed with global uninstall?', defaultValue: false, lang })
       if (!confirm) {
@@ -600,7 +635,7 @@ async function runGlobalUninstallCli(args: Record<string, unknown>): Promise<voi
       }
       throw error
     } finally {
-      session.rl.close()
+      if (ownsSession) session.rl.close()
     }
   } else if (wantPurgeCustom) {
     purgeCustom = true

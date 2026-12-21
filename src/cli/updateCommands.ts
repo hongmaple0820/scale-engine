@@ -22,6 +22,7 @@ import { SCALE_ENGINE_VERSION } from '../version.js'
 import {
   askCliConfirm,
   createCliPromptSession,
+  createCliSpinner,
   isCliCancelledError,
   type CliPromptSession,
 } from './CliUx.js'
@@ -108,6 +109,7 @@ export async function runInteractiveUpdateFlow(options: InteractiveUpdateOptions
     })) write(line)
 
     write(renderStepHeading(1, 3, zh ? '检查当前版本与远端最新版本' : 'Check installed vs latest version', styler))
+    const checkSpinner = createCliSpinner(zh ? '正在查询远端最新版本' : 'Checking remote registry for latest version', output)
     const check = await checkScaleEngineUpdate({
       homeDir: options.homeDir,
       packageRoot: options.packageRoot,
@@ -116,6 +118,8 @@ export async function runInteractiveUpdateFlow(options: InteractiveUpdateOptions
       force: true,
       fetchImpl: options.fetchImpl,
     })
+    if (check.offline) checkSpinner.warn(zh ? '离线' : 'offline')
+    else checkSpinner.succeed(check.latestVersion ? `v${check.latestVersion}` : undefined)
     write(`  ${zh ? '当前版本' : 'Installed'}   v${check.currentVersion}`)
     write(`  ${zh ? '最新版本' : 'Latest'}      ${check.latestVersion ? `v${check.latestVersion}` : (zh ? '未知（离线或网络不可用）' : 'unknown (offline or unreachable)')}`)
     write(`  ${zh ? '安装形态' : 'Install'}     ${check.installMode}  ·  ${zh ? '来源' : 'source'} ${check.source}  ·  ${zh ? '渠道' : 'channel'} ${check.channel}`)
@@ -150,6 +154,7 @@ export async function runInteractiveUpdateFlow(options: InteractiveUpdateOptions
 
     write('')
     write(renderStepHeading(2, 3, zh ? '执行更新并同步运行时' : 'Apply update and sync runtimes', styler))
+    const applySpinner = createCliSpinner(zh ? '正在升级并同步已接入宿主' : 'Upgrading and syncing connected hosts', output)
     const apply = await applyScaleEngineUpdate({
       homeDir: options.homeDir,
       packageRoot: options.packageRoot,
@@ -160,6 +165,8 @@ export async function runInteractiveUpdateFlow(options: InteractiveUpdateOptions
       execImpl: options.execImpl,
     })
     const applied = apply.applied
+    if (applied) applySpinner.succeed(apply.targetVersion ? `v${apply.targetVersion}` : undefined)
+    else applySpinner.warn(apply.blockedByDevLink ? (zh ? '已保护' : 'protected') : (zh ? '未变更' : 'skipped'))
     write(renderCliStep(1, 2, zh ? `升级 CLI 到 v${apply.targetVersion ?? check.latestVersion ?? '?'}` : `Upgrade CLI to v${apply.targetVersion ?? check.latestVersion ?? '?'}`, applied ? 'done' : 'warn', apply.blockedByDevLink ? (zh ? '受保护的本地链接模式' : 'protected dev link') : apply.reason, styler))
     const synced = apply.syncReport
     write(renderCliStep(2, 2, zh ? '同步全局规范与插件' : 'Sync global standards & plugins', applied ? 'done' : 'skip', synced ? `${synced.syncedCount}/${synced.totalSelected} agents${apply.pluginUpdate ? ` · ${apply.pluginUpdate.updatedCount} plugins` : ''}` : undefined, styler))

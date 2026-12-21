@@ -168,7 +168,8 @@ async function bootstrap(): Promise<void> {
       version: SCALE_ENGINE_VERSION,
       usage: 'scale <command> [options]',
       commands: ['install', 'setup', 'update', 'uninstall', 'open', 'smoke', 'doctor'],
-      site: 'https://hongmaple0820.github.io/scale-engine/',
+      site: 'https://scale-engine.hongmaple.top/',
+      mirrorSite: 'https://hongmaple0820.github.io/scale-engine/',
     }, null, 2))
     return
   }

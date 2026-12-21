@@ -13,6 +13,7 @@ import {
 } from '../../src/cli/CliBrand.js'
 import { createCliPromptSession, askCliConfirm } from '../../src/cli/CliUx.js'
 import { runInteractiveUninstallFlow } from '../../src/cli/uninstallCommands.js'
+import { runInteractiveGlobalInstallFlow } from '../../src/setup/GlobalInstallFlow.js'
 
 function noColorStyler() {
   return createCliStyler(new Writable({ write(_c, _e, cb) { cb() } }))
@@ -39,10 +40,16 @@ describe('interactive CLI branding (R7)', () => {
       expect(text).toContain('鸿枫 / hongmaple')
       expect(text).toContain(SCALE_BRAND.authorUrl)
       expect(text).toContain(SCALE_BRAND.siteUrl)
+      expect(text).toContain(SCALE_BRAND.mirrorSiteUrl)
       expect(text).toContain('Community License v2.0')
+      expect(text).toContain('23+')
     }
     expect(zh).toContain('作者')
+    expect(zh).toContain('主站')
+    expect(zh).toContain('镜像')
     expect(en).toContain('Author')
+    expect(en).toContain('Primary')
+    expect(en).toContain('Mirror')
   })
 
   it('footer exposes changelog, roadmap, and community channels', () => {
@@ -171,5 +178,43 @@ describe('interactive uninstall (R7)', () => {
     expect(text).toContain('鸿枫 / hongmaple')
     expect(text).toContain('卸载预览')
     expect(result.cancelled).toBe(true)
+  })
+})
+
+describe('interactive global-first install (R7)', () => {
+  it('renders brand card, dual-site links, preview box, and safely cancels without writing', async () => {
+    const out = collectOutput()
+    const syncedCalls: boolean[] = []
+    const result = await runInteractiveGlobalInstallFlow({
+      lang: 'zh',
+      explicitLang: true,
+      agents: ['codex'],
+      pluginMode: 'standards-only',
+      input: Readable.from(['n\n']),
+      output: out.stream,
+      syncImpl: (opts) => {
+        syncedCalls.push(Boolean(opts?.dryRun))
+        return {
+          ok: true,
+          dryRun: Boolean(opts?.dryRun),
+          homeDir: opts?.homeDir ?? '/tmp',
+          syncedCount: opts?.dryRun ? 0 : 1,
+          totalSelected: 1,
+          customRulesCount: 0,
+          sharedSkillsDir: '/tmp/.scale/skills',
+          targets: [{ id: 'codex', displayName: 'Codex', detected: true, status: 'planned', rulePath: '/tmp/.codex/AGENTS.md', uiPanelMode: 'none', uiOpenHint: '' }],
+        }
+      },
+      ensureDirsImpl: () => {},
+    })
+    const text = out.text()
+    expect(text).toContain('◈ SCALE')
+    expect(text).toContain('鸿枫 / hongmaple')
+    expect(text).toContain(SCALE_BRAND.siteUrl)
+    expect(text).toContain(SCALE_BRAND.mirrorSiteUrl)
+    expect(text).toContain('纯全局用户级')
+    expect(text).toContain('将执行以下全局变更')
+    expect(result.cancelled).toBe(true)
+    expect(syncedCalls).toEqual([true])
   })
 })

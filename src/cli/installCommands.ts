@@ -16,6 +16,7 @@ import {
   type CustomerInstallReport,
   type DependencyPackChoice,
 } from '../setup/CustomerInstall.js'
+import { runInteractiveGlobalInstallFlow } from '../setup/GlobalInstallFlow.js'
 import { syncGlobalStandards } from '../standards/GlobalStandardsManager.js'
 import { installFromOfflineArchive } from '../standards/GlobalLifecycleManager.js'
 import { ensureEvolutionDirs } from '../standards/StandardsEvolution.js'
@@ -26,7 +27,8 @@ export const installCommand = defineCommand({
     description: 'Customer-first one-command SCALE workflow installation',
   },
   args: {
-    dir: { type: 'string', default: PROJECT_DIR, description: 'Project directory' },
+    dir: { type: 'string', default: '', description: 'Project directory (triggers project-level .scale install when explicitly provided)' },
+    project: { type: 'boolean', default: false, description: 'Install project-level .scale workflow into the current repository' },
     agent: { type: 'string', default: '', description: 'Agent adapter, for example codex, claude-code, cursor, qoder' },
     profile: { type: 'string', default: '', description: 'Governance profile: minimal, standard, advanced, china-local' },
     'governance-pack': { type: 'string', default: '', description: 'Governance template pack, for example frontend-app or node-library' },
@@ -46,7 +48,7 @@ export const installCommand = defineCommand({
     'memory-endpoint': { type: 'string', description: 'Optional memory provider endpoint' },
     'memory-write-mode': { type: 'string', description: 'Memory write mode: disabled, candidate-only, enabled' },
     'allow-external-write': { type: 'boolean', default: false, description: 'Allow external memory writes' },
-    global: { type: 'boolean', default: false, description: 'Install/sync global engineering standards across all detected or specified agents' },
+    global: { type: 'boolean', default: false, description: 'Install/sync global engineering standards across all detected or specified agents (default when no project flags are given)' },
     all: { type: 'boolean', default: false, description: 'With --global, write rules for all 23+ supported agents regardless of local detection' },
     agents: { type: 'string', default: '', description: 'Comma-separated agent ids for --global sync' },
     from: { type: 'string', default: '', description: 'With --global, install plugins offline from a GitHub Release ZIP archive' },
@@ -56,10 +58,24 @@ export const installCommand = defineCommand({
   },
   async run({ args }) {
     const explicitLang = optionalString(args.lang)
-    const lang = resolveCliLanguage({ lang: explicitLang, projectDir: String(args.dir ?? PROJECT_DIR) })
+    const explicitDir = optionalString(args.dir)
+    const projectDir = explicitDir ?? PROJECT_DIR
+    const lang = resolveCliLanguage({ lang: explicitLang, projectDir })
     // R7 非交互契约：非 TTY、--yes、--json 一律不输出横幅/进度，stdout 保持可直接 JSON.parse。
     const machineOutput = isTruthyFlag(args.json) || isTruthyFlag(args.yes) || !isInteractiveTty()
-    if (isTruthyFlag(args.global)) {
+    const explicitProjectMode = isTruthyFlag(args.project)
+      || Boolean(explicitDir)
+      || Boolean(optionalString(args.agent))
+      || Boolean(optionalString(args.profile))
+      || Boolean(optionalString(args['governance-pack']))
+      || Boolean(optionalString(args.pack))
+      || Boolean(optionalString(args.include))
+      || isTruthyFlag(args['no-deps'])
+      || isTruthyFlag(args['git-init-nested'])
+      || Boolean(optionalString(args['memory-provider']))
+    // 纯全局默认：未显式传 --project / --dir 或项目级参数时，默认走用户级全局安装。
+    const useGlobalMode = isTruthyFlag(args.global) || !explicitProjectMode
+    if (useGlobalMode) {
       const agents = parseCommaList(args.agents)
       const dryRun = isTruthyFlag(args['dry-run'])
       const fromArchive = optionalString(args.from)
@@ -74,9 +90,29 @@ export const installCommand = defineCommand({
         if (machineOutput) {
           console.log(JSON.stringify(offlineRes, null, 2))
         } else {
-          console.log(`SCALE Offline Install (${offlineRes.archiveKind}, sha256=${offlineRes.sha256.slice(0, 12)}...)`)
+          const styler = createCliStyler(process.stdout)
+          for (const line of renderBrandBanner({
+            lang,
+            styler,
+            subtitle: lang === 'zh' ? '离线插件归档安装器' : 'Offline plugin archive installer',
+            scopeNote: lang === 'zh' ? '安装作用域：全局用户级（离线 ZIP 校验安装）' : 'Scope: User-global (verified offline ZIP)',
+          })) console.log(line)
+          console.log(`  SCALE Offline Install (${offlineRes.archiveKind}, sha256=${offlineRes.sha256.slice(0, 12)}...)`)
           console.log(`  Agents: ${offlineRes.targetAgents.join(', ') || 'none'} | Files: ${offlineRes.installedFiles} | Verified: ${offlineRes.checksumVerified}`)
+          for (const line of renderBrandFooter(lang, styler)) console.log(line)
         }
+        return
+      }
+      if (!machineOutput && isTruthyFlag(args.interactive)) {
+        const res = await runInteractiveGlobalInstallFlow({
+          lang,
+          explicitLang: Boolean(explicitLang),
+          agents: agents.length > 0 ? agents : undefined,
+          all: isTruthyFlag(args.all),
+          dryRun,
+        })
+        if (res.interrupted) process.exitCode = 130
+        else if (!res.ok) process.exitCode = 1
         return
       }
       if (!dryRun) ensureEvolutionDirs()
@@ -86,7 +122,7 @@ export const installCommand = defineCommand({
         dryRun,
       })
       if (machineOutput) {
-        console.log(JSON.stringify(syncReport, null, 2))
+        console.log(JSON.stringify({ scope: 'global', ...syncReport }, null, 2))
       } else {
         console.log(`SCALE Global Standards Sync (${syncReport.syncedCount}/${syncReport.totalSelected} agents)`)
         for (const item of syncReport.targets) {
@@ -105,11 +141,12 @@ export const installCommand = defineCommand({
         for (const line of renderBrandBanner({
           lang,
           styler,
-          subtitle: lang === 'zh' ? 'AI 工作流 + Agent OS 治理安装器' : 'AI workflow + Agent OS governance installer',
+          subtitle: lang === 'zh' ? 'AI 工作流 + Agent OS 项目级安装器' : 'AI workflow + Agent OS project installer',
+          scopeNote: lang === 'zh' ? `安装作用域：项目级 (${projectDir})` : `Scope: Project-local (${projectDir})`,
         })) console.log(line)
       }
       const report = await runCustomerInstall({
-        projectDir: String(args.dir ?? PROJECT_DIR),
+        projectDir,
         agent: optionalString(args.agent),
         profile: optionalString(args.profile),
         governancePack: optionalString(args['governance-pack']),
