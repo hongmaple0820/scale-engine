@@ -40,19 +40,20 @@ Project website: [Docs](https://hongmaple0820.github.io/scale-engine/#learn) · 
 
 | Host Platform | Recommended Command | Embedded Panel / Surface |
 | :--- | :--- | :--- |
-| **All 23 coding agents** (Cursor / Gemini / Windsurf / Cline, etc.) | `npx -y @hongmaple0820/scale-engine@latest install --dir .` | `scale open` local Unified Studio |
+| **All 23 coding agents** (Cursor / Gemini / Windsurf / Cline, etc.) | `npx -y @hongmaple0820/scale-engine@latest install` (global default) | `scale open` local Unified Studio |
 | **DeepSeek Harness (DSH)** | `dsh plugin add @hongmaple0820/dsh-scale` | Native Web UI slots + **41 tool cards** |
 | **Antigravity / Magpie / ZCode / Claude Code / CodeBuddy / WorkBuddy / Codex** | `scale plugin install --detected --apply` | **SEP-1865 MCP Apps** (`ui://scale/dashboard.html`; fallback `scale open`) |
 | **OpenCode / Orca** | `npm i @hongmaple0820/opencode-scale` / `scale plugin install orca --apply` | Native Shield hook + `scale open` |
 
 ## Shortest Agent-First Setup
 
-If the docs feel too long for an end user, do not make the user run every command manually. Start with `scale install --dir .` in the target project. Open the project and paste the prompt from [Agent Full Workflow Setup](docs/start/agent-full-workflow.md) into the active coding agent only when you need full optional capability checks.
+If the docs feel too long for an end user, run the **global-first interactive installer** from any directory (arrow keys `↑/↓`, `Space` multi-select, `Enter` confirm, `Esc` back): `npx -y @hongmaple0820/scale-engine@latest install`. Use `--project` (or `--dir .`) only when you want per-repository `.scale/` governance. Open the project and paste the prompt from [Agent Full Workflow Setup](docs/start/agent-full-workflow.md) into the active coding agent only when you need full optional capability checks.
 
 The core commands are:
 
 ```bash
-npx -y @hongmaple0820/scale-engine@latest install --agent recommended --pack core --lang en --dir .
+npx -y @hongmaple0820/scale-engine@latest install
+npx -y @hongmaple0820/scale-engine@latest install --project --agent recommended --pack core --lang en --dir .
 npx -y @hongmaple0820/scale-engine@latest setup --pack full --memory-provider hrain --memory-mode local-only --apply --yes --dir .
 npx -y @hongmaple0820/scale-engine@latest open --dir .
 npx -y @hongmaple0820/scale-engine@latest smoke --dir .

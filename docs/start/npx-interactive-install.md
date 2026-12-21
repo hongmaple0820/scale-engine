@@ -11,18 +11,24 @@
 | 多项目隔离 | 每个项目可以固定不同版本。 |
 | 国内网络 fallback | 可以加 `--registry=https://registry.npmmirror.com`。 |
 
-## 推荐命令
+## 推荐命令（纯全局默认，任意目录可执行）
+
+```bash
+npx -y @hongmaple0820/scale-engine@latest install
+```
+
+如需为指定项目单独接入 `.scale/` 工作流治理（可选）：
 
 ```bash
 cd your-project
-npx -y @hongmaple0820/scale-engine@latest install --dir .
+npx -y @hongmaple0820/scale-engine@latest install --project
 ```
 
 > **Windows 前置（必须读）**：如果 `npx` 报 `无法加载文件 …\npx.ps1，因为在此系统上禁止运行脚本`
 > （PowerShell 默认执行策略 Restricted），请改用 `npx.cmd`：
 >
 > ```powershell
-> npx.cmd -y @hongmaple0820/scale-engine@latest install --dir .
+> npx.cmd -y @hongmaple0820/scale-engine@latest install
 > ```
 >
 > 或先放开当前用户策略：`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`。这条不影响 SCALE
@@ -30,14 +36,12 @@ npx -y @hongmaple0820/scale-engine@latest install --dir .
 
 安装器会显示：
 
-- 作者、来源和安装器品牌头。
-- 安装语言选择，并写入 `.scale/config.yaml` 与 `.scale/agent-language.md`。
-- 项目检测结果。
-- 标准化编号/ID 选择。
-- 安装阶段进度条和百分比。
-- 第三方能力计划和确认。
-- 失败原因、阻塞项、修复建议。
-- 安装后的下一步命令和用途说明。
+- 品牌徽标卡片、产品核心价值、作者与主/镜像双站信息及作用域说明。
+- 原生键盘交互（`↑/↓` 移动光标、`Space` 多选勾选、`a` 全选、`Enter` 确认、`Esc` 返回/取消、`Ctrl+C` 干净退出；管道/`TERM=dumb` 自动降级编号输入）。
+- 全局环境自动探测（OS / Node / 已安装宿主与原生插件平台）。
+- 安装语言选择与目标宿主/插件模式（离线便携 `portable` / 共享内核 `shared` / 仅规范）选择。
+- 变更预览卡片与 Braille Spinner 分步执行耗时。
+- 失败原因、阻塞项、修复建议与下一步命令说明。
 
 ## 固定版本
 

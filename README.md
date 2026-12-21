@@ -31,27 +31,33 @@
 
 | 你使用的宿主平台 | 推荐安装命令（直接复制） | 内置面板 / 交互形态 |
 | :--- | :--- | :--- |
-| **通用 23 种 Agent**（Cursor / Gemini / Windsurf / Cline 等） | `npx -y @hongmaple0820/scale-engine@latest install --dir .` | `scale open` 本地浏览器 Unified Studio |
+| **通用 23 种 Agent**（Cursor / Gemini / Windsurf / Cline 等） | `npx -y @hongmaple0820/scale-engine@latest install`（纯全局默认） | `scale open` 本地浏览器 Unified Studio |
 | **DeepSeek Harness (DSH)** | `dsh plugin add @hongmaple0820/dsh-scale` | 原生 Web 插槽 + **41 张工具卡片**（含浮层面板） |
 | **Antigravity / Magpie / ZCode / Claude Code / CodeBuddy / WorkBuddy / Codex** | `scale plugin install --detected --apply` | **SEP-1865 MCP Apps**（`ui://scale/dashboard.html`，不支持时回退 `scale open`） |
 | **OpenCode / Orca** | `npm i @hongmaple0820/opencode-scale` / `scale plugin install orca --apply` | 原生 Shield 拦截钩子 + `scale open` |
 
-> **零参数交互式总入口**：直接运行 `npx -y @hongmaple0820/scale-engine@latest`，即可在终端菜单中完成项目接入、10 平台插件同步、打开 Studio、更新与安全卸载。
+> **零参数交互式总入口**：直接运行 `npx -y @hongmaple0820/scale-engine@latest`，即可用方向键 `↑/↓` + `Space` + `Enter` 完成全局安装、单项目接入、10 平台插件同步、打开 Studio、更新与双作用域安全卸载。
 
 ## 客户安装入口
 
-首次接入项目时，优先使用一条主命令：
+**全局一键安装（推荐默认，任意目录可直接运行）**：一次安装，对本机 23+ AI 宿主与所有项目生效，支持方向键/空格复选交互与品牌产品卡片：
+
+```bash
+npx -y @hongmaple0820/scale-engine@latest install
+```
+
+如需为某个仓库单独接入项目级 `.scale/` 工作流治理（可选）：
 
 ```bash
 cd your-project
-npx -y @hongmaple0820/scale-engine@latest install --dir .
+npx -y @hongmaple0820/scale-engine@latest install --project
 ```
 
 已全局安装时：
 
 ```bash
-cd your-project
-scale install --dir .
+scale install              # 全局安装/同步本机所有已探测宿主
+scale install --project    # 为当前仓库接入项目级 .scale 治理（等价 --dir .）
 ```
 
 `scale install` 会统一完成项目检测、标准化编号选择、Git 仓库准备、工作流初始化、第三方能力规划/确认、安装进度显示、异常反馈和验收摘要。新建仓库在安装结束后只提交 `.gitignore` 和明确生成的配置文件，不自动纳入用户已有文件；已有仓库和父仓库的暂存区、提交及忽略规则保持不变。缺少 Git 身份时保留安装结果并提示手工提交，不伪造身份。CI/临时环境可用 `--no-git` 跳过 Git 操作。底层的 `scale init`、`scale setup`、`scale setup --verify` 仍保留给高级维护和 CI 拆分步骤。

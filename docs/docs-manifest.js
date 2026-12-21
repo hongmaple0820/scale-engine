@@ -14,7 +14,7 @@ window.SCALE_DOC_MANIFEST = {
       "file": "docs/start/npx-interactive-install.md",
       "group": "start",
       "title": "npx 与交互式安装指南",
-      "hash": "3aca05f1b0"
+      "hash": "8881d53d59"
     },
     {
       "slug": "agent-workflow",
@@ -42,7 +42,7 @@ window.SCALE_DOC_MANIFEST = {
       "file": "README.md",
       "group": "project",
       "title": "SCALE Engine v0.61.1",
-      "hash": "a1806a6734"
+      "hash": "b186781044"
     },
     {
       "slug": "roadmap",

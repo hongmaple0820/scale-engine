@@ -3,7 +3,7 @@ trigger: always_on
 ---
 # SCALE 工程宪法（精简常驻版）
 
-> 细分规范按需读取 `standards/modules/*.md`（`product-requirements` / `architecture-patterns` / `coding-craftsmanship` / `ui-ux-discipline` / `resource-governance`）。
+> 细分规范按需读取 `standards/modules/*.md`（`product-requirements` / `architecture-patterns` / `coding-craftsmanship` / `ui-ux-discipline` / `resource-governance` / `install-release-lifecycle`）。
 
 1. **目标忠实**：需求/原型是唯一事实源；动工前先复述目标、矛盾与非目标，有歧义逐题澄清不猜着写。
 2. **UI 与文案克制**：按原型还原布局与状态（空态/加载/错误）；面向用户的文案禁用内部字段/状态码，不加多余提示小字。
