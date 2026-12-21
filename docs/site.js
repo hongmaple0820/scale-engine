@@ -139,6 +139,8 @@
       qrWechat: 'WeChat Pay', qrAlipay: 'Alipay', qrWxmp: 'WeChat: 鸿枫技术栈',
       footerText: 'Community License v2.0 (artifacts free, commercial use included) · by 鸿枫 (hongmaple)', footerMore: 'More products ↗',
       footerRoadmap: 'Roadmap', footerChangelog: 'Changelog', footerGuestbook: 'Guestbook',
+      footerSitesTag: '[ OFFICIAL ENTRIES · DUAL HOST ]', footerSitesAria: 'Official site entries',
+      footerPrimary: 'Main site · Cloudflare', footerMirror: 'Mirror · GitHub Pages',
       pulseAria: 'Site traffic statistics', pulseTag: '[ SITE PULSE · VERCCOUNT ]',
       pulsePage: 'Page views', pulseVisits: 'Total visits', pulseVisitors: 'Visitors',
       pulseSrc: 'Stats by Vercount ↗', pulseUnavailable: 'Traffic stats are unavailable right now.',
@@ -274,6 +276,8 @@
       qrWechat: '微信赞赏', qrAlipay: '支付宝赞赏', qrWxmp: '公众号：鸿枫技术栈',
       footerText: '社区协议 v2.0（制品免费，含商业使用）· 作者 鸿枫 (hongmaple)', footerMore: '更多产品 ↗',
       footerRoadmap: '路线图', footerChangelog: '更新日志', footerGuestbook: '留言板',
+      footerSitesTag: '[ 官方入口 · 双托管 ]', footerSitesAria: '官网入口',
+      footerPrimary: '主站 · Cloudflare', footerMirror: '镜像 · GitHub Pages',
       pulseAria: '站点访问统计', pulseTag: '[ 站点脉搏 · VERCCOUNT ]',
       pulsePage: '本页浏览', pulseVisits: '全站访问', pulseVisitors: '访客数',
       pulseSrc: '统计来源 Vercount ↗', pulseUnavailable: '访问统计暂不可用。',
@@ -639,6 +643,21 @@
           })
         }
       })
+    }
+  }
+
+  /* 双托管入口：页脚静态 URL 是兜底；有 site-links.js 时以单一数据源覆盖 href 与可读 URL。 */
+  function bindSiteLinks() {
+    var data = typeof window !== 'undefined' ? window.SCALE_SITE_LINKS : null
+    if (!data) return
+    var anchors = document.querySelectorAll('[data-site-link]')
+    for (var i = 0; i < anchors.length; i += 1) {
+      var key = anchors[i].getAttribute('data-site-link')
+      var entry = data[key]
+      if (!entry || !entry.url) continue
+      anchors[i].setAttribute('href', entry.url)
+      var urlNode = anchors[i].querySelector('.site-link-url')
+      if (urlNode) urlNode.textContent = entry.url
     }
   }
 
@@ -1360,6 +1379,7 @@
     })
   }
 
+  bindSiteLinks()
   bindQuickJump()
   bindToggles()
   bindRoadmapFilter()

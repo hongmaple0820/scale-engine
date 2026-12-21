@@ -17,12 +17,14 @@
 > **Author:** 鸿枫 / [hongmaple](https://scale-os.hongmaple.top/) · **Upstream:** [github.com/hongmaple0820/scale-engine](https://github.com/hongmaple0820/scale-engine)
 > **License:** [SCALE Engine Community License v2.0](LICENSE) (published artifacts free including commercial use; commercial use of the source requires a paid license)
 > **Author Website:** <https://scale-os.hongmaple.top/> · **Project Website:** <https://hongmaple0820.github.io/scale-engine/> · **Commercial Licensing:** [2496155694@qq.com](mailto:2496155694@qq.com)
+> **Website entries:** Main <https://scale-engine.hongmaple.top/> (Cloudflare Pages) · Mirror <https://hongmaple0820.github.io/scale-engine/> (GitHub Pages) — if one host fails, the other stays reachable.
 
 > \[ ✅ **Artifacts free (commercial use included, no application needed)** \] · 💼 \[ **Paid license for commercial use of the source code** \] · 📌 \[ **Attribution required in both cases** \] · [Full license](LICENSE)
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Community%20v2.0%20(artifacts%20free)-10b981.svg" alt="License"/></a>
-  <a href="https://hongmaple0820.github.io/scale-engine/"><img src="https://img.shields.io/badge/Website-GitHub%20Pages-6366f1.svg" alt="Docs Website"/></a>
+  <a href="https://scale-engine.hongmaple.top/"><img src="https://img.shields.io/badge/Website-Cloudflare%20Pages-f6821f.svg" alt="Main Website"/></a>
+  <a href="https://hongmaple0820.github.io/scale-engine/"><img src="https://img.shields.io/badge/Website-GitHub%20Pages-6366f1.svg" alt="Docs Website Mirror"/></a>
 </p>
 
 SCALE Engine turns AI-agent engineering discipline into executable commands, gates, and evidence files instead of relying on prompt discipline alone. It helps humans see what the agent explored, planned, verified, skipped, and why a task is or is not ready to ship.

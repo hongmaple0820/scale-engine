@@ -2,6 +2,15 @@
 
 这个目录同时包含用户指南、治理能力说明、架构参考、历史规划和推广素材。新用户应优先阅读入门入口和当前治理能力文档，历史规划仅作为背景材料。
 
+## 官网入口（双托管，防失联）
+
+| 入口 | 地址 | 说明 |
+| --- | --- | --- |
+| 主站 · Cloudflare Pages | <https://scale-engine.hongmaple.top/> | 自定义域名主站，首选入口 |
+| 镜像 · GitHub Pages | <https://hongmaple0820.github.io/scale-engine/> | GitHub 托管镜像，主站不可达时兜底 |
+
+两个入口由 `site-links.js` 单一数据源维护，并同步展示在官网页脚与两份 README；任一托管方故障时另一入口仍可达。
+
 ## 品牌与视觉规范\n\n| 文档 | 说明 |\n| --- | --- |\n| [../assets/brand/BRAND_GUIDELINES.md](../assets/brand/BRAND_GUIDELINES.md) | Logo、品牌色、平台插件资源和使用边界 |\n\n## 新用户入口
 
 | 文档 | 说明 |

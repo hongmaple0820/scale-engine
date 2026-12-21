@@ -631,7 +631,15 @@ function makeReleaseDeploymentProject(): string {
     'docs/guides/RELEASE_DEPLOYMENT.md',
     'scripts/setup-secrets.mjs',
     'scripts/deploy-site.mjs',
+    'scripts/deploy-site.ps1',
+    'scripts/deploy-site.sh',
     '.github/workflows/deploy-cloudflare-pages.yml',
+    'docs/site-links.js',
+    'docs/index.html',
+    'docs/site.js',
+    'README.md',
+    'README.en.md',
+    'package.json',
   ]) {
     write(dir, relPath, readFileSync(join(REPO_ROOT, relPath), 'utf8'))
   }
@@ -679,5 +687,35 @@ describe('release-deployment-coupling gate', () => {
     expect(report.ok).toBe(false)
     expect(report.failures.some(f => f.message.includes('pages domain add'))).toBe(true)
     expect(report.failures.some(f => f.message.includes('wranglerVersion must match deploy-site.mjs'))).toBe(true)
+  })
+
+  it('双入口数据源丢主站域名或页脚丢镜像入口时阻断', async () => {
+    const dir = makeReleaseDeploymentProject()
+    const links = readFileSync(join(dir, 'docs/site-links.js'), 'utf8')
+    const html = readFileSync(join(dir, 'docs/index.html'), 'utf8')
+    write(dir, 'docs/site-links.js', links.replaceAll('https://scale-engine.hongmaple.top/', 'https://wrong.example.com/'))
+    write(dir, 'docs/index.html', html.replace('data-site-link="mirror"', 'data-site-link="removed"'))
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks: ['release-deployment-coupling'] })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(f => f.message.includes('dual-host entry source of truth'))).toBe(true)
+    expect(report.failures.some(f => f.message.includes('data-site-link="mirror"'))).toBe(true)
+  })
+
+  it('README 少一个官网入口或 package.json 少一键部署脚本时阻断', async () => {
+    const dir = makeReleaseDeploymentProject()
+    const readme = readFileSync(join(dir, 'README.md'), 'utf8').replaceAll('https://scale-engine.hongmaple.top/', 'https://removed.example.com/')
+    const pkg = readFileSync(join(dir, 'package.json'), 'utf8').replace('"deploy:both"', '"deploy:disabled"')
+    write(dir, 'README.md', readme)
+    write(dir, 'package.json', pkg)
+    const { runDocsHealth } = await docsHealth()
+
+    const report = runDocsHealth({ root: dir, checks: ['release-deployment-coupling'] })
+
+    expect(report.ok).toBe(false)
+    expect(report.failures.some(f => f.message.includes('avoid losing contact'))).toBe(true)
+    expect(report.failures.some(f => f.message.includes('deploy:both'))).toBe(true)
   })
 })

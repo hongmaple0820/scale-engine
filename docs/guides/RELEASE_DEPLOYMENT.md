@@ -83,8 +83,28 @@ powershell -NoProfile -ExecutionPolicy Bypass -File E:\project\scale-engine\scri
 - 原 `.github/workflows/publish.yml` 与 GitHub Deployments 的 `npm` 环境已移除，日常发布统一通过本机 `local-release.ps1` / `local-release.mjs`（含本地 2FA/WebAuthn 授权与 `post-publish-smoke --mode registry` 实装回测）执行，不再由 GitHub Actions `npm` Deployment 触发发包。
 - GitHub Actions 仅保留源码质量门禁（`ci-source.yml`）、已发包预检（`scale-gate.yml`）与官网双托管部署（`docs.yml` -> `github-pages` 与 `deploy-cloudflare-pages.yml` -> Cloudflare Pages）。
 - **官网双托管与自定义域名（`scale-engine.hongmaple.top`）**：
-  - Secrets 初始化：`node scripts/setup-secrets.mjs --domain scale-engine.hongmaple.top`（优先无回显读取当前终端 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`，缺失时走隐藏输入，可用 `--prompt` 强制交互覆盖环境变量；写入 `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID` 与仓库变量 `CLOUDFLARE_PAGES_DOMAIN` 后自动触发 Cloudflare 部署工作流）。
-  - 双端一键直传：`deploy-site.ps1 -Target both -Domain scale-engine.hongmaple.top` / `node scripts/deploy-site.mjs --target both`（锁定 `wrangler@4.160.0` 防镜像兼容异常，自动读取 Pages 项目真实 `result.subdomain` 如 `scale-engine-ews.pages.dev`、以幂等 `GET/POST` 绑定自定义域名并写入 `hongmaple.top` 代理 CNAME，随后触发 GitHub Pages 并重试核验 HTTPS 200；GitHub Pages 镜像如需单独域名使用 `--pages-domain`）。
+  - **统一入口（单一数据源 `docs/site-links.js`，两个入口必须同时展示，任一托管故障时另一个仍可达）**：
+
+    | 入口 | 地址 | 用途 |
+    | --- | --- | --- |
+    | 主站 · Cloudflare Pages | <https://scale-engine.hongmaple.top/> | 自定义域名主站，首选访问入口 |
+    | 镜像 · GitHub Pages | <https://hongmaple0820.github.io/scale-engine/> | GitHub 托管镜像，主站故障或 DNS 未生效时兜底 |
+
+    官网页脚静态 HTML 保留两处可读 URL 兜底，`docs/site.js` 按 `docs/site-links.js` 覆盖 `href` 与 URL 文本；四份 README、发版手册与页脚引用同一组地址，禁止写成两个互相矛盾的域名。
+  - **Secrets 初始化（本机绝对路径，可直接复制）**：
+    ```bash
+    node E:\project\scale-engine\scripts\setup-secrets.mjs --domain scale-engine.hongmaple.top
+    ```
+    优先无回显读取当前终端 `CLOUDFLARE_API_TOKEN` 与 `CLOUDFLARE_ACCOUNT_ID`，缺失时走隐藏输入，可用 `--prompt` 强制交互覆盖环境变量；写入两项 Secrets 与仓库变量 `CLOUDFLARE_PAGES_DOMAIN` 后自动触发 Cloudflare 部署工作流。
+  - **双端一键直传（本机绝对路径，可直接复制）**：
+    ```bash
+    node E:\project\scale-engine\scripts\deploy-site.mjs --target both --domain scale-engine.hongmaple.top
+    ```
+    PowerShell 入口：
+    ```powershell
+    powershell -NoProfile -ExecutionPolicy Bypass -File E:\project\scale-engine\scripts\deploy-site.ps1 --target both --domain scale-engine.hongmaple.top
+    ```
+    锁定 `wrangler@4.160.0` 防镜像兼容异常，自动读取 Pages 项目真实 `result.subdomain` 如 `scale-engine-ews.pages.dev`、以幂等 `GET/POST` 绑定自定义域名并写入 `hongmaple.top` 代理 CNAME，随后触发 GitHub Pages 并重试核验 HTTPS 200；GitHub Pages 镜像如需单独域名使用 `--pages-domain`。预演用 `node E:\project\scale-engine\scripts\deploy-site.mjs --target both --dry-run --json`（零外部命令、零网络）。
 - 附属包策略参见 [../RELEASE_READINESS.md](../RELEASE_READINESS.md) 与 [../GITLAB_FLOW.md](../GITLAB_FLOW.md)：`vscode-extension`（`0.45.0`）独立暂停维护，不纳入主包发布流水线；完整版本记录见 [../../CHANGELOG.md](../../CHANGELOG.md)。
 
 ---

@@ -528,9 +528,20 @@ function checkReleaseDeploymentCoupling(root) {
   const relDocPath = 'docs/guides/RELEASE_DEPLOYMENT.md'
   const setupSecretsPath = 'scripts/setup-secrets.mjs'
   const deploySitePath = 'scripts/deploy-site.mjs'
+  const deployPs1Path = 'scripts/deploy-site.ps1'
+  const deployShPath = 'scripts/deploy-site.sh'
   const cfWorkflowPath = '.github/workflows/deploy-cloudflare-pages.yml'
+  const siteLinksPath = 'docs/site-links.js'
+  const siteHtmlPath = 'docs/index.html'
+  const siteJsPath = 'docs/site.js'
+  const readmePath = 'README.md'
+  const readmeEnPath = 'README.en.md'
+  const pkgPath = 'package.json'
 
-  const requiredFiles = [relDocPath, setupSecretsPath, deploySitePath, cfWorkflowPath]
+  const requiredFiles = [
+    relDocPath, setupSecretsPath, deploySitePath, deployPs1Path, deployShPath,
+    cfWorkflowPath, siteLinksPath, siteHtmlPath, siteJsPath, readmePath, readmeEnPath, pkgPath,
+  ]
   const contents = new Map()
   for (const relPath of requiredFiles) {
     const absPath = join(root, relPath)
@@ -552,7 +563,15 @@ function checkReleaseDeploymentCoupling(root) {
   const relDoc = contents.get(relDocPath)
   const setupSecrets = contents.get(setupSecretsPath)
   const deploySite = contents.get(deploySitePath)
+  const deployPs1 = contents.get(deployPs1Path)
+  const deploySh = contents.get(deployShPath)
   const cfWorkflow = contents.get(cfWorkflowPath)
+  const siteLinks = contents.get(siteLinksPath)
+  const siteHtml = contents.get(siteHtmlPath)
+  const siteJs = contents.get(siteJsPath)
+  const readme = contents.get(readmePath)
+  const readmeEn = contents.get(readmeEnPath)
+  const pkgText = contents.get(pkgPath)
 
   const wranglerMatch = /const\s+WRANGLER_SPEC\s*=\s*['"](wrangler@[^'"]+)['"]/.exec(deploySite)
   const wranglerSpec = wranglerMatch ? wranglerMatch[1] : ''
@@ -627,6 +646,53 @@ function checkReleaseDeploymentCoupling(root) {
         message: `RELEASE_DEPLOYMENT.md must stay coupled with deployment scripts and document: ${token}`,
       })
     }
+  }
+
+  // v2.9 §13 双入口统一与防失联：单一数据源 + 页脚双入口 + 文档双地址 + 一键脚本三通道。
+  const CF_SITE_URL = 'https://scale-engine.hongmaple.top/'
+  const GH_SITE_URL = 'https://hongmaple0820.github.io/scale-engine/'
+  const addFailure = (file, message) => failures.push({ id: 'release-deployment-coupling', file, message })
+
+  for (const token of ['SCALE_SITE_LINKS', 'primary', 'mirror', CF_SITE_URL, GH_SITE_URL]) {
+    if (!siteLinks.includes(token)) {
+      addFailure(siteLinksPath, `docs/site-links.js must keep the dual-host entry source of truth: ${token}`)
+    }
+  }
+  for (const token of [
+    'id="siteLinks"', 'data-site-link="primary"', 'data-site-link="mirror"',
+    CF_SITE_URL, GH_SITE_URL, 'site-links.js',
+  ]) {
+    if (!siteHtml.includes(token)) {
+      addFailure(siteHtmlPath, `site footer must expose both hosted entries with readable URL fallback: ${token}`)
+    }
+  }
+  const linksScriptAt = siteHtml.search(/<script[^>]+src=["'][^"']*site-links\.js/)
+  const siteScriptAt = siteHtml.search(/<script[^>]+src=["'][^"']*site\.js/)
+  if (linksScriptAt < 0 || siteScriptAt < 0 || linksScriptAt >= siteScriptAt) {
+    addFailure(siteHtmlPath, 'docs/site-links.js must load before docs/site.js so the footer can resolve the source of truth')
+  }
+  for (const token of ['bindSiteLinks()', 'window.SCALE_SITE_LINKS', 'footerSitesTag', 'footerSitesAria', 'footerPrimary', 'footerMirror']) {
+    if (!siteJs.includes(token)) {
+      addFailure(siteJsPath, `docs/site.js must bind the dual-host footer entries from the data source: ${token}`)
+    }
+  }
+  for (const [file, text] of [[readmePath, readme], [readmeEnPath, readmeEn], [relDocPath, relDoc]]) {
+    for (const url of [CF_SITE_URL, GH_SITE_URL]) {
+      if (!text.includes(url)) {
+        addFailure(file, `${file} must show both official website entries (${url}) to avoid losing contact`)
+      }
+    }
+  }
+  if (!relDoc.includes('docs/site-links.js')) {
+    addFailure(relDocPath, 'RELEASE_DEPLOYMENT.md must document the docs/site-links.js single source of truth')
+  }
+  for (const script of ['deploy:github', 'deploy:cloudflare', 'deploy:both', 'deploy:dry', 'secrets:dry']) {
+    if (!pkgText.includes(`"${script}"`)) {
+      addFailure(pkgPath, `package.json must provide the one-click script: ${script}`)
+    }
+  }
+  if (!deployPs1.includes('deploy-site.mjs') || !deploySh.includes('deploy-site.mjs')) {
+    addFailure(deployPs1Path, 'deploy-site.ps1 / deploy-site.sh must forward to deploy-site.mjs')
   }
 
   return { id: 'release-deployment-coupling', failures, detail }

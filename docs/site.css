@@ -266,6 +266,12 @@ a { color: inherit; }
 .footer-inner { display: flex; justify-content: space-between; gap: 18px; flex-wrap: wrap; align-items: center; }
 .footer-links { display: flex; gap: 14px; flex-wrap: wrap; }
 .footer-links a { text-decoration: none; color: var(--accent); }
+/* 双托管官网入口：静态 URL 可读兜底 + 单一数据源覆盖，任一托管故障时另一个仍可达。 */
+.site-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 18px; padding: 0 0 12px; margin-bottom: 14px; border-bottom: 1px dashed var(--line); }
+.site-links-tag { color: var(--ink-faint); font-size: 0.68rem; letter-spacing: 0.12em; }
+.site-link { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; text-decoration: none; color: var(--accent); }
+.site-link-url { color: var(--ink-faint); font-size: 0.7rem; overflow-wrap: anywhere; }
+.site-link:hover .site-link-url { color: var(--accent); }
 
 /* 图片点击放大灯箱 */
 .lightbox-backdrop {

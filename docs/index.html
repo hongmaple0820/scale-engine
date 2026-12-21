@@ -8,7 +8,7 @@
   <meta property="og:title" content="SCALE Engine — Field Manual" />
   <meta property="og:description" content="Executable AI agent governance: workflow gates, evidence, skill/tool orchestration and traceable artifacts." />
   <link rel="icon" type="image/svg+xml" href="./assets/scale-engine-icon.svg" />
-  <link rel="stylesheet" href="./site.css?v=20261218b" />
+  <link rel="stylesheet" href="./site.css?v=20261221a" />
   <script>
     /* 首帧前套用已保存的主题与语言，避免闪烁。 */
     try {
@@ -405,6 +405,18 @@
         </div>
         <a class="pulse-src" href="https://vercount.one/" target="_blank" rel="noopener" data-i18n="pulseSrc">Stats by Vercount ↗</a>
       </div>
+      <!-- 双托管入口：静态 URL 兜底，site.js 读取 site-links.js 单一数据源覆盖；两个都保留，避免单平台故障失联。 -->
+      <div id="siteLinks" class="site-links" role="group" aria-label="Official site entries" data-i18n-aria-label="footerSitesAria">
+        <span class="site-links-tag mono" data-i18n="footerSitesTag">[ OFFICIAL ENTRIES · DUAL HOST ]</span>
+        <a id="siteLinkPrimary" class="site-link" data-site-link="primary" href="https://scale-engine.hongmaple.top/" target="_blank" rel="noopener">
+          <span data-i18n="footerPrimary">Main site · Cloudflare</span>
+          <span class="site-link-url mono">https://scale-engine.hongmaple.top/</span>
+        </a>
+        <a id="siteLinkMirror" class="site-link" data-site-link="mirror" href="https://hongmaple0820.github.io/scale-engine/" target="_blank" rel="noopener">
+          <span data-i18n="footerMirror">Mirror · GitHub Pages</span>
+          <span class="site-link-url mono">https://hongmaple0820.github.io/scale-engine/</span>
+        </a>
+      </div>
       <div class="footer-inner">
         <div><strong>SCALE Engine</strong> · <span data-i18n="footerText">Community License v2.0 (artifacts free, commercial use included) · by 鸿枫 (hongmaple)</span></div>
         <div class="footer-links">
@@ -433,6 +445,7 @@
   </nav>
 
   <script src="./releases.js?v=20261215a"></script>
-  <script src="./site.js?v=20261218b"></script>
+  <script src="./site-links.js?v=20261221a"></script>
+  <script src="./site.js?v=20261221a"></script>
 </body>
 </html>

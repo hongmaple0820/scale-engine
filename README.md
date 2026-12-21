@@ -17,12 +17,14 @@
 > **作者：** 鸿枫 / [hongmaple](https://scale-os.hongmaple.top/) · **上游仓库：** [github.com/hongmaple0820/scale-engine](https://github.com/hongmaple0820/scale-engine)
 > **许可证：** [SCALE Engine 社区许可协议 v2.0](LICENSE)（使用发布的制品免费，含商业使用；源码商用需付费授权）
 > **作者官网：** <https://scale-os.hongmaple.top/> · **项目官网：** <https://hongmaple0820.github.io/scale-engine/> · **商业授权：** [2496155694@qq.com](mailto:2496155694@qq.com)
+> **官网入口：** 主站 <https://scale-engine.hongmaple.top/>（Cloudflare Pages） · 镜像 <https://hongmaple0820.github.io/scale-engine/>（GitHub Pages）— 任一托管故障时另一入口仍可达。
 
 > \[ ✅ **制品免费（含商业使用，无需申请）** \] · 💼 \[ **源码商用需付费书面授权** \] · 📌 \[ **两种情形都必须署名与上游链接** \] · [完整协议](LICENSE)
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Community%20v2.0%20(%E5%88%B6%E5%93%81%E5%85%8D%E8%B4%B9)-10b981.svg" alt="License"/></a>
-  <a href="https://hongmaple0820.github.io/scale-engine/"><img src="https://img.shields.io/badge/Website-GitHub%20Pages-6366f1.svg" alt="Docs Website"/></a>
+  <a href="https://scale-engine.hongmaple.top/"><img src="https://img.shields.io/badge/Website-Cloudflare%20Pages-f6821f.svg" alt="Main Website"/></a>
+  <a href="https://hongmaple0820.github.io/scale-engine/"><img src="https://img.shields.io/badge/Website-GitHub%20Pages-6366f1.svg" alt="Docs Website Mirror"/></a>
 </p>
 
 ## 30 秒按宿主选入口
