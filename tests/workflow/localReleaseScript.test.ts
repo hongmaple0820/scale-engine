@@ -20,7 +20,7 @@ describe('local-release script', () => {
     })
     expect(out).toContain('--dry-run')
     expect(out).toContain('--full-tests')
-    expect(out).not.toContain('--skip-gitee')
+    expect(out).toContain('--skip-gitee')
     expect(out).toContain('--skip-post-smoke')
     expect(out).toContain('--registry')
     expect(out).toContain('--proxy')
@@ -62,10 +62,9 @@ describe('local-release script', () => {
     expect(plan.pluginPackage.version).toBe(pluginPkg.version)
     expect(plan.tag).toBe(`v${rootPkg.version}`)
     expect(plan.steps.length).toBeGreaterThanOrEqual(5)
-    expect(plan.steps.join('\n').toLowerCase()).not.toContain('gitee')
   })
 
-  it('accepts deprecated --skip-gitee flag as a silent backwards-compatible no-op', () => {
+  it('excludes Gitee sync from plan steps when --skip-gitee is passed', () => {
     const out = execFileSync(
       process.execPath,
       [SCRIPT_PATH, '--dry-run', '--plan-only', '--allow-dirty', '--skip-gitee', '--json'],
@@ -74,8 +73,10 @@ describe('local-release script', () => {
         encoding: 'utf8',
       },
     )
-    const plan = JSON.parse(out.slice(out.indexOf('{'))) as { ok: boolean }
+    const plan = JSON.parse(out.slice(out.indexOf('{'))) as { ok: boolean; steps: string[] }
     expect(plan.ok).toBe(true)
+    expect(plan.steps.some(step => step.includes('跳过 Gitee 同步'))).toBe(true)
+    expect(plan.steps.some(step => step.includes('同步 Gitee 单版本 Release'))).toBe(false)
   })
 
   it('classifies npm web 2FA done-poll E404 and returns actionable --otp hint', () => {

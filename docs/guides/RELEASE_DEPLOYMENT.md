@@ -43,7 +43,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File E:\project\scale-engine\scri
    - 执行 `npm publish --access public` 时（含主包与 `packages/dsh-scale`），若账号开启了 WebAuthn / 2FA，请在弹出的浏览器页面点击确认（或执行时传入 `--otp <code>`）。
 2. **Git / GitHub 凭据授权（仅凭据失效时弹出）**
    - 脚本依赖本机已登录的 Git Credential Manager 与 `gh` CLI（可用 `gh auth status` 预检）；若未登录会自动拉起 `gh auth login`。
-   - Gitee 同步已从发版脚本解耦，由 Agent 或手动按需执行 `git push gitee master && git push gitee vX.Y.Z` 与 `npm run release:sync-gitee`。
+   - Gitee 同步仅在本地发版（`local-release.mjs` Phase 5）时自动执行：推送当前发布分支与本次 Tag `vX.Y.Z` 到 `gitee`，若已设置 `GITEE_TOKEN` 则自动按 `--tag vX.Y.Z` 同步单版本 Gitee Release（前置校验远端 Tag 存在，且单点失败不阻断已完成的 npm/GitHub 发布；可用 `--skip-gitee` 跳过）。
 
 ---
 
@@ -56,7 +56,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File E:\project\scale-engine\scri
 | **Phase 2 分支合入** | 将当前开发分支同步合入生产分支 `master`（可用 `--no-merge-master` 留在当前分支） | 记录最终发布的 40 位 `releaseSha` |
 | **Phase 3 打包与门禁** | 依次执行 `learning:health`、`docs:health`、`typecheck`、`lint --quiet`、`build`（含 `build-mcp-app` 与 `build-plugin-bundles`）、`verify-release-manifest --expected-sha <sha> --require-sha`、`eval:golden`、`test:quick`（或 `--full-tests`）、`test:e2e`（Studio 无 Mock E2E）、`smoke:package`、`smoke:tarball`、`npm pack --dry-run`、`packages/dsh-scale` build/pack、`npm audit --omit=dev` | 确保 `dist/release-manifest.json` 与 `master` 最终 Commit SHA 完全一致 |
 | **Phase 4 双包发版** | 先查 `npm view`：未发布则执行 `npm publish --access public`（主包 + `@hongmaple0820/dsh-scale`），已存在自动跳过 | **注意**：本地发布不传 `--provenance`（仅 CI OIDC 支持） |
-| **Phase 5 打标与推送** | 创建/复核 Annotated Tag `vX.Y.Z`，推送分支与 tag 到 `origin` 并创建 GitHub Release（Gitee 同步已解耦，由 Agent 单独处理） | 若 `vX.Y.Z` tag 指向别的 commit 会安全报错 |
+| **Phase 5 打标与推送** | 创建/复核 Annotated Tag `vX.Y.Z`，推送分支与 tag 到 `origin` 并创建 GitHub Release；若存在 `gitee` 远端则同步推送分支与 `vX.Y.Z` Tag（设 `GITEE_TOKEN` 时自动同步单版本 Release） | 若 `vX.Y.Z` tag 指向别的 commit 会安全报错；Gitee 同步失败不阻断已完成的 npm/GitHub 发布 |
 | **Phase 6 线上回测** | 执行 `post-publish-smoke.mjs --mode registry`，直接从 `https://registry.npmjs.org` 安装验证 `scale version --json` 与 `before-stop` 钩子 | 验证用户 `npx` 实装链路可用 |
 
 ---
@@ -70,6 +70,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File E:\project\scale-engine\scri
 | `--skip-tests` / `--skip-e2e` | 跳过 Vitest 或 Playwright E2E（同 Commit 已人工验过时使用） |
 | `--skip-audit` | 本机访问 `registry.npmjs.org` audit 接口异常时跳过生产审计 |
 | `--skip-github-release` | 跳过通过 `gh` 创建 GitHub Release |
+| `--skip-gitee` | 跳过本地发版 Phase 5 的 Gitee 分支/Tag 推送与单版本 Release 同步 |
 | `--skip-post-smoke` | 跳过发布后从 npm Registry 实装回测 |
 | `--no-merge-master` | 不自动切换到 `master` 合入，直接在当前分支构建并打标 |
 | `--target-branch <branch>` | 指定合入目标分支（默认 `master`） |
@@ -113,7 +114,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File E:\project\scale-engine\scri
 
 1. **发版途中 2FA 超时或取消**：直接重跑同一命令。Phase 4 会自动跳过已成功的包，仅继续尚未完成的发布与推送。
 2. **本地 `master` 分支无法 fast-forward `origin/master`**：先执行 `git checkout master` 检查本地历史分歧，对齐后再重跑脚本。
-3. **需要同步到 Gitee 镜像**：发版脚本不再内置 Gitee 推送，发布完成后由 Agent 单独执行 `git push gitee master && git push gitee vX.Y.Z` 与 `npm run release:sync-gitee`。
+3. **仅在本地发版时同步到 Gitee 镜像**：`local-release.mjs` Phase 5 会自动推送发布分支与本次 `vX.Y.Z` Tag 到 `gitee`（配置 `GITEE_TOKEN` 时自动执行 `sync-gitee-releases.mjs --tag vX.Y.Z`）；若当时未设置 `GITEE_TOKEN`，事后可单独补跑 `npm run release:sync-gitee -- --tag vX.Y.Z`（默认前置拦截远端缺失 Tag）。
 4. **自定义域名返回 `HTTP 403` / `error code: 1014`（CNAME Cross-User Banned）**：说明 DNS CNAME 误指向了其他账号占用的 `scale-engine.pages.dev`。须将 `hongmaple.top` 下的 `scale-engine` CNAME 指向本账号 Pages 项目真实 `result.subdomain`（`scale-engine-ews.pages.dev`，开启 Proxied），且在 Pages 项目中确认已绑定 `scale-engine.hongmaple.top`；部署核验阶段若遇到瞬时 `1014` 会自动重试直至传播完成。
 5. **`404 Not Found - GET https://registry.npmjs.org/-/v1/done?authId=***`（Web 2FA 超时或取消）**：说明 npm 浏览器 Web 2FA 轮询会话已过期或被取消（非代码问题）。直接追加 `--otp <6位动态码>` 重跑以绕开浏览器轮询，或先执行 `npm login --registry=https://registry.npmjs.org` 并在重跑后立即在浏览器完成确认；失败时脚本会保留 npm debug 日志目录便于排查。
 6. **`404 Not Found - PUT https://registry.npmjs.org/<scope>/<pkg>`（Token 权限或登录态失效）**：对已存在的自有包返回 `PUT 404` 通常说明生效 Token 缺少目标包 `Read and write` 权限（如 Granular Access Token 范围漏选）、全局默认镜像非官方源导致官方源凭据未刷新，或终端残留旧 `NPM_TOKEN`。先清理终端 `NPM_TOKEN`，再显式带官方源执行 `npm logout --registry=https://registry.npmjs.org && npm login --registry=https://registry.npmjs.org` 后重跑。
