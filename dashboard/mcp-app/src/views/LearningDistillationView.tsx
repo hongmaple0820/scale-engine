@@ -194,20 +194,17 @@ function LearningHeroBanner({
             <div class="ld-budget-fill" data-tone={tone} style={{ width: `${pct}%` }} />
           </div>
         </div>
-        <div class="ld-kpi-tile">
+        <div class="ld-kpi-tile" title={llmOnCount === 0 ? '100% 确定性零成本运行' : '按预算上限硬拦截'}>
           <div class="ld-kpi-label">额外 Token 开关</div>
           <div class="ld-kpi-value num">{`${llmOnCount} / ${TOKEN_SWITCH_ROWS.length}`}</div>
-          <div class="row-sub">{llmOnCount === 0 ? '100% 确定性零成本运行' : '按预算上限硬拦截'}</div>
         </div>
-        <div class="ld-kpi-tile">
+        <div class="ld-kpi-tile" title={`目标库：${config.promptDistillation.targetScope === 'global' ? '全局库' : '项目库'}`}>
           <div class="ld-kpi-label">已采集提示词信号</div>
           <div class="ld-kpi-value num" data-testid="learning-captured-count">{capturedCount}</div>
-          <div class="row-sub">{`目标库：${config.promptDistillation.targetScope === 'global' ? '全局库' : '项目库'}`}</div>
         </div>
-        <div class="ld-kpi-tile">
+        <div class="ld-kpi-tile" title={`今日调用 ${usage.runs} 次`}>
           <div class="ld-kpi-label">最近沉淀记录</div>
           <div class="ld-kpi-value num" style={{ fontSize: '14px' }}>{formatShortTime(lastUpdatedAt)}</div>
-          <div class="row-sub">{`今日调用 ${usage.runs} 次`}</div>
         </div>
       </div>
 

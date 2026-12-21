@@ -437,12 +437,16 @@ export function SkillsHubView({ state, busy, onNavigate, onRunAction, onToast }:
           ) : null}
 
           {loadingPage ? (
-            <div class="row-sub" style={{ padding: '6px 0', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-              <Icon name="loader" size={12} className="spin" /><span>正在按页检索技能目录…</span>
+            <div class="skel-grid" data-testid="skills-page-skeleton" aria-busy="true" aria-label="正在加载技能分页" style={{ marginBottom: '12px' }}>
+              {[0, 1, 2, 3, 4, 5].map(idx => (
+                <div key={idx} class="skel-card">
+                  <div class="skeleton" style={{ height: '16px', width: '62%' }} />
+                  <div class="skeleton" style={{ height: '30px', width: '100%' }} />
+                  <div class="skeleton" style={{ height: '20px', width: '44%' }} />
+                </div>
+              ))}
             </div>
-          ) : null}
-
-          {paged.items.length === 0 ? (
+          ) : paged.items.length === 0 ? (
             <div class="state-notice" style={{ marginBottom: '10px' }}>
               <span class="state-notice-icon"><Icon name="search" size={16} /></span>
               <div class="state-notice-body">

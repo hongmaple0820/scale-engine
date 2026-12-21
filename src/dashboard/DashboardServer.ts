@@ -1128,6 +1128,10 @@ export class DashboardServer {
   private setupMiddleware(): void {
     this.app.use('*', async (c, next) => {
       const requestId = randomBytes(8).toString('hex')
+      c.header('X-Scale-Request-Id', requestId)
+      c.header('X-Content-Type-Options', 'nosniff')
+      c.header('Referrer-Policy', 'no-referrer')
+      c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
       const method = c.req.method.toUpperCase()
       const origin = c.req.header('Origin')
       const hostHeader = c.req.header('Host') ?? new URL(c.req.url).host
@@ -1280,6 +1284,13 @@ export class DashboardServer {
 
       try {
         await next()
+        const ct = c.res.headers.get('content-type') ?? ''
+        if (ct.includes('text/html') && !c.res.headers.has('content-security-policy')) {
+          c.res.headers.set(
+            'Content-Security-Policy',
+            "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; connect-src 'self' http: https: ws: wss:; object-src 'none'; base-uri 'self'",
+          )
+        }
       } finally {
         if (isAuditedRequest) {
           try {

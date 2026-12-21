@@ -1204,7 +1204,7 @@ function App() {
         onFinish={() => setBootVisible(false)}
       />
       {!s.state ? (
-        <div class="content"><div class="card">正在加载 SCALE Studio...</div></div>
+        <StudioBootSkeleton />
       ) : (
         <>
           <StudioTopbar state={s.state} busy={s.busy} theme={s.theme} onThemeChange={handleThemeChange} onOpenCmd={() => s.setCmdOpen(true)} onOpenMobileNav={() => setMobileNavOpen(true)} onNavigate={navigate} onOpenGuide={() => s.setGuideOpen(true)} onRefresh={() => void s.transport.refreshState()} onRunAction={runAction} />
@@ -1281,6 +1281,53 @@ function App() {
           </div>
         </>
       )}
+    </div>
+  )
+}
+
+function StudioBootSkeleton() {
+  return (
+    <div class="studio-boot-skeleton" data-testid="studio-boot-skeleton" aria-busy="true" aria-label="正在加载 SCALE Studio">
+      <div class="skel-topbar">
+        <div class="row-actions">
+          <div class="skeleton" style={{ width: '24px', height: '24px', borderRadius: '6px' }} />
+          <div class="skeleton" style={{ width: '132px', height: '16px' }} />
+          <div class="skeleton" style={{ width: '168px', height: '28px', borderRadius: '8px' }} />
+        </div>
+        <div class="row-actions">
+          <div class="skeleton" style={{ width: '120px', height: '28px', borderRadius: '8px' }} />
+          <div class="skeleton" style={{ width: '78px', height: '28px', borderRadius: '8px' }} />
+        </div>
+      </div>
+      <div class="skel-body">
+        <aside class="skel-sidebar">
+          <div class="skeleton" style={{ width: '48%', height: '12px' }} />
+          <div class="skeleton" style={{ width: '100%', height: '32px' }} />
+          <div class="skeleton" style={{ width: '92%', height: '32px' }} />
+          <div class="skeleton" style={{ width: '54%', height: '12px', marginTop: '8px' }} />
+          <div class="skeleton" style={{ width: '100%', height: '32px' }} />
+          <div class="skeleton" style={{ width: '88%', height: '32px' }} />
+          <div class="skeleton" style={{ width: '96%', height: '32px' }} />
+        </aside>
+        <main class="skel-main">
+          <div class="skeleton skel-hero" />
+          <div class="skel-kpi-grid">
+            <div class="skeleton skel-kpi" />
+            <div class="skeleton skel-kpi" />
+            <div class="skeleton skel-kpi" />
+            <div class="skeleton skel-kpi" />
+          </div>
+          <div class="skel-grid">
+            {[0, 1, 2].map(idx => (
+              <div key={idx} class="skel-card">
+                <div class="skeleton" style={{ width: '58%', height: '16px' }} />
+                <div class="skeleton" style={{ width: '100%', height: '34px' }} />
+                <div class="skeleton" style={{ width: '40%', height: '14px' }} />
+              </div>
+            ))}
+          </div>
+        </main>
+      </div>
     </div>
   )
 }

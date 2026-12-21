@@ -416,4 +416,25 @@ describe('Dashboard high-risk operation confirmation & audit', () => {
     expect(expiredRes.status).toBe(410)
     expect(await expiredRes.json()).toMatchObject({ code: 'confirmation_expired' })
   })
+
+  it('attaches defensive HTTP security headers to API and HTML responses', async () => {
+    const projectDir = mkdtempSync(join(tmpdir(), 'scale-dashboard-headers-'))
+    roots.push(projectDir)
+    const scaleDir = join(projectDir, '.scale')
+    const app = new DashboardServer({ projectDir, scaleDir }).getApp()
+
+    const apiRes = await app.request('/api/health')
+    expect(apiRes.status).toBe(200)
+    expect(apiRes.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(apiRes.headers.get('referrer-policy')).toBe('no-referrer')
+    expect(apiRes.headers.get('permissions-policy')).toContain('camera=()')
+    expect(apiRes.headers.get('x-scale-request-id')).toMatch(/^[a-f0-9]{16}$/)
+
+    const htmlRes = await app.request('/')
+    if ((htmlRes.headers.get('content-type') ?? '').includes('text/html')) {
+      const csp = htmlRes.headers.get('content-security-policy') ?? ''
+      expect(csp).toContain("object-src 'none'")
+      expect(csp).toContain("base-uri 'self'")
+    }
+  })
 })

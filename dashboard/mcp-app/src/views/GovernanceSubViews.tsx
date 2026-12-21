@@ -39,7 +39,7 @@ function PluginFleetCard({
   busy: boolean
   onRunAction: SubViewProps['onRunAction']
 }) {
-  const [runtimeMode, setRuntimeMode] = useState<PluginRuntimeMode>('shared')
+  const [runtimeMode, setRuntimeMode] = useState<PluginRuntimeMode>('portable')
   const [viewMode, setViewMode] = useState<ViewMode>(() => readViewPref('scale.view.plugin-fleet', ['grid', 'list', 'table'] as const, 'list'))
   const [uninstallPreview, setUninstallPreview] = useState<PluginUninstallResultItem | null>(null)
   const [keepConfig, setKeepConfig] = useState(false)
@@ -49,6 +49,7 @@ function PluginFleetCard({
     if (!q) return true
     return `${p.id} ${p.displayName} ${p.installDir} ${p.npmPackageName ?? ''}`.toLowerCase().includes(q)
   })
+  const repairTargets = fleet.platforms.filter(p => (p.detected && !p.installed) || p.drifted).map(p => p.id)
 
   const openUninstallPreview = async (platformId: string) => {
     setKeepConfig(false)
@@ -69,9 +70,9 @@ function PluginFleetCard({
     <>
       <div class="card" data-testid="plugin-fleet-card">
         <div class="card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
-          <div>
-            <h3 class="card-title">{`共享内核插件 (${fleet.summary.installed}/${fleet.summary.total})`}</h3>
-            <div class="row-sub mono">{`${fleet.kernel.healthy ? `内核 v${fleet.kernel.version ?? fleet.availableVersion}` : '内核未注册'} · ${fleet.kernel.pointerPath}`}</div>
+          <div title={fleet.kernel.pointerPath}>
+            <h3 class="card-title">{`原生平台插件 (${fleet.summary.installed}/${fleet.summary.total})`}</h3>
+            <div class="row-sub mono">{`${fleet.kernel.healthy ? `内核 v${fleet.kernel.version ?? fleet.availableVersion}` : '内核未注册'}${fleet.summary.drifted > 0 ? ` · 漂移 ${fleet.summary.drifted} 项` : ''}`}</div>
           </div>
           <div class="row-actions" style={{ flexWrap: 'wrap' }}>
             <select
@@ -80,12 +81,23 @@ function PluginFleetCard({
               value={runtimeMode}
               onChange={e => setRuntimeMode((e.target as HTMLSelectElement).value as PluginRuntimeMode)}
             >
+              <option value="portable">离线便携 (portable)</option>
               <option value="shared">共享内核 (shared)</option>
-              <option value="portable">离线单文件 (portable)</option>
             </select>
+            {repairTargets.length > 0 ? (
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                data-testid="plugin-repair-all-btn"
+                disabled={busy}
+                onClick={() => void onRunAction('plugin_install', { platforms: repairTargets, mode: runtimeMode }, `已补齐/修复 ${repairTargets.length} 个平台插件`)}
+              >
+                {`一键补齐修复 (${repairTargets.length})`}
+              </button>
+            ) : null}
             <button
               type="button"
-              class="btn btn-primary btn-sm"
+              class={`btn btn-sm ${repairTargets.length > 0 ? 'btn-soft' : 'btn-primary'}`}
               disabled={busy}
               onClick={() => void onRunAction('plugin_install', { mode: runtimeMode }, '已完成已检出平台插件安装')}
             >
@@ -147,11 +159,14 @@ function PluginFleetCard({
                       <span class="item-card-title">{p.displayName}</span>
                       <span class={`pill pill-${statusClass}`}>{statusLabel}</span>
                     </div>
-                    <div class="row-sub mono" style={{ marginTop: '5px' }}>{[p.mode, p.npmPackageName].filter(Boolean).join(' · ') || p.connectHint}</div>
-                    <div class="item-card-desc mono" style={{ marginTop: '5px' }}>{p.installDir}</div>
+                    <div class="item-card-desc mono" style={{ marginTop: '6px' }} title={`${p.installDir}\n${p.connectHint}`}>
+                      {[p.mode, p.npmPackageName ?? p.installDir].filter(Boolean).join(' · ')}
+                    </div>
                   </div>
                   <div class="item-card-foot">
-                    <span class="row-sub">{p.drifted ? `漂移: ${p.driftReasons.join(', ')}` : p.connectHint}</span>
+                    <span class="row-sub" style={p.drifted ? { color: 'var(--warn)' } : undefined} title={p.drifted ? p.driftReasons.join(', ') : p.connectHint}>
+                      {p.drifted ? `${p.driftReasons.length} 项文件漂移` : (p.installed ? `v${p.installedVersion ?? fleet.availableVersion}` : (p.detected ? '待安装' : '未检出'))}
+                    </span>
                     <div class="row-actions">
                       <button type="button" class={`btn btn-sm ${p.installed ? 'btn-ghost' : 'btn-primary'}`} disabled={busy} onClick={() => void onRunAction('plugin_install', { platform: p.id, mode: runtimeMode }, `${p.displayName} 插件已安装`)}>{p.installed ? '重装' : '安装'}</button>
                       {p.installed ? <button type="button" class="btn btn-danger btn-sm" disabled={busy} onClick={() => void openUninstallPreview(p.id)}>卸载</button> : null}
