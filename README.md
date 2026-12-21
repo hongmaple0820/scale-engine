@@ -342,6 +342,19 @@ make verify PROFILE=default
   <img src="image/feishu-group-qr.webp" alt="飞书交流群" width="220" />
 </p>
 
+## 赞助商 / Sponsors
+
+> 这些工具我们自己也在用，并且和 SCALE Engine 的使用场景互补。它们是赞助伙伴，但推荐基于真实契合度——点不点完全随你。
+
+**OpenDesign Router — 一个账户，管好团队的模型、额度与编码 Agent。**
+
+团队里一旦多人同时跑 Claude Code、Codex 或 OpenCode，模型接入和额度管理很快就会乱。OpenDesign Router 把 100+ 语言 / 图像 / 视频模型、成员独立 Key、共享预算与自动故障转移收进一个账户，不用再为空座位买单。我们推荐它，是因为它正好解决自己用户常遇到的问题：让一套受治理的 Agent 工作流在团队里也能成本可控、可预期。
+
+- 无限席位 · 共享额度 · 20+ Agent 集成
+- 查看它覆盖什么：[OpenDesign Router ↗](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_097&ref=899f3749b63f4190961a5d37396e860a)
+
+<sub>披露：以上链接带推荐参数，通过它订阅可能给我们带来少量佣金，不会增加你的价格，也不影响 SCALE Engine 的功能或开源协议。</sub>
+
 ## 赞赏与支持
 
 如果 SCALE Engine 节省了你的工程治理时间，或帮助你的团队把 AI Agent 工作流落到可验证、可复盘、可发版的闭环里，欢迎赞赏支持。赞赏用于持续维护、示例项目、文档、测试矩阵和社区支持。

@@ -16,7 +16,13 @@
       skipLink: 'Skip to content',
       navOverview: 'Overview', navInstall: 'Install', navCapabilities: 'Capabilities',
       navLearn: 'Tutorials', navRoadmap: 'Roadmap', navChangelog: 'Changelog',
-      navFaq: 'FAQ', navGuestbook: 'Guestbook', navCommunity: 'Community',
+      navFaq: 'FAQ', navGuestbook: 'Guestbook', navSponsor: 'Sponsors', navCommunity: 'Community',
+      sponsorStripTag: '[ SPONSORED · SPONSOR ]', sponsorStripMore: 'Why we recommend ↗',
+      sponsorStripCloseAria: 'Dismiss sponsor banner',
+      sponsorTitle: '赞助商 / Sponsors',
+      sponsorDesc: 'Tools we use ourselves and that complement SCALE Engine. They are sponsors, but the recommendation is based on genuine fit — clicking is entirely up to you.',
+      sponsorDisclosure: 'Disclosure: these links carry a referral code. Subscribing through them may earn us a small commission at no extra cost to you, and never changes our features or license terms.',
+      sponsorWhyTag: '[ WHY WE RECOMMEND ]', sponsorTagsTag: '[ WHAT IT COVERS ]',
       docStamp: 'FIELD MANUAL · REV. 01 · 2026',
       heroTitlePre: 'Governed AI agents,', heroTitleGrad: 'from intent to evidence.',
       heroLead: 'SCALE Engine turns explore, plan, implement, verify, review and release into executable commands, gates and evidence files — so you can see what an AI agent did, what it skipped and why it was allowed to ship.',
@@ -151,7 +157,13 @@
       skipLink: '跳到主要内容',
       navOverview: '概览', navInstall: '安装', navCapabilities: '核心能力',
       navLearn: '教程', navRoadmap: '路线图', navChangelog: '更新日志',
-      navFaq: '常见问题', navGuestbook: '留言', navCommunity: '社区',
+      navFaq: '常见问题', navGuestbook: '留言', navSponsor: '赞助商', navCommunity: '社区',
+      sponsorStripTag: '[ SPONSORED · 赞助 ]', sponsorStripMore: '为什么推荐 ↗',
+      sponsorStripCloseAria: '关闭赞助横幅',
+      sponsorTitle: '赞助商 / Sponsors',
+      sponsorDesc: '这些工具我们自己也在用，并且和 SCALE Engine 的使用场景互补。它们是赞助伙伴，但推荐基于真实契合度——点不点完全随你。',
+      sponsorDisclosure: '披露：以下链接带推荐参数，通过它订阅可能给我们带来少量佣金，不会增加你的价格，也不影响我们的功能或协议。',
+      sponsorWhyTag: '[ 我们为什么推荐 ]', sponsorTagsTag: '[ 它覆盖什么 ]',
       docStamp: '工程手册 · 修订 01 · 2026',
       heroTitlePre: '让 AI Agent 守规矩，',
       heroTitleGrad: '从意图到证据。',
@@ -724,9 +736,116 @@
     }
   }
 
+  var SPONSORS = (typeof window !== 'undefined' && window.SCALE_SPONSORS) || []
+  var sponsorIndex = 0
+  var sponsorTimer = null
+
+  function sponsorLocale(item) {
+    return (item && item[lang]) || item && item.en || {}
+  }
+
+  function sponsorHref(item) {
+    return item && typeof item.url === 'string' ? item.url : '#sponsor'
+  }
+
+  function renderSponsorStrip() {
+    var strip = document.getElementById('sponsorStrip')
+    var track = document.getElementById('sponsorStripTrack')
+    if (!strip || !track) return
+    if (!SPONSORS.length) {
+      strip.hidden = true
+      return
+    }
+    var item = SPONSORS[sponsorIndex % SPONSORS.length]
+    var copy = sponsorLocale(item)
+    track.innerHTML = '<a class="sponsor-strip-item" href="' + esc(sponsorHref(item)) + '" target="_blank" rel="noopener noreferrer sponsored">' +
+      '<span class="sponsor-strip-mark mono" aria-hidden="true">' + esc(item.mark || '★') + '</span>' +
+      '<span class="sponsor-strip-name">' + esc(item.name || 'Sponsor') + '</span>' +
+      '<span class="sponsor-strip-pitch">' + esc(copy.pitch || '') + '</span>' +
+      '<span class="sponsor-strip-arrow" aria-hidden="true">↗</span>' +
+      '</a>'
+  }
+
+  function renderSponsorList() {
+    var list = document.getElementById('sponsorList')
+    if (!list) return
+    if (!SPONSORS.length) {
+      list.innerHTML = '<p class="sponsor-empty">' + esc(t.sponsorDesc) + '</p>'
+      return
+    }
+    list.innerHTML = SPONSORS.map(function (item) {
+      var copy = sponsorLocale(item)
+      var category = (item.category && item.category[lang]) || (item.category && item.category.en) || ''
+      var tags = Array.isArray(copy.tags) ? copy.tags : []
+      return '<article class="sponsor-card">' +
+        '<div class="sponsor-card-head">' +
+          '<span class="sponsor-card-mark mono" aria-hidden="true">' + esc(item.mark || '★') + '</span>' +
+          '<div><p class="res-tag mono">' + esc(t.sponsorStripTag) + ' · ' + esc(category) + '</p>' +
+          '<h3>' + esc(item.name || 'Sponsor') + '</h3></div>' +
+        '</div>' +
+        '<p class="sponsor-pitch">' + esc(copy.pitch || '') + '</p>' +
+        '<p class="sponsor-detail">' + esc(copy.detail || '') + '</p>' +
+        '<div class="sponsor-why"><span class="sponsor-why-tag mono">' + esc(t.sponsorWhyTag) + '</span>' +
+          '<p>' + esc(copy.why || '') + '</p></div>' +
+        (tags.length ? '<div class="sponsor-why"><span class="sponsor-why-tag mono">' + esc(t.sponsorTagsTag) + '</span>' +
+          '<ul class="sponsor-tags">' + tags.map(function (tag) { return '<li>' + esc(tag) + '</li>' }).join('') + '</ul></div>' : '') +
+        '<a class="btn btn-primary btn-sm sponsor-cta" href="' + esc(sponsorHref(item)) + '" target="_blank" rel="noopener noreferrer sponsored">' +
+          esc(copy.cta || t.sponsorStripMore) + '</a>' +
+        '</article>'
+    }).join('')
+  }
+
+  function stopSponsorCarousel() {
+    if (sponsorTimer) {
+      clearInterval(sponsorTimer)
+      sponsorTimer = null
+    }
+  }
+
+  function startSponsorCarousel() {
+    stopSponsorCarousel()
+    if (SPONSORS.length < 2) return
+    var reduceMotion = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduceMotion) return
+    sponsorTimer = setInterval(function () {
+      sponsorIndex = (sponsorIndex + 1) % SPONSORS.length
+      renderSponsorStrip()
+    }, 6000)
+  }
+
+  function bindSponsorStrip() {
+    var strip = document.getElementById('sponsorStrip')
+    var close = document.getElementById('sponsorStripClose')
+    if (!strip) return
+    var dismissed = false
+    try { dismissed = localStorage.getItem('scale.site.sponsorDismissed') === '1' } catch (e) { /* ignore */ }
+    if (dismissed) strip.hidden = true
+    if (close) {
+      close.addEventListener('click', function () {
+        strip.hidden = true
+        stopSponsorCarousel()
+        try { localStorage.setItem('scale.site.sponsorDismissed', '1') } catch (e) { /* ignore */ }
+      })
+    }
+    strip.addEventListener('mouseenter', stopSponsorCarousel)
+    strip.addEventListener('mouseleave', startSponsorCarousel)
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) stopSponsorCarousel()
+      else startSponsorCarousel()
+    })
+  }
+
+  function renderSponsors() {
+    renderSponsorStrip()
+    renderSponsorList()
+    var strip = document.getElementById('sponsorStrip')
+    if (strip && !strip.hidden) startSponsorCarousel()
+  }
+
   function renderAll() {
     applyI18n()
     bindVersion()
+    renderSponsors()
     renderRoadmap()
     renderChangelog()
     renderCapabilities()
@@ -1382,6 +1501,7 @@
   bindSiteLinks()
   bindQuickJump()
   bindToggles()
+  bindSponsorStrip()
   bindRoadmapFilter()
   bindMilestones()
   bindLightbox()

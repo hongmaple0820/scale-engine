@@ -226,6 +226,40 @@ a { color: inherit; }
 .cl-section ul { margin: 0; padding-left: 20px; color: var(--ink-soft); font-size: 0.9rem; }
 .cl-section li { margin-bottom: 5px; }
 
+/* Sponsor strip — 顶部赞助横幅：细条、明显但不喧宾夺主 */
+.sponsor-strip { position: relative; z-index: 40; background: var(--accent); color: var(--accent-ink); }
+.sponsor-strip[hidden] { display: none; }
+.sponsor-strip-inner { display: flex; align-items: center; gap: 14px; min-height: 40px; padding: 6px 0; }
+.sponsor-strip-tag { font-size: 0.68rem; letter-spacing: 0.1em; opacity: 0.8; flex: 0 0 auto; }
+.sponsor-strip-track { flex: 1 1 auto; min-width: 0; }
+.sponsor-strip-item { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; min-width: 0; }
+.sponsor-strip-item:hover .sponsor-strip-pitch { text-decoration: underline; }
+.sponsor-strip-mark { flex: 0 0 auto; width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid currentColor; border-radius: 6px; font-size: 0.7rem; font-weight: 700; opacity: 0.9; }
+.sponsor-strip-name { font-weight: 700; font-size: 0.86rem; white-space: nowrap; flex: 0 0 auto; }
+.sponsor-strip-pitch { font-size: 0.82rem; opacity: 0.92; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sponsor-strip-arrow { flex: 0 0 auto; opacity: 0.9; }
+.sponsor-strip-more { flex: 0 0 auto; font-size: 0.76rem; color: inherit; text-decoration: none; border-bottom: 1px solid currentColor; opacity: 0.9; }
+.sponsor-strip-close { flex: 0 0 auto; width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid currentColor; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; font-size: 0.72rem; opacity: 0.75; }
+.sponsor-strip-close:hover { opacity: 1; }
+
+/* Sponsors section */
+#sponsor { border-top: 1px solid var(--line); }
+.sponsor-list { display: grid; grid-template-columns: 1fr; gap: 18px; }
+.sponsor-card { border: 1px solid var(--line); border-radius: 12px; padding: 26px; background: var(--paper); display: grid; grid-template-columns: 1fr auto; gap: 4px 28px; align-items: start; }
+.sponsor-card-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; }
+.sponsor-card-mark { flex: 0 0 auto; width: 48px; height: 48px; display: grid; place-items: center; border: 1.5px solid var(--accent); border-radius: 12px; color: var(--accent); font-size: 0.95rem; font-weight: 700; }
+.sponsor-card h3 { font-family: var(--serif); margin: 4px 0 0; font-size: 1.4rem; }
+.sponsor-pitch { grid-column: 1 / -1; font-size: 1.02rem; font-weight: 600; color: var(--ink); margin: 8px 0 0; }
+.sponsor-detail { grid-column: 1 / -1; font-size: 0.9rem; color: var(--ink-soft); margin: 0; }
+.sponsor-why { grid-column: 1 / -1; display: flex; gap: 12px; align-items: baseline; padding: 10px 0 0; border-top: 1px dashed var(--line); }
+.sponsor-why-tag { flex: 0 0 150px; font-size: 0.7rem; letter-spacing: 0.06em; color: var(--accent); }
+.sponsor-why p { margin: 0; font-size: 0.86rem; color: var(--ink-soft); }
+.sponsor-tags { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
+.sponsor-tags li { font-family: var(--mono); font-size: 0.72rem; padding: 3px 9px; border: 1px solid var(--line); border-radius: 20px; color: var(--ink-soft); }
+.sponsor-cta { grid-column: 1 / -1; justify-self: start; margin-top: 16px; }
+.sponsor-disclosure { margin: 18px 0 0; font-size: 0.78rem; color: var(--ink-faint); line-height: 1.6; }
+.sponsor-empty { color: var(--ink-soft); }
+
 /* Community */
 .community-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
 .info-card { border: 1px solid var(--line); border-radius: 12px; padding: 24px; background: var(--paper); }
@@ -457,7 +491,11 @@ body.doc-open { overflow: hidden; }
 }
 @media (max-width: 620px) {
   .hero { padding: 56px 0 44px; }
-  .metrics-row, .cap-grid, .rm-phase-grid, .community-grid, .learn-steps, .learn-docs, .license-split, .gb-grid, .milestone-list { grid-template-columns: 1fr; }
+  .metrics-row, .cap-grid, .rm-phase-grid, .community-grid, .learn-steps, .learn-docs, .license-split, .gb-grid, .milestone-list, .sponsor-list { grid-template-columns: 1fr; }
+  .sponsor-strip-pitch, .sponsor-strip-more { display: none; }
+  .sponsor-why { flex-direction: column; gap: 4px; }
+  .sponsor-why-tag { flex: 0 0 auto; }
+  .sponsor-card { padding: 20px; }
   .section { padding: 54px 0; }
   .brand-name { display: none; }
   .site-pulse { gap: 6px 14px; }

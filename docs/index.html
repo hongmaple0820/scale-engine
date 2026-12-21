@@ -8,7 +8,7 @@
   <meta property="og:title" content="SCALE Engine — Field Manual" />
   <meta property="og:description" content="Executable AI agent governance: workflow gates, evidence, skill/tool orchestration and traceable artifacts." />
   <link rel="icon" type="image/svg+xml" href="./assets/scale-engine-icon.svg" />
-  <link rel="stylesheet" href="./site.css?v=20261221a" />
+  <link rel="stylesheet" href="./site.css?v=20261222a" />
   <script>
     /* 首帧前套用已保存的主题与语言，避免闪烁。 */
     try {
@@ -21,6 +21,16 @@
 <body id="top">
   <div class="page-backdrop" aria-hidden="true"></div>
   <a class="skip" href="#main" data-i18n="skipLink">Skip to content</a>
+
+  <!-- 赞助商横幅：数据来自 sponsors.js，1 家显示单条、多家自动轮播；显式标注 SPONSORED。 -->
+  <aside id="sponsorStrip" class="sponsor-strip" aria-label="Sponsored">
+    <div class="container sponsor-strip-inner">
+      <span class="sponsor-strip-tag mono" data-i18n="sponsorStripTag">[ SPONSORED · 赞助 ]</span>
+      <div id="sponsorStripTrack" class="sponsor-strip-track" aria-live="polite"></div>
+      <a class="sponsor-strip-more" href="#sponsor" data-i18n="sponsorStripMore">Why we recommend ↗</a>
+      <button id="sponsorStripClose" class="sponsor-strip-close" type="button" aria-label="Dismiss sponsor banner" data-i18n-aria-label="sponsorStripCloseAria">✕</button>
+    </div>
+  </aside>
 
   <header class="site-header">
     <div class="container header-inner">
@@ -38,6 +48,7 @@
         <a href="#changelog" data-i18n="navChangelog">Changelog</a>
         <a href="#faq" data-i18n="navFaq">FAQ</a>
         <a href="#guestbook" data-i18n="navGuestbook">Guestbook</a>
+        <a href="#sponsor" data-i18n="navSponsor">Sponsors</a>
         <a href="#community" data-i18n="navCommunity">Community</a>
       </nav>
       <div class="header-actions">
@@ -283,11 +294,26 @@
       </div>
     </section>
 
+    <!-- 赞助商 / Sponsors：生态伙伴推荐，显式轻披露；数据来自 sponsors.js。 -->
+    <section class="section" id="sponsor">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="sec-index">08 / SPONSORS</span>
+            <h2 class="sec-title"><span class="hash" aria-hidden="true">§</span> <span data-i18n="sponsorTitle">赞助商 / Sponsors</span></h2>
+            <p class="sec-desc" data-i18n="sponsorDesc">这些工具我们自己也在用，并且和 SCALE Engine 的使用场景互补。它们是赞助伙伴，但推荐基于真实契合度——点不点完全随你。</p>
+          </div>
+        </div>
+        <div id="sponsorList" class="sponsor-list"></div>
+        <p class="sponsor-disclosure" data-i18n="sponsorDisclosure">披露：以下链接带推荐参数，通过它订阅可能给我们带来少量佣金，不会增加你的价格，也不影响我们的功能或协议。</p>
+      </div>
+    </section>
+
     <section class="section section-alt" id="community">
       <div class="container">
         <div class="section-head">
           <div>
-            <span class="sec-index">08 / COMMUNITY</span>
+            <span class="sec-index">09 / COMMUNITY</span>
             <h2 class="sec-title"><span class="hash" aria-hidden="true">§</span> <span data-i18n="communityTitle">社区 / Community</span></h2>
             <p class="sec-desc" data-i18n="communityDesc">License, author, knowledge base, more products, sponsorship and community — every off-code question lives here. Published artifacts are free for any purpose including commercial use.</p>
           </div>
@@ -446,6 +472,7 @@
 
   <script src="./releases.js?v=20261215a"></script>
   <script src="./site-links.js?v=20261221a"></script>
-  <script src="./site.js?v=20261221a"></script>
+  <script src="./sponsors.js?v=20261222a"></script>
+  <script src="./site.js?v=20261222a"></script>
 </body>
 </html>

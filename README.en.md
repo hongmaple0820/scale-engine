@@ -227,6 +227,19 @@ Entry docs:
   <img src="image/feishu-group-qr.webp" alt="Feishu group" width="220" />
 </p>
 
+## Sponsors
+
+> Tools we use ourselves and that complement SCALE Engine. They are sponsors, but the recommendation is based on genuine fit — clicking is entirely up to you.
+
+**OpenDesign Router — one account for your team's models, credits and coding agents.**
+
+If your team runs Claude Code, Codex or OpenCode across several people, model access and credits get messy fast. OpenDesign Router puts 100+ language, image and video models, per-member keys, shared budgets and automatic failover behind a single account — so you stop paying for empty seats. We recommend it because it solves a problem our own users hit: keeping a governed agent workflow affordable and predictable for a whole team, not just one developer.
+
+- Unlimited seats · shared credits · 20+ agent integrations
+- See what it covers: [OpenDesign Router ↗](https://go.open-design.ai/?utm_source=affiliate&utm_medium=creator&utm_campaign=affiliate_evergreen&utm_content=aff_097&ref=899f3749b63f4190961a5d37396e860a)
+
+<sub>Disclosure: the link above carries a referral code. Subscribing through it may earn us a small commission at no extra cost to you, and never changes SCALE Engine's features or license terms.</sub>
+
 ## Sponsorship
 
 If SCALE Engine saves engineering governance time for your team, or helps move AI-agent work into a verifiable, reviewable, and releasable loop, voluntary sponsorship is welcome. Sponsorship supports maintenance, examples, documentation, test coverage, and community support.
