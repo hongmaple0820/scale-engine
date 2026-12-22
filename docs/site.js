@@ -17,6 +17,7 @@
       navOverview: 'Overview', navInstall: 'Install', navCapabilities: 'Capabilities',
       navLearn: 'Tutorials', navRoadmap: 'Roadmap', navChangelog: 'Changelog',
       navFaq: 'FAQ', navGuestbook: 'Guestbook', navSponsor: 'Sponsors', navCommunity: 'Community',
+      navToggleLabel: 'Menu', navToggleAria: 'Toggle navigation menu',
       sponsorStripTag: '[ SPONSORED · SPONSOR ]', sponsorStripMore: 'Why we recommend ↗',
       sponsorStripCloseAria: 'Dismiss sponsor banner',
       sponsorTitle: '赞助商 / Sponsors',
@@ -166,6 +167,7 @@
       navOverview: '概览', navInstall: '安装', navCapabilities: '核心能力',
       navLearn: '教程', navRoadmap: '路线图', navChangelog: '更新日志',
       navFaq: '常见问题', navGuestbook: '留言', navSponsor: '赞助商', navCommunity: '社区',
+      navToggleLabel: '菜单', navToggleAria: '展开或收起导航菜单',
       sponsorStripTag: '[ SPONSORED · 赞助 ]', sponsorStripMore: '为什么推荐 ↗',
       sponsorStripCloseAria: '关闭赞助横幅',
       sponsorTitle: '赞助商 / Sponsors',
@@ -687,6 +689,35 @@
       var urlNode = anchors[i].querySelector('.site-link-url')
       if (urlNode) urlNode.textContent = entry.url
     }
+  }
+
+  /* 窄屏导航折叠：按钮展开/收起，点菜单项或外部区域自动收起，Esc 关闭，宽屏复位。 */
+  function bindNavToggle() {
+    var toggle = document.getElementById('navToggle')
+    var nav = document.getElementById('primaryNav')
+    if (!toggle || !nav) return
+    function setNavOpen(open) {
+      nav.classList.toggle('is-open', open)
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false')
+    }
+    toggle.addEventListener('click', function (e) {
+      e.stopPropagation()
+      setNavOpen(!nav.classList.contains('is-open'))
+    })
+    nav.addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('a')) setNavOpen(false)
+    })
+    document.addEventListener('click', function (e) {
+      if (!nav.classList.contains('is-open')) return
+      if (nav.contains(e.target) || toggle.contains(e.target)) return
+      setNavOpen(false)
+    })
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && nav.classList.contains('is-open')) setNavOpen(false)
+    })
+    window.addEventListener('resize', function () {
+      if (window.innerWidth > 1120 && nav.classList.contains('is-open')) setNavOpen(false)
+    })
   }
 
   /* 快速上到顶 / 快速下到底：固定悬浮按钮；到达边界弱化，尊重减动效偏好。 */
@@ -1796,6 +1827,7 @@
   }
 
   bindSiteLinks()
+  bindNavToggle()
   bindQuickJump()
   bindToggles()
   bindSponsorStrip()

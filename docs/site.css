@@ -67,6 +67,9 @@ a { color: inherit; }
 .nav-links a { text-decoration: none; color: var(--ink-soft); padding: 6px 1px; border-bottom: 2px solid transparent; white-space: nowrap; }
 .nav-links a:hover { color: var(--ink); border-bottom-color: var(--accent); }
 .header-actions { display: flex; gap: 8px; align-items: center; flex: 0 0 auto; }
+.nav-toggle { display: none; align-items: center; gap: 6px; }
+.nav-toggle-icon { font-size: 0.95rem; line-height: 1; }
+.nav-toggle[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
 .icon-btn { font: inherit; font-size: 0.8rem; padding: 6px 10px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--ink); cursor: pointer; text-decoration: none; white-space: nowrap; }
 .icon-btn:hover { border-color: var(--accent); }
 .icon-btn-solid { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -491,10 +494,11 @@ body.doc-open { overflow: hidden; }
 .quick-jump-label { font-size: 0.68rem; white-space: nowrap; }
 
 @media (max-width: 1120px) {
-  /* 导航项较多：窄屏换行显示全部锚点，不隐藏、不靠横向滚动「猜」后面还有菜单。
-     横向滚动兜底仅作为超长内容/极窄屏的最后防线，保留在 620px 断点。 */
+  /* 导航项多：折叠为二级抽屉，header 始终只占一行。用 max-height/visibility 折叠而非 display:none，
+     保留横向滚动兜底属性，任何宽度都能通过按钮展开到达全部锚点。 */
   .header-inner { flex-wrap: wrap; row-gap: 0; }
   .header-actions { margin-left: auto; }
+  .nav-toggle { display: inline-flex; }
   .nav-links {
     order: 4;
     display: flex;
@@ -502,10 +506,21 @@ body.doc-open { overflow: hidden; }
     width: 100%;
     margin-left: 0;
     gap: 4px 18px;
-    padding: 6px 0 8px;
+    max-height: 0;
+    visibility: hidden;
+    overflow: hidden;
+    overflow-x: auto;
+    padding: 0;
+    border-top: 0 solid transparent;
+    transition: max-height 0.2s ease, padding 0.2s ease, visibility 0.2s ease;
+  }
+  .nav-links.is-open {
+    max-height: 320px;
+    visibility: visible;
+    padding: 8px 0 10px;
     border-top: 1px dashed var(--line);
   }
-  .nav-links a { padding: 3px 1px; }
+  .nav-links a { padding: 4px 1px; font-size: 0.86rem; }
 }
 @media (max-width: 900px) {
   .hero-grid, .install-grid { grid-template-columns: 1fr; gap: 32px; }
@@ -522,8 +537,10 @@ body.doc-open { overflow: hidden; }
   .doc-nav-link.is-active { border-color: var(--accent); }
 }
 @media (max-width: 620px) {
-  /* 横向滚动兜底：flex-wrap 已让全部菜单可见；overflow-x:auto 仅防极端窄屏下单项溢出。 */
+  /* 极窄屏展开后按两列网格铺开；overflow-x:auto 是超长项的滚动兜底。 */
   .nav-links { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .nav-links.is-open { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 14px; }
+  .nav-toggle span:last-child { display: none; }
   .hero { padding: 56px 0 44px; }
   .metrics-row, .cap-grid, .rm-phase-grid, .community-grid, .learn-steps, .learn-docs, .license-split, .gb-grid, .milestone-list, .sponsor-list { grid-template-columns: 1fr; }
   .sponsor-strip-pitch, .sponsor-strip-more { display: none; }

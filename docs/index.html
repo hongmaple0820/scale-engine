@@ -8,7 +8,7 @@
   <meta property="og:title" content="SCALE Engine — Field Manual" />
   <meta property="og:description" content="Executable AI agent governance: workflow gates, evidence, skill/tool orchestration and traceable artifacts." />
   <link rel="icon" type="image/svg+xml" href="./assets/scale-engine-icon.svg" />
-  <link rel="stylesheet" href="./site.css?v=20261222c" />
+  <link rel="stylesheet" href="./site.css?v=20261222d" />
   <script>
     /* 首帧前套用已保存的主题与语言，避免闪烁。 */
     try {
@@ -39,7 +39,7 @@
         <span class="brand-name">SCALE Engine</span>
         <span class="version-pill" data-version></span>
       </a>
-      <nav class="nav-links" aria-label="Primary Navigation">
+      <nav id="primaryNav" class="nav-links" aria-label="Primary Navigation">
         <a href="#overview" data-i18n="navOverview">Overview</a>
         <a href="#install" data-i18n="navInstall">Install</a>
         <a href="#capabilities" data-i18n="navCapabilities">Capabilities</a>
@@ -52,6 +52,9 @@
         <a href="#community" data-i18n="navCommunity">Community</a>
       </nav>
       <div class="header-actions">
+        <button id="navToggle" class="icon-btn nav-toggle" type="button" aria-label="Toggle navigation" data-i18n-aria-label="navToggleAria" aria-expanded="false" aria-controls="primaryNav">
+          <span class="nav-toggle-icon mono" aria-hidden="true">☰</span><span data-i18n="navToggleLabel">Menu</span>
+        </button>
         <button id="searchOpen" class="icon-btn search-open" type="button" aria-label="Search site" data-i18n-aria-label="searchOpenAria" title="Search (Ctrl+K)">
           <span class="search-open-icon mono" aria-hidden="true">⌕</span><span class="search-open-label" data-i18n="searchOpenLabel">Search</span><kbd class="search-open-kbd mono">⌘K</kbd>
         </button>
@@ -494,6 +497,6 @@
   <script src="./site-links.js?v=20261221a"></script>
   <script src="./sponsors.js?v=20261222a"></script>
   <script src="./search-index.js?v=20261222b"></script>
-  <script src="./site.js?v=20261222b"></script>
+  <script src="./site.js?v=20261222d"></script>
 </body>
 </html>
