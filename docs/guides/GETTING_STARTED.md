@@ -89,6 +89,7 @@ scale cortex inject --minimal
 - `.agent/project.json` 定义了本仓库的 Node/TypeScript 验证命令。
 - `scripts/gates/*` 和 `scripts/workflow/*` 不是说明文档，而是可执行入口。
 - `.planning/tasks/<date>-<task>/` 用于任务级证据，不再把临时过程写进 `docs/`。
+- `.scale/skills/_INDEX.md` 是仓库内 canonical 技能索引；改前端（含 `docs/` 静态官网）前先读 `.scale/skills/frontend-design/SKILL.md`，改动过的 UI 要按其中的证据清单留截图与浏览器实测记录。踩过的实现坑主动回写 `.scale/skills/ANTI-PATTERNS/common-pitfalls.md`，让经验沉淀成门禁可复用的规则，而不是只留在某次会话里。
 
 ## 官网与品牌资产
 

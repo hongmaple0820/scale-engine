@@ -32,7 +32,7 @@
     {
       "name": "frontend-design",
       "path": "frontend-design/SKILL.md",
-      "description": "Production frontend design workflow"
+      "description": "Production frontend design workflow incl. zero-build static sites (cache busting, i18n sync, responsive nav, search index)"
     },
     {
       "name": "git-workflow",
