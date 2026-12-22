@@ -491,24 +491,21 @@ body.doc-open { overflow: hidden; }
 .quick-jump-label { font-size: 0.68rem; white-space: nowrap; }
 
 @media (max-width: 1120px) {
-  /* 9 个导航项在 1120px 以下单行放不下：换行到第二行横向滚动，任何宽度都能到达全部锚点，
-     且不隐藏导航、不把整页撑出横向滚动条。 */
+  /* 导航项较多：窄屏换行显示全部锚点，不隐藏、不靠横向滚动「猜」后面还有菜单。
+     横向滚动兜底仅作为超长内容/极窄屏的最后防线，保留在 620px 断点。 */
   .header-inner { flex-wrap: wrap; row-gap: 0; }
   .header-actions { margin-left: auto; }
   .nav-links {
     order: 4;
     display: flex;
+    flex-wrap: wrap;
     width: 100%;
     margin-left: 0;
-    gap: 18px;
-    overflow-x: auto;
-    padding: 2px 0 8px;
-    white-space: nowrap;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
+    gap: 4px 18px;
+    padding: 6px 0 8px;
+    border-top: 1px dashed var(--line);
   }
-  .nav-links::-webkit-scrollbar { display: none; }
-  .nav-links a { white-space: nowrap; flex: 0 0 auto; }
+  .nav-links a { padding: 3px 1px; }
 }
 @media (max-width: 900px) {
   .hero-grid, .install-grid { grid-template-columns: 1fr; gap: 32px; }
@@ -525,6 +522,8 @@ body.doc-open { overflow: hidden; }
   .doc-nav-link.is-active { border-color: var(--accent); }
 }
 @media (max-width: 620px) {
+  /* 横向滚动兜底：flex-wrap 已让全部菜单可见；overflow-x:auto 仅防极端窄屏下单项溢出。 */
+  .nav-links { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .hero { padding: 56px 0 44px; }
   .metrics-row, .cap-grid, .rm-phase-grid, .community-grid, .learn-steps, .learn-docs, .license-split, .gb-grid, .milestone-list, .sponsor-list { grid-template-columns: 1fr; }
   .sponsor-strip-pitch, .sponsor-strip-more { display: none; }
