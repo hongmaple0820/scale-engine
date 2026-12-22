@@ -96,6 +96,13 @@ scale cortex inject --minimal
 - 静态官网只发布 `docs/`，所以 `docs/assets/scale-engine-icon.svg` 是品牌源文件的同步副本；更新品牌图标后两份文件保持一致，`docs:health` 的 `site-release-sync` 会比对两者并在缺失、过时或页面未引用时失败。
 - 完整字标 `assets/brand/scale-engine-logo.svg` 用于 README / 文档封面；96px 以下只用图标，不带字标。
 
+## 站内文档与全局搜索
+
+- `docs/pages/*.js`、`docs/docs-manifest.js` 与 `docs/search-index.js` 都由 `scripts/docs/build-pages.mjs` 从仓库真实 Markdown / LICENSE 预渲染生成，不要在官网脚本里直接编辑这些产物；改动源文档后运行 `npm run docs:pages` 重新生成。
+- 全局搜索（header 按钮或 `Ctrl/Cmd+K`）读取 `docs/search-index.js`：文档按 h1–h4 分块、剔除代码块、每块截断到 700 字；`changelog` 与 `license` 设块数上限以控制索引体积。站点章节条目也在同一索引里，构建期从 `build-pages.mjs` 的 `SITE_SECTIONS` 生成。
+- 新增官网 section 时，除了 `docs/index.html` 的导航与 i18n 键，还要在 `SITE_SECTIONS` 补一条，否则搜索搜不到该章节；`site-release-sync` 门禁会检查索引与文档清单是否一致。
+- 搜索结果中的文档走 `#doc/<slug>` 深链并高亮关键词，章节走锚点滚动；两者共用 `site.js` 的 `openDocBySlug` 与 i18n 文案。
+
 ## 双托管官网部署（GitHub Pages + Cloudflare Pages）
 
 - 推送 `master`/`main` 且改动 `docs/**` 时，同时触发 GitHub Pages（`.github/workflows/docs.yml`）与 Cloudflare Pages（`.github/workflows/deploy-cloudflare-pages.yml`）。

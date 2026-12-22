@@ -23,6 +23,14 @@
       sponsorDesc: 'Tools we use ourselves and that complement SCALE Engine. They are sponsors, but the recommendation is based on genuine fit — clicking is entirely up to you.',
       sponsorDisclosure: 'Disclosure: these links carry a referral code. Subscribing through them may earn us a small commission at no extra cost to you, and never changes our features or license terms.',
       sponsorWhyTag: '[ WHY WE RECOMMEND ]', sponsorTagsTag: '[ WHAT IT COVERS ]',
+      searchOpenAria: 'Search site', searchOpenLabel: 'Search',
+      searchTitle: 'Search', searchPlaceholder: 'Search docs and sections…', searchInputAria: 'Search query',
+      searchCloseAria: 'Close search', searchHint: '↑↓ navigate · Enter open · Esc close',
+      searchKindDoc: 'DOC', searchKindSection: 'SECTION',
+      searchIntro: 'Search guides, commands, gates and site sections',
+      searchEmptyTitle: 'No matches',
+      searchEmptyBody: 'Try a different keyword, or press Esc to close.',
+      searchCount: '{count} results',
       docStamp: 'FIELD MANUAL · REV. 01 · 2026',
       heroTitlePre: 'Governed AI agents,', heroTitleGrad: 'from intent to evidence.',
       heroLead: 'SCALE Engine turns explore, plan, implement, verify, review and release into executable commands, gates and evidence files — so you can see what an AI agent did, what it skipped and why it was allowed to ship.',
@@ -164,6 +172,14 @@
       sponsorDesc: '这些工具我们自己也在用，并且和 SCALE Engine 的使用场景互补。它们是赞助伙伴，但推荐基于真实契合度——点不点完全随你。',
       sponsorDisclosure: '披露：以下链接带推荐参数，通过它订阅可能给我们带来少量佣金，不会增加你的价格，也不影响我们的功能或协议。',
       sponsorWhyTag: '[ 我们为什么推荐 ]', sponsorTagsTag: '[ 它覆盖什么 ]',
+      searchOpenAria: '全站搜索', searchOpenLabel: '搜索',
+      searchTitle: '全站搜索', searchPlaceholder: '搜索文档、命令与站点章节…', searchInputAria: '搜索关键词',
+      searchCloseAria: '关闭搜索', searchHint: '↑↓ 选择 · Enter 打开 · Esc 关闭',
+      searchKindDoc: '文档', searchKindSection: '章节',
+      searchIntro: '搜索指南、命令、门禁与站点章节',
+      searchEmptyTitle: '没有找到匹配',
+      searchEmptyBody: '换个关键词试试，或按 Esc 关闭。',
+      searchCount: '{count} 条结果',
       docStamp: '工程手册 · 修订 01 · 2026',
       heroTitlePre: '让 AI Agent 守规矩，',
       heroTitleGrad: '从意图到证据。',
@@ -722,6 +738,7 @@
         try { localStorage.setItem('scale.site.lang', lang) } catch (e) { /* ignore */ }
         langBtn.textContent = lang === 'zh' ? 'EN' : '中文'
         renderAll()
+        if (searchState.open) searchRenderResults()
       })
       langBtn.textContent = lang === 'zh' ? 'EN' : '中文'
     }
@@ -1022,6 +1039,62 @@
     })
   }
 
+  /** 在指定容器内高亮关键词（跳过 code/pre，避免破坏命令文本）；返回命中数。 */
+  function highlightTerms(root, terms) {
+    if (!root || !Array.isArray(terms) || !terms.length) return 0
+    var lower = terms.map(function (term) { return term.toLowerCase() }).filter(Boolean)
+    if (!lower.length) return 0
+    var count = 0
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (node) {
+        if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT
+        var parent = node.parentElement
+        if (parent && /^(CODE|PRE|MARK|SCRIPT|STYLE)$/i.test(parent.tagName)) return NodeFilter.FILTER_REJECT
+        return NodeFilter.FILTER_ACCEPT
+      }
+    })
+    var nodes = []
+    while (walker.nextNode()) nodes.push(walker.currentNode)
+    nodes.forEach(function (node) {
+      var text = node.nodeValue
+      var low = text.toLowerCase()
+      var hit = lower.some(function (term) { return low.indexOf(term) >= 0 })
+      if (!hit) return
+      var ranges = []
+      lower.forEach(function (term) {
+        var from = 0
+        var at
+        while ((at = low.indexOf(term, from)) >= 0) {
+          ranges.push([at, at + term.length])
+          from = at + term.length
+        }
+      })
+      if (!ranges.length) return
+      ranges.sort(function (a, b) { return a[0] - b[0] })
+      var merged = []
+      ranges.forEach(function (range) {
+        var last = merged[merged.length - 1]
+        if (last && range[0] <= last[1]) last[1] = Math.max(last[1], range[1])
+        else merged.push([range[0], range[1]])
+      })
+      var frag = document.createDocumentFragment()
+      var cursor = 0
+      merged.forEach(function (range) {
+        if (range[0] > cursor) frag.appendChild(document.createTextNode(text.slice(cursor, range[0])))
+        var mark = document.createElement('mark')
+        mark.textContent = text.slice(range[0], range[1])
+        frag.appendChild(mark)
+        cursor = range[1]
+        count += 1
+      })
+      if (cursor < text.length) frag.appendChild(document.createTextNode(text.slice(cursor)))
+      node.parentNode.replaceChild(frag, node)
+    })
+    return count
+  }
+
+  var pendingHighlight = []
+
   function openDocBySlug(slug) {
     var viewer = document.getElementById('docViewer')
     var titleEl = document.getElementById('docTitle')
@@ -1053,6 +1126,18 @@
         + '/blob/' + (manifest.branch || 'master') + '/' + (doc.file || entry.file || '')
       body.innerHTML = doc.html || ''
       enhanceDocBody(body)
+      if (pendingHighlight.length) {
+        var hits = highlightTerms(body, pendingHighlight)
+        pendingHighlight = []
+        var firstMark = body.querySelector('mark')
+        if (firstMark) firstMark.scrollIntoView({ block: 'center' })
+        if (hits) {
+          var notice = document.createElement('p')
+          notice.className = 'doc-search-note mono'
+          notice.textContent = lang === 'zh' ? '已高亮 ' + hits + ' 处匹配' : hits + ' match' + (hits === 1 ? '' : 'es') + ' highlighted'
+          body.insertBefore(notice, body.firstChild)
+        }
+      }
       body.scrollTop = 0
     }).catch(function () {
       if (openDocSlug !== slug) return
@@ -1103,6 +1188,8 @@
       if (e.key !== 'Escape') return
       var lightbox = document.getElementById('qrLightbox')
       if (lightbox && lightbox.classList.contains('is-open')) return
+      var searchOverlay = document.getElementById('searchOverlay')
+      if (searchOverlay && searchOverlay.classList.contains('is-open')) return
       closeDocViewer()
     })
     window.addEventListener('hashchange', function () {
@@ -1120,6 +1207,216 @@
   function syncDocRoute() {
     var slug = docSlugFromHash()
     if (slug) openDocBySlug(slug)
+  }
+
+  /* ===================== 全局搜索（文档全文 + 站点章节，索引来自 search-index.js） ===================== */
+  var SEARCH = (typeof window !== 'undefined' && window.SCALE_SEARCH_INDEX) || { docChunks: [], sections: [] }
+  var searchState = { open: false, results: [], active: -1, lastFocused: null }
+  var searchMaxResults = 12
+
+  function searchTokenize(query) {
+    var raw = String(query || '').toLowerCase().trim()
+    // 中文按连续汉字整体保留，英文/数字按空白切；空格分隔支持多词。
+    return raw.split(/\s+/).filter(function (term) { return term.length >= 1 }).slice(0, 8)
+  }
+
+  function searchScore(haystack, terms) {
+    var text = String(haystack || '').toLowerCase()
+    if (!text || !terms.length) return 0
+    var score = 0
+    for (var i = 0; i < terms.length; i++) {
+      var term = terms[i]
+      var at = text.indexOf(term)
+      if (at < 0) return 0 // 所有词都必须命中（AND）
+      score += 3
+      if (at === 0 || /[\s，。、：:·\-\/>]/.test(text.charAt(at - 1))) score += 2 // 词首加权
+      score += Math.min(2, (text.split(term).length - 1)) // 多次出现加权
+    }
+    return score
+  }
+
+  function searchBuildResults(query) {
+    var terms = searchTokenize(query)
+    if (!terms.length) return []
+    var found = []
+    SEARCH.docChunks.forEach(function (chunk) {
+      var titleScore = searchScore(chunk.docTitle + ' ' + chunk.heading, terms) * 3
+      var bodyScore = searchScore(chunk.text, terms)
+      var score = titleScore + bodyScore
+      if (!score) return
+      found.push({
+        kind: 'doc', score: score, slug: chunk.slug,
+        title: chunk.docTitle, heading: chunk.heading, text: chunk.text,
+        terms: terms,
+      })
+    })
+    SEARCH.sections.forEach(function (section) {
+      var label = lang === 'zh' ? section.zh : section.en
+      var score = searchScore(label, terms) * 2
+      if (!score) return
+      found.push({
+        kind: 'section', score: score, id: section.id,
+        title: label, text: label, terms: terms,
+      })
+    })
+    found.sort(function (a, b) { return b.score - a.score })
+    // 同一文档最多 3 块，避免单篇刷屏
+    var perDoc = {}
+    var result = []
+    for (var i = 0; i < found.length && result.length < searchMaxResults; i++) {
+      var item = found[i]
+      if (item.kind === 'doc') {
+        perDoc[item.slug] = (perDoc[item.slug] || 0) + 1
+        if (perDoc[item.slug] > 3) continue
+      }
+      result.push(item)
+    }
+    return result
+  }
+
+  function searchHighlightText(text, terms) {
+    var safe = esc(text)
+    if (!terms.length) return safe
+    // 在已转义文本上按词高亮：词本身先转义再做不区分大小写替换。
+    terms.forEach(function (term) {
+      var escaped = esc(term).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      try {
+        safe = safe.replace(new RegExp('(' + escaped + ')', 'gi'), '<mark>$1</mark>')
+      } catch (e) { /* 非法正则跳过该词 */ }
+    })
+    return safe
+  }
+
+  function searchRenderResults() {
+    var box = document.getElementById('searchResults')
+    var count = document.getElementById('searchCount')
+    if (!box) return
+    var query = (document.getElementById('searchInput') || {}).value || ''
+    if (!String(query).trim()) {
+      box.innerHTML = '<p class="search-empty">' + esc(t.searchIntro) + '</p>'
+      if (count) count.textContent = ''
+      searchState.results = []
+      searchState.active = -1
+      return
+    }
+    var results = searchBuildResults(query)
+    searchState.results = results
+    searchState.active = results.length ? 0 : -1
+    if (count) count.textContent = t.searchCount.replace('{count}', results.length)
+    if (!results.length) {
+      box.innerHTML = '<div class="search-empty"><strong>' + esc(t.searchEmptyTitle) + '</strong><br />' + esc(t.searchEmptyBody) + '</div>'
+      return
+    }
+    box.innerHTML = results.map(function (item, index) {
+      var kind = item.kind === 'doc' ? t.searchKindDoc : t.searchKindSection
+      var title = item.kind === 'doc' ? (item.heading !== item.title ? item.title + ' · ' + item.heading : item.title) : item.title
+      return '<button class="search-result' + (index === 0 ? ' is-active' : '') + '" type="button" role="option" aria-selected="' + (index === 0) + '" data-search-index="' + index + '">' +
+        '<span class="search-result-head"><span class="search-result-kind mono">' + esc(kind) + '</span>' +
+        '<span class="search-result-title">' + searchHighlightText(title, item.terms) + '</span></span>' +
+        '<span class="search-result-snippet">' + searchHighlightText(item.text, item.terms) + '</span>' +
+        '</button>'
+    }).join('')
+  }
+
+  function searchSetActive(index) {
+    var results = document.querySelectorAll('#searchResults .search-result')
+    if (!results.length) return
+    var next = (index + results.length) % results.length
+    searchState.active = next
+    results.forEach(function (el, i) {
+      el.classList.toggle('is-active', i === next)
+      el.setAttribute('aria-selected', i === next ? 'true' : 'false')
+    })
+    results[next].scrollIntoView({ block: 'nearest' })
+  }
+
+  function searchActivate(index) {
+    var item = searchState.results[index]
+    if (!item) return
+    searchClose()
+    if (item.kind === 'doc') {
+      pendingHighlight = item.terms.slice()
+      var target = '#doc/' + item.slug
+      if (location.hash === target) {
+        openDocBySlug(item.slug)
+      } else {
+        location.hash = target // hashchange 触发 openDocBySlug，读取 pendingHighlight
+      }
+    } else {
+      var section = document.getElementById(item.id)
+      if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }
+
+  function searchOpen() {
+    var overlay = document.getElementById('searchOverlay')
+    var input = document.getElementById('searchInput')
+    if (!overlay || !input) return
+    searchState.open = true
+    searchState.lastFocused = document.activeElement
+    overlay.classList.add('is-open')
+    overlay.setAttribute('aria-hidden', 'false')
+    document.body.classList.add('search-open')
+    input.value = ''
+    searchRenderResults()
+    input.focus({ preventScroll: true })
+  }
+
+  function searchClose() {
+    var overlay = document.getElementById('searchOverlay')
+    if (!overlay || !searchState.open) return
+    searchState.open = false
+    overlay.classList.remove('is-open')
+    overlay.setAttribute('aria-hidden', 'true')
+    document.body.classList.remove('search-open')
+    if (searchState.lastFocused && typeof searchState.lastFocused.focus === 'function') {
+      try { searchState.lastFocused.focus({ preventScroll: true }) } catch (error) { /* ignore */ }
+    }
+    searchState.lastFocused = null
+  }
+
+  function bindSearch() {
+    var openBtn = document.getElementById('searchOpen')
+    var overlay = document.getElementById('searchOverlay')
+    var input = document.getElementById('searchInput')
+    var closeBtn = document.getElementById('searchClose')
+    if (!openBtn || !overlay || !input) return
+    openBtn.addEventListener('click', searchOpen)
+    if (closeBtn) closeBtn.addEventListener('click', searchClose)
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) searchClose() })
+    input.addEventListener('input', searchRenderResults)
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); searchSetActive(searchState.active + 1) }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); searchSetActive(searchState.active - 1) }
+      else if (e.key === 'Enter') { e.preventDefault(); searchActivate(searchState.active) }
+    })
+    var results = document.getElementById('searchResults')
+    if (results) {
+      results.addEventListener('click', function (e) {
+        var btn = e.target.closest ? e.target.closest('.search-result') : null
+        if (btn) searchActivate(Number(btn.getAttribute('data-search-index')))
+      })
+      results.addEventListener('mousemove', function (e) {
+        var btn = e.target.closest ? e.target.closest('.search-result') : null
+        if (btn) {
+          var idx = Number(btn.getAttribute('data-search-index'))
+          if (idx !== searchState.active) searchSetActive(idx)
+        }
+      })
+    }
+    document.addEventListener('keydown', function (e) {
+      // Ctrl/Cmd+K 唤起（在 docViewer/lightbox 之上也可唤起）
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault()
+        if (searchState.open) searchClose()
+        else searchOpen()
+        return
+      }
+      if (e.key === 'Escape' && searchState.open) {
+        e.preventDefault()
+        searchClose()
+      }
+    })
   }
 
   /* ===================== 在线留言板（GitHub + Gitee 多仓库 Issues 真实数据） ===================== */
@@ -1502,6 +1799,7 @@
   bindQuickJump()
   bindToggles()
   bindSponsorStrip()
+  bindSearch()
   bindRoadmapFilter()
   bindMilestones()
   bindLightbox()

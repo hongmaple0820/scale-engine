@@ -52,6 +52,9 @@
         <a href="#community" data-i18n="navCommunity">Community</a>
       </nav>
       <div class="header-actions">
+        <button id="searchOpen" class="icon-btn search-open" type="button" aria-label="Search site" data-i18n-aria-label="searchOpenAria" title="Search (Ctrl+K)">
+          <span class="search-open-icon mono" aria-hidden="true">⌕</span><span class="search-open-label" data-i18n="searchOpenLabel">Search</span><kbd class="search-open-kbd mono">⌘K</kbd>
+        </button>
         <button id="langToggle" class="icon-btn" type="button" aria-label="Switch Language">中文</button>
         <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle Theme">☾ Dark</button>
         <a class="icon-btn icon-btn-solid" href="https://github.com/hongmaple0820/scale-engine" target="_blank" rel="noopener">GitHub ↗</a>
@@ -420,6 +423,23 @@
     </div>
   </div>
 
+  <!-- 全局搜索：文档全文 + 站点章节，索引来自 search-index.js，Ctrl/Cmd+K 唤起 -->
+  <div id="searchOverlay" class="search-overlay" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="searchTitle">
+    <div class="search-dialog">
+      <div class="search-bar">
+        <span class="search-bar-icon mono" aria-hidden="true">⌕</span>
+        <h2 id="searchTitle" class="sr-only" data-i18n="searchTitle">Search</h2>
+        <input id="searchInput" class="search-input" type="search" autocomplete="off" spellcheck="false" data-i18n-placeholder="searchPlaceholder" placeholder="Search docs and sections…" aria-label="Search query" data-i18n-aria-label="searchInputAria" />
+        <button id="searchClose" class="icon-btn search-close" type="button" aria-label="Close search" data-i18n-aria-label="searchCloseAria">Esc</button>
+      </div>
+      <div id="searchResults" class="search-results" role="listbox" aria-live="polite"></div>
+      <div class="search-foot">
+        <span data-i18n="searchHint">↑↓ navigate · Enter open · Esc close</span>
+        <span id="searchCount" class="mono"></span>
+      </div>
+    </div>
+  </div>
+
   <footer class="site-footer">
     <div class="container">
       <div id="sitePulse" class="site-pulse" role="group" aria-label="Site traffic statistics" data-i18n-aria-label="pulseAria">
@@ -473,6 +493,7 @@
   <script src="./releases.js?v=20261215a"></script>
   <script src="./site-links.js?v=20261221a"></script>
   <script src="./sponsors.js?v=20261222a"></script>
-  <script src="./site.js?v=20261222a"></script>
+  <script src="./search-index.js?v=20261222b"></script>
+  <script src="./site.js?v=20261222b"></script>
 </body>
 </html>
