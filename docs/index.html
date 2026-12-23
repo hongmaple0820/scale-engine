@@ -8,7 +8,7 @@
   <meta property="og:title" content="SCALE Engine — Field Manual" />
   <meta property="og:description" content="Executable AI agent governance: workflow gates, evidence, skill/tool orchestration and traceable artifacts." />
   <link rel="icon" type="image/svg+xml" href="./assets/scale-engine-icon.svg" />
-  <link rel="stylesheet" href="./site.css?v=20261223a" />
+  <link rel="stylesheet" href="./site.css?v=20261223b" />
   <script>
     /* 首帧前套用已保存的主题与语言，避免闪烁。 */
     try {
@@ -95,14 +95,15 @@
             <div class="metric-chip"><div class="metric-value">0</div><div class="metric-label" data-i18n="metricDeps">Build deps added</div></div>
           </div>
           <div class="hero-social">
-            <div id="sitePulse" class="site-pulse pulse-overview" role="group" aria-label="Site traffic statistics" data-i18n-aria-label="pulseAria">
-              <span class="pulse-tag mono" data-i18n="pulseTag">[ SITE PULSE · VERCCOUNT ]</span>
+            <div id="sitePulse" class="site-pulse pulse-overview" role="group" aria-label="Site traffic statistics" data-i18n-aria-label="pulseAria" data-state="loading" data-online="idle">
+              <span class="pulse-tag mono" data-i18n="pulseTag">[ SITE PULSE · FIRST-PARTY ]</span>
               <div class="pulse-stats">
-                <span class="pulse-stat"><span class="pulse-label" data-i18n="pulsePage">Page views</span><span id="vercount_value_page_pv" class="pulse-value mono">—</span></span>
-                <span class="pulse-stat"><span class="pulse-label" data-i18n="pulseVisits">Total visits</span><span id="vercount_value_site_pv" class="pulse-value mono">—</span></span>
-                <span class="pulse-stat"><span class="pulse-label" data-i18n="pulseVisitors">Visitors</span><span id="vercount_value_site_uv" class="pulse-value mono">—</span></span>
+                <span class="pulse-stat"><span id="hud-telemetry-pv" class="pulse-value mono">—</span><span class="pulse-label" data-i18n="pulsePv">PV</span></span>
+                <span class="pulse-stat"><span id="hud-telemetry-uv" class="pulse-value mono">—</span><span class="pulse-label" data-i18n="pulseUv">UV</span></span>
+                <span class="pulse-stat pulse-online"><i class="online-dot" aria-hidden="true"></i><span id="hud-telemetry-online" class="pulse-value mono">—</span><span class="pulse-label" data-i18n="pulseOnline">Online</span></span>
+                <span class="pulse-stat pulse-today"><span id="hud-telemetry-today" class="pulse-value mono">—</span><span class="pulse-label" data-i18n="pulseToday">Today</span></span>
               </div>
-              <a class="pulse-src" href="https://vercount.one/" target="_blank" rel="noopener" data-i18n="pulseSrc">Stats by Vercount ↗</a>
+              <span class="pulse-src" data-i18n="pulseSrc">自建聚合计数 · 无 Cookie · 不采集个人信息</span>
             </div>
             <div id="starPulse" class="star-pulse" role="group" aria-label="Star this project on GitHub" data-i18n-aria-label="starAria">
               <span class="star-tag mono" data-i18n="starTag">[ COMMUNITY · GITHUB ]</span>
@@ -507,6 +508,6 @@
   <script src="./site-links.js?v=20261221a"></script>
   <script src="./sponsors.js?v=20261222a"></script>
   <script src="./search-index.js?v=20261222b"></script>
-  <script src="./site.js?v=20261223a"></script>
+  <script src="./site.js?v=20261223b"></script>
 </body>
 </html>

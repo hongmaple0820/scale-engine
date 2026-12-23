@@ -156,9 +156,9 @@
       footerRoadmap: 'Roadmap', footerChangelog: 'Changelog', footerGuestbook: 'Guestbook',
       footerSitesTag: '[ OFFICIAL ENTRIES · DUAL HOST ]', footerSitesAria: 'Official site entries',
       footerPrimary: 'Main site · Cloudflare', footerMirror: 'Mirror · GitHub Pages',
-      pulseAria: 'Site traffic statistics', pulseTag: '[ SITE PULSE · VERCCOUNT ]',
-      pulsePage: 'Page views', pulseVisits: 'Total visits', pulseVisitors: 'Visitors',
-      pulseSrc: 'Stats by Vercount ↗', pulseUnavailable: 'Traffic stats are unavailable right now.',
+      pulseAria: 'Site traffic statistics', pulseTag: '[ SITE PULSE · FIRST-PARTY ]',
+      pulsePv: 'PV', pulseUv: 'UV', pulseOnline: 'Online', pulseToday: 'Today',
+      pulseSrc: 'First-party aggregate counter · No cookies · No personal data collected', pulseUnavailable: 'Traffic stats are unavailable right now.',
       starAria: 'Star this project on GitHub', starTag: '[ COMMUNITY · GITHUB ]',
       starLabel: 'GitHub stars', starCta: 'Used it? Star on GitHub to help others find it ↗',
       starUnavailable: 'Star count unavailable right now.',
@@ -311,9 +311,9 @@
       footerRoadmap: '路线图', footerChangelog: '更新日志', footerGuestbook: '留言板',
       footerSitesTag: '[ 官方入口 · 双托管 ]', footerSitesAria: '官网入口',
       footerPrimary: '主站 · Cloudflare', footerMirror: '镜像 · GitHub Pages',
-      pulseAria: '站点访问统计', pulseTag: '[ 站点脉搏 · VERCCOUNT ]',
-      pulsePage: '本页浏览', pulseVisits: '全站访问', pulseVisitors: '访客数',
-      pulseSrc: '统计来源 Vercount ↗', pulseUnavailable: '访问统计暂不可用。',
+      pulseAria: '站点访问统计', pulseTag: '[ 站点脉搏 · 第一方 ]',
+      pulsePv: 'PV', pulseUv: 'UV', pulseOnline: '在线', pulseToday: '今日',
+      pulseSrc: '自建聚合计数 · 无 Cookie · 不采集个人信息', pulseUnavailable: '访问统计暂不可用。',
       starAria: '在 GitHub 上为项目点亮 Star', starTag: '[ 社区 · GITHUB ]',
       starLabel: 'GitHub Star 数', starCta: '用过就点个 Star，让更多人看到 ↗',
       starUnavailable: 'Star 数暂不可用。',
@@ -1768,67 +1768,107 @@
     })
   }
 
-  /* 浏览量：Vercount（兼容不蒜子 span id），主端点失败回退国内端点；
-     两端都不可达时保留「—」并标注不可用，不阻塞页面、不残留 Loading。 */
-  var VERC_PRIMARY = 'https://events.vercount.one/js'
-  var VERC_FALLBACK = 'https://cn.vercount.one/js'
-  function bindSitePulse() {
+  /* 第一方多站点计数 Worker（stats.hongmaple.top，共用同一 Worker + KV，site=scale-engine 独立账本）。
+     GET /api/stats 纯读不计数，POST /api/hit 才计数；四项防污染闸（本地只读 / prerendering /
+     webdriver / 会话只 hit 一次）+ 60s 缓存；POST 失败退化纯 GET；都失败显示「—」，绝不编数字。 */
+  var TELEMETRY_API = 'https://stats.hongmaple.top'
+  var TELEMETRY_SITE = 'scale-engine'
+  var TELEMETRY_CACHE_KEY = 'scale.site.telemetry:v1'
+  var TELEMETRY_HIT_KEY = 'scale.site.telemetry:hit'
+  var TELEMETRY_VID_KEY = 'scale.site.vid'
+  var TELEMETRY_CACHE_TTL = 60 * 1000
+  function telemetryVisitorId() {
+    try {
+      var vid = localStorage.getItem(TELEMETRY_VID_KEY)
+      if (!vid || !/^[A-Za-z0-9-]{8,64}$/.test(vid)) {
+        vid = (typeof crypto !== 'undefined' && crypto.randomUUID)
+          ? crypto.randomUUID()
+          : 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10)
+        localStorage.setItem(TELEMETRY_VID_KEY, vid)
+      }
+      return vid
+    } catch (e) { return '' }
+  }
+  function telemetryLocalPreview() {
+    if (!/^https?:$/.test(location.protocol)) return true
+    return /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])$/i.test(location.hostname)
+  }
+  function telemetryCanHit() {
+    if (telemetryLocalPreview()) return false
+    if (document.prerendering) return false
+    if (navigator.webdriver) return false
+    return true
+  }
+  function fetchWithTimeout(url, opts, ms) {
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
+    var timer = ctrl ? setTimeout(function () { ctrl.abort() }, ms) : 0
+    return fetch(url, Object.assign({}, opts || {}, ctrl ? { signal: ctrl.signal } : {}))
+      .then(function (r) { if (timer) clearTimeout(timer); return r },
+            function (e) { if (timer) clearTimeout(timer); throw e })
+  }
+  function fetchTelemetry(hit) {
+    var base = TELEMETRY_API + (hit ? '/api/hit' : '/api/stats') + '?site=' + encodeURIComponent(TELEMETRY_SITE)
+    var opts = hit
+      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vid: telemetryVisitorId() }) }
+      : { method: 'GET' }
+    return fetchWithTimeout(base, opts, 12000).then(function (r) {
+      if (!r || !r.ok) return null
+      return r.json()
+    }).then(function (j) {
+      if (!j || j.ok !== true) return null
+      if (j.site !== TELEMETRY_SITE) return null
+      return j
+    }).catch(function () { return null })
+  }
+  function paintTelemetry(v) {
     var pulse = document.getElementById('sitePulse')
+    var set = function (id, val) { var el = document.getElementById(id); if (el) el.textContent = val }
+    set('hud-telemetry-pv', v.pv)
+    set('hud-telemetry-uv', v.uv)
+    set('hud-telemetry-online', v.online)
+    set('hud-telemetry-today', v.today)
     if (!pulse) return
-    var counters = [
-      document.getElementById('vercount_value_page_pv'),
-      document.getElementById('vercount_value_site_pv'),
-      document.getElementById('vercount_value_site_uv')
-    ]
-    var loaded = false
-    var failTimer = null
-    function markLoaded() {
-      if (loaded) return
-      loaded = true
-      if (failTimer) { clearTimeout(failTimer); failTimer = null }
-      pulse.classList.remove('is-unavailable')
+    pulse.setAttribute('data-state', v.state)
+    pulse.setAttribute('data-online', v.live ? 'live' : 'idle')
+    if (v.state === 'offline') {
+      pulse.setAttribute('data-i18n-title', 'pulseUnavailable')
+      pulse.setAttribute('title', t.pulseUnavailable)
+    } else {
       pulse.removeAttribute('data-i18n-title')
       pulse.removeAttribute('title')
     }
-    function markFailed() {
-      if (loaded) return
-      pulse.classList.add('is-unavailable')
-      pulse.setAttribute('data-i18n-title', 'pulseUnavailable')
-      pulse.setAttribute('title', t.pulseUnavailable)
-    }
-    /* Vercount 直接改写三个 span 文本；值一出现就撤销不可用态。 */
-    if (typeof MutationObserver !== 'undefined') {
-      var observer = new MutationObserver(function () {
-        for (var i = 0; i < counters.length; i += 1) {
-          if (counters[i] && counters[i].textContent && counters[i].textContent !== '—') {
-            markLoaded()
-            observer.disconnect()
-            break
-          }
-        }
-      })
-      counters.forEach(function (node) {
-        if (node) observer.observe(node, { childList: true, characterData: true, subtree: true })
+  }
+  function bindSitePulse() {
+    var pulse = document.getElementById('sitePulse')
+    if (!pulse) return
+    var num = function (n) { return typeof n === 'number' && isFinite(n) && n >= 0 ? String(n) : '—' }
+    function paintStats(j, state) {
+      paintTelemetry({
+        pv: num(j && j.pv), uv: num(j && j.uv), online: num(j && j.online),
+        today: num(j && j.todayUv), live: !!(j && typeof j.online === 'number' && j.online > 0),
+        state: state
       })
     }
-    function inject(src, next) {
-      var script = document.createElement('script')
-      script.src = src
-      script.async = true
-      script.onerror = function () {
-        script.remove()
-        next()
+    paintStats(null, 'loading')
+    try {
+      var cached = JSON.parse(sessionStorage.getItem(TELEMETRY_CACHE_KEY) || 'null')
+      if (cached && Date.now() - cached.at < TELEMETRY_CACHE_TTL && cached.data) {
+        paintStats(cached.data, 'ready')
+        return
       }
-      document.head.appendChild(script)
+    } catch (e) { /* sessionStorage 不可用时忽略 */ }
+    var hit = telemetryCanHit()
+    if (hit) {
+      try { if (sessionStorage.getItem(TELEMETRY_HIT_KEY)) hit = false } catch (e) { /* ignore */ }
     }
-    failTimer = setTimeout(function () {
-      if (!loaded) markFailed()
-    }, 9000)
-    inject(VERC_PRIMARY, function () {
-      inject(VERC_FALLBACK, function () {
-        if (failTimer) { clearTimeout(failTimer); failTimer = null }
-        markFailed()
-      })
+    fetchTelemetry(hit).then(function (j) {
+      if (hit && j) { try { sessionStorage.setItem(TELEMETRY_HIT_KEY, '1') } catch (e) { /* ignore */ } }
+      if (!j && hit) return fetchTelemetry(false)
+      return j
+    }).then(function (j) {
+      if (!j) { paintStats(null, 'offline'); return }
+      paintStats(j, 'ready')
+      try { sessionStorage.setItem(TELEMETRY_CACHE_KEY, JSON.stringify({ at: Date.now(), data: j })) } catch (e) { /* ignore */ }
     })
   }
 

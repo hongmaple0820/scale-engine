@@ -27,18 +27,29 @@ const REQUIRED_ANCHORS = [
   'roadmap', 'changelog', 'faq', 'guestbook', 'community',
 ]
 
-// 浏览量条与 Vercount 兼容 span；移除或改错 id 会让第三方计数静默失效。
-const REQUIRED_VERCOUNT_IDS = [
+// 第一方多站点计数 HUD（stats.hongmaple.top Worker + KV，?site=scale-engine 独立账本）；
+// 移除或改错 id 会让统计静默失效。
+const REQUIRED_TELEMETRY_IDS = [
   'sitePulse',
-  'vercount_value_page_pv',
-  'vercount_value_site_pv',
-  'vercount_value_site_uv',
+  'hud-telemetry-pv',
+  'hud-telemetry-uv',
+  'hud-telemetry-online',
+  'hud-telemetry-today',
 ]
 const REQUIRED_STAR_IDS = ['starPulse', 'ghStars']
 
-const VERCCOUNT_ENDPOINTS = [
-  'https://events.vercount.one/js',
-  'https://cn.vercount.one/js',
+// 第一方计数 Worker 契约：读写分离、?site= 白名单、四项防污染、回包 site 校验、在线灯状态
+const TELEMETRY_MARKERS = [
+  "var TELEMETRY_API = 'https://stats.hongmaple.top'",
+  "var TELEMETRY_SITE = 'scale-engine'",
+  "'/api/hit'",
+  "'/api/stats'",
+  'encodeURIComponent(TELEMETRY_SITE)',
+  'j.site !== TELEMETRY_SITE',
+  'document.prerendering',
+  'navigator.webdriver',
+  'TELEMETRY_HIT_KEY',
+  'data-online',
 ]
 
 // 留言板多仓库数据源：GitHub（列表接口限流时回退 Search API）与 Gitee 端点、Gitee 新建 issue 入口
@@ -437,7 +448,7 @@ export function checkSiteSync(rootInput = process.cwd()) {
     if (!htmlIds.has(anchor)) fail(`required section id #${anchor} is missing`, 'docs/index.html')
     if (!hashLinks.has(anchor)) fail(`required section #${anchor} is missing from navigation`, 'docs/index.html')
   }
-  for (const id of [...REQUIRED_VERCOUNT_IDS, ...REQUIRED_STAR_IDS]) {
+  for (const id of [...REQUIRED_TELEMETRY_IDS, ...REQUIRED_STAR_IDS]) {
     if (!htmlIds.has(id)) fail(`overview social-proof id #${id} is missing`, 'docs/index.html')
   }
   const overviewBlock = /<section[^>]*id="overview"[\s\S]*?<\/section>/.exec(html)
@@ -469,8 +480,11 @@ export function checkSiteSync(rootInput = process.cwd()) {
       fail(`docs/index.html must provide a roadmap filter control for "${filter}"`, 'docs/index.html')
     }
   }
-  for (const endpoint of VERCCOUNT_ENDPOINTS) {
-    if (!siteJs.includes(endpoint)) fail(`docs/site.js must load Vercount endpoint ${endpoint}`, 'docs/site.js')
+  for (const marker of TELEMETRY_MARKERS) {
+    if (!siteJs.includes(marker)) fail(`docs/site.js must include first-party telemetry marker ${marker}`, 'docs/site.js')
+  }
+  if (/vercount_value_|events\.vercount\.one|cn\.vercount\.one/.test(siteJs + html)) {
+    fail('third-party Vercount counter must be fully removed (first-party Worker only)', 'docs/site.js / docs/index.html')
   }
   for (const endpoint of GUESTBOOK_ENDPOINTS) {
     if (!siteJs.includes(endpoint)) fail(`docs/site.js must query guestbook source ${endpoint}`, 'docs/site.js')

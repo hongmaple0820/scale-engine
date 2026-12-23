@@ -107,7 +107,8 @@ scale cortex inject --minimal
 ## 概览区社会证明（访问统计 + GitHub Star）
 
 - 访问统计与 Star 数是 `#overview` 里的两张静态卡，不放页脚、不做悬浮 HUD；`site-release-sync` 会校验 `#sitePulse` 与 `#starPulse` 必须在 `#overview` 内、页脚不得再出现统计块。
-- Vercount 的 span id 是第三方契约，只能搬容器不能改名；全站访问/访客数按 **hostname** 计数，GitHub Pages 镜像共用 `hongmaple0820.github.io` 会共享 site_pv/site_uv，主站独立子域名则互不干扰。
+- 访问统计走**第一方多站点计数 Worker**（`stats.hongmaple.top`，源码与 `SITES` 白名单在 `E:/project/maple/ai-game-box/stats-worker/`，一个 Worker + 一个 KV 给多个项目分账；本站 `?site=scale-engine` 独立账本，KV 键带 `<site>` 段）。四格 HUD 首行 PV · UV · 在线、次行「今日」（取 `todayUv`），`tabular-nums`；状态 `loading → ready | offline`，在线 0 人时 `data-online="idle"` 指示灯置灰停动画；脚注声明「自建聚合计数 · 无 Cookie · 不采集个人信息」。
+- 前端四项防污染闸：本地预览只读不写、`document.prerendering` 不计数、`navigator.webdriver` 不计数、同标签页会话 `sessionStorage` 只 hit 一次（其余走 60s 缓存）；`GET /api/stats?site=scale-engine` 纯读、`POST /api/hit?site=scale-engine` 才计数（body `{ vid }`，超时 12s）；必须校验 `r.ok`、`j.ok === true`、`j.site === TELEMETRY_SITE`，不符按失败显示 `—`；POST 失败退化一次纯 GET，都失败显示 `—`，绝不写死或本地自增伪造。**不接第三方计数脚本（Vercount/GA/busuanzi）**，Worker 独立于静态站部署、不随静态站发版。
 - GitHub Star 数由 `site.js` 主读 `https://img.shields.io/github/stars/<owner>/<repo>.json`（服务端缓存 30 分钟、CORS 开放，不占用访客 IP 的 GitHub 匿名配额 60 次/小时），失败回落 `https://api.github.com/repos/<owner>/<repo>` 的 `stargazers_count`，并用 `sessionStorage` 做 30 分钟短缓存；两端都 403/离线/字段异常时保留中性占位 `—`，同时保留直达 GitHub 的 Star CTA，不写死数字、不用 localStorage 自增伪造。**不要只依赖 GitHub 匿名 API**：国内共享出口 IP 极易触发 403 限流导致显示 `—`，必须有 shields.io 这类服务端缓存主端点。
 - 改这两张卡的 HTML/CSS/JS 时，必须同步 bump `docs/index.html` 里的 `?v=`，否则浏览器/CDN 会继续给旧资源。
 
