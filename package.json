@@ -66,6 +66,7 @@
     "marketplace:sync": "node scripts/sync-marketplace.mjs",
     "marketplace:check": "node scripts/sync-marketplace.mjs --check",
     "docs:pages": "node scripts/docs/build-pages.mjs",
+    "docs:i18n-layout": "node scripts/release/verify-i18n-layout.mjs",
     "learning:health": "node scripts/workflow/learning-health.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src/**/*.ts",

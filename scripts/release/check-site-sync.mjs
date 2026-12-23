@@ -220,6 +220,38 @@ function checkNarrowNavDiscipline(siteCss) {
   return failures
 }
 
+// i18n 防溢出契约（fe-design-discipline）：英文导航自然宽约 670px、中文约 460px，
+// 固定 px 断点会让英文在宽屏压到右侧按钮；必须按真实宽度测量折叠，并给会国际化的
+// flex 子项留 min-width:0 / ellipsis / overflow-wrap 兜底，否则字面门禁不拦像素错误。
+const I18N_LAYOUT_JS_MARKERS = [
+  'NAV_COMPACT_BREAKPOINT',
+  'inlineOverflows',
+  'nav.scrollWidth > nav.clientWidth',
+  'syncNavMode',
+  "header.classList.toggle('nav-compact', compact)",
+  'document.fonts.ready',
+]
+const I18N_LAYOUT_CSS_MARKERS = [
+  ':where(.header-inner.nav-compact)',
+  '.sponsor-strip-tag',
+  '.sponsor-strip-name',
+  '.sponsor-strip-pitch',
+  'text-overflow: ellipsis',
+  '.contact-value',
+  'overflow-wrap: anywhere',
+]
+
+function checkI18nOverflowDiscipline(siteCss, siteJs) {
+  const failures = []
+  for (const marker of I18N_LAYOUT_JS_MARKERS) {
+    if (!siteJs.includes(marker)) failures.push(`docs/site.js must keep i18n nav-fit marker "${marker}"`)
+  }
+  for (const marker of I18N_LAYOUT_CSS_MARKERS) {
+    if (!siteCss.includes(marker)) failures.push(`docs/site.css must keep i18n overflow-defense marker "${marker}"`)
+  }
+  return failures
+}
+
 // 快速上到顶 / 快速下到底：固定悬浮按钮、双语标签、减动效兼容、边界弱化与打印隐藏。
 function checkQuickJumpDiscipline(html, siteCss, siteJs) {
   const failures = []
@@ -285,6 +317,9 @@ export function checkSiteSync(rootInput = process.cwd()) {
   const changelogMd = existsSync(join(root, 'CHANGELOG.md')) ? read('CHANGELOG.md') : ''
 
   for (const message of checkNarrowNavDiscipline(siteCss)) {
+    fail(message, 'docs/site.css')
+  }
+  for (const message of checkI18nOverflowDiscipline(siteCss, siteJs)) {
     fail(message, 'docs/site.css')
   }
   for (const message of checkQuickJumpDiscipline(html, siteCss, siteJs)) {

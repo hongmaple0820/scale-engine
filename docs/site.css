@@ -85,7 +85,7 @@ a { color: inherit; }
 .hero-lead { font-size: 1.08rem; color: var(--ink-soft); max-width: 46ch; margin: 0 0 26px; }
 .spec-strip { display: flex; flex-wrap: wrap; gap: 8px 18px; font-family: var(--mono); font-size: 0.75rem; color: var(--ink-soft); padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-bottom: 26px; }
 .spec-strip b { color: var(--accent); margin-right: 5px; }
-.hero-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 34px; }
+.hero-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 0; }
 .btn { font: inherit; font-size: 0.88rem; font-weight: 600; padding: 10px 17px; border-radius: 8px; border: 1px solid transparent; text-decoration: none; cursor: pointer; display: inline-block; }
 .btn-sm { font-size: 0.78rem; padding: 7px 12px; }
 .btn-primary { background: var(--accent); color: var(--accent-ink); }
@@ -228,19 +228,19 @@ a { color: inherit; }
 .cl-section { margin-top: 12px; }
 .cl-section h5 { font-family: var(--mono); font-size: 0.76rem; letter-spacing: 0.08em; color: var(--ink-faint); margin: 0 0 6px; text-transform: uppercase; }
 .cl-section ul { margin: 0; padding-left: 20px; color: var(--ink-soft); font-size: 0.9rem; }
-.cl-section li { margin-bottom: 5px; }
+.cl-section li { margin-bottom: 5px; overflow-wrap: anywhere; }
 
 /* Sponsor strip — 顶部赞助横幅：细条、明显但不喧宾夺主 */
 .sponsor-strip { position: relative; z-index: 40; background: var(--accent); color: var(--accent-ink); }
 .sponsor-strip[hidden] { display: none; }
 .sponsor-strip-inner { display: flex; align-items: center; gap: 14px; min-height: 40px; padding: 6px 0; }
-.sponsor-strip-tag { font-size: 0.68rem; letter-spacing: 0.1em; opacity: 0.8; flex: 0 0 auto; }
-.sponsor-strip-track { flex: 1 1 auto; min-width: 0; }
-.sponsor-strip-item { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; min-width: 0; }
+.sponsor-strip-tag { font-size: 0.68rem; letter-spacing: 0.1em; opacity: 0.8; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sponsor-strip-track { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.sponsor-strip-item { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; min-width: 0; width: 100%; overflow: hidden; }
 .sponsor-strip-item:hover .sponsor-strip-pitch { text-decoration: underline; }
 .sponsor-strip-mark { flex: 0 0 auto; width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid currentColor; border-radius: 6px; font-size: 0.7rem; font-weight: 700; opacity: 0.9; }
 .sponsor-strip-name { font-weight: 700; font-size: 0.86rem; white-space: nowrap; flex: 0 0 auto; }
-.sponsor-strip-pitch { font-size: 0.82rem; opacity: 0.92; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sponsor-strip-pitch { font-size: 0.82rem; opacity: 0.92; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sponsor-strip-arrow { flex: 0 0 auto; opacity: 0.9; }
 .sponsor-strip-more { flex: 0 0 auto; font-size: 0.76rem; color: inherit; text-decoration: none; border-bottom: 1px solid currentColor; opacity: 0.9; }
 .sponsor-strip-close { flex: 0 0 auto; width: 24px; height: 24px; display: grid; place-items: center; border: 1px solid currentColor; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; font-size: 0.72rem; opacity: 0.75; }
@@ -256,7 +256,7 @@ a { color: inherit; }
 .sponsor-pitch { grid-column: 1 / -1; font-size: 1.02rem; font-weight: 600; color: var(--ink); margin: 8px 0 0; }
 .sponsor-detail { grid-column: 1 / -1; font-size: 0.9rem; color: var(--ink-soft); margin: 0; }
 .sponsor-why { grid-column: 1 / -1; display: flex; gap: 12px; align-items: baseline; padding: 10px 0 0; border-top: 1px dashed var(--line); }
-.sponsor-why-tag { flex: 0 0 150px; font-size: 0.7rem; letter-spacing: 0.06em; color: var(--accent); }
+.sponsor-why-tag { flex: 0 0 150px; min-width: 0; font-size: 0.7rem; letter-spacing: 0.06em; color: var(--accent); overflow-wrap: anywhere; }
 .sponsor-why p { margin: 0; font-size: 0.86rem; color: var(--ink-soft); }
 .sponsor-tags { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
 .sponsor-tags li { font-family: var(--mono); font-size: 0.72rem; padding: 3px 9px; border: 1px solid var(--line); border-radius: 20px; color: var(--ink-soft); }
@@ -279,7 +279,8 @@ a { color: inherit; }
 .contact-list { margin-top: 8px; }
 .contact-item { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px dashed var(--line); font-size: 0.86rem; }
 .contact-item:last-child { border-bottom: none; }
-.contact-label { min-width: 150px; color: var(--ink-faint); }
+.contact-label { min-width: 150px; flex: 0 0 auto; color: var(--ink-faint); overflow-wrap: anywhere; }
+.contact-value { min-width: 0; overflow-wrap: anywhere; }
 .contact-value a { color: var(--accent); text-decoration: none; }
 .product-list { list-style: none; padding: 0; margin: 16px 0 0; font-size: 0.8rem; }
 .product-list li { padding: 6px 0; border-top: 1px dashed var(--line); }
@@ -292,8 +293,19 @@ a { color: inherit; }
 
 /* Footer */
 .site-footer { border-top: 1px solid var(--line); padding: 26px 0 28px; font-size: 0.82rem; color: var(--ink-soft); }
+/* Hero 右列（终端 + 指标 + 实时 HUD）：把证据区集中到右栏，与左栏标题/CTA 齐平，消除终端下方空白 */
+.hero-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.hero-side .metrics-row { gap: 10px; }
+.hero-side .metric-chip { padding: 12px 10px; }
+/* 右列卡片变窄后收紧 HUD 内部间距与内边距，保证 PV/UV/Online 单行不溢出 */
+.hero-side .hero-social > * { min-width: 0; }
+.hero-side .site-pulse.pulse-overview, .hero-side .star-pulse { padding: 12px 12px; }
+.hero-side .pulse-tag, .hero-side .star-tag { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hero-side .pulse-stats { grid-template-columns: repeat(3, max-content); justify-content: space-between; gap: 6px 8px; }
+.hero-side .pulse-stat { gap: 4px; }
+.hero-side .pulse-label { font-size: 0.68rem; }
 /* Overview social proof: static telemetry + GitHub stars */
-.hero-social { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+.hero-social { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 0; }
 .site-pulse.pulse-overview, .star-pulse { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper-2); font-size: 0.74rem; }
 .pulse-tag, .star-tag { font-size: 0.68rem; letter-spacing: 0.12em; color: var(--ink-faint); white-space: nowrap; }
 .star-tag { color: var(--accent); }
@@ -506,9 +518,40 @@ body.doc-open { overflow: hidden; }
 .quick-jump-icon { font-size: 0.86rem; line-height: 1; }
 .quick-jump-label { font-size: 0.68rem; white-space: nowrap; }
 
+/* i18n 内容驱动折叠：英文等长文案在宽屏也可能塞不下 10 项平级导航（实测 1440px 英文
+   导航自然宽 670px > 可用 538px，会压到右侧按钮上）。site.js 用真实宽度测量后给
+   .header-inner 加 .nav-compact；此处用 :where() 把特异性压到与下方媒体查询一致，
+   既不覆盖 @media(max-width:620px) 的两列网格展开，也保留 max-height/visibility 折叠
+   （禁用 display:none，确保任何宽度都能展开到达全部锚点）。 */
+:where(.header-inner.nav-compact) { flex-wrap: wrap; row-gap: 0; }
+:where(.header-inner.nav-compact) .header-actions { margin-left: auto; }
+:where(.header-inner.nav-compact) .nav-toggle { display: inline-flex; }
+:where(.header-inner.nav-compact) .nav-links {
+  order: 4;
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  margin-left: 0;
+  gap: 4px 18px;
+  max-height: 0;
+  visibility: hidden;
+  overflow: hidden;
+  overflow-x: auto;
+  padding: 0;
+  border-top: 0 solid transparent;
+  transition: max-height 0.2s ease, padding 0.2s ease, visibility 0.2s ease;
+}
+:where(.header-inner.nav-compact) .nav-links.is-open {
+  max-height: 320px;
+  visibility: visible;
+  padding: 8px 0 10px;
+  border-top: 1px dashed var(--line);
+}
+:where(.header-inner.nav-compact) .nav-links a { padding: 4px 1px; font-size: 0.86rem; }
+
 @media (max-width: 1120px) {
-  /* 导航项多：折叠为二级抽屉，header 始终只占一行。用 max-height/visibility 折叠而非 display:none，
-     保留横向滚动兜底属性，任何宽度都能通过按钮展开到达全部锚点。 */
+  /* 无 JS 兜底：导航项多时折叠为二级抽屉，header 始终只占一行。用 max-height/visibility 折叠
+     而非 display:none，保留横向滚动兜底属性，任何宽度都能通过按钮展开到达全部锚点。 */
   .header-inner { flex-wrap: wrap; row-gap: 0; }
   .header-actions { margin-left: auto; }
   .nav-toggle { display: inline-flex; }

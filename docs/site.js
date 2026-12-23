@@ -18,7 +18,7 @@
       navLearn: 'Tutorials', navRoadmap: 'Roadmap', navChangelog: 'Changelog',
       navFaq: 'FAQ', navGuestbook: 'Guestbook', navSponsor: 'Sponsors', navCommunity: 'Community',
       navToggleLabel: 'Menu', navToggleAria: 'Toggle navigation menu',
-      sponsorStripTag: '[ SPONSORED · SPONSOR ]', sponsorStripMore: 'Why we recommend ↗',
+      sponsorStripTag: '[ SPONSORED ]', sponsorStripMore: 'Why we recommend ↗',
       sponsorStripCloseAria: 'Dismiss sponsor banner',
       sponsorTitle: '赞助商 / Sponsors',
       sponsorDesc: 'Tools we use ourselves and that complement SCALE Engine. They are sponsors, but the recommendation is based on genuine fit — clicking is entirely up to you.',
@@ -156,7 +156,7 @@
       footerRoadmap: 'Roadmap', footerChangelog: 'Changelog', footerGuestbook: 'Guestbook',
       footerSitesTag: '[ OFFICIAL ENTRIES · DUAL HOST ]', footerSitesAria: 'Official site entries',
       footerPrimary: 'Main site · Cloudflare', footerMirror: 'Mirror · GitHub Pages',
-      pulseAria: 'Site traffic statistics', pulseTag: '[ SITE PULSE · FIRST-PARTY ]',
+      pulseAria: 'Site traffic statistics', pulseTag: '[ SITE PULSE ]',
       pulsePv: 'PV', pulseUv: 'UV', pulseOnline: 'Online', pulseToday: 'Today',
       pulseSrc: 'First-party aggregate counter · No cookies · No personal data collected', pulseUnavailable: 'Traffic stats are unavailable right now.',
       starAria: 'Star this project on GitHub', starTag: '[ COMMUNITY · GITHUB ]',
@@ -311,7 +311,7 @@
       footerRoadmap: '路线图', footerChangelog: '更新日志', footerGuestbook: '留言板',
       footerSitesTag: '[ 官方入口 · 双托管 ]', footerSitesAria: '官网入口',
       footerPrimary: '主站 · Cloudflare', footerMirror: '镜像 · GitHub Pages',
-      pulseAria: '站点访问统计', pulseTag: '[ 站点脉搏 · 第一方 ]',
+      pulseAria: '站点访问统计', pulseTag: '[ 站点脉搏 ]',
       pulsePv: 'PV', pulseUv: 'UV', pulseOnline: '在线', pulseToday: '今日',
       pulseSrc: '自建聚合计数 · 无 Cookie · 不采集个人信息', pulseUnavailable: '访问统计暂不可用。',
       starAria: '在 GitHub 上为项目点亮 Star', starTag: '[ 社区 · GITHUB ]',
@@ -698,13 +698,34 @@
   }
 
   /* 窄屏导航折叠：按钮展开/收起，点菜单项或外部区域自动收起，Esc 关闭，宽屏复位。 */
+  /* 内容驱动导航折叠：不依赖固定 px 断点（英文导航自然宽约 670px，中文约 460px，
+     同一 1440px 视口中文放得下、英文却会压到右侧按钮）。测量 header 内容真实宽度，
+     只有 inline 放不下时才折叠；语言切换、resize、字体加载后都会重新测量。 */
+  var NAV_COMPACT_BREAKPOINT = 1120
+  var syncNavMode = function () {}
+
   function bindNavToggle() {
     var toggle = document.getElementById('navToggle')
     var nav = document.getElementById('primaryNav')
-    if (!toggle || !nav) return
+    var header = document.querySelector('.header-inner')
+    if (!toggle || !nav || !header) return
     function setNavOpen(open) {
       nav.classList.toggle('is-open', open)
       toggle.setAttribute('aria-expanded', open ? 'true' : 'false')
+    }
+    function inlineOverflows() {
+      var wasCompact = header.classList.contains('nav-compact')
+      header.classList.remove('nav-compact')
+      /* 导航项 white-space:nowrap，被压缩时 nav.scrollWidth > nav.clientWidth；
+         溢出的文字会盖到右侧按钮却仍在 header 宽度内，故不能只测 header.scrollWidth。 */
+      var overflow = nav.scrollWidth > nav.clientWidth + 1
+      if (wasCompact) header.classList.add('nav-compact')
+      return overflow
+    }
+    syncNavMode = function () {
+      var compact = window.innerWidth <= NAV_COMPACT_BREAKPOINT || inlineOverflows()
+      header.classList.toggle('nav-compact', compact)
+      if (!compact && nav.classList.contains('is-open')) setNavOpen(false)
     }
     toggle.addEventListener('click', function (e) {
       e.stopPropagation()
@@ -721,9 +742,11 @@
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && nav.classList.contains('is-open')) setNavOpen(false)
     })
-    window.addEventListener('resize', function () {
-      if (window.innerWidth > 1120 && nav.classList.contains('is-open')) setNavOpen(false)
-    })
+    window.addEventListener('resize', syncNavMode)
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(syncNavMode).catch(function () {})
+    }
+    syncNavMode()
   }
 
   /* 快速上到顶 / 快速下到底：固定悬浮按钮；到达边界弱化，尊重减动效偏好。 */
@@ -775,6 +798,7 @@
         try { localStorage.setItem('scale.site.lang', lang) } catch (e) { /* ignore */ }
         langBtn.textContent = lang === 'zh' ? 'EN' : '中文'
         renderAll()
+        syncNavMode()
         if (searchState.open) searchRenderResults()
       })
       langBtn.textContent = lang === 'zh' ? 'EN' : '中文'
@@ -1951,6 +1975,7 @@
   bindStarCount()
   renderInstall()
   renderAll()
+  syncNavMode()
   loadGuestbook()
   loadMilestones()
 })()

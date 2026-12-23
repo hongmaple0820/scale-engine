@@ -8,7 +8,7 @@
   <meta property="og:title" content="SCALE Engine — Field Manual" />
   <meta property="og:description" content="Executable AI agent governance: workflow gates, evidence, skill/tool orchestration and traceable artifacts." />
   <link rel="icon" type="image/svg+xml" href="./assets/scale-engine-icon.svg" />
-  <link rel="stylesheet" href="./site.css?v=20261223b" />
+  <link rel="stylesheet" href="./site.css?v=20261223k" />
   <script>
     /* 首帧前套用已保存的主题与语言，避免闪烁。 */
     try {
@@ -88,6 +88,27 @@
             <a class="btn btn-secondary" href="#roadmap" data-i18n="ctaRoadmap">See the roadmap</a>
             <a class="btn btn-text" href="https://scale-os.hongmaple.top/" target="_blank" rel="noopener" data-i18n="ctaKb">Open knowledge base ↗</a>
           </div>
+        </div>
+        <div class="hero-side">
+          <aside class="hero-terminal" aria-label="Quick start preview">
+            <div class="terminal-bar">
+              <span class="terminal-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="terminal-title">quickstart.sh</span>
+              <span class="terminal-tag mono">VERIFIED</span>
+            </div>
+            <div class="terminal-body">
+              <div><span class="t-comment"># 一条命令接入当前项目</span></div>
+              <div><span class="t-cmd">$</span> npx -y @hongmaple0820/scale-engine@latest install --dir .</div>
+              <br />
+              <div><span class="t-comment"># 打开工作台并跑一键验收</span></div>
+              <div><span class="t-cmd">$</span> npx -y @hongmaple0820/scale-engine@latest open --dir .</div>
+              <div><span class="t-cmd">$</span> npx -y @hongmaple0820/scale-engine@latest smoke --dir .</div>
+              <br />
+              <div><span class="t-ok">  ✓</span> <span class="t-dim">project detected · hosts selected</span></div>
+              <div><span class="t-ok">  ✓</span> <span class="t-dim">workflow initialized · gates compiled</span></div>
+              <div class="t-pass">PASS · governed loop ready · zh/en</div>
+            </div>
+          </aside>
           <div class="metrics-row">
             <div class="metric-chip"><div class="metric-value">10</div><div class="metric-label" data-i18n="metricPlatforms">Agent platforms</div></div>
             <div class="metric-chip"><div class="metric-value">23+</div><div class="metric-label" data-i18n="metricAdapters">Adapters</div></div>
@@ -96,7 +117,7 @@
           </div>
           <div class="hero-social">
             <div id="sitePulse" class="site-pulse pulse-overview" role="group" aria-label="Site traffic statistics" data-i18n-aria-label="pulseAria" data-state="loading" data-online="idle">
-              <span class="pulse-tag mono" data-i18n="pulseTag">[ SITE PULSE · FIRST-PARTY ]</span>
+              <span class="pulse-tag mono" data-i18n="pulseTag">[ SITE PULSE ]</span>
               <div class="pulse-stats">
                 <span class="pulse-stat"><span id="hud-telemetry-pv" class="pulse-value mono">—</span><span class="pulse-label" data-i18n="pulsePv">PV</span></span>
                 <span class="pulse-stat"><span id="hud-telemetry-uv" class="pulse-value mono">—</span><span class="pulse-label" data-i18n="pulseUv">UV</span></span>
@@ -115,25 +136,6 @@
             </div>
           </div>
         </div>
-        <aside class="hero-terminal" aria-label="Quick start preview">
-          <div class="terminal-bar">
-            <span class="terminal-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-            <span class="terminal-title">quickstart.sh</span>
-            <span class="terminal-tag mono">VERIFIED</span>
-          </div>
-          <div class="terminal-body">
-            <div><span class="t-comment"># 一条命令接入当前项目</span></div>
-            <div><span class="t-cmd">$</span> npx -y @hongmaple0820/scale-engine@latest install --dir .</div>
-            <br />
-            <div><span class="t-comment"># 打开工作台并跑一键验收</span></div>
-            <div><span class="t-cmd">$</span> npx -y @hongmaple0820/scale-engine@latest open --dir .</div>
-            <div><span class="t-cmd">$</span> npx -y @hongmaple0820/scale-engine@latest smoke --dir .</div>
-            <br />
-            <div><span class="t-ok">  ✓</span> <span class="t-dim">project detected · hosts selected</span></div>
-            <div><span class="t-ok">  ✓</span> <span class="t-dim">workflow initialized · gates compiled</span></div>
-            <div class="t-pass">PASS · governed loop ready · zh/en</div>
-          </div>
-        </aside>
       </div>
     </section>
 
@@ -508,6 +510,6 @@
   <script src="./site-links.js?v=20261221a"></script>
   <script src="./sponsors.js?v=20261222a"></script>
   <script src="./search-index.js?v=20261222b"></script>
-  <script src="./site.js?v=20261223b"></script>
+  <script src="./site.js?v=20261223k"></script>
 </body>
 </html>

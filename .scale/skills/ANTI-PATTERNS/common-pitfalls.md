@@ -48,6 +48,8 @@ Prerequisites:
 - Editing generated site assets (`docs/pages/*.js`, `docs/search-index.js`, `docs/docs-manifest.js`) by hand instead of regenerating from source with `npm run docs:pages`.
 - Treating identical Vercount numbers on two sites as a bug without checking hostnames: site_pv/site_uv are keyed by hostname, so GitHub Pages mirrors under the same `*.github.io` account share counts even when paths differ.
 - Fetching GitHub star count from `api.github.com/repos/...` alone on a static site: anonymous limit is 60 req/hour per IP, so shared egress returns 403 and the card shows `—` for real visitors. Primary must be shields.io server-cached JSON (`img.shields.io/github/stars/<owner>/<repo>.json`), with GitHub API only as fallback; gate both endpoints.
+- Using a fixed `@media (max-width:...)` breakpoint to collapse a bilingual nav: English nav is ~1.5x wider than Chinese, so at 1440px the `white-space:nowrap` items get squeezed and paint over the right-side buttons while `header.scrollWidth` stays unchanged (overflow is still inside the header box). Collapse by measured `nav.scrollWidth > nav.clientWidth`, re-check on language switch + `document.fonts.ready`, and gate with a real browser in both languages.
+- Leaving i18n-exposed flex children at default `min-width:auto` or fixed `flex:0 0 <px>` / `min-width:<px>`: long English strings / paths / URL tokens refuse to wrap and overflow or clip the brand name. Give containers `min-width:0`, secondary text `text-overflow:ellipsis`, free text & list items `overflow-wrap:anywhere`, and keep the primary name `flex:0 0 auto`.
 
 ## REVIEW Phase Pitfalls
 

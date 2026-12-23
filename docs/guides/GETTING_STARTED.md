@@ -112,6 +112,13 @@ scale cortex inject --minimal
 - GitHub Star 数由 `site.js` 主读 `https://img.shields.io/github/stars/<owner>/<repo>.json`（服务端缓存 30 分钟、CORS 开放，不占用访客 IP 的 GitHub 匿名配额 60 次/小时），失败回落 `https://api.github.com/repos/<owner>/<repo>` 的 `stargazers_count`，并用 `sessionStorage` 做 30 分钟短缓存；两端都 403/离线/字段异常时保留中性占位 `—`，同时保留直达 GitHub 的 Star CTA，不写死数字、不用 localStorage 自增伪造。**不要只依赖 GitHub 匿名 API**：国内共享出口 IP 极易触发 403 限流导致显示 `—`，必须有 shields.io 这类服务端缓存主端点。
 - 改这两张卡的 HTML/CSS/JS 时，必须同步 bump `docs/index.html` 里的 `?v=`，否则浏览器/CDN 会继续给旧资源。
 
+## 国际化防溢出与内容驱动折叠
+
+- 英文文案约为中文的 1.5–2 倍长，固定 px 断点折叠导航只适合中文：以 10 项平级导航为例，英文自然宽约 670px、中文约 460px，在 1440px 视口下英文导航项被 flex 压缩、`white-space:nowrap` 文字会盖到右侧 Search / 语言 / GitHub 按钮上（仍在 header 宽度内，`header.scrollWidth` 不变，真正的信号是 `nav.scrollWidth > nav.clientWidth`）。
+- `site.js` 的 `bindNavToggle()` 用 `syncNavMode()` 按内容真实宽度折叠：临时移除 `.nav-compact`，测 `nav.scrollWidth > nav.clientWidth + 1`，再给 `.header-inner` 加/去 `.nav-compact`；在初始化、`resize`、`document.fonts.ready` 与每次语言切换后重测。`site.css` 用 `:where(.header-inner.nav-compact)` 保持与 `@media (max-width:1120px)` 相同的特异性，不覆盖 `@media (max-width:620px)` 的两列展开网格；媒体查询块作为无 JS 兜底保留，折叠仍禁用 `display:none`。
+- 所有会国际化的 flex 子项必须有收缩/断行路径：容器 `min-width:0`、次要文案 `text-overflow:ellipsis`、自由文本与含长路径/URL/反引号的列表项 `overflow-wrap:anywhere`；品牌/赞助商名 `flex:0 0 auto` 优先完整显示，由 pitch 省略；避免给会变长的标签列固定 `flex:0 0 <px>` / `min-width:<px>`。
+- 门禁：`npm run docs:i18n-layout`（`scripts/release/verify-i18n-layout.mjs`）用真实浏览器覆盖 `en`/`zh` × 1440/1120/900/620/390px 与 1320px 动态中英切换，断言无横向滚动、无非滚动区溢出、无越界、无 header 组重叠、无 JS 报错；`site-release-sync` 的 `I18N_LAYOUT_*_MARKERS` 静态校验内容驱动折叠与溢出防线不被静默移除。**只测中文或只测桌面会漏掉英文重叠**，改导航/文案/CSS 后务必双语多宽度实测并 bump `?v=`。
+
 ## 双托管官网部署（GitHub Pages + Cloudflare Pages）
 
 - 推送 `master`/`main` 且改动 `docs/**` 时，同时触发 GitHub Pages（`.github/workflows/docs.yml`）与 Cloudflare Pages（`.github/workflows/deploy-cloudflare-pages.yml`）。

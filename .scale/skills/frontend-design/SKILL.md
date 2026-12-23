@@ -1,6 +1,6 @@
 ---
 name: frontend-design
-version: 1.1.0
+version: 1.2.0
 description: Production frontend design workflow (incl. zero-build static sites)
 triggers:
   - "frontend"
@@ -63,10 +63,16 @@ The marketing/docs site is plain HTML+CSS+JS with no bundler. Learn from the SCA
 - **Do not rely on the anonymous GitHub API alone** for star count: `api.github.com/repos/<owner>/<repo>` is rate-limited to 60 req/hour per IP, so shared/NAT egress (common in mainland China) hits 403 and the card permanently shows `—`. Use **shields.io server-cached JSON as the primary endpoint** (`https://img.shields.io/github/stars/<owner>/<repo>.json`, CORS `*`, `max-age=1800`, real `value`, may be `1.2k` shorthand), fall back to the public GitHub API `stargazers_count`, cache in `sessionStorage` for ~30 minutes, and only keep `—` + direct Star CTA when both fail. Never hardcode or inflate with localStorage.
 - Gate both placements: `#sitePulse` / `#starPulse` inside `#overview`, no `#sitePulse` in `<footer>`, no floating HUD CSS, and **both** the shields.io primary and GitHub API fallback strings present in `site.js`.
 
+### 7. i18n overflow, overlap & clipping defense (content-driven, not px breakpoints)
+- **English text is 1.5–2x longer than Chinese.** A fixed `@media (max-width:1120px)` nav-collapse breakpoint works for zh (nav natural width ~460px) but fails for en (~670px): at 1440px the English nav items are compressed and their `white-space:nowrap` text **paints over the right-side Search/theme/GitHub buttons** — still inside the header's 1120px box, so `header.scrollWidth` does NOT change. The real signal is `nav.scrollWidth > nav.clientWidth` (flex items squeezed).
+- **Collapse by measured content, not by viewport width.** In `bindNavToggle()`, temporarily remove `.nav-compact`, measure `nav.scrollWidth > nav.clientWidth + 1`, and toggle `.header-inner.nav-compact` accordingly. Re-run on: init, `resize`, `document.fonts.ready`, and **every language switch** (`syncNavMode()` after `renderAll()`). Keep the `@media (max-width:1120px)` collapse block as a no-JS fallback; define the class-driven rules with `:where(.header-inner.nav-compact)` so specificity matches the media query and never overrides the `@media (max-width:620px)` two-column expanded grid.
+- **Give every i18n-exposed flex child a shrink/break path.** Default `min-width:auto` refuses to shrink. Put `min-width:0` on flex containers and ellipsis candidates (`text-overflow:ellipsis; overflow:hidden; white-space:nowrap`), `overflow-wrap:anywhere` on free text and list items that can carry long paths/URLs/backticked tokens (e.g. `.cl-section li`), and avoid fixed `flex:0 0 <px>` / `min-width:<px>` on label columns that get longer in English. Prefer keeping the brand/sponsor **name** intact (`flex:0 0 auto`) and letting the secondary pitch ellipsize. Also trim redundant bilingual labels (e.g. en `[ SPONSORED · SPONSOR ]` → `[ SPONSORED ]`) when the English phrasing itself is what steals the width.
+- **Gate with a real browser, both languages, multiple widths.** Static CSS checks cannot see a 670px nav painted over a button. `scripts/release/verify-i18n-layout.mjs` (`npm run docs:i18n-layout`) audits `en`/`zh` × 1440/1120/900/620/390px plus a dynamic zh↔en switch at 1320px (asserting nav auto-collapses for en, stays inline for zh), checking `body.scrollWidth`, non-scrollable overflow, out-of-viewport boxes, header group overlaps, and JS errors. `check-site-sync.mjs` keeps the static `I18N_LAYOUT_*_MARKERS` so the content-driven logic cannot be silently removed.
+
 ## Evidence
 
 - Screenshot or browser snapshot for changed screens, at desktop AND narrow widths.
-- For nav changes: a script asserting every link is visible and within the viewport at each breakpoint, plus no horizontal overflow.
+- For nav changes: a script asserting every link is visible and within the viewport at each breakpoint, plus no horizontal overflow. For i18n layout changes: run `npm run docs:i18n-layout` (en/zh × 5 widths + dynamic switch) — checking only Chinese or only desktop misses the English overlap entirely.
 - For search: assert results render, keyword is highlighted, Enter opens the doc viewer with highlighted terms, and section results scroll into view.
 - Console/network check when the page is interactive — classify 403s (e.g. public API rate limits) as unrelated to the feature under test, don't silence them.
 - Confirm deployed `?v=` versions with a cache-buster request after CI finishes.
@@ -81,5 +87,7 @@ The marketing/docs site is plain HTML+CSS+JS with no bundler. Learn from the SCA
 - No adding an i18n key to only one language.
 - No claiming "feature broken" from a plain cached `curl` or a non-hard-refreshed browser.
 - No `display:none` on the primary nav in a narrow media query (release gate fails).
+- No fixed px breakpoint for nav collapse when UI is bilingual — measure content width (`nav.scrollWidth > nav.clientWidth`), or English overflows/overlaps right-side controls on wide screens.
+- No i18n-exposed flex child without a shrink/break path (`min-width:0` + ellipsis or `overflow-wrap:anywhere`); no verifying i18n layout in Chinese only.
 - No floating telemetry HUD, no stats in the footer, and no hardcoded/faked GitHub star count.
 - No loading large generated docs into the browser for search — index at build time.
