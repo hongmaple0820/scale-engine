@@ -47,6 +47,7 @@ Prerequisites:
 - Treating console 403s as caused by the feature under test — classify them first (e.g. public GitHub API rate limits on the guestbook/milestones are pre-existing and unrelated to search/nav).
 - Editing generated site assets (`docs/pages/*.js`, `docs/search-index.js`, `docs/docs-manifest.js`) by hand instead of regenerating from source with `npm run docs:pages`.
 - Treating identical Vercount numbers on two sites as a bug without checking hostnames: site_pv/site_uv are keyed by hostname, so GitHub Pages mirrors under the same `*.github.io` account share counts even when paths differ.
+- Fetching GitHub star count from `api.github.com/repos/...` alone on a static site: anonymous limit is 60 req/hour per IP, so shared egress returns 403 and the card shows `—` for real visitors. Primary must be shields.io server-cached JSON (`img.shields.io/github/stars/<owner>/<repo>.json`), with GitHub API only as fallback; gate both endpoints.
 
 ## REVIEW Phase Pitfalls
 

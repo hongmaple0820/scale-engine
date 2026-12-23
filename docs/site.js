@@ -1832,9 +1832,18 @@
     })
   }
 
-  /* GitHub Star：公开 API 读取真实数量，sessionStorage 短缓存，失败保留中性占位。 */
+  /* GitHub Star：主用 shields.io 服务端缓存 JSON（不占访客 IP 的 GitHub 匿名配额），失败回落公开 API，两端都不可达保留中性占位。 */
   var STAR_REPO = 'hongmaple0820/scale-engine'
   var STAR_CACHE_KEY = 'scale.site.githubStars'
+  function parseStarCount(raw) {
+    if (typeof raw === 'number') return isFinite(raw) && raw >= 0 ? raw : null
+    if (typeof raw !== 'string') return null
+    var s = raw.trim().replace(/,/g, '')
+    if (/^\d+$/.test(s)) return Number(s)
+    var k = /^(\d+(?:\.\d+)?)\s*k$/i.exec(s)
+    if (k) return Math.round(Number(k[1]) * 1000)
+    return null
+  }
   function bindStarCount() {
     var card = document.getElementById('starPulse')
     var el = document.getElementById('ghStars')
@@ -1858,20 +1867,33 @@
       }
     } catch (e) { /* file:// 或隐私模式下忽略 */ }
     if (typeof fetch !== 'function') { setValue(null, false); return }
-    fetch('https://api.github.com/repos/' + STAR_REPO, {
-      headers: { 'Accept': 'application/vnd.github+json' },
-      cache: 'no-store'
-    }).then(function (response) {
-      if (!response.ok) throw new Error('HTTP ' + response.status)
-      return response.json()
-    }).then(function (data) {
-      var value = Number(data && data.stargazers_count)
-      if (!isFinite(value) || value < 0) throw new Error('invalid star count')
-      setValue(value, true)
-      try { sessionStorage.setItem(STAR_CACHE_KEY, JSON.stringify({ value: value, at: Date.now() })) } catch (e) { /* ignore */ }
-    }).catch(function () {
-      setValue(null, false)
-    })
+    // 主端点：shields.io 服务端缓存 JSON，不占用访客 IP 的 GitHub 匿名配额（60 次/小时）；
+    // 失败回落 GitHub 公开 API；两端都不可达时保留中性占位 —，不写死或伪造数字。
+    var sources = [
+      {
+        url: 'https://img.shields.io/github/stars/' + STAR_REPO + '.json',
+        pick: function (data) { return parseStarCount(data && (data.value != null ? data.value : data.message)) }
+      },
+      {
+        url: 'https://api.github.com/repos/' + STAR_REPO,
+        headers: { 'Accept': 'application/vnd.github+json' },
+        pick: function (data) { return parseStarCount(data && data.stargazers_count) }
+      }
+    ]
+    function trySource(i) {
+      if (i >= sources.length) { setValue(null, false); return }
+      var src = sources[i]
+      fetch(src.url, { headers: src.headers, cache: 'no-store' }).then(function (response) {
+        if (!response.ok) throw new Error('HTTP ' + response.status)
+        return response.json()
+      }).then(function (data) {
+        var value = src.pick(data)
+        if (value == null) throw new Error('invalid star count')
+        setValue(value, true)
+        try { sessionStorage.setItem(STAR_CACHE_KEY, JSON.stringify({ value: value, at: Date.now() })) } catch (e) { /* ignore */ }
+      }).catch(function () { trySource(i + 1) })
+    }
+    trySource(0)
   }
 
   bindSiteLinks()

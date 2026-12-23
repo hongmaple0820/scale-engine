@@ -108,7 +108,7 @@ scale cortex inject --minimal
 
 - 访问统计与 Star 数是 `#overview` 里的两张静态卡，不放页脚、不做悬浮 HUD；`site-release-sync` 会校验 `#sitePulse` 与 `#starPulse` 必须在 `#overview` 内、页脚不得再出现统计块。
 - Vercount 的 span id 是第三方契约，只能搬容器不能改名；全站访问/访客数按 **hostname** 计数，GitHub Pages 镜像共用 `hongmaple0820.github.io` 会共享 site_pv/site_uv，主站独立子域名则互不干扰。
-- GitHub Star 数由 `site.js` 读取公开 `https://api.github.com/repos/<owner>/<repo>` 的 `stargazers_count`，用 `sessionStorage` 做 30 分钟短缓存；403/离线/字段异常时保留中性占位 `—`，同时保留直达 GitHub 的 Star CTA，不写死数字、不用 localStorage 自增伪造。
+- GitHub Star 数由 `site.js` 主读 `https://img.shields.io/github/stars/<owner>/<repo>.json`（服务端缓存 30 分钟、CORS 开放，不占用访客 IP 的 GitHub 匿名配额 60 次/小时），失败回落 `https://api.github.com/repos/<owner>/<repo>` 的 `stargazers_count`，并用 `sessionStorage` 做 30 分钟短缓存；两端都 403/离线/字段异常时保留中性占位 `—`，同时保留直达 GitHub 的 Star CTA，不写死数字、不用 localStorage 自增伪造。**不要只依赖 GitHub 匿名 API**：国内共享出口 IP 极易触发 403 限流导致显示 `—`，必须有 shields.io 这类服务端缓存主端点。
 - 改这两张卡的 HTML/CSS/JS 时，必须同步 bump `docs/index.html` 里的 `?v=`，否则浏览器/CDN 会继续给旧资源。
 
 ## 双托管官网部署（GitHub Pages + Cloudflare Pages）

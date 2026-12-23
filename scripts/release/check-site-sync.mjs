@@ -454,8 +454,11 @@ export function checkSiteSync(rootInput = process.cwd()) {
   if (/site-pulse\.site-hud\s*\{/.test(siteCss)) {
     fail('floating telemetry HUD styles must be removed', 'docs/site.css')
   }
+  if (!siteJs.includes('img.shields.io/github/stars/')) {
+    fail('docs/site.js must read GitHub star count primarily from shields.io server-cached JSON (GitHub anonymous API is rate-limited)', 'docs/site.js')
+  }
   if (!siteJs.includes('api.github.com/repos/')) {
-    fail('docs/site.js must read GitHub star count from the public API', 'docs/site.js')
+    fail('docs/site.js must fall back to the public GitHub API for star count', 'docs/site.js')
   }
   for (const id of ['roadmapFilters', 'roadmapFilterStatus']) {
     if (!htmlIds.has(id)) fail(`roadmap filter element #${id} is missing`, 'docs/index.html')

@@ -60,8 +60,8 @@ The marketing/docs site is plain HTML+CSS+JS with no bundler. Learn from the SCA
 ### 6. Overview social proof: telemetry + GitHub stars
 - Put traffic stats and GitHub star count in `#overview` as **static cards**, not a floating HUD and not the footer. A floating card competes with quick-jump controls and hides content on narrow screens; the overview is where social proof belongs.
 - Vercount's `vercount_value_*` span ids are a third-party contract: move the container only, never rename the ids. Site-level counts are keyed by **hostname** — GitHub Pages mirrors under the same `*.github.io` account share site_pv/site_uv even when paths differ; distinct primary subdomains are separate. Document this so "same numbers" is not misread as a bug.
-- GitHub star count must come from the public `https://api.github.com/repos/<owner>/<repo>` `stargazers_count`, cached in `sessionStorage` for ~30 minutes. On 403/offline/invalid response keep `—` and the direct Star CTA; never hardcode or inflate with localStorage.
-- Gate both placements: `#sitePulse` / `#starPulse` inside `#overview`, no `#sitePulse` in `<footer>`, no floating HUD CSS, and the public GitHub API string present in `site.js`.
+- **Do not rely on the anonymous GitHub API alone** for star count: `api.github.com/repos/<owner>/<repo>` is rate-limited to 60 req/hour per IP, so shared/NAT egress (common in mainland China) hits 403 and the card permanently shows `—`. Use **shields.io server-cached JSON as the primary endpoint** (`https://img.shields.io/github/stars/<owner>/<repo>.json`, CORS `*`, `max-age=1800`, real `value`, may be `1.2k` shorthand), fall back to the public GitHub API `stargazers_count`, cache in `sessionStorage` for ~30 minutes, and only keep `—` + direct Star CTA when both fail. Never hardcode or inflate with localStorage.
+- Gate both placements: `#sitePulse` / `#starPulse` inside `#overview`, no `#sitePulse` in `<footer>`, no floating HUD CSS, and **both** the shields.io primary and GitHub API fallback strings present in `site.js`.
 
 ## Evidence
 
