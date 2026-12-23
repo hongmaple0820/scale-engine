@@ -57,6 +57,12 @@ The marketing/docs site is plain HTML+CSS+JS with no bundler. Learn from the SCA
 - Affiliate links carry `utm_source=affiliate` / `ref=` — treat them as paid placement. Label `[ SPONSORED ]` and add one-line disclosure (may earn a small commission, no extra cost, does not change features/license). Honest disclosure reads as a peer recommendation; hiding the relationship reads as an ad and costs trust.
 - Keep sponsor data in a single source file (`docs/sponsors.js`) with bilingual copy; 1 sponsor → single banner, N sponsors → auto-rotate. Respect `prefers-reduced-motion` and pause on hover/hidden tab.
 
+### 6. Overview social proof: telemetry + GitHub stars
+- Put traffic stats and GitHub star count in `#overview` as **static cards**, not a floating HUD and not the footer. A floating card competes with quick-jump controls and hides content on narrow screens; the overview is where social proof belongs.
+- Vercount's `vercount_value_*` span ids are a third-party contract: move the container only, never rename the ids. Site-level counts are keyed by **hostname** — GitHub Pages mirrors under the same `*.github.io` account share site_pv/site_uv even when paths differ; distinct primary subdomains are separate. Document this so "same numbers" is not misread as a bug.
+- GitHub star count must come from the public `https://api.github.com/repos/<owner>/<repo>` `stargazers_count`, cached in `sessionStorage` for ~30 minutes. On 403/offline/invalid response keep `—` and the direct Star CTA; never hardcode or inflate with localStorage.
+- Gate both placements: `#sitePulse` / `#starPulse` inside `#overview`, no `#sitePulse` in `<footer>`, no floating HUD CSS, and the public GitHub API string present in `site.js`.
+
 ## Evidence
 
 - Screenshot or browser snapshot for changed screens, at desktop AND narrow widths.
@@ -75,4 +81,5 @@ The marketing/docs site is plain HTML+CSS+JS with no bundler. Learn from the SCA
 - No adding an i18n key to only one language.
 - No claiming "feature broken" from a plain cached `curl` or a non-hard-refreshed browser.
 - No `display:none` on the primary nav in a narrow media query (release gate fails).
+- No floating telemetry HUD, no stats in the footer, and no hardcoded/faked GitHub star count.
 - No loading large generated docs into the browser for search — index at build time.

@@ -159,6 +159,9 @@
       pulseAria: 'Site traffic statistics', pulseTag: '[ SITE PULSE · VERCCOUNT ]',
       pulsePage: 'Page views', pulseVisits: 'Total visits', pulseVisitors: 'Visitors',
       pulseSrc: 'Stats by Vercount ↗', pulseUnavailable: 'Traffic stats are unavailable right now.',
+      starAria: 'Star this project on GitHub', starTag: '[ COMMUNITY · GITHUB ]',
+      starLabel: 'GitHub stars', starCta: 'Used it? Star on GitHub to help others find it ↗',
+      starUnavailable: 'Star count unavailable right now.',
       jumpNav: 'Quick jump', jumpTop: 'Top', jumpBottom: 'Bottom',
       jumpTopAria: 'Quick jump back to top', jumpBottomAria: 'Quick jump to bottom',
     },
@@ -311,6 +314,9 @@
       pulseAria: '站点访问统计', pulseTag: '[ 站点脉搏 · VERCCOUNT ]',
       pulsePage: '本页浏览', pulseVisits: '全站访问', pulseVisitors: '访客数',
       pulseSrc: '统计来源 Vercount ↗', pulseUnavailable: '访问统计暂不可用。',
+      starAria: '在 GitHub 上为项目点亮 Star', starTag: '[ 社区 · GITHUB ]',
+      starLabel: 'GitHub Star 数', starCta: '用过就点个 Star，让更多人看到 ↗',
+      starUnavailable: 'Star 数暂不可用。',
       jumpNav: '快速跳转', jumpTop: '顶部', jumpBottom: '底部',
       jumpTopAria: '快速回到页面顶部', jumpBottomAria: '快速直达页面底部',
     },
@@ -1826,6 +1832,48 @@
     })
   }
 
+  /* GitHub Star：公开 API 读取真实数量，sessionStorage 短缓存，失败保留中性占位。 */
+  var STAR_REPO = 'hongmaple0820/scale-engine'
+  var STAR_CACHE_KEY = 'scale.site.githubStars'
+  function bindStarCount() {
+    var card = document.getElementById('starPulse')
+    var el = document.getElementById('ghStars')
+    if (!card || !el) return
+    function setValue(value, ok) {
+      el.textContent = typeof value === 'number' && isFinite(value) && value >= 0 ? String(value) : '—'
+      card.classList.toggle('is-unavailable', !ok)
+      if (ok) {
+        card.removeAttribute('data-i18n-title')
+        card.removeAttribute('title')
+      } else {
+        card.setAttribute('data-i18n-title', 'starUnavailable')
+        card.setAttribute('title', t.starUnavailable)
+      }
+    }
+    try {
+      var cached = JSON.parse(sessionStorage.getItem(STAR_CACHE_KEY) || 'null')
+      if (cached && typeof cached.value === 'number' && Date.now() - cached.at < 30 * 60 * 1000) {
+        setValue(cached.value, true)
+        return
+      }
+    } catch (e) { /* file:// 或隐私模式下忽略 */ }
+    if (typeof fetch !== 'function') { setValue(null, false); return }
+    fetch('https://api.github.com/repos/' + STAR_REPO, {
+      headers: { 'Accept': 'application/vnd.github+json' },
+      cache: 'no-store'
+    }).then(function (response) {
+      if (!response.ok) throw new Error('HTTP ' + response.status)
+      return response.json()
+    }).then(function (data) {
+      var value = Number(data && data.stargazers_count)
+      if (!isFinite(value) || value < 0) throw new Error('invalid star count')
+      setValue(value, true)
+      try { sessionStorage.setItem(STAR_CACHE_KEY, JSON.stringify({ value: value, at: Date.now() })) } catch (e) { /* ignore */ }
+    }).catch(function () {
+      setValue(null, false)
+    })
+  }
+
   bindSiteLinks()
   bindNavToggle()
   bindQuickJump()
@@ -1838,6 +1886,7 @@
   bindDocViewer()
   bindGuestbook()
   bindSitePulse()
+  bindStarCount()
   renderInstall()
   renderAll()
   loadGuestbook()

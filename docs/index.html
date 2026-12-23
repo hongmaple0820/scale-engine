@@ -8,7 +8,7 @@
   <meta property="og:title" content="SCALE Engine — Field Manual" />
   <meta property="og:description" content="Executable AI agent governance: workflow gates, evidence, skill/tool orchestration and traceable artifacts." />
   <link rel="icon" type="image/svg+xml" href="./assets/scale-engine-icon.svg" />
-  <link rel="stylesheet" href="./site.css?v=20261222d" />
+  <link rel="stylesheet" href="./site.css?v=20261222e" />
   <script>
     /* 首帧前套用已保存的主题与语言，避免闪烁。 */
     try {
@@ -93,6 +93,25 @@
             <div class="metric-chip"><div class="metric-value">23+</div><div class="metric-label" data-i18n="metricAdapters">Adapters</div></div>
             <div class="metric-chip"><div class="metric-value">2500+</div><div class="metric-label" data-i18n="metricTests">Verified tests</div></div>
             <div class="metric-chip"><div class="metric-value">0</div><div class="metric-label" data-i18n="metricDeps">Build deps added</div></div>
+          </div>
+          <div class="hero-social">
+            <div id="sitePulse" class="site-pulse pulse-overview" role="group" aria-label="Site traffic statistics" data-i18n-aria-label="pulseAria">
+              <span class="pulse-tag mono" data-i18n="pulseTag">[ SITE PULSE · VERCCOUNT ]</span>
+              <div class="pulse-stats">
+                <span class="pulse-stat"><span class="pulse-label" data-i18n="pulsePage">Page views</span><span id="vercount_value_page_pv" class="pulse-value mono">—</span></span>
+                <span class="pulse-stat"><span class="pulse-label" data-i18n="pulseVisits">Total visits</span><span id="vercount_value_site_pv" class="pulse-value mono">—</span></span>
+                <span class="pulse-stat"><span class="pulse-label" data-i18n="pulseVisitors">Visitors</span><span id="vercount_value_site_uv" class="pulse-value mono">—</span></span>
+              </div>
+              <a class="pulse-src" href="https://vercount.one/" target="_blank" rel="noopener" data-i18n="pulseSrc">Stats by Vercount ↗</a>
+            </div>
+            <div id="starPulse" class="star-pulse" role="group" aria-label="Star this project on GitHub" data-i18n-aria-label="starAria">
+              <span class="star-tag mono" data-i18n="starTag">[ COMMUNITY · GITHUB ]</span>
+              <div class="star-main">
+                <span id="ghStars" class="star-value mono">—</span>
+                <span class="star-label" data-i18n="starLabel">GitHub stars</span>
+              </div>
+              <a class="star-cta" href="https://github.com/hongmaple0820/scale-engine" target="_blank" rel="noopener" data-i18n="starCta">Used it? Star on GitHub to help others find it ↗</a>
+            </div>
           </div>
         </div>
         <aside class="hero-terminal" aria-label="Quick start preview">
@@ -445,15 +464,6 @@
 
   <footer class="site-footer">
     <div class="container">
-      <div id="sitePulse" class="site-pulse" role="group" aria-label="Site traffic statistics" data-i18n-aria-label="pulseAria">
-        <span class="pulse-tag mono" data-i18n="pulseTag">[ SITE PULSE · VERCCOUNT ]</span>
-        <div class="pulse-stats">
-          <span class="pulse-stat"><span class="pulse-label" data-i18n="pulsePage">Page views</span><span id="vercount_value_page_pv" class="pulse-value mono">—</span></span>
-          <span class="pulse-stat"><span class="pulse-label" data-i18n="pulseVisits">Total visits</span><span id="vercount_value_site_pv" class="pulse-value mono">—</span></span>
-          <span class="pulse-stat"><span class="pulse-label" data-i18n="pulseVisitors">Visitors</span><span id="vercount_value_site_uv" class="pulse-value mono">—</span></span>
-        </div>
-        <a class="pulse-src" href="https://vercount.one/" target="_blank" rel="noopener" data-i18n="pulseSrc">Stats by Vercount ↗</a>
-      </div>
       <!-- 双托管入口：静态 URL 兜底，site.js 读取 site-links.js 单一数据源覆盖；两个都保留，避免单平台故障失联。 -->
       <div id="siteLinks" class="site-links" role="group" aria-label="Official site entries" data-i18n-aria-label="footerSitesAria">
         <span class="site-links-tag mono" data-i18n="footerSitesTag">[ OFFICIAL ENTRIES · DUAL HOST ]</span>
@@ -497,6 +507,6 @@
   <script src="./site-links.js?v=20261221a"></script>
   <script src="./sponsors.js?v=20261222a"></script>
   <script src="./search-index.js?v=20261222b"></script>
-  <script src="./site.js?v=20261222d"></script>
+  <script src="./site.js?v=20261222e"></script>
 </body>
 </html>

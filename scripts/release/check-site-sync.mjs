@@ -34,6 +34,7 @@ const REQUIRED_VERCOUNT_IDS = [
   'vercount_value_site_pv',
   'vercount_value_site_uv',
 ]
+const REQUIRED_STAR_IDS = ['starPulse', 'ghStars']
 
 const VERCCOUNT_ENDPOINTS = [
   'https://events.vercount.one/js',
@@ -436,8 +437,25 @@ export function checkSiteSync(rootInput = process.cwd()) {
     if (!htmlIds.has(anchor)) fail(`required section id #${anchor} is missing`, 'docs/index.html')
     if (!hashLinks.has(anchor)) fail(`required section #${anchor} is missing from navigation`, 'docs/index.html')
   }
-  for (const id of REQUIRED_VERCOUNT_IDS) {
-    if (!htmlIds.has(id)) fail(`traffic counter id #${id} is missing`, 'docs/index.html')
+  for (const id of [...REQUIRED_VERCOUNT_IDS, ...REQUIRED_STAR_IDS]) {
+    if (!htmlIds.has(id)) fail(`overview social-proof id #${id} is missing`, 'docs/index.html')
+  }
+  const overviewBlock = /<section[^>]*id="overview"[\s\S]*?<\/section>/.exec(html)
+  if (!overviewBlock || !overviewBlock[0].includes('id="sitePulse"')) {
+    fail('traffic counter must be a static card inside #overview', 'docs/index.html')
+  }
+  if (overviewBlock && !overviewBlock[0].includes('id="starPulse"')) {
+    fail('GitHub star card must be a static card inside #overview', 'docs/index.html')
+  }
+  const footerBlock = /<footer\b[^>]*>[\s\S]*?<\/footer>/.exec(html)
+  if (footerBlock && footerBlock[0].includes('id="sitePulse"')) {
+    fail('traffic counter must not be inside the footer', 'docs/index.html')
+  }
+  if (/site-pulse\.site-hud\s*\{/.test(siteCss)) {
+    fail('floating telemetry HUD styles must be removed', 'docs/site.css')
+  }
+  if (!siteJs.includes('api.github.com/repos/')) {
+    fail('docs/site.js must read GitHub star count from the public API', 'docs/site.js')
   }
   for (const id of ['roadmapFilters', 'roadmapFilterStatus']) {
     if (!htmlIds.has(id)) fail(`roadmap filter element #${id} is missing`, 'docs/index.html')

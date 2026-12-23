@@ -28,7 +28,7 @@ window.SCALE_DOC_MANIFEST = {
       "file": "docs/guides/GETTING_STARTED.md",
       "group": "guides",
       "title": "SCALE Engine 仓库上手",
-      "hash": "348d7f0873"
+      "hash": "9a46f2cd2e"
     },
     {
       "slug": "learning-path",

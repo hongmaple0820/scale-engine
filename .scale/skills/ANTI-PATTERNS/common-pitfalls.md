@@ -46,6 +46,7 @@ Prerequisites:
 - Claiming a UI fix works from CSS source/gate checks alone — gates check text, not rendered pixels. Verify real element visibility/bounding boxes in a browser at every breakpoint.
 - Treating console 403s as caused by the feature under test — classify them first (e.g. public GitHub API rate limits on the guestbook/milestones are pre-existing and unrelated to search/nav).
 - Editing generated site assets (`docs/pages/*.js`, `docs/search-index.js`, `docs/docs-manifest.js`) by hand instead of regenerating from source with `npm run docs:pages`.
+- Treating identical Vercount numbers on two sites as a bug without checking hostnames: site_pv/site_uv are keyed by hostname, so GitHub Pages mirrors under the same `*.github.io` account share counts even when paths differ.
 
 ## REVIEW Phase Pitfalls
 
@@ -63,6 +64,8 @@ Prerequisites:
 - Editing a static-site asset (`site.css`/`site.js`/`sponsors.js`/`search-index.js`) without bumping its `?v=` version in `index.html` — users keep the cached old file and report "it doesn't work" even though the source and CI are correct.
 - Adding a UI string to only one language in a bilingual i18n table — the release gate fails on key-set mismatch, or the label renders blank. Add both `en` and `zh` in the same edit.
 - Not hard-refreshing (Ctrl+F5) before debugging a "my fix didn't appear" report on a CDN-hosted page.
+- Shipping telemetry as a floating HUD or footer strip when the product asks for an overview card — floating cards cover content and compete with quick-jump controls on narrow screens.
+- Hardcoding or localStorage-inflating GitHub star counts; the public API value must be read from `stargazers_count` with a neutral `—` fallback.
 
 ## Prevention
 

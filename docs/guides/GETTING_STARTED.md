@@ -104,6 +104,13 @@ scale cortex inject --minimal
 - 新增官网 section 时，除了 `docs/index.html` 的导航与 i18n 键，还要在 `SITE_SECTIONS` 补一条，否则搜索搜不到该章节；`site-release-sync` 门禁会检查索引与文档清单是否一致。
 - 搜索结果中的文档走 `#doc/<slug>` 深链并高亮关键词，章节走锚点滚动；两者共用 `site.js` 的 `openDocBySlug` 与 i18n 文案。
 
+## 概览区社会证明（访问统计 + GitHub Star）
+
+- 访问统计与 Star 数是 `#overview` 里的两张静态卡，不放页脚、不做悬浮 HUD；`site-release-sync` 会校验 `#sitePulse` 与 `#starPulse` 必须在 `#overview` 内、页脚不得再出现统计块。
+- Vercount 的 span id 是第三方契约，只能搬容器不能改名；全站访问/访客数按 **hostname** 计数，GitHub Pages 镜像共用 `hongmaple0820.github.io` 会共享 site_pv/site_uv，主站独立子域名则互不干扰。
+- GitHub Star 数由 `site.js` 读取公开 `https://api.github.com/repos/<owner>/<repo>` 的 `stargazers_count`，用 `sessionStorage` 做 30 分钟短缓存；403/离线/字段异常时保留中性占位 `—`，同时保留直达 GitHub 的 Star CTA，不写死数字、不用 localStorage 自增伪造。
+- 改这两张卡的 HTML/CSS/JS 时，必须同步 bump `docs/index.html` 里的 `?v=`，否则浏览器/CDN 会继续给旧资源。
+
 ## 双托管官网部署（GitHub Pages + Cloudflare Pages）
 
 - 推送 `master`/`main` 且改动 `docs/**` 时，同时触发 GitHub Pages（`.github/workflows/docs.yml`）与 Cloudflare Pages（`.github/workflows/deploy-cloudflare-pages.yml`）。
