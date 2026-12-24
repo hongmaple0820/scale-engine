@@ -173,6 +173,49 @@ describe('plugin discovery, overload warning, skills.lock, and package audit', (
     expect(driftedCheck.drifted[0]?.reason).toBe('sha256-drift')
   })
 
+  it('skips machine-local global lock entries when includeGlobalRoots is false while enforcing local ones', () => {
+    const dir = fixture('lock-ci-safe', { localSkills: ['impeccable'] })
+    const fakeHome = join(root, 'ci-empty-home')
+    mkdirSync(fakeHome, { recursive: true })
+    writeFileSync(
+      join(dir, '.scale', 'skills', 'impeccable', 'SKILL.md'),
+      '---\nname: impeccable\ndescription: Design gate.\nmetadata:\n  version: "1.0.0"\n---\n# impeccable\n',
+      'utf8',
+    )
+    const lock = buildSkillsLock(dir, { includeGlobalRoots: false, homeDir: fakeHome, write: false })
+    lock.skills.push({
+      id: 'global-only-skill',
+      name: 'global-only-skill',
+      version: '1.0.0',
+      sha256: '0'.repeat(64),
+      source: '~/.agents/skills/global-only-skill',
+    })
+    writeFileSync(join(dir, '.scale', 'skills.lock.json'), `${JSON.stringify(lock, null, 2)}\n`, 'utf8')
+
+    // CI-safe mode skips missing global entry and still passes for intact local entry
+    const ciReport = verifySkillsLock(dir, { includeGlobalRoots: false, homeDir: fakeHome })
+    expect(ciReport.ok).toBe(true)
+    expect(ciReport.total).toBe(2)
+    expect(ciReport.present).toBe(1)
+    expect(ciReport.missing).toEqual([])
+    expect(ciReport.drifted).toEqual([])
+
+    // Strict local mode still reports drift when a global entry is checked with includeGlobalRoots: true
+    const fullReport = verifySkillsLock(dir, { includeGlobalRoots: true, homeDir: fakeHome })
+    expect(fullReport.ok).toBe(false)
+    expect(fullReport.missing).toContain('global-only-skill')
+
+    // Local entry drift is still caught under CI-safe mode
+    writeFileSync(
+      join(dir, '.scale', 'skills', 'impeccable', 'SKILL.md'),
+      '---\nname: impeccable\ndescription: Drifted locally.\n---\n# drifted\n',
+      'utf8',
+    )
+    const localDriftReport = verifySkillsLock(dir, { includeGlobalRoots: false, homeDir: fakeHome })
+    expect(localDriftReport.ok).toBe(false)
+    expect(localDriftReport.drifted.map(d => d.id)).toEqual(['impeccable'])
+  })
+
   it('audits skill package quality (clean passes, broken link or local path fails)', () => {
     const cleanPkg = join(root, 'pkg-clean')
     mkdirSync(join(cleanPkg, 'skills', 'sample-skill', 'references'), { recursive: true })

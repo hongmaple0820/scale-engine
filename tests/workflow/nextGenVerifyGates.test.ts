@@ -217,6 +217,7 @@ describe('NextGenVerifyGates', () => {
     const repoRoot = resolve(process.cwd())
     const report = evaluateNextGenVerifyGates({
       projectDir: repoRoot,
+      skillsIncludeGlobalRoots: false,
     })
 
     expect(report.blocked).toBe(false)
@@ -230,6 +231,7 @@ describe('NextGenVerifyGates', () => {
         e2eAci: 'off',
         skillsLock: 'block',
       },
+      skillsIncludeGlobalRoots: false,
     })
     expect(strictRepoAndSkills.blocked).toBe(false)
     expect(strictRepoAndSkills.blockers).toEqual([])

@@ -110,9 +110,24 @@ describe('Cross-OS Platform Profile, Bridges & Readiness Diagnostics', () => {
     expect(macProbe.mode).toBe('dry-run')
 
     const linuxHeadlessBridge = new LinuxDesktopBridge({ env: {} })
+    const headlessProbe = await linuxHeadlessBridge.probe()
+    expect(headlessProbe.available).toBe(false)
+    expect(headlessProbe.mode).toBe('unavailable')
     const blocked = await linuxHeadlessBridge.executeAction({ type: 'click', coordinate: [10, 10] })
     expect(blocked.success).toBe(false)
     expect(blocked.error).toContain('headless')
+
+    // Explicit offline safe dry-run mode (used by CapabilityRegistry default bridge) stays available on headless Linux
+    const linuxDryRunBridge = new LinuxDesktopBridge({ env: {}, enableLive: false })
+    const dryProbe = await linuxDryRunBridge.probe()
+    expect(dryProbe.available).toBe(true)
+    expect(dryProbe.mode).toBe('dry-run')
+    const dryExec = await linuxDryRunBridge.executeAction({ type: 'click', coordinate: [200, 300] })
+    expect(dryExec.success).toBe(true)
+    expect(dryExec.dryRun).toBe(true)
+    const explicitDryExec = await linuxHeadlessBridge.executeAction({ type: 'click', coordinate: [10, 10], dryRun: true })
+    expect(explicitDryExec.success).toBe(true)
+    expect(explicitDryExec.dryRun).toBe(true)
   })
 
   it('aligns MacNativeBridge tool names & schemas with local-mcp-hub mac-control (mac_window, region obj, act_batch)', async () => {

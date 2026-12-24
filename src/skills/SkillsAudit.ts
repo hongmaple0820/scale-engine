@@ -438,18 +438,28 @@ export function verifySkillsLock(projectDir: string, options: VerifySkillsLockOp
   let present = 0
 
   for (const entry of entries) {
+    const isGlobalSource = Boolean(
+      entry.source && (entry.source.startsWith('~/') || entry.source === '<external-skill-root>'),
+    )
     let targetDir = ''
     if (entry.source && entry.source !== '<external-skill-root>') {
-      const candidate = entry.source.startsWith('~/')
-        ? expandTilde(entry.source, home)
-        : join(projectDir, entry.source)
-      if (existsSync(candidate)) targetDir = candidate
+      if (!entry.source.startsWith('~/')) {
+        const candidate = join(projectDir, entry.source)
+        if (existsSync(candidate)) targetDir = candidate
+      } else if (includeGlobal) {
+        const candidate = expandTilde(entry.source, home)
+        if (existsSync(candidate)) targetDir = candidate
+      }
     }
     if (!targetDir) {
       targetDir = pathByKey.get(entry.id.toLowerCase()) ?? ''
     }
 
     if (!targetDir || !existsSync(targetDir)) {
+      // CI-safe mode checks project-local roots only; machine-local global lock entries are skipped
+      if (!includeGlobal && isGlobalSource) {
+        continue
+      }
       missing.push(entry.id)
       drifted.push({ id: entry.id, reason: 'missing-dir', source: entry.source })
       continue

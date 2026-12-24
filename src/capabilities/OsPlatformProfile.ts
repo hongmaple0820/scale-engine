@@ -824,6 +824,7 @@ export interface LinuxDesktopBridgeOptions {
 
 export class LinuxDesktopBridge implements IDesktopBridge {
   readonly name = 'linux-desktop'
+  private readonly enableLive?: boolean
   private readonly displayServer: LinuxDisplayServer
   private readonly transport: IMcpBridgeTransport | null
   private readonly defaultScreenBounds: DesktopScreenBounds
@@ -832,6 +833,7 @@ export class LinuxDesktopBridge implements IDesktopBridge {
   private initialized = false
 
   constructor(options: LinuxDesktopBridgeOptions = {}) {
+    this.enableLive = options.enableLive
     this.displayServer = detectLinuxDisplayServer(options.env ?? process.env)
     this.transport = options.transport ?? null
     this.defaultScreenBounds = options.defaultScreenBounds
@@ -868,16 +870,19 @@ export class LinuxDesktopBridge implements IDesktopBridge {
 
     const detected = (this.displayServer === 'wayland' ? ['wtype', 'ydotool', 'grim', 'wl-copy'] : ['xdotool', 'scrot', 'xclip'])
       .filter(c => this.commandExists(c))
+    const headlessDryRun = this.displayServer === 'headless' && this.enableLive === false
     return {
-      available: this.displayServer !== 'headless',
+      available: this.displayServer !== 'headless' || headlessDryRun,
       bridgeName: this.name,
-      mode: this.displayServer === 'headless' ? 'unavailable' : 'dry-run',
+      mode: this.displayServer === 'headless' && !headlessDryRun ? 'unavailable' : 'dry-run',
       platform: 'linux',
       screenBounds: { ...this.defaultScreenBounds },
       foregroundWindow: this.defaultWindow,
       capabilities: [...LINUX_DESKTOP_CAPABILITIES, ...detected],
       reason: this.displayServer === 'headless'
-        ? 'Linux headless session (no WAYLAND_DISPLAY or DISPLAY); use Playwright/CDP for web automation'
+        ? headlessDryRun
+          ? 'Linux headless session (no WAYLAND_DISPLAY or DISPLAY); running in safe dry-run mode (use Playwright/CDP for live web automation)'
+          : 'Linux headless session (no WAYLAND_DISPLAY or DISPLAY); use Playwright/CDP for web automation'
         : `Linux ${this.displayServer} desktop bridge ready in safe dry-run mode`,
     }
   }
@@ -961,7 +966,7 @@ export class LinuxDesktopBridge implements IDesktopBridge {
 
   async executeAction(action: DesktopBridgeAction): Promise<DesktopBridgeActionResult> {
     const dispatchStart = Date.now()
-    if (this.displayServer === 'headless' && !this.transport) {
+    if (this.displayServer === 'headless' && !this.transport && action.dryRun !== true && this.enableLive !== false) {
       return {
         success: false,
         dryRun: true,

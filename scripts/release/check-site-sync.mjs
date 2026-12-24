@@ -265,8 +265,14 @@ function checkQuickJumpDiscipline(html, siteCss, siteJs) {
       failures.push(`docs/index.html must localize the quick jump buttons (${key})`)
     }
   }
-  for (const token of ['jumpTopAria', 'jumpBottomAria', 'prefers-reduced-motion: reduce', 'window.scrollTo', "scrollToEdge('top')", "scrollToEdge('bottom')"]) {
+  for (const token of ['jumpTopAria', 'jumpBottomAria']) {
     if (!siteJs.includes(token)) {
+      failures.push(`docs/site.js must implement quick jump behavior (${token})`)
+    }
+  }
+  const quickJumpBlock = /function bindQuickJump\(\)\s*\{[\s\S]*?\r?\n  \}/.exec(siteJs)?.[0] ?? ''
+  for (const token of ['prefers-reduced-motion: reduce', 'window.scrollTo', "scrollToEdge('top')", "scrollToEdge('bottom')"]) {
+    if (!quickJumpBlock.includes(token)) {
       failures.push(`docs/site.js must implement quick jump behavior (${token})`)
     }
   }

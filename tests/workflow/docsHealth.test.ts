@@ -326,25 +326,25 @@ describe('site release sync and command contract gates', () => {
   it('浏览量计数节点缺失时阻断', async () => {
     const dir = makeSiteProject()
     const html = readFileSync(join(dir, 'docs/index.html'), 'utf8')
-    write(dir, 'docs/index.html', html.replace('id="vercount_value_page_pv"', 'id="vercount_value_page_pv-missing"'))
+    write(dir, 'docs/index.html', html.replace('id="hud-telemetry-pv"', 'id="hud-telemetry-pv-missing"'))
     const { runDocsHealth } = await docsHealth()
 
     const report = runDocsHealth({ root: dir, checks })
 
     expect(report.ok).toBe(false)
-    expect(report.failures.some(failure => failure.message.includes('traffic counter id #vercount_value_page_pv is missing'))).toBe(true)
+    expect(report.failures.some(failure => failure.message.includes('overview social-proof id #hud-telemetry-pv is missing'))).toBe(true)
   })
 
-  it('Vercount 主备端点缺失时阻断', async () => {
+  it('第一方计数 Worker 端点缺失时阻断', async () => {
     const dir = makeSiteProject()
     const siteJs = readFileSync(join(dir, 'docs/site.js'), 'utf8')
-    write(dir, 'docs/site.js', siteJs.replace('https://cn.vercount.one/js', 'https://example.invalid/js'))
+    write(dir, 'docs/site.js', siteJs.replace('https://stats.hongmaple.top', 'https://example.invalid'))
     const { runDocsHealth } = await docsHealth()
 
     const report = runDocsHealth({ root: dir, checks })
 
     expect(report.ok).toBe(false)
-    expect(report.failures.some(failure => failure.message.includes('docs/site.js must load Vercount endpoint https://cn.vercount.one/js'))).toBe(true)
+    expect(report.failures.some(failure => failure.message.includes("docs/site.js must include first-party telemetry marker var TELEMETRY_API = 'https://stats.hongmaple.top'"))).toBe(true)
   })
 
   it('多仓库留言端点缺失时阻断', async () => {

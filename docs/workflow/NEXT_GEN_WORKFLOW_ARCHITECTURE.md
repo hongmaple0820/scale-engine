@@ -75,3 +75,11 @@ scale cortex memloom-sync --dir . --json
 scale prompt eval --skill-dir "<skill-dir>" --json
 scale prompt eval --spec "<spec.json>" --compare "<candidate.json>" --min-score 80 --json
 ```
+
+---
+
+## 4. 跨平台 CI 兼容语义说明
+
+- **技能锁 CI-safe 校验（`verifySkillsLock` / `NextGenVerifyGates`）**：当 `includeGlobalRoots: false`（如 `scale skill audit --check-lock --ci`、`scale skill lock --check --ci` 或仓库自检测试显式传入 `skillsIncludeGlobalRoots: false`）时，仅校验项目本地技能根；若 `.scale/skills.lock.json` 中的条目指向机器本地全局目录（`~/` 或 `<external-skill-root>`）且本地根不可解析，则跳过而不误报 `missing-dir`。项目本地条目与 `includeGlobalRoots: true` 的全量校验仍严格阻断漂移。
+- **Linux 无头环境干跑语义（`LinuxDesktopBridge`）**：无 `DISPLAY`/`WAYLAND_DISPLAY` 时，默认构造与 `enableLive: true` 仍保持 `available: false` 并拒绝非干跑输入动作（fail-closed）；仅当显式以 `enableLive: false` 创建离线安全干跑桥（`CapabilityRegistry` 默认配置）或动作显式携带 `dryRun: true` 时，返回 `available: true, mode: 'dry-run'` 与 `dryRun: true` 模拟结果。
+- **官网门禁作用域（`check-site-sync.mjs`）**：`checkQuickJumpDiscipline()` 将 `prefers-reduced-motion: reduce` 与滚动实现断言限定在 `bindQuickJump()` 函数体内，避免其他模块（如轮播逻辑）造成假绿；概览统计门禁与测试用例统一对齐第一方 Worker HUD（`#hud-telemetry-pv` / `https://stats.hongmaple.top`）。
