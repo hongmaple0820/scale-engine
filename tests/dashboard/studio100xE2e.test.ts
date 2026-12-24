@@ -146,16 +146,35 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
         { timeout: 15_000 },
       )
       // Re-click the same button (now "重装覆盖") -> must pass overwrite=true and succeed without opening error drawer!
+      const reinstallResp = page.waitForResponse(
+        (res) =>
+          res.url().includes('/api/app/action') &&
+          res.request().method() === 'POST' &&
+          (res.request().postData() ?? '').includes('"skill_market_install"'),
+        { timeout: 15_000 },
+      )
       await page.click(`[data-testid="${firstInstallTestId}"]`)
-      await page.waitForTimeout(600)
+      await reinstallResp
+      await page.waitForFunction(
+        (tid) => {
+          const btn = document.querySelector(`[data-testid="${tid}"]`) as HTMLButtonElement | null
+          return Boolean(btn && !btn.disabled && btn.textContent?.includes('重装覆盖'))
+        },
+        firstInstallTestId,
+        { timeout: 15_000 },
+      )
       expect(await page.locator('.drawer-panel').count()).toBe(0)
       await waitForNoOverflow(page, 'market-1440')
 
       // 3. Cloud Sync (#sync): Folder sync configure + autoSyncOnChange -> save -> test -> diff -> sync both
       await page.click('[data-testid="topbar-sync-pill"]')
       await page.waitForSelector('[data-testid="cloud-sync-view"]')
-      await page.selectOption('[data-testid="sync-provider-select"]', 'folder')
-      await page.fill('[data-testid="sync-folder-input"]', cloudDir)
+      const providerSelect = page.locator('[data-testid="sync-provider-select"]')
+      await providerSelect.waitFor({ state: 'visible', timeout: 10_000 })
+      await providerSelect.selectOption('folder')
+      const folderInput = page.locator('[data-testid="sync-folder-input"]')
+      await folderInput.waitFor({ state: 'visible', timeout: 10_000 })
+      await folderInput.fill(cloudDir)
       await page.fill('[data-testid="sync-passphrase-input"]', 'e2e-pass-2026')
       await page.click('[data-testid="sync-autosync-toggle"]')
       await page.click('[data-testid="sync-save-btn"]')

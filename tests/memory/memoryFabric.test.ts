@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { MemoryFabric } from '../../src/memory/MemoryFabric.js'
@@ -8,11 +8,12 @@ import { SessionLedger } from '../../src/runtime/SessionLedger.js'
 import { InstinctStore } from '../../src/cortex/InstinctStore.js'
 import type { KnowledgeEntry } from '../../src/artifact/types.js'
 import type { Instinct } from '../../src/cortex/InstinctExtractor.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let dirs: string[] = []
 
 afterEach(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+  for (const dir of dirs) safeRmSync(dir)
   dirs = []
 })
 

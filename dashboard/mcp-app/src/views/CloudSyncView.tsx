@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { Icon } from '../components/Icon'
 import { Switch } from '../components/Switch'
 import {
@@ -82,8 +82,10 @@ export function CloudSyncView({ state, busy, onRunAction, onToast }: CloudSyncVi
   const [packText, setPackText] = useState('')
   const [packOpen, setPackOpen] = useState(false)
   const [runningKey, setRunningKey] = useState<string | null>(null)
+  const dirtyRef = useRef(false)
 
   useEffect(() => {
+    if (dirtyRef.current) return
     setProvider(cfg.provider)
     setFolderPath(cfg.folderPath ?? '')
     setEndpoint(cfg.endpoint ?? '')
@@ -142,6 +144,7 @@ export function CloudSyncView({ state, busy, onRunAction, onToast }: CloudSyncVi
       },
     }, '云同步配置已保存（凭据已加密入本机 Vault）')
     if (res.ok !== false) {
+      dirtyRef.current = false
       setCredUser('')
       setCredPass('')
       setPassphrase('')
@@ -152,6 +155,7 @@ export function CloudSyncView({ state, busy, onRunAction, onToast }: CloudSyncVi
     const res = await onRunAction('cloud_sync_quick_setup', { targetId }, '已一键启用云同步并完成连通校验')
     const nextCfg = res.cloudSync?.config
     if (nextCfg) {
+      dirtyRef.current = false
       setProvider(nextCfg.provider)
       if (nextCfg.folderPath) setFolderPath(nextCfg.folderPath)
       if (nextCfg.endpoint) setEndpoint(nextCfg.endpoint)
@@ -298,11 +302,14 @@ export function CloudSyncView({ state, busy, onRunAction, onToast }: CloudSyncVi
                   <Switch
                     checked={on}
                     label=""
-                    onChange={() => setDomains(prev => {
-                      const nextVal = !prev[d.id]
-                      if (d.requiresE2ee && nextVal && !e2eeEnabled) setE2eeEnabled(true)
-                      return { ...prev, [d.id]: nextVal }
-                    })}
+                    onChange={() => {
+                      dirtyRef.current = true
+                      setDomains(prev => {
+                        const nextVal = !prev[d.id]
+                        if (d.requiresE2ee && nextVal && !e2eeEnabled) setE2eeEnabled(true)
+                        return { ...prev, [d.id]: nextVal }
+                      })
+                    }}
                   />
                 </div>
                 <div class="row-sub">{d.description}</div>
@@ -320,16 +327,16 @@ export function CloudSyncView({ state, busy, onRunAction, onToast }: CloudSyncVi
         <div class="card-head">
           <h3 class="card-title">云端通道与端到端加密</h3>
           <div class="row-actions" style={{ flexWrap: 'wrap' }}>
-            <button type="button" class="btn btn-ghost btn-sm" onClick={() => { setProvider('webdav'); setEndpoint('https://dav.jianguoyun.com/dav/') }}>坚果云预设</button>
-            <button type="button" class="btn btn-ghost btn-sm" onClick={() => { setProvider('s3'); setRegion('auto') }}>Cloudflare R2 预设</button>
-            <button type="button" class="btn btn-ghost btn-sm" onClick={() => { setProvider('git'); setBranch('main') }}>Git 私有仓预设</button>
+            <button type="button" class="btn btn-ghost btn-sm" onClick={() => { dirtyRef.current = true; setProvider('webdav'); setEndpoint('https://dav.jianguoyun.com/dav/') }}>坚果云预设</button>
+            <button type="button" class="btn btn-ghost btn-sm" onClick={() => { dirtyRef.current = true; setProvider('s3'); setRegion('auto') }}>Cloudflare R2 预设</button>
+            <button type="button" class="btn btn-ghost btn-sm" onClick={() => { dirtyRef.current = true; setProvider('git'); setBranch('main') }}>Git 私有仓预设</button>
           </div>
         </div>
 
         <div class="settings-form-grid">
           <div class="field-group">
             <label class="field-label">同步方式</label>
-            <select class="select" data-testid="sync-provider-select" value={provider} onChange={e => setProvider((e.target as HTMLSelectElement).value as CloudSyncProvider)}>
+            <select class="select" data-testid="sync-provider-select" value={provider} onChange={e => { dirtyRef.current = true; setProvider((e.target as HTMLSelectElement).value as CloudSyncProvider) }}>
               {(Object.keys(PROVIDER_LABELS) as CloudSyncProvider[]).map(p => (
                 <option key={p} value={p}>{PROVIDER_LABELS[p]}</option>
               ))}
@@ -339,14 +346,14 @@ export function CloudSyncView({ state, busy, onRunAction, onToast }: CloudSyncVi
           {provider === 'folder' ? (
             <div class="field-group">
               <label class="field-label">同步盘目录路径（自动创建 scale-engine-sync-v1/）</label>
-              <input class="input mono" data-testid="sync-folder-input" placeholder="如：C:\\Users\\you\\OneDrive" value={folderPath} onInput={e => setFolderPath((e.target as HTMLInputElement).value)} />
+              <input class="input mono" data-testid="sync-folder-input" placeholder="如：C:\\Users\\you\\OneDrive" value={folderPath} onInput={e => { dirtyRef.current = true; setFolderPath((e.target as HTMLInputElement).value) }} />
             </div>
           ) : null}
 
           {(provider === 'webdav' || provider === 's3') ? (
             <div class="field-group">
               <label class="field-label">{provider === 's3' ? 'S3 / R2 Endpoint URL' : 'WebDAV 服务地址'}</label>
-              <input class="input mono" value={endpoint} placeholder={provider === 's3' ? 'https://<account>.r2.cloudflarestorage.com' : 'https://dav.jianguoyun.com/dav/'} onInput={e => setEndpoint((e.target as HTMLInputElement).value)} />
+              <input class="input mono" value={endpoint} placeholder={provider === 's3' ? 'https://<account>.r2.cloudflarestorage.com' : 'https://dav.jianguoyun.com/dav/'} onInput={e => { dirtyRef.current = true; setEndpoint((e.target as HTMLInputElement).value) }} />
             </div>
           ) : null}
 
@@ -354,11 +361,11 @@ export function CloudSyncView({ state, busy, onRunAction, onToast }: CloudSyncVi
             <>
               <div class="field-group">
                 <label class="field-label">Bucket 名称</label>
-                <input class="input mono" value={bucket} onInput={e => setBucket((e.target as HTMLInputElement).value)} />
+                <input class="input mono" value={bucket} onInput={e => { dirtyRef.current = true; setBucket((e.target as HTMLInputElement).value) }} />
               </div>
               <div class="field-group">
                 <label class="field-label">Region</label>
-                <input class="input mono" value={region} onInput={e => setRegion((e.target as HTMLInputElement).value)} />
+                <input class="input mono" value={region} onInput={e => { dirtyRef.current = true; setRegion((e.target as HTMLInputElement).value) }} />
               </div>
             </>
           ) : null}
@@ -367,11 +374,11 @@ export function CloudSyncView({ state, busy, onRunAction, onToast }: CloudSyncVi
             <>
               <div class="field-group">
                 <label class="field-label">Git 私有仓库 URL 或本地裸仓路径</label>
-                <input class="input mono" value={remoteUrl} placeholder="https://github.com/you/scale-sync-private.git" onInput={e => setRemoteUrl((e.target as HTMLInputElement).value)} />
+                <input class="input mono" value={remoteUrl} placeholder="https://github.com/you/scale-sync-private.git" onInput={e => { dirtyRef.current = true; setRemoteUrl((e.target as HTMLInputElement).value) }} />
               </div>
               <div class="field-group">
                 <label class="field-label">分支名称</label>
-                <input class="input mono" value={branch} onInput={e => setBranch((e.target as HTMLInputElement).value)} />
+                <input class="input mono" value={branch} onInput={e => { dirtyRef.current = true; setBranch((e.target as HTMLInputElement).value) }} />
               </div>
             </>
           ) : null}
@@ -404,7 +411,7 @@ export function CloudSyncView({ state, busy, onRunAction, onToast }: CloudSyncVi
 
         <div class="row-actions" style={{ justifyContent: 'space-between', flexWrap: 'wrap', marginTop: '12px' }}>
           <div class="row-actions" style={{ flexWrap: 'wrap', gap: '14px' }}>
-            <Switch checked={e2eeEnabled} label="启用 AES-256-GCM 端到端加密 (E2EE)" onChange={() => setE2eeEnabled(v => !v)} />
+            <Switch checked={e2eeEnabled} label="启用 AES-256-GCM 端到端加密 (E2EE)" onChange={() => { dirtyRef.current = true; setE2eeEnabled(v => !v) }} />
             <Switch
               checked={autoSyncOnChange}
               label="变更自动同步（防抖 2.5s 静默多端同步）"
@@ -414,6 +421,8 @@ export function CloudSyncView({ state, busy, onRunAction, onToast }: CloudSyncVi
                 setAutoSyncOnChange(next)
                 if (cfg.enabled) {
                   void onRunAction('cloud_sync_save_config', { config: { autoSyncOnChange: next } }, next ? '已开启变更自动云同步' : '已关闭自动云同步')
+                } else {
+                  dirtyRef.current = true
                 }
               }}
             />
