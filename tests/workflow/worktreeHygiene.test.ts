@@ -20,16 +20,21 @@ function makeTempDir(prefix: string): string {
   return dir
 }
 
-function countGitObjectFiles(objectsDir: string): number {
-  let count = 0
+function listGitObjectFiles(objectsDir: string): string[] {
+  const files: string[] = []
   for (const entry of readdirSync(objectsDir, { withFileTypes: true })) {
-    if (entry.isDirectory()) {
-      count += readdirSync(join(objectsDir, entry.name)).length
-    } else {
-      count += 1
+    if (!entry.isDirectory()) continue
+    if (/^[0-9a-f]{2}$/.test(entry.name)) {
+      for (const name of readdirSync(join(objectsDir, entry.name))) {
+        if (/^[0-9a-f]{38}$/.test(name)) files.push(`${entry.name}/${name}`)
+      }
+    } else if (entry.name === 'pack') {
+      for (const name of readdirSync(join(objectsDir, 'pack'))) {
+        if (name.endsWith('.pack')) files.push(`pack/${name}`)
+      }
     }
   }
-  return count
+  return files.sort()
 }
 
 function setupRepoWithSquashWorktree(): { repo: string; wtPath: string; scaleDir: string; featureSha: string } {
@@ -42,6 +47,8 @@ function setupRepoWithSquashWorktree(): { repo: string; wtPath: string; scaleDir
   execFileSync('git', ['init', '-b', 'main'], { cwd: repo, stdio: 'ignore' })
   execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: repo, stdio: 'ignore' })
   execFileSync('git', ['config', 'user.name', 'Test User'], { cwd: repo, stdio: 'ignore' })
+  execFileSync('git', ['config', 'gc.auto', '0'], { cwd: repo, stdio: 'ignore' })
+  execFileSync('git', ['config', 'maintenance.auto', 'false'], { cwd: repo, stdio: 'ignore' })
   writeFileSync(join(repo, 'index.ts'), 'export const v = 1\n')
   execFileSync('git', ['add', '.'], { cwd: repo, stdio: 'ignore' })
   execFileSync('git', ['commit', '-m', 'init'], { cwd: repo, stdio: 'ignore' })
@@ -74,13 +81,13 @@ describe('WorktreeHygiene (zero-write squash probe, Recovery Vault, cache slim)'
   it('detects squash-merged branch with ZERO writes to real .git/objects', () => {
     const { repo } = setupRepoWithSquashWorktree()
     const objectsDir = join(repo, '.git', 'objects')
-    const countBefore = countGitObjectFiles(objectsDir)
+    const objectsBefore = listGitObjectFiles(objectsDir)
 
     const status = probeBranchMergeStatus(repo, 'feat/squash-me', 'main')
-    const countAfter = countGitObjectFiles(objectsDir)
+    const objectsAfter = listGitObjectFiles(objectsDir)
 
     expect(status).toBe('squash_merged')
-    expect(countAfter).toBe(countBefore)
+    expect(objectsAfter).toEqual(objectsBefore)
   })
 
   it('protects Tier 3 worktrees (.scale-keep / grace period) and vaults + restores squash-merged cleanup', () => {
