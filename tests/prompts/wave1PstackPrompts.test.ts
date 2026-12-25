@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { getDefaultPromptCatalog } from '../../src/prompts/PromptCatalog.js'
@@ -13,6 +13,7 @@ import { optimizeCodingPrompt } from '../../src/prompts/PromptOptimizer.js'
 import { PhasePromptRegistry } from '../../src/prompts/PhasePromptRegistry.js'
 import { listVisualVibeTemplates } from '../../src/prompts/VibeTemplateGallery.js'
 import { recordPromptTelemetry, readPromptTelemetryMap } from '../../src/prompts/PromptTelemetryStore.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const dirs: string[] = []
 
@@ -23,7 +24,7 @@ function makeTempDir(prefix: string): string {
 }
 
 afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+  for (const dir of dirs.splice(0)) safeRmSync(dir)
 })
 
 describe('Wave 1: PromptCatalog & pstack prompt engineering', () => {

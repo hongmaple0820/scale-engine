@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
@@ -20,12 +20,13 @@ import {
   setCodeIntelligenceExecFileSyncForTesting,
 } from '../../src/codegraph/CodeIntelligence.js'
 import { estimateTokens } from '../../src/context/ContextBudget.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const tempDirs: string[] = []
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true })
+    safeRmSync(dir)
   }
   setCodeIntelligenceExecFileSyncForTesting()
 })

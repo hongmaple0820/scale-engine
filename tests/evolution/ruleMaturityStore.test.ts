@@ -4,12 +4,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { PersistentRuleMaturityStore } from '../../src/evolution/RuleMaturityStore.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 describe('PersistentRuleMaturityStore', () => {
   const roots: string[] = []
 
   afterEach(() => {
-    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+    for (const root of roots.splice(0)) safeRmSync(root)
   })
 
   function createStore() {

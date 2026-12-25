@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -6,6 +6,7 @@ import { invalidateSkillHubCache, scanUnifiedSkills } from '../../src/skills/Ski
 import { readSkillLedger } from '../../src/skills/SkillLedger.js'
 import { SkillMarketClient } from '../../src/skills/SkillMarketClient.js'
 import { validateMarketUrl } from '../../src/skills/SkillMarketFetch.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
@@ -30,7 +31,7 @@ describe('SkillMarketClient & SkillMarketFetch', () => {
 
   afterEach(() => {
     invalidateSkillHubCache()
-    rmSync(root, { recursive: true, force: true })
+    safeRmSync(root)
   })
 
   it('blocks non-HTTPS and private/loopback URLs against SSRF', () => {

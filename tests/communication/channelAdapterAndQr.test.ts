@@ -31,6 +31,7 @@ import {
   renderQrMatrixSvg,
   startFeishuQrLogin,
 } from '../../src/communication/FeishuQrAuth.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let projA: string
 let projB: string
@@ -46,7 +47,7 @@ describe('ChannelAdapter & FeishuQrAuth', () => {
 
   afterEach(() => {
     for (const dir of [projA, projB]) {
-      if (existsSync(dir)) rmSync(dir, { recursive: true, force: true })
+      safeRmSync(dir)
     }
   })
 

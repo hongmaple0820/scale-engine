@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventBus } from '../../src/core/eventBus.js'
@@ -8,6 +8,7 @@ import { PrematureDoneDetector } from '../../src/guardrails/detectors.js'
 import { isFailedVerificationEvent, isVerificationEvidenceEvent } from '../../src/guardrails/detectors.js'
 import { loadVerificationCommandCatalog, normalizeShellToolName, isVerificationCommand, type VerificationCommandCatalog } from '../../src/guardrails/verificationCommands.js'
 import { GUARDRAILS_DETECTOR_VERSIONS, GUARDRAILS_POLICY_VERSION, guardrailsVersionReport } from '../../src/guardrails/versions.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 type Fixture = {
   schemaVersion: number
@@ -42,7 +43,7 @@ describe('Shield / Guardrails versioned regression corpus', () => {
   afterEach(() => {
     if (previousSecretMode === undefined) delete process.env.SCALE_SECRET_LEAK_MODE
     else process.env.SCALE_SECRET_LEAK_MODE = previousSecretMode
-    if (existsSync('./tmp/shield-fixture-events')) rmSync('./tmp/shield-fixture-events', { recursive: true, force: true })
+    safeRmSync('./tmp/shield-fixture-events')
   })
 
   it('declares the exact detector and policy versions exercised by this corpus', () => {

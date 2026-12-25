@@ -13,6 +13,7 @@ import {
 import { Gateway } from '../../src/guardrails/Gateway.js'
 import type { ToolUseInput, ToolResultInput } from '../../src/artifact/types.js'
 import { rmSync, existsSync, mkdirSync } from 'node:fs'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP = './tmp/test-detector-enhanced'
 const me = { kind: 'human' as const, userId: 'tester' }
@@ -29,7 +30,7 @@ describe('Detector Enhanced', () => {
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   const mkInput = (tool: string, args: Record<string, unknown> = {}): ToolUseInput => ({

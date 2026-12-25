@@ -5,6 +5,7 @@ import { EvolutionEvaluator } from '../../src/evolution/EvolutionEvaluator.js'
 import { DetectorStatisticsTracker } from '../../src/guardrails/DetectorEnhanced.js'
 import { KnowledgeBase } from '../../src/knowledge/KnowledgeBase.js'
 import { rmSync, existsSync, mkdirSync } from 'node:fs'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP = './tmp/test-evolution-evaluator'
 
@@ -24,7 +25,7 @@ describe('EvolutionEvaluator', () => {
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   describe('evaluate', () => {

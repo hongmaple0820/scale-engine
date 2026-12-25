@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { OutOfScopeStore } from '../../src/workflow/OutOfScopeStore.js'
 import { rmSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP = './tmp/test-outofscope'
 
@@ -16,7 +17,7 @@ describe('OutOfScopeStore', () => {
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   it('add creates a markdown file for a new concept', () => {

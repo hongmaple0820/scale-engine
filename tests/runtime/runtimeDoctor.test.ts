@@ -1,16 +1,17 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { evaluateFinalReportReadiness } from '../../src/runtime/FinalReportGuard.js'
 import { doctorRuntimeEvidence } from '../../src/runtime/RuntimeDoctor.js'
 import { RuntimeEvidenceLedger } from '../../src/runtime/RuntimeEvidenceLedger.js'
 import { SessionLedger } from '../../src/runtime/SessionLedger.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let dirs: string[] = []
 
 afterEach(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+  for (const dir of dirs) safeRmSync(dir)
   dirs = []
 })
 

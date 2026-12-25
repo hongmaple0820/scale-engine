@@ -5,6 +5,7 @@ import { createAdapter } from '../../src/adapters/index.js'
 import { ScaleMCPServer } from '../../src/api/mcp.js'
 import { rmSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP = './tmp/test-w11'
 
@@ -21,7 +22,7 @@ describe('CodexAdapter', () => {
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   it('agentType is codex', () => {
@@ -106,7 +107,7 @@ describe('ScaleMCPServer', () => {
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   it('initialize returns server info', async () => {

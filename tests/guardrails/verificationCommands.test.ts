@@ -8,6 +8,7 @@ import {
   verificationSuggestion,
   normalizeCommand,
 } from '../../src/guardrails/verificationCommands.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP = './tmp/test-verification-commands'
 
@@ -26,7 +27,7 @@ describe('verification command catalog (#36)', () => {
     else process.env.SCALE_PROJECT_DIR = originalEnv.projectDir
     if (originalEnv.scaleDir === undefined) delete process.env.SCALE_DIR
     else process.env.SCALE_DIR = originalEnv.scaleDir
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   function writeMatrix(scaleDirName = '.scale'): void {

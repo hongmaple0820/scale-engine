@@ -13,6 +13,7 @@ import {
   runSafeL1AutoHeal,
 } from '../../src/standards/GovernanceSelfHeal.js'
 import { syncGlobalStandards } from '../../src/standards/GlobalStandardsManager.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let tmpHome: string
 let tmpProj: string
@@ -26,8 +27,8 @@ describe('GovernanceSelfHeal & real workspace resolution', () => {
   })
 
   afterEach(() => {
-    if (existsSync(tmpHome)) rmSync(tmpHome, { recursive: true, force: true })
-    if (existsSync(tmpProj)) rmSync(tmpProj, { recursive: true, force: true })
+    safeRmSync(tmpHome)
+    safeRmSync(tmpProj)
   })
 
   it('rejects plugin install directories as workspaces and recalls valid recent workspaces', () => {

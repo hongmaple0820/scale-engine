@@ -6,6 +6,7 @@ import { KnowledgeBase } from '../../src/knowledge/KnowledgeBase.js'
 import { ContextBuilder } from '../../src/context/ContextBuilder.js'
 import { INITIAL_STATES } from '../../src/artifact/fsmDefinitions.js'
 import { rmSync, existsSync, mkdirSync } from 'node:fs'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP = './tmp/test-context'
 const me = { kind: 'human' as const, userId: 'tester' }
@@ -22,7 +23,7 @@ describe('KnowledgeBase', () => {
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   it('add and recall', async () => {
@@ -126,7 +127,7 @@ describe('ContextBuilder', () => {
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   it('builds basic context with system rules', async () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createZipBuffer } from '../../src/standards/OfflineArchive.js'
@@ -12,6 +12,7 @@ import {
   updatePlatformPlugins,
 } from '../../src/plugins/PluginLifecycleManager.js'
 import { normalizePluginPlatform, PLATFORM_PLUGIN_SPECS } from '../../src/plugins/PluginRegistry.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const tempDirs: string[] = []
 
@@ -55,7 +56,7 @@ function makeFakeScalePackage(version: string): string {
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()
-    if (dir && existsSync(dir)) rmSync(dir, { recursive: true, force: true })
+    if (dir) safeRmSync(dir)
   }
 })
 

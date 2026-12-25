@@ -1,7 +1,7 @@
 // SCALE Engine — Session Learnings Tests
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
@@ -10,6 +10,7 @@ import {
   loadRelevantLearnings,
   type LearningEntry,
 } from '../../src/evolution/SessionLearnings.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 describe('LearningStore', () => {
   let tempDir: string
@@ -19,7 +20,7 @@ describe('LearningStore', () => {
   })
 
   afterEach(() => {
-    rmSync(tempDir, { recursive: true, force: true })
+    safeRmSync(tempDir)
   })
 
   it('appends and searches entries', () => {
@@ -207,7 +208,7 @@ describe('loadRelevantLearnings', () => {
   })
 
   afterEach(() => {
-    rmSync(tempDir, { recursive: true, force: true })
+    safeRmSync(tempDir)
   })
 
   it('loads learnings by tags', () => {

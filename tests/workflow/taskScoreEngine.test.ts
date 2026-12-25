@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createTaskScoreReport } from '../../src/workflow/TaskScoreEngine.js'
 import { EvidenceStore } from '../../src/workflow/EvidenceStore.js'
 import type { GateResult } from '../../src/workflow/types.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 vi.mock('../../src/codegraph/CodeIntelligence.js', () => ({
   inspectCodeIntelligence: vi.fn(({ projectDir, scaleDir }) => ({
@@ -84,7 +85,7 @@ function makeProject(): { projectDir: string; scaleDir: string } {
 }
 
 afterEach(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+  for (const dir of dirs) safeRmSync(dir)
   dirs.length = 0
 })
 

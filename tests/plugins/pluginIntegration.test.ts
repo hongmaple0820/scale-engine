@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -10,11 +10,12 @@ import {
   installFromOfflineArchive,
 } from '../../src/standards/GlobalLifecycleManager.js'
 import { createZipBuffer } from '../../src/standards/OfflineArchive.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const roots: string[] = []
 afterEach(() => {
   for (const dir of roots.splice(0)) {
-    if (existsSync(dir)) rmSync(dir, { recursive: true, force: true })
+    safeRmSync(dir)
   }
 })
 

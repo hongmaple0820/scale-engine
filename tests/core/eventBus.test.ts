@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { EventBus } from '../../src/core/eventBus.js'
 import { rmSync, existsSync, mkdirSync } from 'node:fs'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP = './tmp/test-eventbus'
 
@@ -15,7 +16,7 @@ describe('EventBus', () => {
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   it('emits event with auto-generated id and timestamp', () => {

@@ -1,15 +1,16 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { DashboardServiceStatus } from '../../src/dashboard/DashboardServiceSupervisor.js'
 import { buildDashboardPageUrl, createOpenCommandReport, normalizeOpenArgs } from '../../src/cli/openCommands.js'
 import { normalizeSmokeArgs, runSmokeChecks } from '../../src/cli/smokeCommands.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const dirs: string[] = []
 
 afterEach(() => {
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+  for (const dir of dirs.splice(0)) safeRmSync(dir)
 })
 
 describe('open and smoke CLI helpers', () => {

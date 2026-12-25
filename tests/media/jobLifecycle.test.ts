@@ -1,7 +1,7 @@
 // Job lifecycle: state machine legality, atomic snapshots, idempotent create,
 // cooperative cancel, and crash recovery (interrupted, never faked).
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
@@ -18,9 +18,10 @@ import { openWorkspace, taskDirOf, readSnapshot } from '../../src/media/jobs/Job
 import { resolveMediaBin } from '../../src/media/render/FfmpegAdapter.js'
 import { MediaError } from '../../src/media/errors.js'
 import type { Storyboard } from '../../src/media/types.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const root = mkdtempSync(join(tmpdir(), 'media-jobs-'))
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+afterAll(() => safeRmSync(root))
 
 const storyboard: Storyboard = {
   schemaVersion: '0.1',

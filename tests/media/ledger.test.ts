@@ -1,16 +1,17 @@
 // Ledger adapter (v3 plan M0): media writes structured summaries into the
 // existing ExecutionLedger — one event format, no storyboard/provider payloads.
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { ExecutionLedger } from '../../src/runtime/ExecutionLedger.js'
 import { MEDIA_LEDGER_AGENT_ID, mediaSessionId, recordMediaLedgerEvent } from '../../src/media/jobs/ledger.js'
 import type { MediaJob } from '../../src/media/types.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const root = mkdtempSync(join(tmpdir(), 'media-ledger-'))
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+afterAll(() => safeRmSync(root))
 
 const job: MediaJob = {
   id: 'job-test-1',

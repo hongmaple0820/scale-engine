@@ -2,14 +2,15 @@
 // (it edits a file the project owns); manifest-driven actions are covered by
 // the live dry-run in session verification.
 
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { stripScaleSection } from '../../src/cli/uninstallCommands.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const root = mkdtempSync(join(tmpdir(), 'scale-uninstall-'))
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+afterAll(() => safeRmSync(root))
 
 const BEGIN = '<!-- SCALE:BEGIN -->'
 const END = '<!-- SCALE:END -->'

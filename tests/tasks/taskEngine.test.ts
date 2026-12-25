@@ -7,6 +7,7 @@ import { TaskEngine } from '../../src/tasks/TaskEngine.js'
 import type { TaskStep, StepResult } from '../../src/tasks/TaskEngine.js'
 import { registerAllFSMs, INITIAL_STATES } from '../../src/artifact/fsmDefinitions.js'
 import { rmSync, existsSync, mkdirSync } from 'node:fs'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP = './tmp/test-taskengine'
 const me = { kind: 'human' as const, userId: 'tester' }
@@ -28,7 +29,7 @@ describe('TaskEngine', () => {
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   async function createTask(title = 'Test Task') {

@@ -1,7 +1,7 @@
 // SCALE Engine — Session Preamble Tests
 
 import { afterEach, describe, it, expect } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
@@ -11,11 +11,12 @@ import {
 } from '../../src/workflow/SessionPreamble.js'
 import { InstinctStore } from '../../src/cortex/InstinctStore.js'
 import type { Instinct } from '../../src/cortex/InstinctExtractor.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const dirs: string[] = []
 
 afterEach(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+  for (const dir of dirs) safeRmSync(dir)
   dirs.length = 0
 })
 

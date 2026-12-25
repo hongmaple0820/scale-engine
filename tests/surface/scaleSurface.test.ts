@@ -1,7 +1,7 @@
 // ScaleSurface (output governance, plan 2026-10-24) — manifest registry,
 // classification, dual-layout resolution, init recording, tmp TTL.
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, utimesSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -16,11 +16,12 @@ import {
   resolveScalePath,
   sweepScaleTmp,
 } from '../../src/surface/ScaleSurface.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const root = mkdtempSync(join(tmpdir(), 'scale-surface-'))
 
 afterAll(() => {
-  rmSync(root, { recursive: true, force: true })
+  safeRmSync(root)
 })
 
 function project(name: string): string {

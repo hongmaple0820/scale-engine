@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -7,6 +7,7 @@ import {
   promoteObservationToCandidate,
 } from '../../src/dashboard/CommandCenterFacade.js'
 import { listCandidates, recordStandardObservation } from '../../src/standards/StandardsEvolution.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let tmpHome: string
 let tmpProj: string
@@ -19,8 +20,8 @@ describe('CommandCenterFacade', () => {
   })
 
   afterEach(() => {
-    if (existsSync(tmpHome)) rmSync(tmpHome, { recursive: true, force: true })
-    if (existsSync(tmpProj)) rmSync(tmpProj, { recursive: true, force: true })
+    safeRmSync(tmpHome)
+    safeRmSync(tmpProj)
   })
 
   it('aggregates Shield observations, 7-day trend, and promotes observations into pending candidates', () => {

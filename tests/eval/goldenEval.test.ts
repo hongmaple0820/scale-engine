@@ -1,8 +1,9 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runGoldenSuite, type GoldenSuite } from '../../src/eval/GoldenEval.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let dirs: string[] = []
 function makeDir(): string {
@@ -11,7 +12,7 @@ function makeDir(): string {
   return dir
 }
 afterEach(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+  for (const dir of dirs) safeRmSync(dir)
   dirs = []
 })
 

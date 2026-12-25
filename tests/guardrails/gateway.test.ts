@@ -18,6 +18,7 @@ import {
 import type { ToolUseInput, StopInput, ToolResultInput } from '../../src/artifact/types.js'
 import { rmSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP = './tmp/test-guardrails'
 
@@ -33,7 +34,7 @@ describe('Gateway + Detectors', () => {
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   const mkInput = (tool: string, args: Record<string, unknown> = {}): ToolUseInput => ({

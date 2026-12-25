@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,6 +9,7 @@ import {
   scaffoldAntigravityPluginBundle,
 } from '../../src/adapters/AgentPluginManifest.js'
 import { buildAntigravityHooksPayload } from '../../src/adapters/AntigravityAdapter.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let tmpRoot: string
 
@@ -18,7 +19,7 @@ describe('Antigravity plugin self-clobber guard & PreToolUse fail-open', () => {
   })
 
   afterEach(() => {
-    if (existsSync(tmpRoot)) rmSync(tmpRoot, { recursive: true, force: true })
+    safeRmSync(tmpRoot)
   })
 
   it('recognizes existing plugin bin standalone bundles (>4KB) and never overwrites them with thin wrappers', () => {

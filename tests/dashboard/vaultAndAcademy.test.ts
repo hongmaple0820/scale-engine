@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -25,6 +25,7 @@ import {
   updateAcademyMilestone,
 } from '../../src/knowledge/HumanAcademyStore.js'
 import { CloudSyncEngine } from '../../src/sync/CloudSyncEngine.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const tempDirs: string[] = []
 function makeTemp(prefix: string): string {
@@ -36,7 +37,7 @@ function makeTemp(prefix: string): string {
 afterEach(() => {
   while (tempDirs.length > 0) {
     const d = tempDirs.pop()!
-    if (existsSync(d)) rmSync(d, { recursive: true, force: true })
+    safeRmSync(d)
   }
 })
 

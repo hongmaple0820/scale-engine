@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -9,6 +9,7 @@ import {
   sanitizeLocalPaths,
   writeSkillPromotionBundle,
 } from '../../src/cortex/SkillPromoter.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const tempDirs: string[] = []
 
@@ -19,7 +20,7 @@ function makeTempDir(prefix: string): string {
 }
 
 afterEach(() => {
-  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true })
+  for (const dir of tempDirs) safeRmSync(dir)
   tempDirs.length = 0
 })
 

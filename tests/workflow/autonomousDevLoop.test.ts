@@ -1,11 +1,12 @@
 // Autonomous Dev Loop — Unit Tests
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { EventBus } from '../../src/core/eventBus.js'
 import { AutonomousDevLoop, createDefaultConfig } from '../../src/workflow/autonomous/AutonomousDevLoop.js'
 import { WorklogManager } from '../../src/workflow/autonomous/WorklogManager.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let dirs: string[] = []
 
@@ -16,7 +17,7 @@ function makeTmpDir(): string {
 }
 
 afterEach(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+  for (const dir of dirs) safeRmSync(dir)
   dirs = []
 })
 

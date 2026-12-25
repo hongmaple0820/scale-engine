@@ -12,6 +12,7 @@ import { Gateway } from '../../src/guardrails/Gateway.js'
 import { writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { execa } from 'execa'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TEST_DIR = '.scale-test-session'
 
@@ -44,7 +45,7 @@ describe('SessionStart Hook Integration', () => {
   })
 
   afterEach(() => {
-    if (existsSync(TEST_DIR)) rmSync(TEST_DIR, { recursive: true })
+    safeRmSync(TEST_DIR)
   })
 
   describe('ClaudeCodeAdapter SessionStart hook', () => {

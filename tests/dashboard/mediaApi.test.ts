@@ -1,7 +1,7 @@
 // Media REST API (v3 plan §10, P2 gate): Dashboard and CLI must see the same
 // task semantics. Hono's app.request() exercises the routes without a socket.
 
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
@@ -10,6 +10,7 @@ import { Hono } from 'hono'
 import { registerMediaApi } from '../../src/dashboard/MediaControlPlane.js'
 import { createJob, getJob, runJob } from '../../src/media/index.js'
 import { resolveMediaBin } from '../../src/media/render/FfmpegAdapter.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const nodeRequire = createRequire(import.meta.url)
 let playwrightReady = false
@@ -23,7 +24,7 @@ try {
 const mediaRenderReady = Boolean(resolveMediaBin('ffmpeg') && resolveMediaBin('ffprobe') && playwrightReady)
 
 const root = mkdtempSync(join(tmpdir(), 'media-api-'))
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+afterAll(() => safeRmSync(root))
 
 const app = new Hono()
 registerMediaApi(app, { projectDir: root })

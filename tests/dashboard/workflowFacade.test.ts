@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -12,6 +12,7 @@ import { InMemoryArtifactStore } from '../../src/artifact/store.js'
 import { EventBus } from '../../src/core/eventBus.js'
 import type { Artifact } from '../../src/artifact/types.js'
 import { SessionCoordinator } from '../../src/workflow/SessionCoordinator.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let tmpProj: string
 
@@ -23,7 +24,7 @@ describe('WorkflowFacade', () => {
   })
 
   afterEach(() => {
-    if (existsSync(tmpProj)) rmSync(tmpProj, { recursive: true, force: true })
+    safeRmSync(tmpProj)
   })
 
   it('creates and mutates AgentOS tasks and builds coordination topology fallback + artifact transitions', async () => {

@@ -1,9 +1,10 @@
 // Phase Marker Tracker — Unit Tests
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { PhaseMarkerTracker, parsePhaseMarker } from '../../src/workflow/PhaseMarkerTracker.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let dirs: string[] = []
 
@@ -14,7 +15,7 @@ function makeScaleDir(): string {
 }
 
 afterEach(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+  for (const dir of dirs) safeRmSync(dir)
   dirs = []
 })
 

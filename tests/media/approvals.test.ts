@@ -3,7 +3,7 @@
 // decision), and the JobService integration: create → awaiting_approval →
 // decide → created/cancelled, with run blocked until a decision exists.
 
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -24,9 +24,10 @@ import {
   MediaError,
 } from '../../src/media/index.js'
 import { ExecutionLedger } from '../../src/runtime/ExecutionLedger.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const root = mkdtempSync(join(tmpdir(), 'media-approvals-'))
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+afterAll(() => safeRmSync(root))
 
 const ENV_KEYS = [
   'MEDIA_APPROVAL_MODE',

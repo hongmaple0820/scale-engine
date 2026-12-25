@@ -1,7 +1,7 @@
 // Layout v2 migration (plan 2026-10-24 §3) — move into buckets, compat links
 // at legacy paths, rollback; probe-based consolidated roots; uninstall.
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -10,11 +10,12 @@ import {
   rollbackLayoutV2,
 } from '../../src/surface/LayoutMigration.js'
 import { isLayoutV2, resolveScalePath, agentStateRoot, planningRoot, workflowDocsRoot } from '../../src/surface/ScaleSurface.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const root = mkdtempSync(join(tmpdir(), 'scale-migrate-'))
 
 afterAll(() => {
-  rmSync(root, { recursive: true, force: true })
+  safeRmSync(root)
 })
 
 function legacyProject(name: string): string {

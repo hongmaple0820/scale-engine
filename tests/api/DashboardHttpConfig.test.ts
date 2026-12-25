@@ -1,5 +1,5 @@
 import { createServer, type Server } from 'node:net'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -8,6 +8,7 @@ import {
   parseDashboardPort,
   resolveDashboardLaunchPlan,
 } from '../../src/api/DashboardHttpConfig.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const host = '127.0.0.1'
 const tempDirs: string[] = []
@@ -15,7 +16,7 @@ const tempDirs: string[] = []
 afterAll(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()
-    if (dir) rmSync(dir, { recursive: true, force: true })
+    if (dir) safeRmSync(dir)
   }
 })
 

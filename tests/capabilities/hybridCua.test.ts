@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventBus } from '../../src/core/eventBus.js'
@@ -36,6 +36,7 @@ import {
   PlaywrightComputerCapability,
 } from '../../src/capabilities/ComputerCapability.js'
 import { CapabilityRegistry } from '../../src/capabilities/CapabilityRegistry.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 function createMockMcpTransport(
   overrides: Partial<Record<string, (args: Record<string, unknown>) => McpToolCallResult>> = {}
@@ -250,7 +251,7 @@ describe('P2 Hybrid Computer Control CUA', () => {
   })
 
   afterEach(() => {
-    rmSync(tempRoot, { recursive: true, force: true })
+    safeRmSync(tempRoot)
   })
 
   // ==========================================================================

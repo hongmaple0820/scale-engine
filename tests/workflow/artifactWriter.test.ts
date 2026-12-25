@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -9,6 +9,7 @@ import {
   type TDDEvidence,
   type CheckpointData
 } from '../../src/workflow/WorkflowArtifactWriter.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 describe('WorkflowArtifactWriter', () => {
   let dir: string
@@ -20,7 +21,7 @@ describe('WorkflowArtifactWriter', () => {
   })
 
   afterEach(() => {
-    if (existsSync(dir)) rmSync(dir, { recursive: true, force: true })
+    safeRmSync(dir)
   })
 
   // ─────────────────────────────────────────────────────────────

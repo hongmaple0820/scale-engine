@@ -2,7 +2,7 @@
 // fail before any provider spend or byte is written. Both limits are env-tunable
 // and invalid values fall back to defaults.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -16,9 +16,10 @@ import {
   runJob,
   MediaError,
 } from '../../src/media/index.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const root = mkdtempSync(join(tmpdir(), 'media-quota-'))
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+afterAll(() => safeRmSync(root))
 
 const ENV_KEYS = ['MEDIA_PROJECT_QUOTA_MB', 'MEDIA_MIN_FREE_MB', 'MEDIA_APPROVAL_MODE'] as const
 

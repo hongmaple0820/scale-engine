@@ -1,15 +1,16 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it } from 'vitest'
 import { EventBus } from '../../src/core/eventBus.js'
 import { BuildGate, CoverageGate, ExplorationGate, GateSystem, PlanningGate, ProductSmokeGate, SecurityGate, TDDGate, resolveGateTimeoutMs, runShellCommand } from '../../src/workflow/gates/GateSystem.js'
 import { WorkflowArtifactWriter } from '../../src/workflow/WorkflowArtifactWriter.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let dirs: string[] = []
 
 afterEach(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+  for (const dir of dirs) safeRmSync(dir)
   dirs = []
 })
 

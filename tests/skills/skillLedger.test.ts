@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Hono } from 'hono'
@@ -23,6 +23,7 @@ import {
 } from '../../src/skills/SkillLedger.js'
 import { SkillMarketClient } from '../../src/skills/SkillMarketClient.js'
 import type { SkillMarketItem } from '../../src/shared/skillHubTypes.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 function sha256(text: string): string {
   return createHash('sha256').update(text, 'utf-8').digest('hex')
@@ -60,7 +61,7 @@ describe('SkillLedger & Lifecycle Governance', () => {
     invalidateSkillHubCache()
     if (prevScaleHome === undefined) delete process.env.SCALE_HOME
     else process.env.SCALE_HOME = prevScaleHome
-    rmSync(root, { recursive: true, force: true })
+    safeRmSync(root)
   })
 
   it('persists provenance in ~/.scale/skill-ledger.json on install and tracks update policy', async () => {

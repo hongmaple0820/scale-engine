@@ -1,15 +1,16 @@
 // media_* MCP tools (v3 plan §11): same JobService business layer, task-id
 // only surface, no raw FFmpeg/path tools.
 
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { MEDIA_MCP_TOOLS, handleMediaToolCall } from '../../src/media/mcpTools.js'
 import { ExecutionLedger } from '../../src/runtime/ExecutionLedger.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const root = mkdtempSync(join(tmpdir(), 'media-mcp-'))
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+afterAll(() => safeRmSync(root))
 
 const storyboard = {
   schemaVersion: '0.1',

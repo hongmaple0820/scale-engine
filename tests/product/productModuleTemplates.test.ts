@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
@@ -9,11 +9,12 @@ import {
   loadProductModuleTemplateFromFile,
   renderProductModuleTemplateMarkdown,
 } from '../../src/product/index.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const tempDirs: string[] = []
 
 afterEach(() => {
-  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true })
+  for (const dir of tempDirs) safeRmSync(dir)
   tempDirs.length = 0
 })
 

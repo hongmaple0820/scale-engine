@@ -1,8 +1,9 @@
 import { describe, it, expect, afterEach } from 'vitest'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { normalizeVolatileOutput, runStableHashPrecheck } from '../../src/orchestrator/StableHashPrecheck.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const tempDirs: string[] = []
 
@@ -15,7 +16,7 @@ function makeTempDir(prefix: string): string {
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()
-    if (dir && existsSync(dir)) rmSync(dir, { recursive: true, force: true })
+    if (dir) safeRmSync(dir)
   }
 })
 

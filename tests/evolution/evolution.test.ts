@@ -13,6 +13,7 @@ import {
 } from '../../src/evolution/EvolutionEngine.js'
 import { recordShadowHit } from '../../src/evolution/RuleMaturity.js'
 import { rmSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP = './tmp/test-evolution'
 const me = { kind: 'human' as const, userId: 'tester' }
@@ -34,7 +35,7 @@ describe('Evolution Layer', () => {
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   // Helper: create a diagnosed defect

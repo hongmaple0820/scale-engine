@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { safeRmSync } from '../helpers/fs.js'
 
 type LearningHealthReport = {
   ok: boolean
@@ -70,7 +71,7 @@ async function learningHealth(): Promise<LearningHealthModule> {
 
 afterEach(() => {
   for (const dir of dirs) {
-    if (existsSync(dir)) rmSync(dir, { recursive: true, force: true })
+    safeRmSync(dir)
   }
   dirs = []
 })

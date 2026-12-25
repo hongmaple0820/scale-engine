@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { safeRmSync } from '../helpers/fs.js'
 
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url))
 
@@ -54,7 +55,7 @@ async function docsHealth(): Promise<DocsHealthModule> {
 
 afterEach(() => {
   for (const dir of dirs) {
-    if (existsSync(dir)) rmSync(dir, { recursive: true, force: true })
+    safeRmSync(dir)
   }
   dirs = []
 })

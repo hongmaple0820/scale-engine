@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -15,6 +15,7 @@ import {
   saveWechatDraftAction,
 } from '../../src/dashboard/ContentStudioFacade.js'
 import { readJobStoryboard, runJob, STORYBOARD_LIMITS } from '../../src/media/index.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const SAVED_ENV_KEYS = [
   'MEDIA_FEATURE_VIDEO',
@@ -62,7 +63,7 @@ describe('ContentStudioFacade', () => {
       else process.env[key] = savedEnv[key]
     }
     if (existsSync(tmpRoot)) {
-      rmSync(tmpRoot, { recursive: true, force: true })
+      safeRmSync(tmpRoot)
     }
   })
 

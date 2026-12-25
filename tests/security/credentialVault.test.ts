@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -13,6 +13,7 @@ import {
   resolveMaskedOrVaultSecret,
   setVaultSecret,
 } from '../../src/security/CredentialVault.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let tmpHome: string
 
@@ -22,7 +23,7 @@ describe('CredentialVault', () => {
   })
 
   afterEach(() => {
-    if (existsSync(tmpHome)) rmSync(tmpHome, { recursive: true, force: true })
+    safeRmSync(tmpHome)
   })
 
   it('encrypts secrets with AES-256-GCM, exposes masked hints, and rejects tampering', () => {

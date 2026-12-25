@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -7,6 +7,7 @@ import { DockerShadowReplayAdapter, type DockerCommandRunner } from '../../src/e
 import type { ShadowReplayPlan } from '../../src/evolution/ShadowReplayContract.js'
 import { ShadowReplayLedger } from '../../src/evolution/ShadowReplayLedger.js'
 import { runAndRecordShadowReplay } from '../../src/evolution/ShadowReplayOrchestrator.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const IMAGE = `ghcr.io/example/scale-shadow-runner@sha256:${'c'.repeat(64)}`
 const dirs: string[] = []
@@ -62,7 +63,7 @@ function fixture() {
     adapter: new DockerShadowReplayAdapter({ imageRef: IMAGE, runner: docker }),
   }
 }
-afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+afterEach(() => { for (const dir of dirs.splice(0)) safeRmSync(dir) })
 
 describe('runAndRecordShadowReplay', () => {
   it('runs the Docker adapter, persists the result and provenance, then reads the same record back', async () => {

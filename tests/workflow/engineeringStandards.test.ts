@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
@@ -16,7 +16,7 @@ import {
 let dirs: string[] = []
 
 afterEach(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+  for (const dir of dirs) safeRmSync(dir)
   dirs = []
 })
 
@@ -468,6 +468,7 @@ export function debug(value: string) {
     }, null, 2))
     write(projectDir, 'src/service/user.ts', `
 import { db } from '@legacy/orm'
+import { safeRmSync } from '../helpers/fs.js'
 
 export function loadUser(id: string) {
   return db.user.find(id)

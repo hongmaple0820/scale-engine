@@ -2,15 +2,16 @@
 // metadata.domain='media' / metadata.costCny — never in a second cost ledger.
 // CostAnalyzer must surface it per domain and in the CNY total.
 
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { CostAnalyzer } from '../../src/runtime/CostAnalyzer.js'
 import { ModelUsageLedger } from '../../src/runtime/ModelUsageLedger.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const root = mkdtempSync(join(tmpdir(), 'media-cost-'))
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+afterAll(() => safeRmSync(root))
 
 describe('CostAnalyzer media aggregation (ADR-8)', () => {
   it('aggregates media spend by domain without a second ledger', () => {

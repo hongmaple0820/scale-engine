@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Hono } from 'hono'
@@ -18,6 +18,7 @@ import {
   updateWorkspaceMetadata,
 } from '../../src/dashboard/WorkspaceRegistry.js'
 import { recordStandardObservation } from '../../src/standards/StandardsEvolution.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let tmpHome: string
 let projA: string
@@ -35,7 +36,7 @@ describe('WorkspaceRegistry & Multi-Project Partition Isolation', () => {
 
   afterEach(() => {
     for (const dir of [tmpHome, projA, projB]) {
-      if (existsSync(dir)) rmSync(dir, { recursive: true, force: true })
+      safeRmSync(dir)
     }
   })
 

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -19,6 +19,7 @@ import {
   runPublishingGate,
   utf8ByteLength,
 } from '../../src/shared/writingLintAndGate.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const tempDirs: string[] = []
 function makeTemp(): string {
@@ -28,7 +29,7 @@ function makeTemp(): string {
 }
 
 afterEach(() => {
-  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true })
+  while (tempDirs.length > 0) safeRmSync(tempDirs.pop()!)
 })
 
 describe('WritingLint & Platform-Aware Publishing Gate', () => {

@@ -14,6 +14,7 @@ import {
   sendAgentControlMessageAction,
 } from '../../src/dashboard/IntegrationsFacade.js'
 import { AgentOsBridgeRegistry } from '../../src/os/AgentOsBridgeRegistry.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let tmpHome: string
 let tmpProj: string
@@ -28,8 +29,8 @@ describe('IntegrationsFacade', () => {
   })
 
   afterEach(() => {
-    if (existsSync(tmpHome)) rmSync(tmpHome, { recursive: true, force: true })
-    if (existsSync(tmpProj)) rmSync(tmpProj, { recursive: true, force: true })
+    safeRmSync(tmpHome)
+    safeRmSync(tmpProj)
   })
 
   it('heals corrupted feishu config, saves control sessions, sends messages, and updates Feishu routes', () => {

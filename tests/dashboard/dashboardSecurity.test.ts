@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DashboardServer } from '../../src/dashboard/DashboardServer.js'
 import * as DashboardSecurity from '../../src/dashboard/DashboardSecurity.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const {
   assertDashboardSecurityConfig, computeDashboardActionFingerprint, DASHBOARD_CONFIRMATION_ENDPOINT,
@@ -15,7 +16,7 @@ const {
 } = DashboardSecurity
 
 const roots: string[] = []
-afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }) })
+afterEach(() => { for (const root of roots.splice(0)) safeRmSync(root) })
 
 describe('Dashboard security primitives', () => {
   it('classifies loopback hosts without treating wildcard binds as local', () => {

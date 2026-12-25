@@ -2,7 +2,7 @@
 // reservations, lazy expiry, and the JobService wiring. Spend never exceeds
 // today's budget because the reserve happens before any provider call.
 
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -18,9 +18,10 @@ import {
   MediaError,
 } from '../../src/media/index.js'
 import { ModelUsageLedger } from '../../src/runtime/ModelUsageLedger.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const root = mkdtempSync(join(tmpdir(), 'media-budget-'))
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+afterAll(() => safeRmSync(root))
 
 const ENV_KEYS = [
   'MEDIA_DAILY_BUDGET_CNY',
@@ -51,7 +52,7 @@ describe('budget ledger', () => {
     ledgerRoot = mkdtempSync(join(tmpdir(), 'media-budget-ledger-'))
   })
   afterEach(() => {
-    rmSync(ledgerRoot, { recursive: true, force: true })
+    safeRmSync(ledgerRoot)
   })
 
   it('reserves, refuses over-budget work, and settles at the actual amount', () => {

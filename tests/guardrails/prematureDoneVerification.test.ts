@@ -5,6 +5,7 @@ import { EventBus } from '../../src/core/eventBus.js'
 import { PrematureDoneDetector } from '../../src/guardrails/detectors.js'
 import { RuntimeEvidenceLedger } from '../../src/runtime/RuntimeEvidenceLedger.js'
 import { GUARDRAILS_DETECTOR_VERSIONS, GUARDRAILS_POLICY_VERSION } from '../../src/guardrails/versions.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const ROOT = resolve('./tmp/test-premature-verification-evidence')
 const SESSION = 'verification-regression'
@@ -34,7 +35,7 @@ describe('PrematureDoneDetector verification evidence', () => {
     else process.env.SCALE_PROJECT_DIR = originalProjectDir
     if (originalScaleDir === undefined) delete process.env.SCALE_DIR
     else process.env.SCALE_DIR = originalScaleDir
-    if (existsSync(ROOT)) rmSync(ROOT, { recursive: true, force: true })
+    safeRmSync(ROOT)
   })
 
   function addEdit(): void {

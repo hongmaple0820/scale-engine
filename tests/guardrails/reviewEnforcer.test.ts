@@ -6,6 +6,7 @@ import type { IArtifactStore } from '../../src/artifact/store.js'
 import type { IFSM } from '../../src/artifact/fsm.js'
 import type { Artifact } from '../../src/artifact/types.js'
 import { rmSync, existsSync, mkdirSync } from 'node:fs'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP = './tmp/test-review-enforcer'
 const waitEvents = () => new Promise(r => setTimeout(r, 30))
@@ -46,7 +47,7 @@ describe('ReviewEnforcer', () => {
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   describe('shouldEnforceReview', () => {

@@ -6,6 +6,7 @@ import { FSM } from '../../src/artifact/fsm.js'
 import { SpecFSM, PlanFSM, TaskFSM, registerAllFSMs, INITIAL_STATES } from '../../src/artifact/fsmDefinitions.js'
 import { InvalidTransitionError } from '../../src/artifact/types.js'
 import { rmSync, existsSync, mkdirSync } from 'node:fs'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP_E = './tmp/test-fsm-events'
 const TMP_A = './tmp/test-fsm-artifacts'
@@ -29,7 +30,7 @@ describe('FSM', () => {
 
   afterEach(() => {
     for (const d of [TMP_E, TMP_A]) {
-      if (existsSync(d)) rmSync(d, { recursive: true, force: true })
+      safeRmSync(d)
     }
   })
 

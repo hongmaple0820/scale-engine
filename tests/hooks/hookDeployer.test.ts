@@ -5,6 +5,7 @@ import { HookDeployer } from '../../src/hooks/HookDeployer.js'
 import type { EnhancedHook } from '../../src/hooks/HookGeneratorEnhanced.js'
 import { rmSync, existsSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP = './tmp/test-hook-deployer'
 const waitEvents = () => new Promise(r => setTimeout(r, 30))
@@ -36,7 +37,7 @@ describe('HookDeployer', () => {
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   describe('validateForDeployment', () => {

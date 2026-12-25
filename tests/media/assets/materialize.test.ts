@@ -17,9 +17,10 @@ import {
   type MaterializeOptions,
 } from '../../../src/media/index.js'
 import type { Storyboard } from '../../../src/media/types.js'
+import { safeRmSync } from '../../helpers/fs.js'
 
 const root = mkdtempSync(join(tmpdir(), 'media-materialize-'))
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+afterAll(() => safeRmSync(root))
 
 function codeOf(fn: () => unknown): string | undefined {
   try {

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -16,6 +16,7 @@ import {
   type AbBenchmarkRunner,
   type AbTrialInput,
 } from '../../src/eval/AbBenchmarkHarness.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const tempDirs: string[] = []
 
@@ -27,7 +28,7 @@ function makeTempDir(prefix = 'scale-ab-test-'): string {
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
-    if (existsSync(dir)) rmSync(dir, { recursive: true, force: true })
+    safeRmSync(dir)
   }
 })
 

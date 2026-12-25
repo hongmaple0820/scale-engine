@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -10,6 +10,7 @@ import {
   writeShadowReplayArtifact,
 } from '../../src/evolution/ShadowReplayArtifact.js'
 import type { ShadowReplayLedgerRecord } from '../../src/evolution/ShadowReplayLedger.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const dirs: string[] = []
 function fixture(): ShadowReplayLedgerRecord {
@@ -43,7 +44,7 @@ function fixture(): ShadowReplayLedgerRecord {
     recordedAt: '2026-11-27T00:00:02.000Z',
   }
 }
-afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+afterEach(() => { for (const dir of dirs.splice(0)) safeRmSync(dir) })
 
 describe('Shadow Replay artifact manifest', () => {
   it('canonicalizes object keys deterministically without changing array order', () => {

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -23,6 +23,7 @@ import {
   ShadowReplayScheduler,
 } from '../../src/evolution/ShadowReplayScheduler.js'
 import { PolicyCompiler, type ShieldPolicyRule } from '../../src/shield/PolicyCompiler.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const IMAGE_REF = `ghcr.io/hongmaple0820/scale-shadow-runner@sha256:${'a'.repeat(64)}`
 const COMMIT_SHA = '7e8e451c5fee43e41bd82812586edb95f38a906c'
@@ -198,7 +199,7 @@ const SAMPLE_SHIELD_RULE: ShieldPolicyRule = {
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
-    if (existsSync(dir)) rmSync(dir, { recursive: true, force: true })
+    safeRmSync(dir)
   }
 })
 

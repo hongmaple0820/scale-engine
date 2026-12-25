@@ -7,6 +7,7 @@ import { InMemoryArtifactStore } from '../../src/artifact/store.js'
 import { FSM } from '../../src/artifact/fsm.js'
 import { registerAllFSMs, INITIAL_STATES } from '../../src/artifact/fsmDefinitions.js'
 import { rmSync, existsSync, mkdirSync } from 'node:fs'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP = './tmp/test-lesson-validator'
 const me = { kind: 'human' as const, userId: 'tester' }
@@ -30,7 +31,7 @@ describe('LessonValidator', () => {
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   describe('validate', () => {

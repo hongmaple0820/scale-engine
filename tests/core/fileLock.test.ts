@@ -8,7 +8,7 @@
 // after touching src/core/FileLock.ts or src/cortex/InstinctStore.ts.
 
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -19,12 +19,13 @@ import {
   withFileLockSync,
 } from '../../src/core/FileLock.js'
 import { InstinctStore } from '../../src/cortex/InstinctStore.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const root = mkdtempSync(join(tmpdir(), 'scale-filelock-'))
 const repoRoot = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
 const dist = (...p: string[]) => join(repoRoot, 'dist', ...p)
 
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+afterAll(() => safeRmSync(root))
 
 function runChildrenConcurrently(scriptFile: string, args: string[], count: number): Promise<void> {
   const children = Array.from({ length: count }, () =>

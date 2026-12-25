@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import Database from 'better-sqlite3'
 import { decodeFileUriToPath, detectCurrentAgentHost, scanHostDiscovery, scanHostWorkspaces } from '../../src/dashboard/HostWorkspaceScanner.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let tmpRoot: string
 let tmpHome: string
@@ -19,7 +20,7 @@ describe('HostWorkspaceScanner', () => {
   })
 
   afterEach(() => {
-    if (existsSync(tmpRoot)) rmSync(tmpRoot, { recursive: true, force: true })
+    safeRmSync(tmpRoot)
   })
 
   it('discovers workspaces across Trae, VS Code, Claude Code, and Codex while filtering home and plugin dirs', () => {

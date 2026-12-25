@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, readFileSync, existsSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -29,6 +29,7 @@ import {
   planSkillDistillation,
 } from '../../src/evolution/SkillDistillationEngine.js'
 import { listCustomPrompts } from '../../src/prompts/CustomPromptStore.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 describe('Learning Distillation & Token Controls', () => {
   let rootDir: string
@@ -46,7 +47,7 @@ describe('Learning Distillation & Token Controls', () => {
   })
 
   afterEach(() => {
-    rmSync(rootDir, { recursive: true, force: true })
+    safeRmSync(rootDir)
   })
 
   it('默认配置全部功能开关与额外 Token 消耗开关均为 false，并支持预算硬门禁', () => {

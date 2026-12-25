@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -12,6 +12,7 @@ import {
   togglePromptFavorite,
 } from '../../src/prompts/CustomPromptStore.js'
 import { extractPromptVariables } from '../../src/prompts/PhasePromptRegistry.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let tmpHome: string
 let projA: string
@@ -29,7 +30,7 @@ describe('CustomPromptStore & 3-Domain Prompt Library', () => {
 
   afterEach(() => {
     for (const dir of [tmpHome, projA, projB]) {
-      if (existsSync(dir)) rmSync(dir, { recursive: true, force: true })
+      safeRmSync(dir)
     }
   })
 

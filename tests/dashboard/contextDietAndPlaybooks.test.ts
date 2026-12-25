@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -8,6 +8,7 @@ import {
   listStudioPlaybooks,
   saveStudioPlaybook,
 } from '../../src/dashboard/PlaybookRegistry.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 describe('ContextDietAnalyzer & PlaybookRegistry', () => {
   let tmpRoot = ''
@@ -23,7 +24,7 @@ describe('ContextDietAnalyzer & PlaybookRegistry', () => {
   })
 
   afterEach(() => {
-    if (tmpRoot && existsSync(tmpRoot)) rmSync(tmpRoot, { recursive: true, force: true })
+    if (tmpRoot) safeRmSync(tmpRoot)
   })
 
   it('estimates CJK/Latin tokens, detects bloated rules and MCP overhead without exposing secrets', () => {

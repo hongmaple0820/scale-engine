@@ -3,7 +3,7 @@
 // behavior, registry gating (suno default-off).
 
 import { createServer, type Server } from 'node:http'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
@@ -27,7 +27,7 @@ try {
 }
 
 const root = mkdtempSync(join(tmpdir(), 'media-providers-'))
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+afterAll(() => safeRmSync(root))
 
 // local OpenAI-compatible mock (wire-format fidelity without external spend)
 let server: Server
@@ -221,3 +221,4 @@ describe('generate_image job (OpenAI-compatible wire format, local mock)', () =>
 })
 
 import { MediaError } from '../../src/media/errors.js'
+import { safeRmSync } from '../helpers/fs.js'

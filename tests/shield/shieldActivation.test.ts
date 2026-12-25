@@ -1,14 +1,15 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterAll, describe, expect, it } from 'vitest'
 import { activateShield, renderPolicyYaml, shieldArtifactDirs } from '../../src/shield/ShieldActivation.js'
 import { PolicyCompiler } from '../../src/shield/PolicyCompiler.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const root = mkdtempSync(join(tmpdir(), 'scale-shield-activation-'))
 let counter = 0
 
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+afterAll(() => safeRmSync(root))
 
 function makeProject(withSettings: boolean, agent = 'claude-code'): string {
   const dir = join(root, String(++counter))

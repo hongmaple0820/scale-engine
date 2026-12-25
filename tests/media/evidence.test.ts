@@ -1,13 +1,14 @@
 // Evidence writer: append-only JSONL, secret-ish keys redacted, full read-back.
 
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { EvidenceWriter, redact } from '../../src/media/evidence/EvidenceWriter.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const dir = mkdtempSync(join(tmpdir(), 'media-evidence-'))
-afterAll(() => rmSync(dir, { recursive: true, force: true }))
+afterAll(() => safeRmSync(dir))
 
 describe('redact', () => {
   it('masks secret-ish keys wherever they nest', () => {

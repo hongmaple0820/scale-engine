@@ -1,7 +1,7 @@
 // dsh-scale evidenceBridge — async, failures-only by default (plan §6 T1.3):
 // sync writeFileSync on every tool call would block the DSH Electron host.
 
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
@@ -10,11 +10,12 @@ import {
   recordToolEvidence,
   resetEvidenceBridge,
 } from '../../packages/dsh-scale/src/evidenceBridge.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const root = mkdtempSync(join(tmpdir(), 'dsh-evidence-'))
 
 afterAll(() => {
-  rmSync(root, { recursive: true, force: true })
+  safeRmSync(root)
 })
 
 beforeEach(() => {

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -6,6 +6,7 @@ import { PolicyLoader, DEFAULT_POLICY, type OrchestratorPolicy } from '../../src
 import { MockTrackerAdapter, type TrackerIssue, type IssueState } from '../../src/orchestrator/TrackerAdapter.js'
 import { WorkspaceManager } from '../../src/orchestrator/WorkspaceManager.js'
 import { ReconciliationLoop } from '../../src/orchestrator/ReconciliationLoop.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const dirs: string[] = []
 
@@ -16,7 +17,7 @@ function makeDir(prefix: string): string {
 }
 
 afterEach(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+  for (const dir of dirs) safeRmSync(dir)
   dirs.length = 0
 })
 

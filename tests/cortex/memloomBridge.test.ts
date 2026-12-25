@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -12,6 +12,7 @@ import {
   syncMemloomCortex,
   type MemloomCortexRecord,
 } from '../../src/cortex/MemloomBridge.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const tempDirs: string[] = []
 
@@ -23,7 +24,7 @@ function makeTempDir(prefix: string): string {
 
 afterEach(() => {
   for (const dir of tempDirs) {
-    rmSync(dir, { recursive: true, force: true })
+    safeRmSync(dir)
   }
   tempDirs.length = 0
 })

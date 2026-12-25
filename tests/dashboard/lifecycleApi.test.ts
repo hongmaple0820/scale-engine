@@ -1,15 +1,16 @@
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { DashboardServer } from '../../src/dashboard/DashboardServer.js'
 import { DASHBOARD_CONFIRMATION_ENDPOINT, DASHBOARD_CONFIRMATION_HEADER } from '../../src/dashboard/DashboardSecurity.js'
 import { createZipBuffer } from '../../src/standards/OfflineArchive.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const roots: string[] = []
 afterEach(() => {
   for (const dir of roots.splice(0)) {
-    if (existsSync(dir)) rmSync(dir, { recursive: true, force: true })
+    safeRmSync(dir)
   }
 })
 

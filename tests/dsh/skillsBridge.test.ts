@@ -2,7 +2,7 @@
 // through a dsh-skill provider. Names must satisfy /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
 // provider/candidate consistency is validated at the registry boundary.
 
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
@@ -11,11 +11,12 @@ import {
   scanScaleSkills,
   SCALE_SKILL_PROVIDER,
 } from '../../packages/dsh-scale/src/skillsBridge.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const root = mkdtempSync(join(tmpdir(), 'dsh-skills-'))
 
 afterAll(() => {
-  rmSync(root, { recursive: true, force: true })
+  safeRmSync(root)
 })
 
 function writeSkill(phase: string, file: string, body: string) {

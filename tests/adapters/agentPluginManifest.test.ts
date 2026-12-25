@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -19,6 +19,7 @@ import {
   scaffoldZCodePluginBundle,
   stripJsoncComments,
 } from '../../src/adapters/AgentPluginManifest.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let tmpDir: string
 
@@ -28,7 +29,7 @@ describe('AgentPluginManifest builders and scaffolds', () => {
   })
 
   afterEach(() => {
-    if (existsSync(tmpDir)) rmSync(tmpDir, { recursive: true, force: true })
+    safeRmSync(tmpDir)
   })
 
   it('builds consistent stdio MCP server entry and Claude plugin manifest', () => {

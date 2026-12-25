@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,6 +15,7 @@ import {
   startTelegramQrBinding,
 } from '../../src/communication/ImOnboardingFlows.js'
 import { getVaultSecret } from '../../src/security/CredentialVault.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let tmpRoot: string
 let homeDir: string
@@ -30,7 +31,7 @@ describe('IM Onboarding Flows, QR Auto-Bind, Signing & Vault Auto-Encrypt', () =
   })
 
   afterEach(() => {
-    if (existsSync(tmpRoot)) rmSync(tmpRoot, { recursive: true, force: true })
+    safeRmSync(tmpRoot)
   })
 
   it('generates console links, Discord OAuth2 QR, and Slack App Manifest one-click URL + QR', () => {

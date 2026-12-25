@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EventBus } from '../../src/core/eventBus.js'
 import { SecretLeakDetector } from '../../src/guardrails/advancedDetectors.js'
 import { loadSecretLeakConfig, resolveSecretLeakRuleSeverity } from '../../src/guardrails/secretLeakConfig.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 describe('SecretLeakDetector project-level per-rule config', () => {
   const roots: string[] = []
@@ -24,7 +25,7 @@ describe('SecretLeakDetector project-level per-rule config', () => {
     if (prevScaleDir === undefined) delete process.env.SCALE_DIR
     else process.env.SCALE_DIR = prevScaleDir
     for (const root of roots.splice(0)) {
-      if (existsSync(root)) rmSync(root, { recursive: true, force: true })
+      safeRmSync(root)
     }
   })
 

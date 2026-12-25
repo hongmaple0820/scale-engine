@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Hono } from 'hono'
@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { handleSkillHubAppAction } from '../../src/dashboard/SkillHubAppActions.js'
 import { registerSkillRoutes } from '../../src/dashboard/routes/skills.js'
 import { invalidateSkillHubCache } from '../../src/skills/SkillHubManager.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 describe('SkillHub AppActions & REST Routes', () => {
   let root: string
@@ -32,7 +33,7 @@ describe('SkillHub AppActions & REST Routes', () => {
     invalidateSkillHubCache()
     if (prevScaleHome === undefined) delete process.env.SCALE_HOME
     else process.env.SCALE_HOME = prevScaleHome
-    rmSync(root, { recursive: true, force: true })
+    safeRmSync(root)
   })
 
   it('handles skill_hub_*, skill_market_search (offline), skill_compose, and skill_outcome_record actions', async () => {

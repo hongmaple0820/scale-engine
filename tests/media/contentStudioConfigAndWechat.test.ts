@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -29,6 +29,7 @@ import {
   convertDirectorShotsToStoryboard,
 } from '../../src/dashboard/ContentStudioFacade.js'
 import { validateStoryboard } from '../../src/media/index.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const SAVED_KEYS = [
   'SCALE_HOME',
@@ -65,7 +66,7 @@ describe('ContentStudioConfig & WechatMpClient', () => {
       if (savedEnv[k] === undefined) delete process.env[k]
       else process.env[k] = savedEnv[k]
     }
-    if (tmpRoot && existsSync(tmpRoot)) rmSync(tmpRoot, { recursive: true, force: true })
+    if (tmpRoot) safeRmSync(tmpRoot)
   })
 
   it('encrypts secrets into CredentialVault, leaves zero plaintext in JSON, and overrides media policy dynamically', async () => {

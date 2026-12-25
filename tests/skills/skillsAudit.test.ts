@@ -4,14 +4,15 @@
 // (waiver validity, config health) everywhere, and full REQUIRED resolution
 // wherever the global skill roots exist (CI runners don't have them).
 
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { auditSkillPackageDir, auditSkills, auditSkillsForCI, buildSkillsLock, verifySkillsLock } from '../../src/skills/SkillsAudit.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const root = mkdtempSync(join(tmpdir(), 'skills-audit-'))
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+afterAll(() => safeRmSync(root))
 
 function fixture(name: string, options: { waived?: Array<{ id: string; expiresAt: string }>; localSkills?: string[] } = {}) {
   const dir = join(root, name)

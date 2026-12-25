@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto'
 import { execa } from 'execa'
-import { constants, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { constants, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DockerShadowReplayAdapter, type DockerCommandRunner } from '../../src/evolution/ShadowReplayDockerAdapter.js'
 import { executeShadowReplay, type ShadowReplayPlan } from '../../src/evolution/ShadowReplayContract.js'
+import { safeRmSync } from '../helpers/fs.js'
 const IMAGE = `ghcr.io/example/scale-shadow-runner@sha256:${'c'.repeat(64)}`
 const dirs: string[] = []
 function digest(value: string): string { return `sha256:${createHash('sha256').update(value).digest('hex')}` }
@@ -21,7 +22,7 @@ function plan(data: ReturnType<typeof inputs>): ShadowReplayPlan {
     adapterId: 'docker-container', adapterVersion: '1.0.0', sandboxKind: 'container',
     limits: { timeoutMs: 10_000, memoryLimitMb: 512, cpuTimeLimitMs: 10_000 }, createdAt: '2026-11-26T00:00:00.000Z' }
 }
-afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+afterEach(() => { for (const dir of dirs.splice(0)) safeRmSync(dir) })
 describe('DockerShadowReplayAdapter', () => {
   it('requires a digest-pinned runner image', () => { expect(() => new DockerShadowReplayAdapter({ imageRef: 'latest' })).toThrow('pinned by an immutable sha256 digest') })
   it('verifies inputs before invoking Docker', async () => {

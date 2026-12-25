@@ -5,7 +5,7 @@
 // The mock video artifact is synthetic MP4-shaped bytes: these tests assert the
 // pipeline, never playback.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -34,9 +34,10 @@ import {
 import { sha256Buffer } from '../../src/media/assets/hash.js'
 import { resetMockVideoProvider, syntheticMp4 } from '../../src/media/providers/video/MockVideoProvider.js'
 import { MAX_FIRST_FRAME_BYTES } from '../../src/media/render/VideoOrchestrator.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const root = mkdtempSync(join(tmpdir(), 'media-video-speech-'))
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+afterAll(() => safeRmSync(root))
 
 const ENV_KEYS = [
   'MEDIA_FEATURE_VIDEO',

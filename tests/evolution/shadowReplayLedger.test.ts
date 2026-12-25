@@ -1,10 +1,11 @@
 import { createRequire } from 'node:module'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ShadowReplayPlan, ShadowReplayRunResult } from '../../src/evolution/ShadowReplayContract.js'
 import { ShadowReplayLedger } from '../../src/evolution/ShadowReplayLedger.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const require = createRequire(import.meta.url)
 const Database = require('better-sqlite3') as new (path: string) => {
@@ -38,7 +39,7 @@ function fixture() {
   }
   return { dir, plan, result, provenance }
 }
-afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+afterEach(() => { for (const dir of dirs.splice(0)) safeRmSync(dir) })
 
 describe('ShadowReplayLedger', () => {
   it('persists a replay record and can read it after reopening the database', () => {

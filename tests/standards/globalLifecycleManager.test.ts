@@ -16,6 +16,7 @@ import {
   saveUpdatePolicy,
 } from '../../src/standards/GlobalLifecycleManager.js'
 import { getCustomStandardsDir, syncGlobalStandards } from '../../src/standards/GlobalStandardsManager.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let tmpHome: string
 let fakePkgRoot: string
@@ -37,8 +38,8 @@ describe('GlobalLifecycleManager', () => {
   })
 
   afterEach(() => {
-    if (existsSync(tmpHome)) rmSync(tmpHome, { recursive: true, force: true })
-    if (existsSync(fakePkgRoot)) rmSync(fakePkgRoot, { recursive: true, force: true })
+    safeRmSync(tmpHome)
+    safeRmSync(fakePkgRoot)
   })
 
   it('compares SemVer versions accurately including prerelease tags', () => {

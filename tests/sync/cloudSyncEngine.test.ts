@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createServer } from 'node:http'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -14,6 +14,7 @@ import {
   S3SigV4SyncDriver,
   WebDavSyncDriver,
 } from '../../src/sync/drivers.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const tempDirs: string[] = []
 function makeTemp(prefix: string): string {
@@ -25,7 +26,7 @@ function makeTemp(prefix: string): string {
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!
-    rmSync(dir, { recursive: true, force: true })
+    safeRmSync(dir)
   }
 })
 

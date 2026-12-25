@@ -1,8 +1,9 @@
 // Phase Commands — Validation Helpers Unit Tests
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { safeRmSync } from '../helpers/fs.js'
 
 // Import the validation helpers from phaseCommands.ts
 // These are not exported individually — we test them by importing from the module
@@ -17,7 +18,7 @@ function makeDir(): string {
 }
 
 afterEach(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+  for (const dir of dirs) safeRmSync(dir)
   dirs = []
 })
 

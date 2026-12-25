@@ -1,8 +1,9 @@
 ﻿import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { ProjectAnatomy } from '../../src/context/ProjectAnatomy.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 function makeTestDir(): string {
   const dir = join(tmpdir(), `scale-test-anatomy-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
@@ -12,7 +13,7 @@ function makeTestDir(): string {
 
 function cleanupDir(dir: string): void {
   try {
-    if (existsSync(dir)) rmSync(dir, { recursive: true, force: true })
+    safeRmSync(dir)
   } catch { /* Windows may lock files */ }
 }
 

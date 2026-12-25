@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -15,6 +15,7 @@ import {
   toggleUnifiedSkill,
   uninstallUnifiedSkill,
 } from '../../src/skills/SkillHubManager.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 function writeSkill(rootDir: string, slug: string, content: string, extraFiles: Record<string, string> = {}) {
   const dir = join(rootDir, slug)
@@ -43,7 +44,7 @@ describe('SkillHubManager', () => {
 
   afterEach(() => {
     invalidateSkillHubCache()
-    rmSync(root, { recursive: true, force: true })
+    safeRmSync(root)
   })
 
   it('scans project, universal, agent, and plugin roots and detects duplicates + content drift', () => {

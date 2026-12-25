@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -17,6 +17,7 @@ import {
   scanHostDiscovery,
 } from '../../src/dashboard/HostWorkspaceScanner.js'
 import type { CanvasDocument } from '../../src/shared/canvasTypes.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const tempDirs: string[] = []
 function makeTemp(prefix: string): string {
@@ -26,7 +27,7 @@ function makeTemp(prefix: string): string {
 }
 
 afterEach(() => {
-  while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true })
+  while (tempDirs.length > 0) safeRmSync(tempDirs.pop()!)
 })
 
 describe('Pagination utilities', () => {

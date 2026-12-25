@@ -2,7 +2,7 @@
 // real (short) render when this machine has Chromium + FFmpeg; skipped
 // elsewhere like the skills-audit global test. Runtime target: < 20s.
 
-import { mkdtempSync, rmSync, existsSync } from 'node:fs'
+import { mkdtempSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
@@ -11,11 +11,12 @@ import { createJob, runJob, readJobStoryboard } from '../../src/media/jobs/JobSe
 import { resolveMediaBin, probeVideo } from '../../src/media/render/FfmpegAdapter.js'
 import { EvidenceWriter, assetRefFrom, parseAssetRef } from '../../src/media/index.js'
 import type { Storyboard } from '../../src/media/types.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const nodeRequire = createRequire(import.meta.url)
 
 const root = mkdtempSync(join(tmpdir(), 'media-pipeline-'))
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+afterAll(() => safeRmSync(root))
 
 const storyboard: Storyboard = {
   schemaVersion: '0.1',

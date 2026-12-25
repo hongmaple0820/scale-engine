@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -9,6 +9,7 @@ import { invalidateSkillHubCache } from '../../src/skills/SkillHubManager.js'
 import { SkillInstaller } from '../../src/skills/SkillInstaller.js'
 import { computeSkillOutcomeStats, recordSkillOutcome } from '../../src/skills/SkillOutcomeStore.js'
 import { SkillRegistry } from '../../src/skills/SkillRegistry.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 function writeLocalSkill(rootDir: string, slug: string, content: string) {
   const dir = join(rootDir, slug)
@@ -34,7 +35,7 @@ describe('SkillDynamicIndex, SkillComposer, SkillOutcomeStore & SkillInstaller',
 
   afterEach(() => {
     invalidateSkillHubCache()
-    rmSync(root, { recursive: true, force: true })
+    safeRmSync(root)
   })
 
   it('tokenizes bilingual ASCII + CJK text and dynamically discovers custom installed skills', () => {

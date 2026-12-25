@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { GovernanceMetrics } from '../../src/cortex/GovernanceMetrics.js'
@@ -15,11 +15,12 @@ import {
 } from '../../src/workflow/WorkflowEffectiveness.js'
 import { ReleaseDeploymentLedger } from '../../src/workflow/ReleaseDeploymentLedger.js'
 import type { TaskMetricRecord } from '../../src/workflow/TaskMetricsStore.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const dirs: string[] = []
 
 afterEach(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+  for (const dir of dirs) safeRmSync(dir)
   dirs.length = 0
 })
 

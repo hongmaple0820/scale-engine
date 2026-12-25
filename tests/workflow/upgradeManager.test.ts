@@ -10,11 +10,12 @@ import {
   createUpgradePlanReport,
   rollbackLatestUpgrade,
 } from '../../src/workflow/UpgradeManager.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const dirs: string[] = []
 
 afterEach(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+  for (const dir of dirs) safeRmSync(dir)
   dirs.length = 0
 })
 

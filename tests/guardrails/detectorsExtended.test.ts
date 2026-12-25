@@ -7,6 +7,7 @@ import {
 } from '../../src/guardrails/detectors.js'
 import type { ToolUseInput, ToolResultInput, StopInput } from '../../src/artifact/types.js'
 import { rmSync, existsSync, mkdirSync } from 'node:fs'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP = './tmp/test-detectors-extended'
 
@@ -20,7 +21,7 @@ describe('Extended Detectors', () => {
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   // ===== BlameShiftDetector =====

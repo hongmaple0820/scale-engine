@@ -1,16 +1,17 @@
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it } from 'vitest'
 import { autoDetectGovernancePack, checkKnowledgeGraphAvailability, classifyProject } from '../../src/api/quickstart.js'
 import type { CodeIntelligenceStatusReport } from '../../src/codegraph/CodeIntelligence.js'
 import type { ToolCapabilityReport } from '../../src/tools/ToolCapabilityRegistry.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 describe('quickstart knowledge graph detection', () => {
   const tempDirs: string[] = []
 
   afterEach(() => {
-    for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+    for (const dir of tempDirs.splice(0)) safeRmSync(dir)
   })
 
   it('returns bootstrap guidance when knowledge tools are missing', () => {

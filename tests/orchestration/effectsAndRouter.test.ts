@@ -7,6 +7,7 @@ import { registerAllFSMs, INITIAL_STATES } from '../../src/artifact/fsmDefinitio
 import { wireEffects } from '../../src/orchestrator/EffectsWiring.js'
 import { ModelRouter, DEFAULT_MODELS } from '../../src/routing/ModelRouter.js'
 import { rmSync, existsSync, mkdirSync } from 'node:fs'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP = './tmp/test-w9'
 const me = { kind: 'human' as const, userId: 'tester' }
@@ -27,7 +28,7 @@ describe('EffectsWiring', () => {
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   it('Spec challenge auto-invalidates child Plans', async () => {
@@ -170,7 +171,7 @@ describe('ModelRouter', () => {
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   it('routes simple task to fast model', () => {

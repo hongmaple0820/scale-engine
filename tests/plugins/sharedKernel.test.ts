@@ -11,6 +11,7 @@ import {
   readSharedKernel,
   registerSharedKernel,
 } from '../../src/plugins/SharedKernel.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const tempDirs: string[] = []
 
@@ -36,7 +37,7 @@ function makeFakeKernel(root: string, version: string, marker: string): void {
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()
-    if (dir && existsSync(dir)) rmSync(dir, { recursive: true, force: true })
+    if (dir) safeRmSync(dir)
   }
 })
 
