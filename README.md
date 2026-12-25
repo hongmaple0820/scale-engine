@@ -3,16 +3,16 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-0.61.1-orange?style=flat-square" alt="version" />
+  <img src="https://img.shields.io/badge/version-0.62.0-orange?style=flat-square" alt="version" />
   <img src="https://img.shields.io/badge/platforms-23-blue?style=flat-square" alt="platforms" />
   <img src="https://img.shields.io/badge/agents-23-blue?style=flat-square" alt="agents" />
   <img src="https://img.shields.io/badge/tests-verified-brightgreen?style=flat-square" alt="tests" />
-  <img src="https://img.shields.io/badge/npm-0.61.1-cb3837?style=flat-square&logo=npm" alt="npm" />
+  <img src="https://img.shields.io/badge/npm-0.62.0-cb3837?style=flat-square&logo=npm" alt="npm" />
 </p>
 
 [![RepoStars](https://repostars.dev/api/embed?repo=hongmaple0820%2Fscale-engine&theme=copper)](https://repostars.dev/?repos=hongmaple0820%2Fscale-engine&theme=copper)
 
-# SCALE Engine v0.61.1
+# SCALE Engine v0.62.0
 
 > **作者：** 鸿枫 / [hongmaple](https://scale-os.hongmaple.top/) · **上游仓库：** [github.com/hongmaple0820/scale-engine](https://github.com/hongmaple0820/scale-engine)
 > **许可证：** [SCALE Engine 社区许可协议 v2.0](LICENSE)（使用发布的制品免费，含商业使用；源码商用需付费授权）

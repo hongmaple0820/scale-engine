@@ -8,8 +8,8 @@
  */
 window.SCALE_RELEASES = {
   product: 'SCALE Engine',
-  current: '0.61.1',
-  lastUpdated: '2026-12-19',
+  current: '0.62.0',
+  lastUpdated: '2026-12-25',
   roadmap: {
     now: [
       {
@@ -116,10 +116,48 @@ window.SCALE_RELEASES = {
   },
   changelog: [
     {
+      version: '0.62.0',
+      date: '2026-12-25',
+      zh: {
+        tag: '当前版本',
+        added: [
+          '新增零依赖 Raw-mode TUI 终端交互提示、全局安装默认流程与完整生命周期 UX 测试，同步补齐安装-发版生命周期规范文档。',
+          'Unified Studio 新增启动/分页骨架屏、界面视觉降噪、宿主插件一键修复 CTA 与 HTTP 安全响应头。',
+          '官网新增全站跨文档搜索、窄屏折叠与内容驱动 i18n 防溢出导航、第一方 Worker 遥测 HUD 与 Shields.io Star 计数。',
+          'local-release.mjs 接入单 Tag Gitee 同步（含前置远端 Tag 校验）并支持 --plan-only --json 纯 JSON 输出。',
+        ],
+        changed: [
+          '全仓 189 个无保护裸 rmSync 测试清理点统一迁移至 tests/helpers/fs.ts#safeRmSync，消除 Windows 并行测试 EPERM/EBUSY 抖动。',
+        ],
+        fixed: [
+          '修复 deepseek-tui 到 dsh 的宿主映射并注册 orca；修复 CI 下 verifySkillsLock 全局根误报、无头 Linux 干跑桥初始化失败与站点减动效校验作用域问题。',
+          '修复 CloudSyncView 未保存草稿被父组件重渲染冲掉，以及 SkillMarketPanel 400ms 轮询/SWR 晚到回包锁死「重装覆盖」按钮或回退安装态的异步竞态。',
+          'worktreeHygiene 测试夹具关闭 gc.auto / maintenance.auto 并改用精确对象集合比对，根治 Git 后台维护锁文件导致的计数漂移。',
+        ],
+      },
+      en: {
+        tag: 'Current',
+        added: [
+          'Added zero-dependency raw-mode TUI prompts, global-install default flow, full lifecycle UX tests, and install-release lifecycle standard docs.',
+          'Added boot/pagination skeletons, UI denoising, one-click plugin repair CTA, and HTTP security headers to Unified Studio.',
+          'Added global search across docs and site sections, responsive narrow-screen & content-driven i18n nav overflow guards, first-party Worker telemetry HUD, and Shields.io star count.',
+          'Wired single-tag Gitee release sync with preflight remote tag checks and pure JSON output for local-release --plan-only --json.',
+        ],
+        changed: [
+          'Migrated all 189 remaining unprotected bare rmSync test cleanups across tests/ to tests/helpers/fs.ts#safeRmSync to eliminate Windows EPERM/EBUSY flakes.',
+        ],
+        fixed: [
+          'Mapped deepseek-tui to dsh and registered orca in global install; fixed CI-safe verifySkillsLock global-root handling, headless Linux dry-run bridge init, and site quick-jump reduced-motion check scope.',
+          'Guarded CloudSyncView dirty edits against parent re-renders and fixed SkillMarketPanel 400ms stage-polling / SWR race conditions that could lock or revert the reinstall button.',
+          'Isolated worktreeHygiene object snapshots from Git background maintenance (gc.auto=0, maintenance.auto=false) using exact loose-object and pack set comparison.',
+        ],
+      },
+    },
+    {
       version: '0.61.1',
       date: '2026-12-19',
       zh: {
-        tag: '当前版本',
+        tag: '稳定版',
         added: [
           '新增 scripts/release/build-companion-docs.mjs 单一来源生成器，为 dsh-scale / opencode-scale / magpie-scale 同步生成 R11 双语 README、结构示意图 SVG、二维码与 LICENSE。',
           'docs:health 新增 companion-plugin-hygiene 门禁，校验子包文档新鲜度、离线运行时完备性与产物零本机路径泄漏。',
@@ -134,7 +172,7 @@ window.SCALE_RELEASES = {
         ],
       },
       en: {
-        tag: 'Current',
+        tag: 'Stable',
         added: [
           'Added scripts/release/build-companion-docs.mjs SSOT generator producing R11 bilingual READMEs, schematic SVGs, WeChat QR assets, and synced LICENSE files for dsh-scale, opencode-scale, and magpie-scale.',
           'Added companion-plugin-hygiene gate to docs:health checking companion doc freshness, standalone offline runtimes, and zero hardcoded local paths.',

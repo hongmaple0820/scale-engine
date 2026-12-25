@@ -56,7 +56,7 @@
     {
       "name": "scale-engine",
       "npm": "@hongmaple0820/scale-engine",
-      "version": "0.61.1",
+      "version": "0.62.0",
       "category": { "id": "developer-tools", "zh": "开发工具", "en": "Developer Tools" },
       "displayName": { "zh": "SCALE 引擎", "en": "SCALE Engine" },
       "tagline": {

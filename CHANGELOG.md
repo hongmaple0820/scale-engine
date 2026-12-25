@@ -215,6 +215,22 @@
 - 相关发现（未处理，建议另开任务）：`src/shield/PolicyCompiler.ts patchClaudeSettings` 也向
   `.claude/settings.json` 写平铺 `{type, command}` hook 条目，Shield 子系统有独立测试面，本次不动。
 
+## 0.62.0 - 2026-12-25
+
+### 新增
+
+- **零依赖 Raw-mode TUI 交互与全局安装默认流程**：新增无外部依赖的 Raw-mode 终端交互提示组件、全局安装默认路径与全生命周期 UX 回归测试，并同步新增安装-发版生命周期规范与交互式安装文档。
+- **Unified Studio 骨架屏与 HTTP 安全加固**：新增首屏启动与分页骨架屏、UI 视觉降噪、宿主插件一键修复 CTA 及 Dashboard HTTP 安全响应头。
+- **官网全站搜索、响应式导航与第一方遥测 HUD**：新增跨文档与官网章节的全站搜索、窄屏折叠导航与内容驱动 i18n 导航防溢出门禁，切换至第一方 Worker 遥测 HUD（`https://stats.hongmaple.top`）与 Shields.io Star 计数，并补充赞助商合规披露区块。
+- **本地发版自动化增强**：`local-release.mjs` 接入单 Tag Gitee 同步与前置远端 Tag 校验，同时支持 `--plan-only --json` 静默输出纯 JSON 计划。
+
+### 修复
+
+- **宿主映射与全局安装注册**：将 `deepseek-tui` 映射至 `dsh` 并在全局安装流中注册 `orca`。
+- **跨平台 CI 语义与门禁对齐**：修复 `verifySkillsLock()` 在 `includeGlobalRoots === false` 时对 `~/` 与外部路径误报、`LinuxDesktopBridge` 无头 Linux 干跑桥初始化失败、`checkQuickJumpDiscipline` 减动效校验作用域过宽及站点遥测断言过期问题，并在 `docs/workflow/NEXT_GEN_WORKFLOW_ARCHITECTURE.md` 补齐跨平台 CI 兼容契约。
+- **Dashboard 表单草稿保护与云市场安装竞态**：`CloudSyncView` 新增 `dirtyRef` 防止父组件重渲染冲掉未保存配置；`SkillMarketPanel` 与 `main.tsx` 为 400ms 阶段轮询增加 `settled` / `stageSettled` 守卫与 `locallyInstalledSlugsRef` SWR 合并保护，根治在途轮询晚到回包锁死「重装覆盖」按钮或回退安装态的问题；`studio100xE2e.test.ts` 严格断言 `"overwrite":true` HTTP 200 响应与控件状态。
+- **Git 对象快照隔离与全仓 Windows 清理加固**：`worktreeHygiene.test.ts` 显式关闭 `gc.auto` / `maintenance.auto` 并改为精确松散对象与 `.pack` 集合比对；将全仓 189 个无保护裸 `rmSync` 测试清理点统一迁移至 `tests/helpers/fs.ts#safeRmSync`（覆盖 220 个测试文件，无保护裸清理归零），消除 Windows 并行测试 `EPERM` / `EBUSY` 抖动。
+
 ## 0.61.1 - 2026-12-19
 
 ### 新增
