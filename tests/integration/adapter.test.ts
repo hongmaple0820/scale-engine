@@ -13,8 +13,9 @@ import { DangerousCommandDetector, SecretLeakDetector, RoleGateDetector, BUILT_I
 import { BruteRetryDetector, PrematureDoneDetector, BlameShiftDetector } from '../../src/guardrails/detectors.js'
 import { LessonExtractor, RuleProposer, HookGenerator, EvolutionEngine } from '../../src/evolution/EvolutionEngine.js'
 import { BehaviorTracker } from '../../src/evolution/BehaviorTracker.js'
-import { rmSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP = './tmp/test-adapter'
 const me = { kind: 'human' as const, userId: 'tester' }
@@ -27,13 +28,13 @@ describe('ClaudeCodeAdapter', () => {
   let adapter: ClaudeCodeAdapter
 
   beforeEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
     mkdirSync(TMP, { recursive: true })
     adapter = new ClaudeCodeAdapter()
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   it('agentType is claude-code', () => {
@@ -241,7 +242,7 @@ describe('Integration: Full Engine Lifecycle', () => {
   let tracker: BehaviorTracker
 
   beforeEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
     mkdirSync(TMP, { recursive: true })
     bus = new EventBus({ eventsDir: `${TMP}/events` })
     store = new InMemoryArtifactStore(bus, { artifactsDir: `${TMP}/artifacts` })
@@ -260,7 +261,7 @@ describe('Integration: Full Engine Lifecycle', () => {
 
   afterEach(() => {
     tracker.stop()
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   it('Spec→Plan→Task→Execute full lifecycle with guards', async () => {

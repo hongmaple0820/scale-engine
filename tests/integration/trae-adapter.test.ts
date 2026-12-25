@@ -4,8 +4,9 @@ import { TraeAdapter } from '../../src/adapters/TraeAdapter.js'
 import { createAdapter, SUPPORTED_AGENTS } from '../../src/adapters/index.js'
 import { Doctor } from '../../src/api/doctor.js'
 import { SkillDiscovery } from '../../src/skills/SkillDiscovery.js'
-import { rmSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP = './tmp/test-trae'
 
@@ -13,13 +14,13 @@ describe('TraeAdapter', () => {
   let adapter: TraeAdapter
 
   beforeEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
     mkdirSync(TMP, { recursive: true })
     adapter = new TraeAdapter()
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   it('agentType is trae', () => {
@@ -100,11 +101,11 @@ describe('createAdapter / SUPPORTED_AGENTS — trae', () => {
 
 describe('Trae — Doctor + SkillDiscovery', () => {
   beforeEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
     mkdirSync(TMP, { recursive: true })
   })
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   it('SkillDiscovery.detectPlatform returns trae when .trae/settings.json exists', async () => {

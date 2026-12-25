@@ -6,6 +6,7 @@ import { Doctor } from '../../src/api/doctor.js'
 import { SkillDiscovery } from '../../src/skills/SkillDiscovery.js'
 import { rmSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP = './tmp/test-zcode'
 
@@ -13,13 +14,13 @@ describe('ZCodeAdapter', () => {
   let adapter: ZCodeAdapter
 
   beforeEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
     mkdirSync(TMP, { recursive: true })
     adapter = new ZCodeAdapter()
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   it('agentType is zcode', () => {
@@ -168,11 +169,11 @@ describe('createAdapter / SUPPORTED_AGENTS — zcode', () => {
 
 describe('ZCode — Doctor + SkillDiscovery', () => {
   beforeEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
     mkdirSync(TMP, { recursive: true })
   })
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   it('SkillDiscovery.detectPlatform returns zcode when .zcode/config.json exists', async () => {

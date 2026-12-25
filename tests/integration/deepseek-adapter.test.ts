@@ -3,27 +3,11 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { DeepSeekTuiAdapter } from '../../src/adapters/DeepSeekTuiAdapter.js'
 import { createAdapter, SUPPORTED_AGENTS } from '../../src/adapters/index.js'
 import { SkillDiscovery } from '../../src/skills/SkillDiscovery.js'
-import { rmSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { safeRmSync } from '../helpers/fs.js'
 
 
-// Retry cleanup on Windows EBUSY (file lock from another process)
-function safeRmSync(dir: string, retries = 3) {
-  for (let i = 0; i < retries; i++) {
-    try {
-      if (existsSync(dir)) rmSync(dir, { recursive: true, force: true })
-      return
-    } catch (e: any) {
-      if (e?.code === 'EBUSY' && i < retries - 1) {
-        // Wait and retry
-        const start = Date.now()
-        while (Date.now() - start < 500) { /* busy-wait */ }
-        continue
-      }
-      throw e
-    }
-  }
-}
 
 const TMP = './tmp/test-deepseek'
 
@@ -192,7 +176,7 @@ describe('DeepSeekTui — SkillDiscovery', () => {
     mkdirSync(TMP, { recursive: true })
   })
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   it('SkillDiscovery.detectPlatform returns deepseek-tui when .deepseek/instructions.md exists', async () => {

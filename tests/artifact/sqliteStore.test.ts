@@ -3,7 +3,8 @@
 // These tests will be skipped when running with Bun test runner
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { rmSync, existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
+import { safeRmSync } from '../helpers/fs.js'
 
 // Detect Bun runtime
 const isBun = typeof process !== 'undefined' && process.versions?.bun !== undefined
@@ -29,7 +30,7 @@ describeOrSkip('SQLiteArtifactStore', async () => {
   let store: InstanceType<typeof SQLiteArtifactStore>
 
   beforeEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
     mkdirSync(TMP, { recursive: true })
     bus = new EventBus({ eventsDir: EVT })
     store = new SQLiteArtifactStore(bus, { dbPath: DB, artifactsDir: ART })
@@ -37,7 +38,7 @@ describeOrSkip('SQLiteArtifactStore', async () => {
 
   afterEach(() => {
     store.close()
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   it('create + get', async () => {

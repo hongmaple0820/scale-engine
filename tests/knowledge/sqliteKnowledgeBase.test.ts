@@ -3,7 +3,8 @@
 // These tests will be skipped when running with Bun test runner
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { rmSync, existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
+import { safeRmSync } from '../helpers/fs.js'
 
 // Detect Bun runtime
 const isBun = typeof process !== 'undefined' && process.versions?.bun !== undefined
@@ -24,7 +25,7 @@ describeOrSkip('SQLiteKnowledgeBase', async () => {
   let kb: InstanceType<typeof SQLiteKnowledgeBase>
 
   beforeEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
     mkdirSync(TMP, { recursive: true })
     bus = new EventBus({ eventsDir: EVT })
     kb = new SQLiteKnowledgeBase(bus, { dbPath: DB })
@@ -32,7 +33,7 @@ describeOrSkip('SQLiteKnowledgeBase', async () => {
 
   afterEach(() => {
     kb.close()
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   // ===== add + recall =====

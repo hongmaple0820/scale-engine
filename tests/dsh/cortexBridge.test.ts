@@ -2,18 +2,19 @@
 // writes (<domain>/<id>.yaml). The first implementation read manifest.json +
 // flat .md files and silently matched nothing.
 
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { InstinctStore } from '../../src/cortex/InstinctStore.js'
 import type { Instinct } from '../../src/cortex/InstinctExtractor.js'
 import { buildCortexContext } from '../../packages/dsh-scale/src/cortexBridge.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const root = mkdtempSync(join(tmpdir(), 'dsh-cortex-'))
 
 afterAll(() => {
-  rmSync(root, { recursive: true, force: true })
+  safeRmSync(root)
 })
 
 function makeInstinct(overrides: Partial<Instinct> = {}): Instinct {

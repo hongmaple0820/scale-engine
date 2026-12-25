@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { CerebrumManager } from '../../src/knowledge/CerebrumManager.js'
 import { SQLiteKnowledgeBase } from '../../src/knowledge/SQLiteKnowledgeBase.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 function makeTestDir(): string {
   const dir = join(tmpdir(), `scale-test-cerebrum-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
@@ -13,7 +14,7 @@ function makeTestDir(): string {
 
 function cleanupDir(dir: string): void {
   try {
-    if (existsSync(dir)) rmSync(dir, { recursive: true, force: true })
+    safeRmSync(dir)
   } catch { /* Windows may lock files */ }
 }
 

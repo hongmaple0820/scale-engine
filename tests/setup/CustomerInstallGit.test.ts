@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createAdapter } from '../../src/adapters/index.js'
 import { ensureGitInitialized, finalizeGitInitialization, type GitInitReport } from '../../src/setup/GitGuardian.js'
 import { runCustomerInstall } from '../../src/setup/CustomerInstall.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 vi.mock('../../src/setup/GitGuardian.js', () => ({ ensureGitInitialized: vi.fn(), finalizeGitInitialization: vi.fn() }))
 vi.mock('../../src/adapters/index.js', () => ({ createAdapter: vi.fn(), SUPPORTED_AGENTS: ['codex'] }))
@@ -35,7 +36,7 @@ let counter = 0
 let gitReport: GitInitReport
 const calls: string[] = []
 beforeAll(() => { root = mkdtempSync(join(tmpdir(), 'scale-install-git-contract-')) })
-afterAll(() => { if (root) rmSync(root, { recursive: true, force: true }) })
+afterAll(() => { if (root) safeRmSync(root) })
 beforeEach(() => {
   vi.clearAllMocks()
   calls.length = 0

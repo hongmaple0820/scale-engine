@@ -6,6 +6,7 @@ import { Doctor } from '../../src/api/doctor.js'
 import { SkillDiscovery } from '../../src/skills/SkillDiscovery.js'
 import { rmSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { safeRmSync } from '../helpers/fs.js'
 
 const TMP = './tmp/test-workbuddy'
 
@@ -13,13 +14,13 @@ describe('WorkBuddyAdapter', () => {
   let adapter: WorkBuddyAdapter
 
   beforeEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
     mkdirSync(TMP, { recursive: true })
     adapter = new WorkBuddyAdapter()
   })
 
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   it('agentType is workbuddy', () => {
@@ -97,11 +98,11 @@ describe('createAdapter / SUPPORTED_AGENTS — workbuddy', () => {
 
 describe('WorkBuddy — Doctor + SkillDiscovery', () => {
   beforeEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
     mkdirSync(TMP, { recursive: true })
   })
   afterEach(() => {
-    if (existsSync(TMP)) rmSync(TMP, { recursive: true, force: true })
+    safeRmSync(TMP)
   })
 
   it('SkillDiscovery.detectPlatform returns workbuddy when .workbuddy/settings.json exists', async () => {

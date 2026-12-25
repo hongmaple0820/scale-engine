@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -8,11 +8,12 @@ import { GovernanceMetricsCalculator } from '../../src/cortex/GovernanceMetrics.
 import { loadInstinctRuntimeEvidence } from '../../src/cortex/InstinctRuntimeEvidence.js'
 import { SessionLedger } from '../../src/runtime/SessionLedger.js'
 import type { Instinct } from '../../src/cortex/InstinctExtractor.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 const dirs: string[] = []
 
 afterEach(() => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
+  for (const dir of dirs) safeRmSync(dir)
   dirs.length = 0
 })
 
