@@ -118,6 +118,19 @@ export function SkillMarketPanel({
   const offlineOnlyRef = useRef(offlineOnly)
   offlineOnlyRef.current = offlineOnly
   const requestSeqRef = useRef(0)
+  const locallyInstalledSlugsRef = useRef<Set<string>>(new Set())
+
+  const mergeLocalInstalled = (res: SkillMarketSearchResult): SkillMarketSearchResult => {
+    if (locallyInstalledSlugsRef.current.size === 0) return res
+    return {
+      ...res,
+      items: res.items.map(it =>
+        locallyInstalledSlugsRef.current.has(it.slug)
+          ? { ...it, installState: 'installed' }
+          : it,
+      ),
+    }
+  }
 
   useEffect(() => {
     if (updatePolicy) setPolicy(updatePolicy)
@@ -129,13 +142,13 @@ export function SkillMarketPanel({
     const runInitialSwr = async () => {
       const cachedRes = await onRunAction('skill_market_search', { offlineOnly: true })
       if (cancelled || requestSeqRef.current !== seq) return
-      if (cachedRes.marketSearch) setSearchResult(cachedRes.marketSearch)
+      if (cachedRes.marketSearch) setSearchResult(mergeLocalInstalled(cachedRes.marketSearch))
       if (offlineOnlyRef.current) return
       setRevalidating(true)
       try {
         const remoteRes = await onRunAction('skill_market_search', { offlineOnly: false, forceRefresh: false })
         if (!cancelled && requestSeqRef.current === seq && remoteRes.marketSearch) {
-          setSearchResult(remoteRes.marketSearch)
+          setSearchResult(mergeLocalInstalled(remoteRes.marketSearch))
         }
       } finally {
         if (!cancelled && requestSeqRef.current === seq) setRevalidating(false)
@@ -262,23 +275,30 @@ export function SkillMarketPanel({
       [slug]: { phase: 'running', label: '正在拉取、审计并写入…', progressPct: 12, stages: defaultStagesForRunning(), startedAt },
     }))
 
+    let settled = false
     let pollTimer: number | null = null
     const pollStages = async () => {
+      if (settled) return
       try {
         const jr = await onRunAction('skill_market_install_jobs', { limit: 6 })
+        if (settled) return
         const live = jr.installJobs?.find(j => j.slug === slug && j.status === 'running')
         if (live) {
-          setInstallingMap(prev => ({
-            ...prev,
-            [slug]: {
-              ...prev[slug],
-              phase: 'running',
-              label: live.summaryMessage,
-              progressPct: live.progressPct ?? 45,
-              stages: live.stages.length > 0 ? live.stages : defaultStagesForRunning(),
-              startedAt,
-            },
-          }))
+          setInstallingMap(prev => {
+            const cur = prev[slug]
+            if (settled || (cur && cur.startedAt === startedAt && cur.phase !== 'running')) return prev
+            return {
+              ...prev,
+              [slug]: {
+                ...cur,
+                phase: 'running',
+                label: live.summaryMessage,
+                progressPct: live.progressPct ?? 45,
+                stages: live.stages.length > 0 ? live.stages : defaultStagesForRunning(),
+                startedAt,
+              },
+            }
+          })
         }
       } catch { /* ignore transient poll errors */ }
     }
@@ -293,6 +313,7 @@ export function SkillMarketPanel({
         offlineOnly,
       })
     } finally {
+      settled = true
       if (pollTimer !== null) window.clearInterval(pollTimer)
     }
     const install = res.marketInstall as SkillMarketInstallResult | undefined
@@ -315,6 +336,7 @@ export function SkillMarketPanel({
         setLastReceipt(install)
       }
       if (install.ok) {
+        locallyInstalledSlugsRef.current.add(slug)
         // Immediately reflect installed state in-place so UI & overwrite button never lag behind remote search
         setSearchResult(prev => prev ? {
           ...prev,

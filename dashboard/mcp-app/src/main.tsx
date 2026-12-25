@@ -1100,13 +1100,16 @@ function App() {
         setDockOpen(true)
       }
     }
+    let stageSettled = false
     let stagePoller: number | null = null
     if (actId && action === 'skill_market_install' && slugHint) {
       stagePoller = window.setInterval(() => {
+        if (stageSettled) return
         void s.transport.callAction('skill_market_install_jobs', { limit: 5 }).then(jr => {
+          if (stageSettled) return
           const live = jr.installJobs?.find(j => j.slug === slugHint && j.status === 'running')
           if (!live) return
-          setActivities(prev => prev.map(item => item.id === actId ? {
+          setActivities(prev => prev.map(item => (item.id === actId && item.status === 'running') ? {
             ...item,
             progressPct: live.progressPct ?? 45,
             summary: live.summaryMessage,
@@ -1179,6 +1182,7 @@ function App() {
       pushToast(msg, 'error')
       return { ok: false, error: msg }
     } finally {
+      stageSettled = true
       if (stagePoller !== null) window.clearInterval(stagePoller)
       if (mutKey) inFlightKeysRef.current.delete(mutKey)
       if (tracksBusy) s.decrementBusy()

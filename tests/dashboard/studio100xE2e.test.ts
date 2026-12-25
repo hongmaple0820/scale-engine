@@ -147,14 +147,15 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       )
       // Re-click the same button (now "重装覆盖") -> must pass overwrite=true and succeed without opening error drawer!
       const reinstallResp = page.waitForResponse(
-        (res) =>
-          res.url().includes('/api/app/action') &&
-          res.request().method() === 'POST' &&
-          (res.request().postData() ?? '').includes('"skill_market_install"'),
+        (res) => {
+          if (!res.url().includes('/api/app/action') || res.request().method() !== 'POST') return false
+          const body = res.request().postData() ?? ''
+          return body.includes('"skill_market_install"') && body.includes('"overwrite":true')
+        },
         { timeout: 15_000 },
       )
       await page.click(`[data-testid="${firstInstallTestId}"]`)
-      await reinstallResp
+      expect((await reinstallResp).ok()).toBe(true)
       await page.waitForFunction(
         (tid) => {
           const btn = document.querySelector(`[data-testid="${tid}"]`) as HTMLButtonElement | null
