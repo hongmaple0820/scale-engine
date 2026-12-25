@@ -12,6 +12,7 @@ import {
   scanEngineeringStandards,
   settleEngineeringStandards,
 } from '../../src/workflow/EngineeringStandards.js'
+import { safeRmSync } from '../helpers/fs.js'
 
 let dirs: string[] = []
 
@@ -468,7 +469,6 @@ export function debug(value: string) {
     }, null, 2))
     write(projectDir, 'src/service/user.ts', `
 import { db } from '@legacy/orm'
-import { safeRmSync } from '../helpers/fs.js'
 
 export function loadUser(id: string) {
   return db.user.find(id)
