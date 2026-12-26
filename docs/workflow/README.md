@@ -113,7 +113,7 @@ Dependabot opens weekly non-major npm dependency updates and monthly GitHub Acti
 
 The npm publish workflow runs on Node.js 22, uses npm cache, publishes with `NODE_AUTH_TOKEN`, and keeps npm provenance enabled with `npm publish --provenance`. Releases are tag-triggered by pushing a `vX.Y.Z` tag; the package version, changelog entry, release checks, commit, tag, and remote push are the local release evidence before GitHub Actions publishes. For direct local releases, use `npm run release:local` (`scripts/release/local-release.mjs` / `scripts/release/local-release.ps1`), which auto-inherits the Windows system proxy (`--proxy`), fails fast at Phase 3 entry on high/critical production advisories (`npm audit --omit=dev --audit-level=high`), uses interactive browser login (`--auth-type=web`), and retries transient `npm publish` network errors idempotently; see [../guides/RELEASE_DEPLOYMENT.md](../guides/RELEASE_DEPLOYMENT.md).
 
-Gitee release metadata sync is intentionally local-only. The tag workflow does not require or read a GitHub Actions `GITEE_TOKEN`; maintainers who need the Gitee release page mirrored run `npm run release:sync-gitee` locally with a process-scoped Gitee API token after npm and GitHub Release publication.
+Gitee Release metadata sync has been retired; `local-release.mjs` only mirrors the release branch and tag locally via `git push gitee` (skippable with `--skip-gitee`) and never requires `GITEE_TOKEN`.
 
 See [PROMPT_OPTIMIZATION.md](PROMPT_OPTIMIZATION.md) for the deterministic prompt rewrite layer used by `scale prompt optimize` and `scale define`.
 

@@ -65,6 +65,7 @@ describe('local-release script', () => {
     expect(plan.pluginPackage.version).toBe(pluginPkg.version)
     expect(plan.tag).toBe(`v${rootPkg.version}`)
     expect(plan.steps.length).toBeGreaterThanOrEqual(5)
+    expect(plan.steps.some(step => step.includes('Gitee 单版本 Release') || step.includes('GITEE_TOKEN'))).toBe(false)
   })
 
   it('keeps human-readable Phase text logs when --plan-only is used without --json', () => {
@@ -84,7 +85,7 @@ describe('local-release script', () => {
     expect(out).toContain('[local-release] [plan]')
   })
 
-  it('excludes Gitee sync from plan steps when --skip-gitee is passed', () => {
+  it('excludes Gitee local git sync from plan steps when --skip-gitee is passed', () => {
     const out = execFileSync(
       process.execPath,
       [SCRIPT_PATH, '--dry-run', '--plan-only', '--allow-dirty', '--skip-gitee', '--json'],
@@ -95,8 +96,9 @@ describe('local-release script', () => {
     )
     const plan = JSON.parse(out) as { ok: boolean; steps: string[] }
     expect(plan.ok).toBe(true)
-    expect(plan.steps.some(step => step.includes('跳过 Gitee 同步'))).toBe(true)
-    expect(plan.steps.some(step => step.includes('同步 Gitee 单版本 Release'))).toBe(false)
+    expect(plan.steps.some(step => step.includes('跳过 Gitee 本地同步'))).toBe(true)
+    expect(plan.steps.some(step => step.includes('从本地推送') && step.includes('gitee'))).toBe(false)
+    expect(plan.steps.some(step => step.includes('Gitee 单版本 Release'))).toBe(false)
   })
 
   it('classifies npm web 2FA done-poll E404 and returns actionable --otp hint', () => {

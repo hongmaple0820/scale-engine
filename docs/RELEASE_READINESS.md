@@ -23,34 +23,22 @@ typecheck、lint、全量测试、安装烟测、provider 回放、build、生�
 `git diff --check` 和 `npm pack --dry-run`。
 `npm run test:serial` 只用于排查卡死或顺序相关的测试问题，不作为默认发版替代项。
 
-## GitHub/Gitee 发行版同步
+## Gitee 镜像本地同步
 
-Git tag 触发 `.github/workflows/publish.yml` 后，工作流只负责 npm publish 和 GitHub Release。Gitee 的 release 元数据不走 GitHub Actions secret，由维护者在本地补齐，避免把 Gitee API token 放入 GitHub environment。
+已移除 Gitee Release 自动同步，不再维护或调用 `GITEE_TOKEN`。Gitee 镜像改为**纯本地 Git 同步**：
 
-本地同步会把 GitHub 上的 release 标题、正文、tag、prerelease 状态同步到 Gitee：
-
-```bash
-npm run release:sync-gitee -- --gitee-owner hongmaple --gitee-repo scale-engine
-```
-
-本地补齐历史 release 前先 dry-run：
+- 本地一键发版脚本（`local-release.mjs` Phase 5）会自动从本地执行 `git push gitee <branch>` 与 `git push gitee vX.Y.Z`（可用 `--skip-gitee` 跳过）。
+- 日常或事后补同步直接在本地执行：
 
 ```bash
-npm run release:sync-gitee -- --dry-run --json
-```
-
-本地补齐历史 release 或当次 release 时必须显式提供 token：
-
-```bash
-GITEE_TOKEN=<gitee-api-token> npm run release:sync-gitee -- --gitee-owner hongmaple --gitee-repo scale-engine
+git push gitee master
+git push gitee vX.Y.Z
 ```
 
 注意：
 
-- `GITEE_TOKEN` 必须是 Gitee API 可用的私人令牌；普通 Git HTTPS 密码不一定能调用 `https://gitee.com/api/v5`。
-- Gitee API token 不放入 GitHub Actions secret；本地命令只在当前 shell 进程内使用 token。
-- 当前脚本同步 release 元数据。GitHub release asset 会以下载链接写入 Gitee release notes，不做二进制附件镜像上传。
-- 如果 Gitee release 已存在同名 tag，脚本会跳过，不覆盖用户手工编辑过的 Gitee release。
+- GitHub Release 与 10 平台离线插件包资产统一以 GitHub Releases 为准，不再同步创建 Gitee Release。
+- Gitee 本地推送失败不会阻断已完成的 npm 与 GitHub 发布，随时可在本地重推。
 
 如果本次改动影响官方 demo、治理模板或 CLI 入口，还必须额外运行：
 

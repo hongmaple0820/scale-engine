@@ -162,11 +162,11 @@ git status --short
 # 1. 本地只读预演（工作区干净后执行）
 powershell -NoProfile -ExecutionPolicy Bypass -File "scripts/release/local-release.ps1" --dry-run
 
-# 2. 正式全量发版（打包 + npm 发布 + 打 Tag + 推 GitHub + GitHub Release + post-publish smoke；Gitee 同步已解耦，由 Agent 单独执行）
+# 2. 正式全量发版（打包 + npm 发布 + 打 Tag + 推 GitHub/Gitee 本地分支与 Tag + GitHub Release + post-publish smoke；不同步 Gitee Release）
 powershell -NoProfile -ExecutionPolicy Bypass -File "scripts/release/local-release.ps1" --full-tests
 ```
 
-相关发布脚本：[local-release.ps1](../../scripts/release/local-release.ps1)、[local-release.mjs](../../scripts/release/local-release.mjs)、[sync-gitee-releases.mjs](../../scripts/release/sync-gitee-releases.mjs)、[post-publish-smoke.mjs](../../scripts/release/post-publish-smoke.mjs)。
+相关发布脚本：[local-release.ps1](../../scripts/release/local-release.ps1)、[local-release.mjs](../../scripts/release/local-release.mjs)、[post-publish-smoke.mjs](../../scripts/release/post-publish-smoke.mjs)。
 
 ---
 
