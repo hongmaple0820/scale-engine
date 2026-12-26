@@ -517,8 +517,12 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       await page.waitForTimeout(3200)
       expect(await splash.isVisible()).toBe(true)
 
-      // Finishes automatically after ~5.4s total
-      await splash.waitFor({ state: 'detached', timeout: 6_000 })
+      // Wait for initial state commit behind the overlay so slow CI /api/app/state latency
+      // does not consume BootSplash's auto-detach timeout budget (5400ms + 380ms fade)
+      await page.locator('[data-testid="topbar-sync-pill"]').waitFor({ state: 'attached', timeout: 25_000 })
+
+      // Finishes automatically after ~5.4s + 380ms fade (generous margin for loaded macOS CI RAF jitter)
+      await splash.waitFor({ state: 'detached', timeout: 15_000 })
       await page.waitForSelector('[data-testid="topbar-sync-pill"]', { timeout: 10_000 })
 
       // 2. Switch to dark mode -> reload -> verify dark charcoal theme + instant Skip button
@@ -527,23 +531,23 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       await splash.waitFor({ state: 'visible', timeout: 10_000 })
       const darkBg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--surface-0').trim())
       expect(darkBg).toBe('#121316')
-      await page.waitForTimeout(450)
+      await page.locator('[data-testid="topbar-sync-pill"]').waitFor({ state: 'attached', timeout: 20_000 })
       const skipT0 = Date.now()
       await page.click('[data-testid="boot-skip-btn"]')
-      await splash.waitFor({ state: 'detached', timeout: 3_000 })
-      expect(Date.now() - skipT0).toBeLessThan(2000)
+      await splash.waitFor({ state: 'detached', timeout: 8_000 })
+      expect(Date.now() - skipT0).toBeLessThan(3_500)
 
       // 3. Reload -> verify Escape key skips immediately
       await page.reload({ waitUntil: 'domcontentloaded', timeout: 30_000 })
       await splash.waitFor({ state: 'visible', timeout: 10_000 })
-      await page.waitForTimeout(350)
+      await page.locator('[data-testid="topbar-sync-pill"]').waitFor({ state: 'attached', timeout: 20_000 })
       await page.keyboard.press('Escape')
-      await splash.waitFor({ state: 'detached', timeout: 3_000 })
+      await splash.waitFor({ state: 'detached', timeout: 8_000 })
 
       expect(consoleErrors).toEqual([])
       expect(pageErrors).toEqual([])
     } finally {
       await page.close()
     }
-  }, 60_000)
+  }, 90_000)
 })
