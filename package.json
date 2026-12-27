@@ -88,7 +88,6 @@
     "build:subpackages": "npm run build --prefix packages/dsh-scale && npm run build --prefix packages/opencode-scale && npm run build --prefix packages/magpie-scale",
     "release:plugins": "node scripts/release/build-platform-plugins.mjs --zip",
     "release:local": "node scripts/release/local-release.mjs",
-    "release:sync-gitee": "node scripts/release/sync-gitee-releases.mjs",
     "deploy:github": "node scripts/deploy-site.mjs --target github-pages",
     "deploy:cloudflare": "node scripts/deploy-site.mjs --target cloudflare",
     "deploy:both": "node scripts/deploy-site.mjs --target both",
