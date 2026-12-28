@@ -1,7 +1,15 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { Instinct } from './InstinctExtractor.js'
+import {
+  evaluateSkillPromotionBacktest,
+  loadSkillBacktestCases,
+  type SkillEvalCase,
+  type SkillEvalCheckJudgment,
+  type SkillPromotionBacktestReport,
+} from './SkillPromotionBacktest.js'
+import { upsertSkillsLockEntry } from '../skills/SkillsAudit.js'
 
 export interface SkillPromotionOptions {
   minConfidence?: number
@@ -31,6 +39,42 @@ export interface WriteSkillBundleResult {
   dir: string
   files: string[]
   skipped: boolean
+}
+
+export interface PromoteSkillWithBacktestOptions {
+  projectDir?: string
+  scaleDir?: string
+  memloomDir?: string
+  evalsFile?: string
+  cases?: SkillEvalCase[]
+  judgmentsByCase?: Record<string, SkillEvalCheckJudgment[]>
+  requireCases?: boolean
+  minDelta?: number
+  overwrite?: boolean
+  dryRun?: boolean
+  force?: boolean
+  refreshLock?: boolean
+  lockPath?: string
+  homeDir?: string
+}
+
+export interface PromoteSkillWithBacktestResult {
+  skillId: string
+  instinctId: string
+  domain: string
+  confidence: number
+  dir: string
+  promoted: boolean
+  blocked: boolean
+  blockedReasons: string[]
+  skipped: boolean
+  dryRun: boolean
+  files: string[]
+  backtest: SkillPromotionBacktestReport
+  lockUpdated: boolean
+  lockPath?: string
+  lockSha256?: string
+  warnings: string[]
 }
 
 const WIN_LOCAL_PATH_RE = /[A-Za-z]:[\\/](?:Users|project|projects|workspace)[^\s'"`)\]]*/gi
@@ -210,5 +254,145 @@ export function writeSkillPromotionBundle(
     dir: skillDir,
     files: [skillPath, evidencePath, triggersPath],
     skipped: false,
+  }
+}
+
+/**
+ * Closed-loop skill promotion:
+ * 1. Loads existing `SKILL.md` (if any) as Baseline and discovers Memloom/SCALE `EvalCase` records.
+ * 2. Runs deterministic Baseline vs Candidate non-regression backtest (`mustRegressed === false` and `delta >= minDelta`).
+ * 3. Blocks write and preserves existing `SKILL.md` & `.scale/skills.lock.json` on regression (unless `force: true`).
+ * 4. On pass, writes `SKILL.md` bundle + sanitized `evals/backtest-report.json` and refreshes `.scale/skills.lock.json`.
+ */
+export function promoteSkillWithBacktest(
+  proposal: SkillPromotionProposal,
+  outRootDir: string,
+  options: PromoteSkillWithBacktestOptions = {},
+): PromoteSkillWithBacktestResult {
+  const skillDir = resolve(outRootDir, proposal.skillId)
+  const existingSkillMdPath = join(skillDir, 'SKILL.md')
+  const baselineMarkdown = existsSync(existingSkillMdPath)
+    ? readFileSync(existingSkillMdPath, 'utf8')
+    : ''
+
+  const loaded = options.cases
+    ? { cases: options.cases, sources: ['inline'], warnings: [] as string[] }
+    : loadSkillBacktestCases({
+        skillId: proposal.skillId,
+        projectDir: options.projectDir,
+        scaleDir: options.scaleDir,
+        memloomDir: options.memloomDir,
+        evalsFile: options.evalsFile,
+        skillDir,
+      })
+
+  const backtest = evaluateSkillPromotionBacktest({
+    skillId: proposal.skillId,
+    baselineMarkdown,
+    candidateMarkdown: proposal.skillMd,
+    cases: loaded.cases,
+    sources: loaded.sources.map(src => sanitizeLocalPaths(src)),
+    judgmentsByCase: options.judgmentsByCase,
+    requireCases: options.requireCases === true,
+    minDelta: options.minDelta,
+  })
+
+  if (!backtest.passedGate && !options.force) {
+    return {
+      skillId: proposal.skillId,
+      instinctId: proposal.instinctId,
+      domain: proposal.domain,
+      confidence: proposal.confidence,
+      dir: skillDir,
+      promoted: false,
+      blocked: true,
+      blockedReasons: backtest.blockedReasons,
+      skipped: false,
+      dryRun: Boolean(options.dryRun),
+      files: [],
+      backtest,
+      lockUpdated: false,
+      warnings: loaded.warnings,
+    }
+  }
+
+  if (options.dryRun) {
+    return {
+      skillId: proposal.skillId,
+      instinctId: proposal.instinctId,
+      domain: proposal.domain,
+      confidence: proposal.confidence,
+      dir: skillDir,
+      promoted: false,
+      blocked: false,
+      blockedReasons: [],
+      skipped: existsSync(skillDir) && !options.overwrite,
+      dryRun: true,
+      files: [],
+      backtest,
+      lockUpdated: false,
+      warnings: loaded.warnings,
+    }
+  }
+
+  const written = writeSkillPromotionBundle(proposal, outRootDir, { overwrite: options.overwrite })
+  if (written.skipped) {
+    return {
+      skillId: proposal.skillId,
+      instinctId: proposal.instinctId,
+      domain: proposal.domain,
+      confidence: proposal.confidence,
+      dir: written.dir,
+      promoted: false,
+      blocked: false,
+      blockedReasons: [],
+      skipped: true,
+      dryRun: false,
+      files: [],
+      backtest,
+      lockUpdated: false,
+      warnings: loaded.warnings,
+    }
+  }
+
+  const reportPath = join(written.dir, 'evals', 'backtest-report.json')
+  writeFileSync(reportPath, `${JSON.stringify(backtest, null, 2)}\n`, 'utf8')
+  const files = [...written.files, reportPath]
+
+  let lockUpdated = false
+  let lockPath: string | undefined
+  let lockSha256: string | undefined
+  if (options.refreshLock !== false && options.projectDir) {
+    const resolvedLockPath = options.lockPath
+      ?? (options.scaleDir ? join(resolve(options.scaleDir), 'skills.lock.json') : undefined)
+    const lockRes = upsertSkillsLockEntry(options.projectDir, {
+      skillId: proposal.skillId,
+      skillDir: written.dir,
+      lockPath: resolvedLockPath,
+      homeDir: options.homeDir,
+      createIfMissing: true,
+    })
+    lockUpdated = true
+    lockPath = lockRes.lockPath
+    lockSha256 = lockRes.entry.sha256
+  }
+
+  return {
+    skillId: proposal.skillId,
+    instinctId: proposal.instinctId,
+    domain: proposal.domain,
+    confidence: proposal.confidence,
+    dir: written.dir,
+    promoted: true,
+    blocked: false,
+    blockedReasons: [],
+    skipped: false,
+    dryRun: false,
+    files,
+    backtest,
+    lockUpdated,
+    ...(lockPath ? { lockPath } : {}),
+    ...(lockSha256 ? { lockSha256 } : {}),
+    warnings: loaded.warnings,
   }
 }

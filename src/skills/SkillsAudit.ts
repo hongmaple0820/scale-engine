@@ -395,6 +395,105 @@ export function buildSkillsLock(projectDir: string, options: BuildSkillsLockOpti
   return lock
 }
 
+export interface UpsertSkillsLockEntryOptions {
+  skillId: string
+  skillDir: string
+  lockPath?: string
+  homeDir?: string
+  createIfMissing?: boolean
+}
+
+export interface UpsertSkillsLockEntryResult {
+  lockPath: string
+  entry: SkillsLockEntry
+  created: boolean
+  updated: boolean
+  lock: SkillsLockFile
+}
+
+/**
+ * Upserts a single promoted/updated skill into `.scale/skills.lock.json` while preserving
+ * all other locked entries, ensuring `verifySkillsLock()` stays green after skill promotion.
+ */
+export function upsertSkillsLockEntry(
+  projectDir: string,
+  options: UpsertSkillsLockEntryOptions,
+): UpsertSkillsLockEntryResult {
+  const resolvedProjectDir = resolve(projectDir)
+  const resolvedSkillDir = resolve(options.skillDir)
+  const mdPath = join(resolvedSkillDir, 'SKILL.md')
+  if (!existsSync(mdPath)) {
+    throw new Error(`Cannot update skills.lock.json: missing SKILL.md at ${mdPath}`)
+  }
+
+  const home = options.homeDir ?? homedir()
+  const lockPath = options.lockPath ?? join(resolvedProjectDir, '.scale', 'skills.lock.json')
+  let existingSkills: SkillsLockEntry[] = []
+  let schemaVersion = '1.0.0'
+
+  if (existsSync(lockPath)) {
+    let parsed: Partial<SkillsLockFile>
+    try {
+      parsed = JSON.parse(readFileSync(lockPath, 'utf8')) as Partial<SkillsLockFile>
+    } catch (error) {
+      throw new Error(`Invalid JSON in ${lockPath}: ${(error as Error).message}`)
+    }
+    if (typeof parsed.schemaVersion === 'string' && parsed.schemaVersion.trim()) {
+      schemaVersion = parsed.schemaVersion.trim()
+    }
+    if (Array.isArray(parsed.skills)) {
+      existingSkills = parsed.skills.filter(
+        item => Boolean(item) && typeof item.id === 'string' && item.id.trim().length > 0,
+      )
+    }
+  } else if (options.createIfMissing === false) {
+    throw new Error(`Skills lockfile does not exist at ${lockPath}`)
+  }
+
+  const raw = readFileSync(mdPath, 'utf8')
+  const fm = parseSimpleFrontmatter(raw)
+  const entry: SkillsLockEntry = {
+    id: options.skillId,
+    name: fm?.name || options.skillId,
+    version: fm?.['metadata.version'] || fm?.version || '0.0.0',
+    sha256: sha256Normalized(raw),
+    source: toLogicalSkillPath(resolvedSkillDir, resolvedProjectDir, home),
+  }
+
+  const prevIndex = existingSkills.findIndex(item => item.id.toLowerCase() === options.skillId.toLowerCase())
+  const created = prevIndex === -1
+  let updated = created
+
+  if (prevIndex >= 0) {
+    const prev = existingSkills[prevIndex]
+    updated =
+      prev.name !== entry.name ||
+      prev.version !== entry.version ||
+      prev.sha256 !== entry.sha256 ||
+      prev.source !== entry.source
+    existingSkills[prevIndex] = entry
+  } else {
+    existingSkills.push(entry)
+  }
+
+  existingSkills.sort((a, b) => a.id.localeCompare(b.id))
+  const lock: SkillsLockFile = {
+    schemaVersion,
+    skills: existingSkills,
+  }
+
+  mkdirSync(join(lockPath, '..'), { recursive: true })
+  writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`, 'utf8')
+
+  return {
+    lockPath,
+    entry,
+    created,
+    updated,
+    lock,
+  }
+}
+
 export interface VerifySkillsLockOptions extends SkillsAuditOptions {
   lockPath?: string
 }

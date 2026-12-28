@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "generatedAt": "2026-12-28T05:58:06.788Z",
+  "generatedAt": "2026-12-28T10:27:15.104Z",
   "scope": "Legacy findings tracked separately. New findings and changed-file findings must still be fixed before completion.",
   "reason": "locked ratchet baseline for scale-engine v0.62.0",
   "findings": [
@@ -540,12 +540,6 @@
       "reason": "locked ratchet baseline for scale-engine v0.62.0"
     },
     {
-      "ruleId": "sensitive-log",
-      "path": "src/cli/cortexCommands.ts",
-      "line": 760,
-      "reason": "locked ratchet baseline for scale-engine v0.62.0"
-    },
-    {
       "ruleId": "empty-catch",
       "path": "src/cli/dashboardCommands.ts",
       "line": 44,
@@ -867,32 +861,8 @@
       "reason": "locked ratchet baseline for scale-engine v0.62.0"
     },
     {
-      "ruleId": "empty-catch",
-      "path": "src/cortex/MemloomBridge.ts",
-      "line": 624,
-      "reason": "locked ratchet baseline for scale-engine v0.62.0"
-    },
-    {
-      "ruleId": "empty-catch",
-      "path": "src/cortex/MemloomBridge.ts",
-      "line": 757,
-      "reason": "locked ratchet baseline for scale-engine v0.62.0"
-    },
-    {
-      "ruleId": "empty-catch",
-      "path": "src/cortex/MemloomBridge.ts",
-      "line": 764,
-      "reason": "locked ratchet baseline for scale-engine v0.62.0"
-    },
-    {
       "ruleId": "large-source-file",
       "path": "src/cortex/MemloomBridge.ts",
-      "reason": "locked ratchet baseline for scale-engine v0.62.0"
-    },
-    {
-      "ruleId": "unknown-cast",
-      "path": "src/cortex/MemloomBridge.ts",
-      "line": 280,
       "reason": "locked ratchet baseline for scale-engine v0.62.0"
     },
     {

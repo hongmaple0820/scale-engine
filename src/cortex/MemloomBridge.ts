@@ -5,10 +5,11 @@ import type { Instinct } from './InstinctExtractor.js'
 import { InstinctStore } from './InstinctStore.js'
 import { normalizeInstinctTrigger, validateInstinct } from './InstinctValidation.js'
 import {
+  promoteSkillWithBacktest,
   proposeSkillPromotion,
   sanitizeLocalPaths,
-  writeSkillPromotionBundle,
 } from './SkillPromoter.js'
+import type { SkillPromotionBacktestReport } from './SkillPromotionBacktest.js'
 
 export interface AnchorVerificationResult {
   anchors: string[]
@@ -68,6 +69,11 @@ export interface MemloomImportOptions {
   promoteSkills?: boolean
   skillOutDir?: string
   overwriteSkills?: boolean
+  evalsFile?: string
+  requireBacktest?: boolean
+  minBacktestDelta?: number
+  refreshLock?: boolean
+  forceBacktest?: boolean
   dryRun?: boolean
 }
 
@@ -90,6 +96,12 @@ export interface MemloomPromotedSkillSummary {
   files: string[]
   skipped: boolean
   dryRun: boolean
+  blocked?: boolean
+  blockedReasons?: string[]
+  backtest?: SkillPromotionBacktestReport
+  lockUpdated?: boolean
+  lockPath?: string
+  lockSha256?: string
 }
 
 export interface MemloomImportResult {
@@ -119,6 +131,11 @@ export interface MemloomCortexSyncOptions {
   promoteSkills?: boolean
   skillOutDir?: string
   overwriteSkills?: boolean
+  evalsFile?: string
+  requireBacktest?: boolean
+  minBacktestDelta?: number
+  refreshLock?: boolean
+  forceBacktest?: boolean
   dryRun?: boolean
 }
 
@@ -277,7 +294,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 function readExistingMemloomExport(filePath: string): MemloomCortexRecord[] {
   if (!existsSync(filePath)) return []
   try {
-    const parsed = JSON.parse(readFileSync(filePath, 'utf-8')) as unknown
+    const parsed: unknown = JSON.parse(readFileSync(filePath, 'utf-8'))
     const rawList = Array.isArray(parsed)
       ? parsed
       : isPlainRecord(parsed) && Array.isArray(parsed.records)
@@ -621,8 +638,9 @@ function collectMemloomFiles(memloomDir: string): string[] {
             files.push(full)
           }
         }
-      } catch {
+      } catch (error) {
         // skip unreadable entry
+        void error
       }
     }
   }
@@ -754,15 +772,17 @@ export function importMemloomToCortex(options: MemloomImportOptions = {}): Memlo
             if (!isPlainRecord(parsedLine)) continue
             const cand = jsonRecordToCandidate(parsedLine, filePath, i)
             if (cand) parsedCandidates.push(cand)
-          } catch {
+          } catch (error) {
             // skip malformed JSONL line
+            void error
           }
         }
       } else if (lower.endsWith('.md')) {
         parsedCandidates.push(...parseMarkdownCandidates(content, filePath))
       }
-    } catch {
+    } catch (error) {
       // skip unreadable or malformed file
+      void error
     }
   }
 
@@ -892,36 +912,40 @@ export function importMemloomToCortex(options: MemloomImportOptions = {}): Memlo
   const promotedSkills: MemloomPromotedSkillSummary[] = []
   if (promoteSkills) {
     const promotionOptions = minConfidence > 0.8 ? { minConfidence } : undefined
+    const targetOutDir = skillOutDir ?? join(scaleDir, 'promoted-skills')
     for (const instinct of effectiveInstincts.values()) {
       const proposal = proposeSkillPromotion(instinct, promotionOptions)
       if (!proposal) continue
 
-      if (!dryRun && skillOutDir) {
-        const written = writeSkillPromotionBundle(proposal, skillOutDir, {
-          overwrite: options.overwriteSkills === true,
-        })
-        promotedSkills.push({
-          skillId: proposal.skillId,
-          instinctId: proposal.instinctId,
-          domain: proposal.domain,
-          confidence: proposal.confidence,
-          dir: written.dir,
-          files: written.files,
-          skipped: written.skipped,
-          dryRun: false,
-        })
-      } else {
-        promotedSkills.push({
-          skillId: proposal.skillId,
-          instinctId: proposal.instinctId,
-          domain: proposal.domain,
-          confidence: proposal.confidence,
-          ...(skillOutDir ? { dir: join(skillOutDir, proposal.skillId) } : {}),
-          files: [],
-          skipped: false,
-          dryRun: true,
-        })
-      }
+      const outcome = promoteSkillWithBacktest(proposal, targetOutDir, {
+        projectDir,
+        scaleDir,
+        memloomDir,
+        evalsFile: options.evalsFile,
+        requireCases: options.requireBacktest === true,
+        minDelta: options.minBacktestDelta,
+        overwrite: options.overwriteSkills === true,
+        dryRun: dryRun || !skillOutDir,
+        force: options.forceBacktest === true,
+        refreshLock: options.refreshLock !== false,
+      })
+
+      promotedSkills.push({
+        skillId: outcome.skillId,
+        instinctId: outcome.instinctId,
+        domain: outcome.domain,
+        confidence: outcome.confidence,
+        ...(skillOutDir ? { dir: outcome.dir } : {}),
+        files: outcome.files,
+        skipped: outcome.skipped,
+        dryRun: outcome.dryRun,
+        blocked: outcome.blocked,
+        ...(outcome.blockedReasons.length > 0 ? { blockedReasons: outcome.blockedReasons } : {}),
+        backtest: outcome.backtest,
+        lockUpdated: outcome.lockUpdated,
+        ...(outcome.lockPath ? { lockPath: outcome.lockPath } : {}),
+        ...(outcome.lockSha256 ? { lockSha256: outcome.lockSha256 } : {}),
+      })
     }
   }
 
@@ -972,12 +996,19 @@ export function syncMemloomCortex(options: MemloomCortexSyncOptions = {}): Memlo
       promoteSkills: options.promoteSkills,
       skillOutDir: options.skillOutDir,
       overwriteSkills: options.overwriteSkills,
+      evalsFile: options.evalsFile,
+      requireBacktest: options.requireBacktest,
+      minBacktestDelta: options.minBacktestDelta,
+      refreshLock: options.refreshLock,
+      forceBacktest: options.forceBacktest,
       dryRun,
     })
   }
 
+  const hasBlockedPromotion = Boolean(importResult?.promotedSkills.some(skill => skill.blocked))
+
   return {
-    ok: true,
+    ok: !hasBlockedPromotion,
     direction,
     projectDir,
     memloomDir,
@@ -1022,8 +1053,16 @@ export function formatMemloomSyncReport(report: MemloomCortexSyncReport): string
     if (report.import.promotedSkills.length > 0) {
       lines.push(`    Promoted skills: ${report.import.promotedSkills.length}`)
       for (const skill of report.import.promotedSkills) {
-        const tag = skill.dryRun ? 'DRY-RUN' : (skill.skipped ? 'SKIPPED' : 'WRITTEN')
-        lines.push(`      [${tag}] ${skill.skillId} <- ${skill.instinctId} (conf=${skill.confidence.toFixed(2)})`)
+        const tag = skill.blocked
+          ? 'BLOCKED'
+          : skill.dryRun
+            ? 'DRY-RUN'
+            : (skill.skipped ? 'SKIPPED' : 'WRITTEN')
+        const backtestInfo = skill.backtest && skill.backtest.evaluatedCases > 0
+          ? ` backtest=${skill.backtest.baselineScore}->${skill.backtest.candidateScore}`
+          : ''
+        const lockInfo = skill.lockUpdated ? ' [lock-updated]' : ''
+        lines.push(`      [${tag}] ${skill.skillId} <- ${skill.instinctId} (conf=${skill.confidence.toFixed(2)})${backtestInfo}${lockInfo}`)
       }
     }
   }

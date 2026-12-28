@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { InstinctExtractor } from '../cortex/InstinctExtractor.js'
 import { InstinctStore, proposeShieldPromotion } from '../cortex/InstinctStore.js'
-import { proposeSkillPromotion, writeSkillPromotionBundle } from '../cortex/SkillPromoter.js'
+import { promoteSkillWithBacktest, proposeSkillPromotion } from '../cortex/SkillPromoter.js'
 import { ReflexionEngine } from '../cortex/ReflexionEngine.js'
 import { SessionInjector } from '../cortex/SessionInjector.js'
 import { GovernanceMetricsCalculator } from '../cortex/GovernanceMetrics.js'
@@ -562,27 +562,44 @@ export const cortexRestoreCommand = defineCommand({
 export const cortexPromoteCommand = defineCommand({
   meta: {
     name: 'promote',
-    description: 'Promote high-confidence Cortex instincts into reusable SKILL.md bundles',
+    description: 'Promote high-confidence Cortex instincts into reusable SKILL.md bundles with Baseline-vs-Candidate backtest & lock refresh',
   },
   args: {
     'to-skill': { type: 'boolean', default: true, description: 'Generate agentskills.io/v1 skill bundles' },
     id: { type: 'string', description: 'Optional single instinct id to promote' },
     'out-dir': { type: 'string', default: '.scale/promoted-skills', description: 'Output directory for promoted skills' },
     'min-confidence': { type: 'string', default: '0.8', description: 'Minimum confidence threshold (0-1)' },
+    'memloom-dir': { type: 'string', description: 'Optional Memloom vault directory containing skills/evals.json' },
+    'evals-file': { type: 'string', description: 'Optional explicit EvalCase JSON file for Baseline-vs-Candidate backtest' },
+    'require-backtest': { type: 'boolean', default: false, description: 'Fail closed when 0 executable EvalCase records are found' },
+    'min-delta': { type: 'string', default: '0', description: 'Minimum required candidateScore - baselineScore delta' },
+    'no-refresh-lock': { type: 'boolean', default: false, description: 'Skip refreshing .scale/skills.lock.json after promotion' },
+    force: { type: 'boolean', default: false, description: 'Bypass backtest regression gate (manual override)' },
     'dry-run': { type: 'boolean', default: false, description: 'Preview promoted skills without writing files' },
     overwrite: { type: 'boolean', default: false, description: 'Overwrite existing skill bundle directories' },
     dir: { type: 'string', default: process.cwd(), description: 'Project directory' },
     json: { type: 'boolean', default: false },
   },
   run({ args }) {
-    const projectDir = String(args.dir ?? process.cwd())
+    const projectDir = resolve(String(args.dir ?? process.cwd()))
     const scaleDir = join(projectDir, '.scale')
-    const outDir = join(projectDir, String(args['out-dir'] ?? '.scale/promoted-skills'))
+    const outDir = resolve(projectDir, String(args['out-dir'] ?? '.scale/promoted-skills'))
     const parsedConf = parseFloat(String(args['min-confidence'] ?? '0.8'))
     const minConfidence = Number.isFinite(parsedConf) ? parsedConf : 0.8
+    const parsedDelta = parseFloat(String(args['min-delta'] ?? '0'))
+    const minDelta = Number.isFinite(parsedDelta) ? parsedDelta : 0
     const dryRun = args['dry-run'] === true
     const overwrite = args.overwrite === true
+    const force = args.force === true
+    const requireCases = args['require-backtest'] === true
+    const refreshLock = args['no-refresh-lock'] !== true
     const targetId = args.id ? String(args.id).trim() : ''
+    const memloomDirArg = typeof args['memloom-dir'] === 'string' && args['memloom-dir'].trim()
+      ? resolve(projectDir, args['memloom-dir'].trim())
+      : join(projectDir, '.mnemon')
+    const evalsFileArg = typeof args['evals-file'] === 'string' && args['evals-file'].trim()
+      ? resolve(projectDir, args['evals-file'].trim())
+      : undefined
 
     const store = new InstinctStore(join(scaleDir, 'instincts'))
     const allInstincts = store.loadAll()
@@ -594,52 +611,56 @@ export const cortexPromoteCommand = defineCommand({
       .map(inst => proposeSkillPromotion(inst, { minConfidence, force: Boolean(targetId) }))
       .filter((item): item is NonNullable<typeof item> => Boolean(item))
 
-    const results = proposals.map(proposal => {
-      if (dryRun) {
-        return {
-          skillId: proposal.skillId,
-          instinctId: proposal.instinctId,
-          domain: proposal.domain,
-          confidence: proposal.confidence,
-          dir: join(outDir, proposal.skillId),
-          files: [] as string[],
-          skipped: false,
-          dryRun: true,
-        }
-      }
-      const written = writeSkillPromotionBundle(proposal, outDir, { overwrite })
-      return {
-        skillId: proposal.skillId,
-        instinctId: proposal.instinctId,
-        domain: proposal.domain,
-        confidence: proposal.confidence,
-        dir: written.dir,
-        files: written.files,
-        skipped: written.skipped,
-        dryRun: false,
-      }
-    })
+    const results = proposals.map(proposal =>
+      promoteSkillWithBacktest(proposal, outDir, {
+        projectDir,
+        scaleDir,
+        memloomDir: memloomDirArg,
+        evalsFile: evalsFileArg,
+        requireCases,
+        minDelta,
+        overwrite,
+        dryRun,
+        force,
+        refreshLock,
+      }),
+    )
+
+    const blockedCount = results.filter(r => r.blocked).length
+    const ok = blockedCount === 0
+    if (!ok) process.exitCode = 1
 
     if (args.json) {
       console.log(JSON.stringify({
-        ok: true,
+        ok,
         mode: args['to-skill'] === false ? 'preview' : 'to-skill',
         outDir,
         minConfidence,
+        minDelta,
+        requireBacktest: requireCases,
+        refreshLock,
         dryRun,
         totalInstincts: allInstincts.length,
-        promotedCount: results.filter(r => !r.skipped).length,
+        promotedCount: results.filter(r => r.promoted || (r.dryRun && !r.skipped && !r.blocked)).length,
+        blockedCount,
         results,
       }, null, 2))
       return
     }
 
-    console.log('\nSCALE Cortex — Skill Promotion\n')
+    console.log('\nSCALE Cortex — Skill Promotion (Backtest-Gated)\n')
     console.log(`  Instincts scanned: ${allInstincts.length}`)
-    console.log(`  Eligible proposals: ${results.length} (minConfidence=${minConfidence})`)
+    console.log(`  Eligible proposals: ${results.length} (minConfidence=${minConfidence}, blocked=${blockedCount})`)
     for (const r of results) {
-      const tag = r.dryRun ? 'DRY-RUN' : (r.skipped ? 'SKIPPED' : 'WRITTEN')
-      console.log(`  [${tag}] ${r.skillId} <- ${r.instinctId} (conf=${r.confidence.toFixed(2)}) -> ${r.dir}`)
+      const tag = r.blocked ? 'BLOCKED' : (r.dryRun ? 'DRY-RUN' : (r.skipped ? 'SKIPPED' : 'WRITTEN'))
+      const scoreText = r.backtest.evaluatedCases > 0
+        ? ` backtest=${r.backtest.baselineScore}->${r.backtest.candidateScore}`
+        : ''
+      const lockText = r.lockUpdated ? ' [lock-updated]' : ''
+      console.log(`  [${tag}] ${r.skillId} <- ${r.instinctId} (conf=${r.confidence.toFixed(2)})${scoreText}${lockText} -> ${r.dir}`)
+      for (const reason of r.blockedReasons) {
+        console.log(`    reason: ${reason}`)
+      }
     }
     console.log()
   },
@@ -663,6 +684,11 @@ export const cortexMemloomSyncCommand = defineCommand({
     'min-confidence': { type: 'string', default: '0.7', description: 'Minimum confidence threshold (0-1)' },
     'promote-skills': { type: 'boolean', default: false, description: 'Promote qualifying imported instincts into SKILL.md bundles' },
     'skill-out-dir': { type: 'string', description: 'Optional output directory for promoted skill bundles' },
+    'evals-file': { type: 'string', description: 'Optional explicit EvalCase JSON file for promotion backtest' },
+    'require-backtest': { type: 'boolean', default: false, description: 'Fail closed when 0 executable EvalCase records are found' },
+    'min-delta': { type: 'string', default: '0', description: 'Minimum required candidateScore - baselineScore delta' },
+    'no-refresh-lock': { type: 'boolean', default: false, description: 'Skip refreshing .scale/skills.lock.json after promotion' },
+    overwrite: { type: 'boolean', default: false, description: 'Overwrite existing promoted skill bundles when backtest passes' },
     'dry-run': { type: 'boolean', default: false, description: 'Preview sync without writing files' },
     json: { type: 'boolean', default: false, description: 'Output structured JSON report' },
   },
@@ -682,11 +708,16 @@ export const cortexMemloomSyncCommand = defineCommand({
     const direction = rawDirection as MemloomSyncDirection
     const parsedConf = parseFloat(String(args['min-confidence'] ?? '0.7'))
     const minConfidence = Number.isFinite(parsedConf) ? Math.max(0, Math.min(1, parsedConf)) : 0.7
+    const parsedDelta = parseFloat(String(args['min-delta'] ?? '0'))
+    const minBacktestDelta = Number.isFinite(parsedDelta) ? parsedDelta : 0
     const memloomDirArg = typeof args['memloom-dir'] === 'string' && args['memloom-dir'].trim()
       ? resolve(projectDir, args['memloom-dir'].trim())
       : undefined
     const skillOutDirArg = typeof args['skill-out-dir'] === 'string' && args['skill-out-dir'].trim()
       ? resolve(projectDir, args['skill-out-dir'].trim())
+      : undefined
+    const evalsFileArg = typeof args['evals-file'] === 'string' && args['evals-file'].trim()
+      ? resolve(projectDir, args['evals-file'].trim())
       : undefined
 
     const report = syncMemloomCortex({
@@ -696,8 +727,17 @@ export const cortexMemloomSyncCommand = defineCommand({
       minConfidence,
       promoteSkills: args['promote-skills'] === true,
       skillOutDir: skillOutDirArg,
+      overwriteSkills: args.overwrite === true,
+      evalsFile: evalsFileArg,
+      requireBacktest: args['require-backtest'] === true,
+      minBacktestDelta,
+      refreshLock: args['no-refresh-lock'] !== true,
       dryRun: args['dry-run'] === true,
     })
+
+    if (!report.ok) {
+      process.exitCode = 1
+    }
 
     if (args.json) {
       console.log(JSON.stringify(report, null, 2))
@@ -757,7 +797,7 @@ export const cortexDistillConfigCommand = defineCommand({
       return
     }
     console.log(`Skills distillation: ${cfg.skillDistillation.enabled ? 'ON' : 'OFF'} | Prompts distillation: ${cfg.promptDistillation.enabled ? 'ON' : 'OFF'}`)
-    console.log(`Token controls: synthesis=${cfg.tokenControls.allowLlmSynthesis}, mergeSplit=${cfg.tokenControls.allowLlmSkillMergeSplit}, promptOpt=${cfg.tokenControls.allowLlmPromptOptimization}, injection=${cfg.tokenControls.allowSessionContextInjection}, reflexion=${cfg.tokenControls.allowBackgroundReflexion}, dailyBudget=${cfg.tokenControls.dailyTokenBudget}`)
+    console.log(`Budget controls: synthesis=${cfg.tokenControls.allowLlmSynthesis}, mergeSplit=${cfg.tokenControls.allowLlmSkillMergeSplit}, promptOpt=${cfg.tokenControls.allowLlmPromptOptimization}, injection=${cfg.tokenControls.allowSessionContextInjection}, reflexion=${cfg.tokenControls.allowBackgroundReflexion}, dailyBudget=${cfg.tokenControls.dailyTokenBudget}`)
   },
 })
 

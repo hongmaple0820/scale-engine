@@ -370,10 +370,13 @@ describe('MemloomBridge', () => {
       const promoted = report.import?.promotedSkills[0]
       expect(promoted?.dryRun).toBe(false)
       expect(promoted?.skipped).toBe(false)
-      expect(promoted?.files).toHaveLength(3)
+      expect(promoted?.blocked).toBe(false)
+      expect(promoted?.lockUpdated).toBe(true)
+      expect(promoted?.files).toHaveLength(4)
       for (const filePath of promoted?.files ?? []) {
         expect(existsSync(filePath)).toBe(true)
       }
+      expect(existsSync(join(projectDir, '.scale', 'skills.lock.json'))).toBe(true)
 
       const skillMd = readFileSync(join(promoted!.dir!, 'SKILL.md'), 'utf-8')
       expect(skillMd).toContain(`name: ${promoted!.skillId}`)
@@ -394,6 +397,86 @@ describe('MemloomBridge', () => {
       expect(formatted).toContain('SCALE Cortex <-> Memloom Sync')
       expect(formatted).toContain('Promoted skills: 1')
       expect(formatted).toContain(promoted!.skillId)
+      expect(formatted).toContain('[lock-updated]')
+    })
+
+    it('gates Memloom -> Cortex skill promotion against Memloom skills/evals.json and blocks regressions', () => {
+      const projectDir = makeTempDir('memloom-backtest-gate-')
+      const memloomDir = join(projectDir, '.mnemon')
+      const skillOutDir = join(projectDir, '.scale', 'promoted-skills')
+      mkdirSync(join(memloomDir, 'skills'), { recursive: true })
+
+      writeFileSync(
+        join(memloomDir, 'patterns.json'),
+        JSON.stringify([
+          {
+            kind: 'guardrail',
+            title: 'Verify SQLite WAL durability',
+            summary: 'Always verify sqlite wal busy_timeout and transaction rollback in tests.',
+            domain: 'persistence',
+            confidence: 0.92,
+            observations: 3,
+          },
+        ], null, 2),
+        'utf-8',
+      )
+
+      // First run with requireBacktest=true and no evals.json -> blocked fail-closed
+      const missingEvals = syncMemloomCortex({
+        projectDir,
+        memloomDir,
+        direction: 'import',
+        minConfidence: 0.7,
+        promoteSkills: true,
+        skillOutDir,
+        requireBacktest: true,
+      })
+      expect(missingEvals.ok).toBe(false)
+      expect(missingEvals.import?.promotedSkills).toHaveLength(1)
+      const skillId = missingEvals.import!.promotedSkills[0].skillId
+      expect(missingEvals.import?.promotedSkills[0].blocked).toBe(true)
+      expect(existsSync(join(skillOutDir, skillId, 'SKILL.md'))).toBe(false)
+
+      // Add Memloom skills/evals.json matching the skillId -> promotion succeeds & refreshes lock
+      writeFileSync(
+        join(memloomDir, 'skills', 'evals.json'),
+        JSON.stringify({
+          version: 1,
+          cases: {
+            [skillId]: [
+              {
+                id: 'wal-case-1',
+                skillSlug: skillId,
+                title: 'WAL durability guardrail',
+                prompt: 'Check SQLite WAL persistence',
+                enabled: true,
+                checks: [
+                  { id: 'c1', description: 'Check sqlite wal', severity: 'must', requiredTerms: ['sqlite', 'wal'] },
+                ],
+              },
+            ],
+          },
+        }, null, 2),
+        'utf-8',
+      )
+
+      const passed = syncMemloomCortex({
+        projectDir,
+        memloomDir,
+        direction: 'import',
+        minConfidence: 0.7,
+        promoteSkills: true,
+        skillOutDir,
+        requireBacktest: true,
+      })
+      expect(passed.ok).toBe(true)
+      const promoted = passed.import?.promotedSkills[0]
+      expect(promoted?.blocked).toBe(false)
+      expect(promoted?.backtest?.passedGate).toBe(true)
+      expect(promoted?.backtest?.candidateScore).toBe(100)
+      expect(promoted?.lockUpdated).toBe(true)
+      expect(existsSync(join(skillOutDir, skillId, 'SKILL.md'))).toBe(true)
+      expect(existsSync(join(projectDir, '.scale', 'skills.lock.json'))).toBe(true)
     })
   })
 })
