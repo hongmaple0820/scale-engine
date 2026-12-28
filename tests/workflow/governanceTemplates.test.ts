@@ -54,6 +54,8 @@ describe('writeGovernanceTemplates', () => {
       join(dir, '.scale', 'engineering-standards.json'),
       join(dir, '.scale', 'engineering-standards-baseline.json'),
       join(dir, '.scale', 'frameworks.json'),
+      join(dir, '.scale', 'workflow.profile.json'),
+      join(dir, 'AGENTS.md'),
       join(dir, '.scale', 'governance.lock.json'),
     ]))
     expect(readFileSync(join(dir, '.scale', 'reports', 'workflow', 'README.md'), 'utf-8')).toContain('Governance mode: critical')
@@ -446,6 +448,58 @@ describe('writeGovernanceTemplates', () => {
     writeGovernanceTemplates(dir, { pack: 'project-scaffold' })
 
     expect(computeGovernanceDrift(dir).changed.map(item => item.path)).toContain('docs/workflow/README.md')
+  })
+
+  it('scaffolds concise enterprise AGENTS.md and .scale/workflow.profile.json without overwriting user AGENTS.md', () => {
+    const dir = makeDir()
+    const result = writeGovernanceTemplates(dir, {
+      mode: 'standard',
+      projectName: 'Acme App',
+      pack: 'frontend-app',
+    })
+
+    const agentsPath = join(dir, 'AGENTS.md')
+    const profilePath = join(dir, '.scale', 'workflow.profile.json')
+    expect(result.created).toEqual(expect.arrayContaining([agentsPath, profilePath]))
+
+    const agentsContent = readFileSync(agentsPath, 'utf-8')
+    expect(agentsContent).toContain('# AGENTS.md — Acme App Engineering Charter')
+    expect(agentsContent).toContain('Widest First')
+    expect(agentsContent).toContain('Anti-Slop')
+    expect(agentsContent).toContain('scale standards ratchet --changed --json')
+    expect(agentsContent).toContain('## Alternatives considered')
+    // Keep always-on AGENTS.md comfortably within the 1,500-token resident budget (~4 chars/token)
+    expect(Math.ceil(agentsContent.length / 4)).toBeLessThanOrEqual(1500)
+
+    const workflowProfile = JSON.parse(readFileSync(profilePath, 'utf-8')) as {
+      version: number
+      projectProfile: string
+      executionMode: string
+      base: { skills: string[]; gates: string[] }
+    }
+    expect(workflowProfile).toMatchObject({
+      version: 1,
+      projectProfile: 'web-app',
+      executionMode: 'interactive',
+    })
+    expect(workflowProfile.base.skills).toEqual(expect.arrayContaining(['planning', 'code-review', 'tdd', 'frontend-design']))
+
+    // Pre-existing user-owned AGENTS.md must never be overwritten
+    const existingDir = makeDir()
+    const customAgents = '# Custom User AGENTS\n\nKeep my local rules intact.\n'
+    writeFileSync(join(existingDir, 'AGENTS.md'), customAgents, 'utf-8')
+    const rerun = writeGovernanceTemplates(existingDir, {
+      mode: 'standard',
+      projectName: 'Existing',
+      projectProfile: 'desktop-native',
+    })
+
+    expect(rerun.skipped).toContain(join(existingDir, 'AGENTS.md'))
+    expect(readFileSync(join(existingDir, 'AGENTS.md'), 'utf-8')).toBe(customAgents)
+    expect(JSON.parse(readFileSync(join(existingDir, '.scale', 'workflow.profile.json'), 'utf-8'))).toMatchObject({
+      version: 1,
+      projectProfile: 'desktop-native',
+    })
   })
 })
 

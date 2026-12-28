@@ -20,6 +20,11 @@
       "description": "Systematic debugging protocol"
     },
     {
+      "name": "decision-adr-and-postmortem",
+      "path": "decision-adr-and-postmortem/SKILL.md",
+      "description": "Four-state ADR lifecycle with mandatory Alternatives Considered, immediate <=500-word breaking-change upgrade guides, and systemic escape postmortems"
+    },
+    {
       "name": "documentation",
       "path": "documentation/SKILL.md",
       "description": "Documentation writing standards"

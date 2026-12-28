@@ -25,6 +25,7 @@ const DEFAULT_CONFIG_FILES = [
   '.scale/memory-providers.json',
   '.scale/resource-policy.json',
   '.scale/workspace.json',
+  '.scale/workflow.profile.json',
 ]
 
 const ROOT_ARTIFACT_EXTENSIONS = new Set([

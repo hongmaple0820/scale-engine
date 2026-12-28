@@ -13,6 +13,11 @@ import {
   engineeringStandardsPolicyTemplate,
   frameworksCatalogTemplate,
 } from './EngineeringStandards.js'
+import {
+  inferProjectProfile,
+  workflowProfileTemplate,
+  type ProjectProfileId,
+} from './WorkflowProfileResolver.js'
 import { resourceManifestTemplate, resourcePolicyTemplate } from './ResourceGovernance.js'
 import type { VerificationService } from './VerificationProfile.js'
 import { toolPolicyTemplate, type ToolOrchestrationMode } from '../tools/ToolPolicy.js'
@@ -47,6 +52,7 @@ export interface GovernanceTemplateOptions {
   mode?: GovernanceMode
   projectName?: string
   pack?: GovernancePackId | string
+  projectProfile?: ProjectProfileId
   services?: VerificationService[]
   exclude?: string[]
   overwriteManaged?: boolean
@@ -66,6 +72,7 @@ export function writeGovernanceTemplates(
   const projectName = options.projectName ?? 'Project'
   const pack = resolveGovernanceTemplatePack(options.pack)
   const packMode = pack.modeDefaults[mode]
+  const projectProfile = resolveTemplateProjectProfile(projectDir, pack.id, options.projectProfile)
   const services = options.services ?? pack.defaultServices ?? detectRootServices(projectDir, pack.id)
   const exclude = options.exclude ?? pack.exclude ?? ['node_modules', 'dist', 'tmp', 'vendor']
   const result: GovernanceTemplateResult = { created: [], updated: [], skipped: [] }
@@ -78,6 +85,9 @@ export function writeGovernanceTemplates(
     lockFiles.set(file.path, file)
   }
 
+  if (!packOverrides.has('AGENTS.md')) {
+    writeTracked(result, lockFiles, projectDir, 'AGENTS.md', enterpriseAgentsTemplate(projectName, mode, projectProfile), overwritePaths)
+  }
   if (!packOverrides.has('docs/workflow/README.md')) {
     writeTracked(result, lockFiles, projectDir, 'docs/workflow/README.md', workflowReadme(projectName, mode, pack.id), overwritePaths)
   }
@@ -122,6 +132,9 @@ export function writeGovernanceTemplates(
   writeTracked(result, lockFiles, projectDir, '.scale/engineering-standards.json', engineeringStandardsPolicyTemplate(), overwritePaths)
   writeTracked(result, lockFiles, projectDir, '.scale/engineering-standards-baseline.json', engineeringStandardsBaselineTemplate(), overwritePaths)
   writeTracked(result, lockFiles, projectDir, '.scale/frameworks.json', frameworksCatalogTemplate(), overwritePaths)
+  if (!packOverrides.has('.scale/workflow.profile.json')) {
+    writeTracked(result, lockFiles, projectDir, '.scale/workflow.profile.json', workflowProfileTemplate(projectProfile), overwritePaths)
+  }
 
   for (const file of pack.generatedFiles) {
     writePackGeneratedFile(result, lockFiles, projectDir, pack.id, pack.version, file, overwritePaths)
@@ -252,6 +265,62 @@ function detectNodeServiceName(projectDir: string): string {
 
 function shouldUseGeneratedHeader(file: GovernanceGeneratedFile): boolean {
   return file.kind === 'doc' || file.kind === 'template' || file.kind === 'script'
+}
+
+function resolveTemplateProjectProfile(
+  projectDir: string,
+  packId: GovernancePackId,
+  explicit?: ProjectProfileId,
+): ProjectProfileId {
+  if (explicit) return explicit
+  if (packId === 'frontend-app') return 'web-app'
+  if (packId === 'go-service-matrix') return 'backend-service'
+  if (packId === 'moe-workspace') return 'monorepo'
+  if (packId === 'scale-engine-repo') return 'agent-runtime'
+  return inferProjectProfile(projectDir)
+}
+
+export function enterpriseAgentsTemplate(
+  projectName = 'Project',
+  mode: GovernanceMode = 'standard',
+  projectProfile: ProjectProfileId = 'agent-runtime',
+): string {
+  return `# AGENTS.md — ${projectName} Engineering Charter
+
+> Concise always-on charter (<= 1,500 tokens). Source code and tests are the single source of truth.
+> Profile: \`${projectProfile}\` · Governance Mode: \`${mode}\` · Dynamic Orchestration: \`.scale/workflow.profile.json\`
+
+## 1. Entry Commands & Non-Intrusive Execution
+
+- Resolve task plan: \`scale workflow profile --intent <feature|bugfix|refactor|perf|release|audit> --changed --json\`
+- Standards Ratchet gate: \`scale standards ratchet --changed --json\`
+- Preflight & verification: \`scale preflight --service all\` · \`scale verify <task-id> --profile default\`
+- Background automation: run tests/browsers headless or with \`BACKGROUND_LAUNCH=1\`; never steal desktop focus.
+- Never use \`--no-verify\` to bypass commit or quality hooks.
+
+## 2. Architecture Principles
+
+1. **Widest First**: Fix root causes and whole defect classes at their owning scope; never patch symptoms locally.
+2. **Minimal Entropy (SSOT)**: One owner, one read path, one authoritative definition per state; never maintain parallel logic.
+3. **Correct by Construction**: Make illegal states unrepresentable via discriminated unions, exhaustive \`switch\` (\`assertNever\`), and branded cross-boundary IDs.
+4. **Capability Seams**: Split replaceable capabilities into Contract + Provider + Consumer; push OS and vendor quirks to boundary adapters.
+
+## 3. Anti-Slop Coding & Boundary Trust
+
+- **Validate external boundaries strictly**: user input, HTTP/WS/IPC, config, filesystem, DB/persistence, LLM JSON, subprocesses, native FFI.
+- **Trust static types internally**: forbid speculative null chains, fake fallbacks, dead retry loops, or out-of-spec clamping on trusted internal paths.
+- **Fail loud**: throw at the earliest parse/invariant point; zero silent empty \`catch\` blocks (name error + single-line why, single-statement \`try\`).
+- **No type degradation**: forbid new \`any\`, \`as unknown\`, and nested ternaries; resolve defaults explicitly at owner entry (\`resolve(req) -> Spec\`).
+- **High-signal comments only**: explain Why, invariants, or edge pitfalls; never narrate What or leave wave tags (\`Phase 2\`, \`W14\`).
+
+## 4. Testing, Ratchet Gates & Honest Delivery
+
+- **High-signal tests**: prefer real ports, temp dirs, and real stores; stub only uncontrollable external APIs/LLMs; bug fixes must prove red-to-green.
+- **Forbidden test patterns**: no committed \`it.skip\`/\`.only\`, no hardcoded \`waitForTimeout\`, no wall-clock timing assertions in unit tests.
+- **Ratchet debt**: existing debt in \`.scale/engineering-standards-baseline.json\` only shrinks (\`scale standards ratchet --tighten\`); zero new blocking violations.
+- **Honest reporting**: classify areas as Checked (No Findings) / Fixed / Unfixed / Not Checked (reason); distinguish dispatched from effective; strip AI copy slop.
+- **Decisions & breaking changes**: record 4-state ADRs with \`## Alternatives considered\` and write a \`<= 500\`-word upgrade guide in the same change.
+`
 }
 
 function generatedHeader(packId: string, packVersion: number): string {

@@ -9,6 +9,7 @@ Canonical repo-local skills (see `.scale/skills/manifest.json` for machine disco
 | api-design | RESTful API conventions | [api-design/SKILL.md](api-design/SKILL.md) |
 | code-review | Anti-Slop boundary trust, ratchet gates & copy review | [code-review/SKILL.md](code-review/SKILL.md) |
 | debugging | Systematic debugging protocol | [debugging/SKILL.md](debugging/SKILL.md) |
+| decision-adr-and-postmortem | 4-state ADR, <=500-word upgrade guide & postmortem | [decision-adr-and-postmortem/SKILL.md](decision-adr-and-postmortem/SKILL.md) |
 | documentation | Documentation writing standards | [documentation/SKILL.md](documentation/SKILL.md) |
 | fix | Format, lint, and repair slice | [fix/SKILL.md](fix/SKILL.md) |
 | frontend-design | Production frontend design | [frontend-design/SKILL.md](frontend-design/SKILL.md) |
