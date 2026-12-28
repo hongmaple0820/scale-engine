@@ -434,6 +434,8 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
   let currentTag: 'alpha' | 'beta' = 'alpha'
   let state = buildStateForProject(workspaces, wsAlpha, 'alpha')
   const recordedActions: Array<Record<string, unknown>> = []
+  const expectRecordedAction = (predicate: (a: Record<string, unknown>) => boolean) =>
+    expect.poll(() => recordedActions.some(predicate), { timeout: 5000, interval: 25 }).toBe(true)
   let server: ReturnType<typeof createServer>
   let baseUrl = ''
   let browser: Awaited<ReturnType<NonNullable<NonNullable<typeof playwrightPkg>['chromium']>['launch']>>
@@ -1059,7 +1061,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('playbook-title-input').fill('发版冒烟剧本')
     await page.getByTestId('playbook-save-btn').click()
     await page.getByTestId('launch-card-custom-6').getByText('发版冒烟剧本').waitFor({ state: 'visible' })
-    expect(recordedActions.some(a => a.action === 'save_playbook')).toBe(true)
+    await expectRecordedAction(a => a.action === 'save_playbook')
 
     if (shotDir) {
       await page.evaluate(() => {
@@ -1070,7 +1072,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     }
 
     await page.getByTestId('launch-dispatch-delivery').click()
-    expect(recordedActions.some(a => a.action === 'send_control_message')).toBe(true)
+    await expectRecordedAction(a => a.action === 'send_control_message')
 
     await page.getByTestId('home-heal-preview-btn').click()
     await page.getByTestId('confirm-self-heal-btn').waitFor({ state: 'visible' })
@@ -1092,7 +1094,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('doc-editor-textarea').fill('# Alpha Content\n\n- **Verified** split preview')
     await page.waitForFunction(() => document.querySelector('[data-testid="doc-preview-pane"] strong')?.textContent === 'Verified')
     await page.getByTestId('doc-save-btn').click()
-    expect(recordedActions.some(a => a.action === 'save_document' && a.docPath === '.scale/content/alpha-post.md')).toBe(true)
+    await expectRecordedAction(a => a.action === 'save_document' && a.docPath === '.scale/content/alpha-post.md')
 
     // 4. Switch to Dark theme and capture Delivery Doc Tree screenshot
     await page.getByTestId('theme-btn-dark').click()
@@ -1112,13 +1114,13 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.locator('[data-testid="workspace-option-btn"][data-project-dir="f:/beta"]').click()
     await page.locator('[data-testid="doc-tree-node"][data-doc-path="docs/beta-only.md"]').waitFor({ state: 'visible' })
     expect(await page.locator('[data-testid="doc-tree-node"][data-doc-path="docs/alpha-arch.md"]').count()).toBe(0)
-    expect(recordedActions.some(a => a.action === 'switch_workspace' && a.projectDir === 'f:/beta')).toBe(true)
+    await expectRecordedAction(a => a.action === 'switch_workspace' && a.projectDir === 'f:/beta')
 
     // 6. Register new workspace via topbar switcher
     await page.getByTestId('workspace-switcher-btn').click()
     await page.getByTestId('workspace-register-input').fill('f:/gamma')
     await page.getByTestId('workspace-register-btn').click()
-    expect(recordedActions.some(a => a.action === 'register_workspace' && a.projectDir === 'f:/gamma')).toBe(true)
+    await expectRecordedAction(a => a.action === 'register_workspace' && a.projectDir === 'f:/gamma')
 
     // 7. Backward-compatible hash aliases (#monitoring -> Shield, #knowledge -> Memory)
     await page.evaluate(() => { window.location.hash = '#monitoring' })
@@ -1152,7 +1154,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('memory-recall-btn').click()
     await page.getByTestId('recall-result-item').first().waitFor({ state: 'visible' })
     expect(await page.getByTestId('recall-result-item').first().textContent()).toContain('Memloom #1')
-    expect(recordedActions.some(a => a.action === 'test_memory_recall' && a.query === '鉴权幂等')).toBe(true)
+    await expectRecordedAction(a => a.action === 'test_memory_recall' && a.query === '鉴权幂等')
 
     if (shotDir) {
       await page.evaluate(() => { const el = document.querySelector('main.content'); if (el) el.scrollTop = 0 })
@@ -1170,11 +1172,11 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('prompt-var-module').fill('MemoryHub')
     await page.waitForFunction(() => document.querySelector('[data-testid="prompt-rendered-preview"]')?.textContent?.includes('scale-engine'))
     await page.getByTestId('prompt-dispatch-btn').click()
-    expect(recordedActions.some(a => a.action === 'send_control_message' && String(a.text).includes('MemoryHub'))).toBe(true)
+    await expectRecordedAction(a => a.action === 'send_control_message' && String(a.text).includes('MemoryHub'))
 
     await page.getByTestId('prompt-fav-eng-arch').click()
     await page.getByTestId('prompt-fork-btn').click()
-    expect(recordedActions.some(a => a.action === 'fork_builtin_prompt' && a.builtinId === 'eng-arch')).toBe(true)
+    await expectRecordedAction(a => a.action === 'fork_builtin_prompt' && a.builtinId === 'eng-arch')
 
     await page.getByTestId('prompt-create-btn').click()
     await page.getByTestId('custom-prompt-title').fill('M2 自定义交付检查')
@@ -1190,7 +1192,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
 
     await page.getByTestId('prompt-delete-btn').click()
     await page.getByTestId('prompt-delete-confirm-ok').click()
-    expect(recordedActions.some(a => a.action === 'delete_custom_prompt')).toBe(true)
+    await expectRecordedAction(a => a.action === 'delete_custom_prompt')
     expect(pageErrors).toEqual([])
   }, 60000)
 
@@ -1210,7 +1212,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('content-test-provider-btn').click()
     await page.getByTestId('content-provider-test-result').waitFor({ state: 'visible' })
     await page.getByTestId('content-save-config-btn').click()
-    expect(recordedActions.some(a => a.action === 'save_content_config')).toBe(true)
+    await expectRecordedAction(a => a.action === 'save_content_config')
     await page.locator('.drawer-head button', { hasText: '关闭' }).click()
 
     // 2. Track 1: WeChat 5-stage wizard + 14-theme preview + phone toggle + draft push drawer
@@ -1221,16 +1223,16 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('wechat-build-prompt-btn').click()
     await page.getByTestId('wechat-prompt-preview').waitFor({ state: 'visible' })
     await page.getByTestId('wechat-dispatch-prompt-btn').click()
-    expect(recordedActions.some(a => a.action === 'send_control_message')).toBe(true)
+    await expectRecordedAction(a => a.action === 'send_control_message')
 
     await page.getByTestId('desk-insp-preview').click()
     await page.getByTestId('wechat-draft-item').first().click()
     await page.waitForFunction(() => document.querySelector('[data-testid="wechat-draft-preview"] strong')?.textContent === '正文')
     await page.getByTestId('wechat-theme-select').selectOption('tech-mono')
-    expect(recordedActions.some(a => a.action === 'preview_wechat_html')).toBe(true)
+    await expectRecordedAction(a => a.action === 'preview_wechat_html')
     await page.getByTestId('wechat-phone-toggle').click()
     await page.getByTestId('wechat-save-draft-btn').click()
-    expect(recordedActions.some(a => a.action === 'save_wechat_draft')).toBe(true)
+    await expectRecordedAction(a => a.action === 'save_wechat_draft')
     await page.getByTestId('wechat-push-open-btn').click()
     await page.getByTestId('wechat-push-dryrun-btn').click()
     await page.getByTestId('wechat-push-result').waitFor({ state: 'visible' })
@@ -1262,9 +1264,9 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('director-shot-card').first().waitFor({ state: 'visible' })
     await page.getByTestId('video-approvals-card').waitFor({ state: 'visible' })
     await page.getByTestId('approval-approve-btn').click()
-    expect(recordedActions.some(a => a.action === 'decide_content_approval' && a.approve === true)).toBe(true)
+    await expectRecordedAction(a => a.action === 'decide_content_approval' && a.approve === true)
     await page.getByTestId('video-export-btn').first().click()
-    expect(recordedActions.some(a => a.action === 'export_content_package')).toBe(true)
+    await expectRecordedAction(a => a.action === 'export_content_package')
 
     await page.getByTestId('theme-btn-dark').click()
     if (shotDir) {
@@ -1277,7 +1279,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('audio-prompt-input').fill('轻快科技感开场主题曲')
     await page.getByTestId('music-create-btn').click()
     await page.getByText('SUNO_API_KEY').waitFor({ state: 'visible' })
-    expect(recordedActions.some(a => a.action === 'create_content_job' && a.track === 'music')).toBe(true)
+    await expectRecordedAction(a => a.action === 'create_content_job' && a.track === 'music')
 
     expect(pageErrors).toEqual([])
   }, 60000)
@@ -1300,7 +1302,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('feishu-chat-select').waitFor({ state: 'visible' })
     await page.locator('[data-testid="feishu-qr-modal"] button', { hasText: '关闭' }).click()
     await page.getByTestId('feishu-bind-chat-btn').click()
-    expect(recordedActions.some(a => a.action === 'save_im_channel' && a.targetId === 'oc_alpha_1')).toBe(true)
+    await expectRecordedAction(a => a.action === 'save_im_channel' && a.targetId === 'oc_alpha_1')
 
     // 2. Multi-IM Matrix (7 channels, clear descriptions) + configure WeCom with $ENV_VAR masked ref & Vault option
     await page.getByTestId('im-channels-matrix').waitFor({ state: 'visible' })
@@ -1311,21 +1313,21 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('im-cred-mode-env').click()
     await page.getByTestId('im-secret-ref-input').fill('$WECOM_WEBHOOK_URL')
     await page.getByTestId('im-channel-save-btn').click()
-    expect(recordedActions.some(a => a.action === 'save_im_channel' && a.kind === 'wecom' && a.secretRef === '$WECOM_WEBHOOK_URL')).toBe(true)
+    await expectRecordedAction(a => a.action === 'save_im_channel' && a.kind === 'wecom' && a.secretRef === '$WECOM_WEBHOOK_URL')
 
     // 3. IM Governance (off/observe/auto) + 6 IM closed-loop scenarios + Daily Digest preview + Outbox receipts
     await page.getByTestId('im-scenarios-board').waitFor({ state: 'visible' })
     await page.getByTestId('im-accept-auto').click()
     await page.getByTestId('im-governance-save-btn').click()
-    expect(recordedActions.some(a => a.action === 'save_im_governance')).toBe(true)
+    await expectRecordedAction(a => a.action === 'save_im_governance')
     await page.getByTestId('im-scenario-contentCreationTrigger').click()
-    expect(recordedActions.some(a => a.action === 'save_im_scenarios')).toBe(true)
+    await expectRecordedAction(a => a.action === 'save_im_scenarios')
     await page.getByTestId('preview-digest-btn').click()
     await page.getByTestId('digest-preview-card').waitFor({ state: 'visible' })
     expect(await page.getByTestId('digest-preview-card').textContent()).toContain('SCALE 每日巡检日报')
     await page.getByTestId('im-outbox-panel').waitFor({ state: 'visible' })
     await page.getByTestId('im-outbox-retry-outbox-1').click()
-    expect(recordedActions.some(a => a.action === 'retry_im_outbox' && a.receiptId === 'outbox-1')).toBe(true)
+    await expectRecordedAction(a => a.action === 'retry_im_outbox' && a.receiptId === 'outbox-1')
 
     if (shotDir) {
       await page.evaluate(() => { const el = document.querySelector('main.content'); if (el) el.scrollTop = 0 })
@@ -1370,7 +1372,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('im-onboarding-modal-slack').waitFor({ state: 'visible' })
     await page.getByTestId('im-onboarding-qr-box').waitFor({ state: 'visible' })
     await page.getByTestId('im-modal-console-btn-slack').click()
-    expect(recordedActions.some(a => a.action === 'open_external_url')).toBe(true)
+    await expectRecordedAction(a => a.action === 'open_external_url')
     await page.locator('[data-testid="im-onboarding-modal-slack"] button').first().click()
     await page.locator('.subtab', { hasText: '控制队列' }).click()
     await page.getByTestId('host-sessions-isolation-card').waitFor({ state: 'visible' })
@@ -1381,7 +1383,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('content-preset-grid').waitFor({ state: 'visible' })
     await page.getByTestId('preset-chip-siliconflow').click()
     await page.getByTestId('content-save-channel-btn').click()
-    expect(recordedActions.some(a => a.action === 'save_content_channel')).toBe(true)
+    await expectRecordedAction(a => a.action === 'save_content_channel')
     await page.locator('.drawer-head button', { hasText: '关闭' }).click()
 
     await page.getByTestId('image-workbench-grid').waitFor({ state: 'visible' })
@@ -1390,7 +1392,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('studio-history-rail').waitFor({ state: 'visible' })
     await page.getByTestId('inspiration-card-insp-1').click()
     await page.getByTestId('image-enhance-btn').click()
-    expect(recordedActions.some(a => a.action === 'enhance_content_prompt')).toBe(true)
+    await expectRecordedAction(a => a.action === 'enhance_content_prompt')
 
     await page.getByTestId('content-diagnostics-btn').click()
     await page.getByTestId('content-diagnostics-drawer').waitFor({ state: 'visible' })
@@ -1415,9 +1417,9 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
 
     // 2. Infinite Node Canvas save & topological run
     await page.getByTestId('canvas-save-btn').click()
-    expect(recordedActions.some(a => a.action === 'save_canvas')).toBe(true)
+    await expectRecordedAction(a => a.action === 'save_canvas')
     await page.getByTestId('canvas-run-workflow-btn').click()
-    expect(recordedActions.some(a => a.action === 'create_content_job')).toBe(true)
+    await expectRecordedAction(a => a.action === 'create_content_job')
 
     // 3. Pose Studio presets -> Save & Send to ComfyUI via Asset Bus
     await page.goto(`${baseUrl}/#pose`, { waitUntil: 'networkidle' })
@@ -1429,9 +1431,9 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
 
     // 4. ComfyUI Probe & Workflow Run
     await page.getByTestId('comfyui-probe-btn').click()
-    expect(recordedActions.some(a => a.action === 'probe_comfyui')).toBe(true)
+    await expectRecordedAction(a => a.action === 'probe_comfyui')
     await page.getByTestId('comfyui-run-btn').click()
-    expect(recordedActions.some(a => a.action === 'run_comfyui')).toBe(true)
+    await expectRecordedAction(a => a.action === 'run_comfyui')
 
     // 5. Dual Code-to-Video (huashu-motion + huashu-art-motion)
     await page.goto(`${baseUrl}/#video`, { waitUntil: 'networkidle' })
@@ -1439,7 +1441,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('code-video-track-view').waitFor({ state: 'visible' })
     await page.getByTestId('codevideo-track-art').click()
     await page.getByTestId('codevideo-render-btn').click()
-    expect(recordedActions.some(a => a.action === 'create_content_job' && a.track === 'storyboard')).toBe(true)
+    await expectRecordedAction(a => a.action === 'create_content_job' && a.track === 'storyboard')
 
     // 6. Unified Settings Center: Protocol & Dual Image/Video Model Mappings
     await page.goto(`${baseUrl}/#settings`, { waitUntil: 'networkidle' })
@@ -1448,7 +1450,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('mapping-tab-video').click()
     await page.getByTestId('video-mapping-add-btn').click()
     await page.getByTestId('settings-save-channel-btn').click()
-    expect(recordedActions.some(a => a.action === 'save_content_channel')).toBe(true)
+    await expectRecordedAction(a => a.action === 'save_content_channel')
     expect(pageErrors).toEqual([])
   }, 60000)
 
@@ -1480,9 +1482,9 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('canvas-workspace-view').waitFor({ state: 'visible' })
     await page.getByTestId('canvas-title-input').fill('Studio v6 重命名画布')
     await page.getByTestId('canvas-rename-btn').click()
-    expect(recordedActions.some(a => a.action === 'rename_canvas')).toBe(true)
+    await expectRecordedAction(a => a.action === 'rename_canvas')
     await page.getByTestId('canvas-new-btn').click()
-    expect(recordedActions.some(a => a.action === 'save_canvas')).toBe(true)
+    await expectRecordedAction(a => a.action === 'save_canvas')
 
     // Typing Alt+2 inside canvas input should NOT navigate away from Canvas
     await page.getByTestId('canvas-title-input').focus()
@@ -1493,7 +1495,7 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.goto(`${baseUrl}/#pose`, { waitUntil: 'networkidle' })
     await page.getByTestId('pose-custom-name-input').fill('侧身回眸')
     await page.getByTestId('pose-save-custom-btn').click()
-    expect(recordedActions.some(a => a.action === 'save_pose_preset')).toBe(true)
+    await expectRecordedAction(a => a.action === 'save_pose_preset')
     await page.getByTestId('pose-preset-custom_1').waitFor({ state: 'visible' })
 
     // 5. WeCom onboarding modal: docs jump, QR, and inline dry-run receipt
