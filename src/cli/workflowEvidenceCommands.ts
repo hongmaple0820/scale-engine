@@ -8,6 +8,18 @@ import { listWorkflowPresets, getPresetsByScenario } from '../workflow/dag/prese
 import { EvidenceStore } from '../workflow/EvidenceStore.js'
 import { ReleaseDeploymentLedger, type DeploymentRecordInput, type DeploymentStatus } from '../workflow/ReleaseDeploymentLedger.js'
 import { createWorkflowEffectivenessReport, renderWorkflowEffectivenessReport } from '../workflow/WorkflowEffectiveness.js'
+import {
+  BLAST_RADII,
+  EXECUTION_MODES,
+  PROJECT_PROFILE_IDS,
+  WORKFLOW_INTENTS,
+  resolveWorkflowOrchestrationPlan,
+  writeWorkflowProfile,
+  type BlastRadius,
+  type ExecutionMode,
+  type ProjectProfileId,
+  type WorkflowIntent,
+} from '../workflow/WorkflowProfileResolver.js'
 
 const DEFAULT_WORKFLOW_MEMORY_QUERY = 'workflow effectiveness memory recall'
 
@@ -218,14 +230,77 @@ export const workflowDeployListCommand = defineCommand({
   },
 })
 
+export const workflowProfileCommand = defineCommand({
+  meta: { name: 'profile', description: 'Resolve or scaffold dynamic .scale/workflow.profile.json orchestration plans' },
+  args: {
+    dir: { type: 'string', default: process.cwd(), description: 'Project directory' },
+    intent: { type: 'string', description: `Workflow intent (${WORKFLOW_INTENTS.join(' | ')})` },
+    risk: { type: 'string', description: `Blast radius (${BLAST_RADII.join(' | ')})` },
+    mode: { type: 'string', description: `Execution mode (${EXECUTION_MODES.join(' | ')})` },
+    profile: { type: 'string', description: `Override project profile (${PROJECT_PROFILE_IDS.join(' | ')})` },
+    changed: { type: 'boolean', default: false, description: 'Infer blast radius from Git changed files' },
+    'changed-files': { type: 'string', description: 'Comma-separated changed file paths for blast radius inference' },
+    init: { type: 'boolean', default: false, description: 'Write .scale/workflow.profile.json using detected or specified project profile' },
+    json: { type: 'boolean', default: false, description: 'Output resolved workflow plan as JSON' },
+  },
+  run({ args }) {
+    const projectDir = String(args.dir ?? process.cwd())
+    const profileOverride = parseOptionalEnum(args.profile, PROJECT_PROFILE_IDS, 'profile')
+    const intent = parseOptionalEnum(args.intent, WORKFLOW_INTENTS, 'intent')
+    const blastRadius = parseOptionalEnum(args.risk, BLAST_RADII, 'risk')
+    const executionMode = parseOptionalEnum(args.mode, EXECUTION_MODES, 'mode')
+
+    let initialized: { path: string; projectProfile: ProjectProfileId } | undefined
+    if (args.init) {
+      initialized = writeWorkflowProfile(projectDir, profileOverride, SCALE_DIR)
+    }
+
+    const changedFiles = resolveProfileChangedFiles(projectDir, Boolean(args.changed), optionalArg(args['changed-files']))
+    const plan = resolveWorkflowOrchestrationPlan({
+      projectDir,
+      scaleDir: SCALE_DIR,
+      intent,
+      blastRadius,
+      executionMode,
+      changedFiles,
+      profileOverride,
+    })
+
+    if (args.json) {
+      process.stdout.write(`${JSON.stringify({ ok: true, ...(initialized ? { initialized } : {}), plan }, null, 2)}\n`)
+      return
+    }
+
+    const lines = [
+      'SCALE Dynamic Workflow Profile',
+      `  Profile: ${plan.projectProfile} (${plan.profileSource}) -> adaptive=${plan.mappedAdaptiveProfile}`,
+      `  Intent: ${plan.intent} | Risk: ${plan.blastRadius} (${plan.blastRadiusSource}) | Mode: ${plan.executionMode}`,
+      `  Collaboration: ${plan.collaboration}`,
+      `  Skills (${plan.skills.length}): ${plan.skills.join(', ')}`,
+      `  Gates (${plan.gates.length}): ${plan.gates.join(', ')}`,
+      `  Verification ladder: ${plan.verificationLadder.join(' -> ')}`,
+      `  Required artifacts: ${plan.requiredArtifacts.join(', ') || 'none'}`,
+    ]
+    if (initialized) {
+      lines.unshift(`Initialized workflow profile: ${initialized.path} (${initialized.projectProfile})`)
+    }
+    process.stdout.write(`${lines.join('\n')}\n`)
+  },
+})
+
 export const workflowDeployCommand = defineCommand({
   meta: { name: 'deploy', description: 'Deployment evidence ledger for workflow effectiveness metrics' },
   subCommands: { record: workflowDeployRecordCommand, list: workflowDeployListCommand },
 })
 
 export const workflowCommand = defineCommand({
-  meta: { name: 'workflow', description: 'Workflow preset management and effectiveness reporting' },
-  subCommands: { list: workflowListCommand, effectiveness: workflowEffectivenessCommand, deploy: workflowDeployCommand },
+  meta: { name: 'workflow', description: 'Workflow preset management, dynamic profile orchestration, and effectiveness reporting' },
+  subCommands: {
+    list: workflowListCommand,
+    profile: workflowProfileCommand,
+    effectiveness: workflowEffectivenessCommand,
+    deploy: workflowDeployCommand,
+  },
 })
 
 function resolveCliScaleDir(projectDir: string): string {
@@ -235,6 +310,46 @@ function resolveCliScaleDir(projectDir: string): string {
 function optionalArg(value: unknown): string | undefined {
   const normalized = typeof value === 'string' ? value.trim() : ''
   return normalized ? normalized : undefined
+}
+
+function parseOptionalEnum<T extends string>(
+  raw: unknown,
+  allowed: readonly T[],
+  flagName: string,
+): T | undefined {
+  const normalized = optionalArg(raw)
+  if (!normalized) return undefined
+  if (allowed.includes(normalized as T)) return normalized as T
+  throw new Error(`Invalid --${flagName} "${normalized}". Expected one of: ${allowed.join(', ')}`)
+}
+
+function resolveProfileChangedFiles(
+  projectDir: string,
+  useGitChanged: boolean,
+  explicitChangedFiles?: string,
+): string[] | undefined {
+  if (explicitChangedFiles) {
+    return explicitChangedFiles
+      .split(/[,\r\n]+/)
+      .map(item => item.trim())
+      .filter(Boolean)
+  }
+  if (!useGitChanged) return undefined
+  try {
+    const output = execFileSync('git', ['status', '--porcelain'], {
+      cwd: projectDir,
+      encoding: 'utf-8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    return output
+      .split(/\r?\n/)
+      .map(line => line.slice(3).trim())
+      .filter(Boolean)
+  } catch (error) {
+    // Non-git directory falls back to empty changed list.
+    void error
+    return []
+  }
 }
 
 function parseDeploymentStatus(value: unknown): DeploymentStatus {

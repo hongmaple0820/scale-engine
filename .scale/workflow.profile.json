@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "projectProfile": "agent-runtime",
+  "executionMode": "interactive",
+  "base": {
+    "skills": [
+      "planning",
+      "code-review",
+      "tdd"
+    ],
+    "gates": [
+      "docs:health",
+      "learning:health",
+      "standards:ratchet",
+      "typecheck",
+      "lint"
+    ],
+    "verificationLadder": [
+      "static",
+      "typecheck",
+      "focused-unit",
+      "built-smoke"
+    ],
+    "collaboration": "single-agent"
+  },
+  "intentOverlays": {
+    "bugfix": {
+      "addSkills": [
+        "debugging"
+      ],
+      "requireRedToGreenProof": true,
+      "verificationLadder": [
+        "static",
+        "typecheck",
+        "focused-unit"
+      ]
+    },
+    "feature": {
+      "addSkills": [
+        "api-design"
+      ],
+      "requireAdr": "when-contract-changes",
+      "verificationLadder": [
+        "static",
+        "typecheck",
+        "focused-unit",
+        "built-smoke"
+      ]
+    },
+    "perf": {
+      "addSkills": [
+        "performance"
+      ],
+      "requireIsolatedBenchmark": true,
+      "verificationLadder": [
+        "static",
+        "typecheck",
+        "focused-unit",
+        "perf-ab"
+      ]
+    },
+    "release": {
+      "addSkills": [
+        "release",
+        "update-docs"
+      ],
+      "addGates": [
+        "eval:golden",
+        "smoke:package",
+        "smoke:tarball"
+      ],
+      "verificationLadder": [
+        "static",
+        "typecheck",
+        "full-suite",
+        "built-smoke",
+        "golden-e2e"
+      ]
+    }
+  },
+  "riskEscalation": {
+    "local": {
+      "collaboration": "single-agent",
+      "requireIndependentVerifier": false
+    },
+    "cross-module": {
+      "collaboration": "swarm-lane-isolated",
+      "requireReadOnlyMapFirst": true
+    },
+    "public-contract": {
+      "collaboration": "swarm-lane-isolated",
+      "requireReadOnlyMapFirst": true,
+      "requireAdr": true,
+      "requireUpgradeGuide": true
+    },
+    "persistence-or-security": {
+      "collaboration": "swarm-lane-isolated",
+      "requireReadOnlyMapFirst": true,
+      "requireAdr": true,
+      "requireIndependentVerifier": true,
+      "requireHumanConfirm": true
+    }
+  },
+  "patches": {
+    "disableGates": [],
+    "extraSkills": [],
+    "extraGates": []
+  }
+}

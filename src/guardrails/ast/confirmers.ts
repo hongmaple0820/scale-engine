@@ -17,6 +17,8 @@ export interface AstConfirmer {
   hasTsIgnore(line: number): boolean
   /** A real `any` type annotation (TSAnyKeyword) appears on this line. */
   hasAnyType(line: number): boolean
+  /** A real `as unknown` type assertion (TSAsExpression -> TSUnknownKeyword) appears on this line. */
+  hasUnknownCast(line: number): boolean
   /** An empty (or comment-only) catch block starts on this line. */
   hasEmptyCatch(line: number): boolean
 }
@@ -24,6 +26,7 @@ export interface AstConfirmer {
 interface LineIndex {
   unsafeExec: Set<number>
   anyType: Set<number>
+  unknownCast: Set<number>
   emptyCatch: Set<number>
   tsIgnore: Set<number>
 }
@@ -44,6 +47,7 @@ export function createAstConfirmer(code: string, options: { jsx?: boolean } = {}
   const index: LineIndex = {
     unsafeExec: new Set(),
     anyType: new Set(),
+    unknownCast: new Set(),
     emptyCatch: new Set(),
     tsIgnore: new Set(),
   }
@@ -68,6 +72,12 @@ export function createAstConfirmer(code: string, options: { jsx?: boolean } = {}
       case 'TSAnyKeyword':
         index.anyType.add(node.loc.start.line)
         break
+      case 'TSAsExpression':
+        if (node.typeAnnotation.type === 'TSUnknownKeyword') {
+          index.unknownCast.add(node.loc.start.line)
+          index.unknownCast.add(node.typeAnnotation.loc.start.line)
+        }
+        break
       case 'CatchClause':
         // body is a BlockStatement; comment-only blocks have zero statements.
         if (node.body.body.length === 0) index.emptyCatch.add(node.loc.start.line)
@@ -87,6 +97,7 @@ export function createAstConfirmer(code: string, options: { jsx?: boolean } = {}
     hasUnsafeCodeExecution: line => index.unsafeExec.has(line),
     hasTsIgnore: line => index.tsIgnore.has(line),
     hasAnyType: line => index.anyType.has(line),
+    hasUnknownCast: line => index.unknownCast.has(line),
     hasEmptyCatch: line => index.emptyCatch.has(line),
   }
 }

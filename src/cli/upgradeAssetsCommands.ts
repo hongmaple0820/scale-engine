@@ -28,6 +28,7 @@ import {
 import {
   baselineEngineeringStandards,
   doctorEngineeringStandards,
+  ratchetEngineeringStandards,
   scanEngineeringStandards,
   settleEngineeringStandards,
 } from '../workflow/EngineeringStandards.js'
@@ -1011,6 +1012,44 @@ const standardsRollback = defineCommand({
   },
 })
 
+const standardsRatchet = defineCommand({
+  meta: { name: 'ratchet', description: 'Enforce per-file ratchet baseline counts, block new violations, and optionally tighten cleared debt' },
+  args: {
+    dir: { type: 'string', default: '.', description: 'Project directory' },
+    changed: { type: 'boolean', default: false, description: 'Scan changed Git files only' },
+    'changed-files': { type: 'string', description: 'Comma or newline separated file list to scan' },
+    tighten: { type: 'boolean', default: false, description: 'Monotonically remove cleared/reduced entries from .scale/engineering-standards-baseline.json' },
+    'fail-on-stale': { type: 'boolean', default: false, description: 'Fail when stale baseline entries can be tightened' },
+    json: { type: 'boolean', default: false, description: 'Print JSON output' },
+  },
+  run({ args }) {
+    const report = ratchetEngineeringStandards({
+      projectDir: args.dir,
+      changedFiles: resolveChangedFilesArg(args),
+      tighten: isTruthyFlag(args.tighten),
+      failOnStale: isTruthyFlag(args['fail-on-stale']),
+    })
+    if (args.json) {
+      console.log(JSON.stringify(report, null, 2))
+      if (!report.ok) process.exitCode = 1
+      return
+    }
+    console.log(`SCALE Standards Ratchet: ${report.ok ? 'OK' : 'BLOCKED'}`)
+    console.log(`  Files scanned: ${report.filesScanned} | Raw findings: ${report.totalRawFindings} | Absorbed by baseline: ${report.absorbedCount}`)
+    console.log(`  New violations: ${report.newViolations.length} (blocking: ${report.blockingNewViolations.length}) | Stale baseline entries: ${report.staleBaselineEntries.length}`)
+    if (report.tightened) {
+      console.log(`  Tightened baseline: removed=${report.removedBaselineCount}, reduced=${report.reducedBaselineCount}`)
+    } else if (report.tightenBlockedReason) {
+      console.log(`  Tighten refused: ${report.tightenBlockedReason}`)
+    }
+    for (const finding of report.newViolations.slice(0, 20)) {
+      const line = finding.line ? `:${finding.line}` : ''
+      console.log(`  [${finding.severity.toUpperCase()}] ${finding.ruleId} ${finding.path}${line}: ${finding.message}`)
+    }
+    if (!report.ok) process.exitCode = 1
+  },
+})
+
 export const standardsCommand = defineCommand({
   meta: { name: 'standards', description: 'Engineering standards governance, global sync, custom rules, and evolution review' },
   subCommands: {
@@ -1018,6 +1057,7 @@ export const standardsCommand = defineCommand({
     doctor: standardsDoctor,
     settle: standardsSettle,
     baseline: standardsBaseline,
+    ratchet: standardsRatchet,
     list: standardsList,
     add: standardsAdd,
     edit: standardsEdit,

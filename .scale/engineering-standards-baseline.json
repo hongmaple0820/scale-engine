@@ -1,6 +1,2706 @@
 {
   "version": 1,
-  "generatedAt": "",
+  "generatedAt": "2026-12-28T05:58:06.788Z",
   "scope": "Legacy findings tracked separately. New findings and changed-file findings must still be fixed before completion.",
-  "findings": []
+  "reason": "locked ratchet baseline for scale-engine v0.62.0",
+  "findings": [
+    {
+      "ruleId": "empty-catch",
+      "path": "packages/dsh-scale/lib/client.js",
+      "line": 334,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "packages/dsh-scale/lib/client.js",
+      "line": 346,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "packages/dsh-scale/lib/client.js",
+      "line": 355,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "packages/dsh-scale/lib/client.js",
+      "line": 364,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "packages/dsh-scale/lib/cliExecutor.js",
+      "line": 40,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "packages/dsh-scale/lib/commandsBridge.js",
+      "line": 84,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "packages/dsh-scale/lib/index.js",
+      "line": 89,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "packages/dsh-scale/lib/index.js",
+      "line": 136,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "ad-hoc-console-log",
+      "path": "packages/dsh-scale/scripts/build-client.mjs",
+      "line": 24,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "ad-hoc-console-log",
+      "path": "packages/dsh-scale/scripts/build-client.mjs",
+      "line": 30,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "ad-hoc-console-log",
+      "path": "packages/dsh-scale/scripts/build-client.mjs",
+      "line": 45,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "ad-hoc-console-log",
+      "path": "packages/dsh-scale/scripts/build-client.mjs",
+      "line": 50,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "ad-hoc-console-log",
+      "path": "packages/dsh-scale/scripts/build-client.mjs",
+      "line": 72,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "packages/dsh-scale/src/client.ts",
+      "line": 379,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "packages/dsh-scale/src/client.ts",
+      "line": 391,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "packages/dsh-scale/src/client.ts",
+      "line": 403,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "packages/dsh-scale/src/client.ts",
+      "line": 412,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "packages/dsh-scale/src/cliExecutor.ts",
+      "line": 47,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "packages/dsh-scale/src/commandsBridge.ts",
+      "line": 103,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "packages/dsh-scale/src/index.ts",
+      "line": 124,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "packages/dsh-scale/src/index.ts",
+      "line": 175,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/adapters/AgentPluginManifest.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/adapters/ZCodeAdapter.ts",
+      "line": 177,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/adapters/ZCodeAdapter.ts",
+      "line": 182,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/adapters/ZCodeAdapter.ts",
+      "line": 230,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/agents/AgentSourceLoader.ts",
+      "line": 50,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/api/doctor.ts",
+      "line": 88,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/api/doctor.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/api/http.ts",
+      "line": 27,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/api/http.ts",
+      "line": 43,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/api/mcp.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/api/mcp.ts",
+      "line": 845,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/api/mcp.ts",
+      "line": 869,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/api/mcpAppDashboard.ts",
+      "line": 439,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/api/mcpAppDashboard.ts",
+      "line": 648,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/api/mcpAppDashboard.ts",
+      "line": 1869,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/api/mcpAppDashboard.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "layer-boundary-bypass",
+      "path": "src/api/mcpStdio.ts",
+      "line": 5,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/api/mcpStdio.ts",
+      "line": 43,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/api/mcpToolProfiles.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/api/quickstart.ts",
+      "line": 58,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/api/quickstart.ts",
+      "line": 70,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/api/quickstart.ts",
+      "line": 131,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/api/quickstart.ts",
+      "line": 338,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/api/quickstart.ts",
+      "line": 392,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/artifact/sqliteStore.ts",
+      "line": 162,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/artifact/types.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/bootstrap/DependencyBootstrap.ts",
+      "line": 1159,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/bootstrap/DependencyBootstrap.ts",
+      "line": 1170,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/bootstrap/DependencyBootstrap.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/capabilities/BrowserQACapability.ts",
+      "line": 355,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/capabilities/BrowserQACapability.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "ts-ignore",
+      "path": "src/capabilities/BrowserQACapability.ts",
+      "line": 276,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "ts-ignore",
+      "path": "src/capabilities/BrowserQACapability.ts",
+      "line": 282,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/capabilities/BrowserQACapability.ts",
+      "line": 353,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/capabilities/ComputerCapability.ts",
+      "line": 1017,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/capabilities/ComputerCapability.ts",
+      "line": 1142,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/capabilities/ComputerCapability.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/capabilities/ComputerControlProtocol.ts",
+      "line": 1171,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/capabilities/ComputerControlProtocol.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/capabilities/OsPlatformProfile.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/capabilities/OsPlatformProfile.ts",
+      "line": 375,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/capabilities/SearchCapability.ts",
+      "line": 691,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/capabilities/SearchCapability.ts",
+      "line": 1590,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/capabilities/SearchCapability.ts",
+      "line": 1666,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/capabilities/SearchCapability.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/capabilities/SearchCapability.ts",
+      "line": 623,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/capabilities/SearchCapability.ts",
+      "line": 680,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/capabilities/WinNativeBridge.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/capabilities/WinNativeBridge.ts",
+      "line": 407,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/cli/agentControlCommands.ts",
+      "line": 198,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/agentOsCommands.ts",
+      "line": 98,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/cli/agentOsCommands.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "sensitive-log",
+      "path": "src/cli/agentOsCommands.ts",
+      "line": 456,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/cli/agentOsCommands.ts",
+      "line": 96,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/artifactCrudCommands.ts",
+      "line": 16,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/cleanCommands.ts",
+      "line": 31,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/cleanCommands.ts",
+      "line": 119,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/CliUx.ts",
+      "line": 119,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/CliUx.ts",
+      "line": 121,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/CliUx.ts",
+      "line": 122,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/CliUx.ts",
+      "line": 415,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/CliUx.ts",
+      "line": 416,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/CliUx.ts",
+      "line": 602,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/CliUx.ts",
+      "line": 611,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/cli/CliUx.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/contextCommands.ts",
+      "line": 60,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/cli/contextCommands.ts",
+      "line": 56,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/cli/coreInlineCommands.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "sensitive-log",
+      "path": "src/cli/coreInlineCommands.ts",
+      "line": 504,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "sensitive-log",
+      "path": "src/cli/coreInlineCommands.ts",
+      "line": 618,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/cli/cortexCommands.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "sensitive-log",
+      "path": "src/cli/cortexCommands.ts",
+      "line": 760,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/dashboardCommands.ts",
+      "line": 44,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/dashboardCommands.ts",
+      "line": 62,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/cli/evalCommands.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/gateInlineCommands.ts",
+      "line": 183,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/cli/gateInlineCommands.ts",
+      "line": 178,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/cli/initConfigCommands.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/cli/mediaCommands.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/cli/phaseCommands.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/cli/runtimeSkillCommands.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/sessionCommands.ts",
+      "line": 60,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/cli/sessionCommands.ts",
+      "line": 56,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/cli/smokeCommands.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/cli/smokeCommands.ts",
+      "line": 306,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/cli/smokeCommands.ts",
+      "line": 433,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/cli/toolAgentCommands.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/uninstallCommands.ts",
+      "line": 75,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/uninstallCommands.ts",
+      "line": 170,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/uninstallCommands.ts",
+      "line": 196,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/uninstallCommands.ts",
+      "line": 202,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/cli/uninstallCommands.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cli/upgradeAssetsCommands.ts",
+      "line": 118,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/cli/upgradeAssetsCommands.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/cli/workflowEvidenceCommands.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/codegraph/AstRepoMap.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/codegraph/CodeIntelligence.ts",
+      "line": 1546,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/codegraph/CodeIntelligence.ts",
+      "line": 1586,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/codegraph/CodeIntelligence.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/codegraph/CodeIntelligence.ts",
+      "line": 545,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "hardcoded-secret",
+      "path": "src/communication/ChannelAdapter.ts",
+      "line": 115,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "hardcoded-secret",
+      "path": "src/communication/ChannelAdapter.ts",
+      "line": 116,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "hardcoded-secret",
+      "path": "src/communication/ChannelAdapter.ts",
+      "line": 136,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "hardcoded-secret",
+      "path": "src/communication/ChannelAdapter.ts",
+      "line": 137,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "hardcoded-secret",
+      "path": "src/communication/ChannelAdapter.ts",
+      "line": 157,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "hardcoded-secret",
+      "path": "src/communication/ChannelAdapter.ts",
+      "line": 158,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "hardcoded-secret",
+      "path": "src/communication/ChannelAdapter.ts",
+      "line": 179,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "hardcoded-secret",
+      "path": "src/communication/ChannelAdapter.ts",
+      "line": 180,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "hardcoded-secret",
+      "path": "src/communication/ChannelAdapter.ts",
+      "line": 200,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "hardcoded-secret",
+      "path": "src/communication/ChannelAdapter.ts",
+      "line": 201,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "hardcoded-secret",
+      "path": "src/communication/ChannelAdapter.ts",
+      "line": 221,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "hardcoded-secret",
+      "path": "src/communication/ChannelAdapter.ts",
+      "line": 222,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/communication/ChannelAdapter.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/communication/FeishuQrAuth.ts",
+      "line": 254,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/communication/QqBotClient.ts",
+      "line": 62,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/communication/QqBotClient.ts",
+      "line": 104,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/communication/QqBotClient.ts",
+      "line": 240,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "hardcoded-secret",
+      "path": "src/communication/QqBotClient.ts",
+      "line": 7,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/context/ContextBudget.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/context/ContextBuilder.ts",
+      "line": 307,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/core/FileLock.ts",
+      "line": 81,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/core/FileLock.ts",
+      "line": 89,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/core/FileLock.ts",
+      "line": 97,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/core/FileLock.ts",
+      "line": 105,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/cortex/InstinctRuntimeEvidence.ts",
+      "line": 76,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cortex/InstinctStore.ts",
+      "line": 747,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cortex/InstinctStore.ts",
+      "line": 754,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/cortex/InstinctStore.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cortex/MemloomBridge.ts",
+      "line": 624,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cortex/MemloomBridge.ts",
+      "line": 757,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/cortex/MemloomBridge.ts",
+      "line": 764,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/cortex/MemloomBridge.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/cortex/MemloomBridge.ts",
+      "line": 280,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/cortex/ReflexionEngine.ts",
+      "line": 116,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/AgentControlPlane.ts",
+      "line": 549,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/AgentControlPlane.ts",
+      "line": 604,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/AgentControlPlane.ts",
+      "line": 609,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/AgentControlPlane.ts",
+      "line": 620,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/dashboard/AgentControlPlane.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/CanvasStore.ts",
+      "line": 101,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/dashboard/CanvasStore.ts",
+      "line": 182,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/ContentStudioFacade.ts",
+      "line": 1028,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/dashboard/ContentStudioFacade.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/dashboard/DashboardSecurity.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/dashboard/DashboardServer.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/dashboardServerHelpers.ts",
+      "line": 1310,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/dashboardServerHelpers.ts",
+      "line": 1476,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/dashboard/dashboardServerHelpers.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/dashboard/dashboardServerHelpers.ts",
+      "line": 1308,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/dashboard/dashboardServerHelpers.ts",
+      "line": 1388,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/DashboardServiceSupervisor.ts",
+      "line": 274,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/HostWorkspaceScanner.ts",
+      "line": 113,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/HostWorkspaceScanner.ts",
+      "line": 122,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/HostWorkspaceScanner.ts",
+      "line": 244,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/HostWorkspaceScanner.ts",
+      "line": 349,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/HostWorkspaceScanner.ts",
+      "line": 574,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/HostWorkspaceScanner.ts",
+      "line": 639,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/HostWorkspaceScanner.ts",
+      "line": 655,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/HostWorkspaceScanner.ts",
+      "line": 678,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/dashboard/HostWorkspaceScanner.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/dashboard/HostWorkspaceScanner.ts",
+      "line": 360,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/dashboard/IntegrationsFacade.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/KnowledgeStudioFacade.ts",
+      "line": 260,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/KnowledgeStudioFacade.ts",
+      "line": 287,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/KnowledgeStudioFacade.ts",
+      "line": 299,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/KnowledgeStudioFacade.ts",
+      "line": 456,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/KnowledgeStudioFacade.ts",
+      "line": 591,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/KnowledgeStudioFacade.ts",
+      "line": 705,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/KnowledgeStudioFacade.ts",
+      "line": 730,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/dashboard/KnowledgeStudioFacade.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/dashboard/MediaControlPlane.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/routes/evidence.ts",
+      "line": 33,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/dashboard/routes/evidence.ts",
+      "line": 111,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "hardcoded-secret",
+      "path": "src/dashboard/routes/system.ts",
+      "line": 5,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/routes/tasks.ts",
+      "line": 52,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/dashboard/StandardsControlPlane.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/dashboard/StandardsControlPlane.ts",
+      "line": 561,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/WorkflowFacade.ts",
+      "line": 168,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/WorkflowFacade.ts",
+      "line": 199,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/WorkflowFacade.ts",
+      "line": 236,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/dashboard/WorkflowFacade.ts",
+      "line": 240,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/env/EnvironmentDoctor.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/env/EnvironmentDoctor.ts",
+      "line": 872,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/eval/AbBenchmarkFixtures.ts",
+      "line": 136,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/eval/AbBenchmarkHarness.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/eval/WorkflowEval.ts",
+      "line": 1026,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/eval/WorkflowEval.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/evolution/EvolutionEngine.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/evolution/EvolutionEvaluator.ts",
+      "line": 125,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/evolution/LearningDistillationConfig.ts",
+      "line": 90,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/evolution/PatternExtractor.ts",
+      "line": 81,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/evolution/PatternExtractor.ts",
+      "line": 103,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/evolution/PromptDistillationEngine.ts",
+      "line": 147,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/evolution/PromptDistillationEngine.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/evolution/ShadowReplayArtifact.ts",
+      "line": 173,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/evolution/ShadowReplayArtifact.ts",
+      "line": 206,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/evolution/ShadowReplayEvaluator.ts",
+      "line": 235,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/evolution/ShadowReplayOrchestrator.ts",
+      "line": 56,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/evolution/ShadowReplayPromotion.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/evolution/ShadowReplayRunnerProtocol.ts",
+      "line": 76,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/evolution/SkillCreator.ts",
+      "line": 261,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/evolution/SkillDistillationEngine.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/fsm/FSMAgentBridge.ts",
+      "line": 117,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/guardrails/ast/parse.ts",
+      "line": 126,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/guardrails/DependencyAuditor.ts",
+      "line": 424,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/guardrails/detectors.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/guardrails/GateEvaluator.ts",
+      "line": 102,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/guardrails/OWASPDetector.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/guardrails/ReviewEnforcer.ts",
+      "line": 122,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/guardrails/ReviewEnforcer.ts",
+      "line": 137,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/hooks/antigravity-gate.ts",
+      "line": 65,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/hooks/HookGeneratorEnhanced.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unsafe-code-execution",
+      "path": "src/hooks/HookGeneratorEnhanced.ts",
+      "line": 605,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/index.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/knowledge/GraphifyKnowledgeBase.ts",
+      "line": 265,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/knowledge/GraphifyKnowledgeBase.ts",
+      "line": 226,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/loops/LoopRegistry.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/media/actions/estimate.ts",
+      "line": 54,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/media/approvals/ApprovalStore.ts",
+      "line": 30,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/media/assets/materialize.ts",
+      "line": 183,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/media/assets/materialize.ts",
+      "line": 195,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/media/config/ContentStudioConfig.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/media/jobs/JobService.ts",
+      "line": 452,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/media/jobs/JobService.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/media/providers/comfyui/ComfyUiAdapter.ts",
+      "line": 127,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/media/render/FrameCapture.ts",
+      "line": 155,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/media/render/FrameCapture.ts",
+      "line": 121,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/media/render/FrameCapture.ts",
+      "line": 216,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/media/render/SpeechOrchestrator.ts",
+      "line": 74,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/media/render/VideoOrchestrator.ts",
+      "line": 153,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/media/storage/AssetIndex.ts",
+      "line": 64,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/media/storage/AssetIndex.ts",
+      "line": 163,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/media/storage/gc.ts",
+      "line": 119,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/media/validation/validateStoryboard.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/memory/MemoryBrain.ts",
+      "line": 205,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/memory/MemoryBrain.ts",
+      "line": 216,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/memory/MemoryBrain.ts",
+      "line": 217,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/memory/MemoryBrain.ts",
+      "line": 218,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/memory/MemoryBrain.ts",
+      "line": 220,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/memory/MemoryBrain.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/memory/MemoryFabric.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/memory/MemoryProviders.ts",
+      "line": 591,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/memory/MemoryProviders.ts",
+      "line": 600,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/memory/MemoryProviders.ts",
+      "line": 897,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/memory/MemoryProviders.ts",
+      "line": 1346,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/memory/MemoryProviders.ts",
+      "line": 1406,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/memory/MemoryProviders.ts",
+      "line": 1418,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/memory/MemoryProviders.ts",
+      "line": 1427,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/memory/MemoryProviders.ts",
+      "line": 1472,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/memory/MemoryProviders.ts",
+      "line": 1707,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/memory/MemoryProviders.ts",
+      "line": 1872,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/memory/MemoryProviders.ts",
+      "line": 1876,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/memory/MemoryProviders.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/memory/MemoryProviders.ts",
+      "line": 466,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/memory/MemoryProviders.ts",
+      "line": 728,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/memory/MemoryProviders.ts",
+      "line": 1404,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/memory/MemoryProviders.ts",
+      "line": 1415,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/orchestrator/JiraTrackerAdapter.ts",
+      "line": 22,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "sensitive-log",
+      "path": "src/orchestrator/LinearTrackerAdapter.ts",
+      "line": 24,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/orchestrator/LinearTrackerAdapter.ts",
+      "line": 21,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/orchestrator/LinearTrackerAdapter.ts",
+      "line": 165,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/orchestrator/OrchestratorDaemon.ts",
+      "line": 58,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/orchestrator/OrchestratorDaemon.ts",
+      "line": 187,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/orchestrator/OrchestratorDaemon.ts",
+      "line": 198,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/orchestrator/PolicyLoader.ts",
+      "line": 183,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/orchestrator/ReconciliationLoop.ts",
+      "line": 376,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/orchestrator/ReconciliationLoop.ts",
+      "line": 387,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/orchestrator/ReconciliationLoop.ts",
+      "line": 117,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/orchestrator/ReconciliationLoop.ts",
+      "line": 126,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/orchestrator/SwarmContractAudit.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/orchestrator/TrackerAdapter.ts",
+      "line": 100,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/orchestrator/TrackerAdapter.ts",
+      "line": 113,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/orchestrator/TrackerAdapter.ts",
+      "line": 121,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/orchestrator/WorkspaceManager.ts",
+      "line": 182,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/orchestrator/WorkspaceManager.ts",
+      "line": 203,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/orchestrator/WorkspaceManager.ts",
+      "line": 213,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/orchestrator/WorkspaceManager.ts",
+      "line": 94,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/orchestrator/WorkspaceManager.ts",
+      "line": 135,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/orchestrator/WorkspaceManager.ts",
+      "line": 254,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/os/AgentOsTaskStore.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/os/AgentOsWorkbench.ts",
+      "line": 413,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/os/AgentOsWorkbench.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/os/CapabilityDescriptors.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/output/BrandThemeLoader.ts",
+      "line": 319,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/output/HTMLArtifactLayer.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/output/HTMLDocumentRenderer.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/output/UIPrototypeRenderer.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/plugins/PluginLifecycleManager.ts",
+      "line": 194,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/plugins/PluginLifecycleManager.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/plugins/SharedKernel.ts",
+      "line": 46,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/plugins/SharedKernel.ts",
+      "line": 102,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/product/ExistingProjectOnboarding.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/product/ProductBlueprints.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/prompts/CrossSessionBrief.ts",
+      "line": 92,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/prompts/CrossSessionBrief.ts",
+      "line": 118,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/prompts/CrossSessionBrief.ts",
+      "line": 122,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/prompts/DualLayerPromptEval.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/prompts/DualLayerPromptEval.ts",
+      "line": 662,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/prompts/DualLayerPromptEval.ts",
+      "line": 680,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/prompts/DualLayerPromptEval.ts",
+      "line": 730,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/prompts/DualLayerPromptEval.ts",
+      "line": 788,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/prompts/PhasePromptRegistry.ts",
+      "line": 157,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/prompts/PhasePromptRegistry.ts",
+      "line": 161,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/prompts/PromptAlignmentEngine.ts",
+      "line": 228,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/prompts/PromptCatalog.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/prompts/ProofContract.ts",
+      "line": 40,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/prompts/RulesAuditor.ts",
+      "line": 70,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/qa/BrowserDaemon.ts",
+      "line": 29,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/qa/BrowserDaemon.ts",
+      "line": 52,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "ts-ignore",
+      "path": "src/qa/BrowserDaemon.ts",
+      "line": 37,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/qa/BrowserDaemon.ts",
+      "line": 52,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/qa/FailureEvidenceBundle.ts",
+      "line": 342,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/qa/HybridE2eReplay.ts",
+      "line": 760,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/qa/HybridE2eReplay.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/review/DeltaReviewPack.ts",
+      "line": 109,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/review/DeltaReviewPack.ts",
+      "line": 98,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "ad-hoc-console-log",
+      "path": "src/review/reviewCommands.ts",
+      "line": 17,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "ad-hoc-console-log",
+      "path": "src/review/reviewCommands.ts",
+      "line": 18,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "ad-hoc-console-log",
+      "path": "src/review/reviewCommands.ts",
+      "line": 19,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "ad-hoc-console-log",
+      "path": "src/review/reviewCommands.ts",
+      "line": 20,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "ad-hoc-console-log",
+      "path": "src/review/reviewCommands.ts",
+      "line": 21,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "ad-hoc-console-log",
+      "path": "src/review/reviewCommands.ts",
+      "line": 22,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "ad-hoc-console-log",
+      "path": "src/review/reviewCommands.ts",
+      "line": 23,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "hardcoded-secret",
+      "path": "src/routing/PromptCachePolicy.ts",
+      "line": 131,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "hardcoded-secret",
+      "path": "src/routing/PromptCachePolicy.ts",
+      "line": 132,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "hardcoded-secret",
+      "path": "src/routing/PromptCachePolicy.ts",
+      "line": 137,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/runtime/AiOsRuntime.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/runtime/CostAnalyzer.ts",
+      "line": 35,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/setup/CustomerInstall.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/setup/GitGuardian.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/setup/GlobalInstallFlow.ts",
+      "line": 293,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/shared/contentPresetsData.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/shared/standardsTemplates.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/shield/CraftsmanshipGate.ts",
+      "line": 108,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/shield/CraftsmanshipGate.ts",
+      "line": 587,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/shield/CraftsmanshipGate.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/shield/PolicyCompiler.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/shield/ShieldProtocol.ts",
+      "line": 152,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/skills/routing/SkillPolicy.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/skills/SkillComposer.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/skills/SkillDiscovery.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/skills/SkillDoctor.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/skills/SkillHubManager.ts",
+      "line": 152,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/skills/SkillHubManager.ts",
+      "line": 169,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/skills/SkillHubManager.ts",
+      "line": 387,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/skills/SkillHubManager.ts",
+      "line": 503,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/skills/SkillHubManager.ts",
+      "line": 589,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/skills/SkillHubManager.ts",
+      "line": 758,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/skills/SkillHubManager.ts",
+      "line": 834,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/skills/SkillHubManager.ts",
+      "line": 909,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/skills/SkillHubManager.ts",
+      "line": 1263,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/skills/SkillHubManager.ts",
+      "line": 1277,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/skills/SkillHubManager.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/skills/SkillLedger.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/skills/SkillMarketClient.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/skills/SkillMarketClient.ts",
+      "line": 649,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/skills/SkillMarketClient.ts",
+      "line": 657,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/skills/SkillMarketClient.ts",
+      "line": 689,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/skills/SkillOutcomeStore.ts",
+      "line": 89,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/skills/SkillRadar.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/skills/SkillRegistry.ts",
+      "line": 234,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/skills/SkillRepository.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/skills/SkillsAudit.ts",
+      "line": 139,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/skills/SkillsAudit.ts",
+      "line": 176,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/skills/SkillsAudit.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/standards/GlobalLifecycleManager.ts",
+      "line": 996,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/standards/GlobalLifecycleManager.ts",
+      "line": 1099,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/standards/GlobalLifecycleManager.ts",
+      "line": 1315,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/standards/GlobalLifecycleManager.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/standards/GlobalStandardsManager.ts",
+      "line": 495,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/standards/GlobalStandardsManager.ts",
+      "line": 521,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/standards/GlobalStandardsManager.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/standards/GovernanceSelfHeal.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/standards/StandardsEvolution.ts",
+      "line": 200,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/surface/LayoutMigration.ts",
+      "line": 117,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/surface/LayoutMigration.ts",
+      "line": 125,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/surface/LayoutMigration.ts",
+      "line": 127,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/surface/LayoutMigration.ts",
+      "line": 128,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/surface/ScaleSurface.ts",
+      "line": 299,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/sync/CloudSyncEngine.ts",
+      "line": 232,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/sync/CloudSyncEngine.ts",
+      "line": 262,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "hardcoded-secret",
+      "path": "src/sync/CloudSyncEngine.ts",
+      "line": 39,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "hardcoded-secret",
+      "path": "src/sync/CloudSyncEngine.ts",
+      "line": 42,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/sync/CloudSyncEngine.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/sync/CloudSyncEngine.ts",
+      "line": 173,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/sync/CloudSyncEngine.ts",
+      "line": 174,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/sync/CloudSyncEngine.ts",
+      "line": 175,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/sync/drivers.ts",
+      "line": 293,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/sync/drivers.ts",
+      "line": 298,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/sync/drivers.ts",
+      "line": 421,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/tools/CommandOutputCompressor.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/tools/FastLocalBatchTools.ts",
+      "line": 637,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/tools/FastLocalBatchTools.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/tools/ToolCapabilityRegistry.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "ad-hoc-console-log",
+      "path": "src/tui/TuiDashboard.ts",
+      "line": 68,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/version.ts",
+      "line": 29,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/version.ts",
+      "line": 36,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/workflow/AgentLoopReadiness.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/workflow/autofix/AutoFixEngine.ts",
+      "line": 137,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/workflow/autofix/AutoFixEngine.ts",
+      "line": 150,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/workflow/autofix/AutoFixEngine.ts",
+      "line": 190,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/workflow/autofix/AutoFixEngine.ts",
+      "line": 206,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/autonomous/AutonomousDevLoop.ts",
+      "line": 186,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/workflow/autonomous/AutonomousDevLoop.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/CommitDiscipline.ts",
+      "line": 400,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/CrossRepoOrchestrator.ts",
+      "line": 298,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/CrossRepoOrchestrator.ts",
+      "line": 393,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/CrossRepoOrchestrator.ts",
+      "line": 465,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/workflow/CrossRepoOrchestrator.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/workflow/DiagnosticForensics.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/workflow/EngineeringStandards.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/workflow/evolution/LessonExtractor.ts",
+      "line": 154,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/gates/EnhancedGates.ts",
+      "line": 113,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/gates/EnhancedGates.ts",
+      "line": 211,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/gates/EnhancedGates.ts",
+      "line": 247,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/gates/EnhancedGates.ts",
+      "line": 479,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/gates/EnhancedGates.ts",
+      "line": 517,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/gates/EnhancedGates.ts",
+      "line": 633,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/gates/EnhancedGates.ts",
+      "line": 700,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/gates/EnhancedGates.ts",
+      "line": 721,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/workflow/gates/EnhancedGates.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/workflow/gates/GateSystem.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/workflow/gates/MetaGovernanceGates.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/workflow/gates/MetaGovernanceGates.ts",
+      "line": 54,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unknown-cast",
+      "path": "src/workflow/gates/MetaGovernanceGates.ts",
+      "line": 71,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/GovernanceRoi.ts",
+      "line": 93,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/workflow/GovernanceTemplatePacks.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/workflow/GovernanceTemplates.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/McpGovernance.ts",
+      "line": 271,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "unsafe-html-sink",
+      "path": "src/workflow/MultiLangLeftShiftGate.ts",
+      "line": 144,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/workflow/ResourceGovernance.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/workflow/ReviewAnalyzer.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/SessionCoordinator.ts",
+      "line": 351,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/workflow/SessionCoordinator.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/ShipPipeline.ts",
+      "line": 344,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/ShipPipeline.ts",
+      "line": 374,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/workflow/ShipPipeline.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/workflow/UpgradeManager.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "type-escape",
+      "path": "src/workflow/UpgradeManager.ts",
+      "line": 488,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/workflow/WorkflowProfileResolver.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/workflow/WorkspaceLifecycle.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/WorkspacePolicy.ts",
+      "line": 137,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/WorktreeHygiene.ts",
+      "line": 359,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/WorktreeHygiene.ts",
+      "line": 390,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/WorktreeHygiene.ts",
+      "line": 646,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/WorktreeHygiene.ts",
+      "line": 689,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "empty-catch",
+      "path": "src/workflow/WorktreeHygiene.ts",
+      "line": 897,
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    },
+    {
+      "ruleId": "large-source-file",
+      "path": "src/workflow/WorktreeHygiene.ts",
+      "reason": "locked ratchet baseline for scale-engine v0.62.0"
+    }
+  ]
 }

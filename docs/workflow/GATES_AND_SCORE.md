@@ -69,7 +69,9 @@ toolchain is available.
 Architecture and engineering standards are driven by project configuration:
 
 - `.scale/verification.json` controls whether `engineeringStandardsGate` is `off`, `warn`, or `block`.
-- `.scale/engineering-standards.json` controls standards rules and baselines.
+- `.scale/engineering-standards.json` controls standards rules, Ratchet mode (`ratchet.enabled`, `enforcePerFileCounts`, `failOnStaleBaseline`), and three-stage rule maturity (`experimental` -> `soak` -> `blocking`).
+- `.scale/engineering-standards-baseline.json` locks existing legacy debt counts so new violations block immediately while `scale standards ratchet --tighten` monotonically removes cleared debt without ever absorbing new blocking regressions.
+- `.scale/workflow.profile.json` declares the repository profile (`web-app` / `desktop-native` / `agent-runtime` / `backend-service` / `static-site` / `monorepo`), intent overlays, blast-radius escalations, and patches, resolved via `scale workflow profile --intent <intent> --risk <radius> --json`.
 - `.scale/frameworks.json` records project-specific framework and architecture conventions.
 
 Preflight now uses changed-file standards scope when the target is inside a Git worktree. Non-Git projects keep the old full-scan behavior so bootstrap and fixture projects still get complete feedback.

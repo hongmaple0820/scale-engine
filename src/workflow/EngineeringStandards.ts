@@ -14,6 +14,22 @@ export type EngineeringStandardCategory =
 
 export type EngineeringStandardSeverity = 'info' | 'warn' | 'fail'
 export type EngineeringStandardsDebtScope = 'production' | 'test' | 'generated'
+export type GateMaturityStage = 'experimental' | 'soak' | 'blocking'
+
+export interface EngineeringStandardsBaselineRuleEntry {
+  ruleId: string
+  path: string
+  line?: number
+  maxCount?: number
+  reason?: string
+}
+
+export interface EngineeringStandardsRatchetPolicy {
+  enabled: boolean
+  enforcePerFileCounts: boolean
+  failOnStaleBaseline: boolean
+  ruleMaturity: Record<string, GateMaturityStage>
+}
 
 export interface EngineeringStandardFinding {
   severity: EngineeringStandardSeverity
@@ -42,6 +58,12 @@ export interface EngineeringStandardsPolicyFile {
     enforceLayering?: boolean
   }
   blockingRules?: string[]
+  ratchet?: {
+    enabled?: boolean
+    enforcePerFileCounts?: boolean
+    failOnStaleBaseline?: boolean
+    ruleMaturity?: Record<string, GateMaturityStage>
+  }
   allowedFindingPatterns?: Array<{
     ruleId: string
     path?: string
@@ -49,22 +71,16 @@ export interface EngineeringStandardsPolicyFile {
     messagePattern?: string
     reason?: string
   }>
-  baselineFindings?: Array<{
-    ruleId: string
-    path: string
-    line?: number
-    reason?: string
-  }>
+  baselineFindings?: EngineeringStandardsBaselineRuleEntry[]
 }
 
 export interface EngineeringStandardsBaselineFile {
   version?: number
-  findings?: Array<{
-    ruleId: string
-    path: string
-    line?: number
-    reason?: string
-  }>
+  generatedAt?: string
+  taskId?: string
+  scope?: string
+  reason?: string
+  findings?: EngineeringStandardsBaselineRuleEntry[]
 }
 
 export interface ResolvedEngineeringStandardsPolicy {
@@ -83,6 +99,7 @@ export interface ResolvedEngineeringStandardsPolicy {
     enforceLayering: boolean
   }
   blockingRules: string[]
+  ratchet: EngineeringStandardsRatchetPolicy
   allowedFindingPatterns: Array<{
     ruleId: string
     path?: string
@@ -90,12 +107,7 @@ export interface ResolvedEngineeringStandardsPolicy {
     messagePattern?: string
     reason?: string
   }>
-  baselineFindings: Array<{
-    ruleId: string
-    path: string
-    line?: number
-    reason?: string
-  }>
+  baselineFindings: EngineeringStandardsBaselineRuleEntry[]
   warnings: string[]
 }
 
@@ -226,6 +238,42 @@ export interface EngineeringStandardsBaselineReport {
   baselineEntries: EngineeringStandardsBaselineEntry[]
   debt: EngineeringStandardsDebtSummary
   scan: EngineeringStandardsScanReport
+  warnings: string[]
+}
+
+export interface EngineeringStandardsStaleBaselineEntry {
+  source: 'inline' | 'external'
+  ruleId: string
+  path: string
+  line?: number
+  allowedCount: number
+  observedCount: number
+  reason?: string
+}
+
+export interface EngineeringStandardsRatchetOptions extends EngineeringStandardsScanOptions {
+  tighten?: boolean
+  failOnStale?: boolean
+  enforcePerFileCounts?: boolean
+}
+
+export interface EngineeringStandardsRatchetReport {
+  ok: boolean
+  projectDir: string
+  policyPath: string
+  baselinePath: string
+  enforcePerFileCounts: boolean
+  failOnStale: boolean
+  filesScanned: number
+  totalRawFindings: number
+  absorbedCount: number
+  newViolations: EngineeringStandardFinding[]
+  blockingNewViolations: EngineeringStandardFinding[]
+  staleBaselineEntries: EngineeringStandardsStaleBaselineEntry[]
+  tightened: boolean
+  removedBaselineCount: number
+  reducedBaselineCount: number
+  tightenBlockedReason?: string
   warnings: string[]
 }
 
@@ -374,15 +422,9 @@ export function loadEngineeringStandardsPolicy(projectDir = process.cwd(), scale
     blockingRules: Array.isArray(parsed.blockingRules)
       ? parsed.blockingRules.filter(ruleId => typeof ruleId === 'string' && ruleId.length > 0)
       : [],
+    ratchet: resolveRatchetPolicy(parsed.ratchet, warnings),
     allowedFindingPatterns: resolveAllowedFindingPatterns(parsed, warnings),
-    baselineFindings: Array.isArray(parsed.baselineFindings)
-      ? parsed.baselineFindings
-        .filter(item => typeof item.ruleId === 'string' && typeof item.path === 'string')
-        .map(item => ({
-          ...item,
-          line: typeof item.line === 'number' ? item.line : undefined,
-        }))
-      : [],
+    baselineFindings: normalizeBaselineEntries(parsed.baselineFindings),
     warnings,
   }
 }
@@ -390,7 +432,7 @@ export function loadEngineeringStandardsPolicy(projectDir = process.cwd(), scale
 export function loadEngineeringStandardsBaseline(
   projectDir = process.cwd(),
   scaleDir = '.scale',
-): { findings: ResolvedEngineeringStandardsPolicy['baselineFindings']; warnings: string[] } {
+): { findings: EngineeringStandardsBaselineRuleEntry[]; warnings: string[] } {
   const path = engineeringStandardsBaselinePath(projectDir, scaleDir)
   const warnings: string[] = []
   let parsed: EngineeringStandardsBaselineFile = {}
@@ -402,18 +444,48 @@ export function loadEngineeringStandardsBaseline(
     return { findings: [], warnings }
   }
   return {
-    findings: Array.isArray(parsed.findings)
-      ? parsed.findings
-        .filter(item => typeof item.ruleId === 'string' && typeof item.path === 'string')
-        .map(item => ({
-          ruleId: item.ruleId,
-          path: normalizePath(item.path),
-          line: typeof item.line === 'number' ? item.line : undefined,
-          reason: typeof item.reason === 'string' ? item.reason : undefined,
-        }))
-      : [],
+    findings: normalizeBaselineEntries(parsed.findings),
     warnings,
   }
+}
+
+function resolveRatchetPolicy(
+  raw: EngineeringStandardsPolicyFile['ratchet'],
+  warnings: string[],
+): EngineeringStandardsRatchetPolicy {
+  const ruleMaturity: Record<string, GateMaturityStage> = {}
+  if (raw?.ruleMaturity && typeof raw.ruleMaturity === 'object') {
+    for (const [ruleId, stage] of Object.entries(raw.ruleMaturity)) {
+      if (stage === 'experimental' || stage === 'soak' || stage === 'blocking') {
+        ruleMaturity[ruleId] = stage
+      } else {
+        warnings.push(`Invalid ratchet.ruleMaturity stage "${String(stage)}" for rule "${ruleId}"; expected experimental | soak | blocking.`)
+      }
+    }
+  }
+  return {
+    enabled: raw?.enabled === true,
+    enforcePerFileCounts: raw?.enforcePerFileCounts !== false,
+    failOnStaleBaseline: raw?.failOnStaleBaseline === true,
+    ruleMaturity,
+  }
+}
+
+function normalizeBaselineEntries(
+  raw: EngineeringStandardsBaselineRuleEntry[] | undefined,
+): EngineeringStandardsBaselineRuleEntry[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .filter(item => item && typeof item.ruleId === 'string' && typeof item.path === 'string')
+    .map(item => ({
+      ruleId: item.ruleId,
+      path: normalizePath(item.path),
+      line: typeof item.line === 'number' ? item.line : undefined,
+      maxCount: typeof item.maxCount === 'number' && Number.isInteger(item.maxCount) && item.maxCount > 0
+        ? item.maxCount
+        : undefined,
+      reason: typeof item.reason === 'string' ? item.reason : undefined,
+    }))
 }
 
 function resolveAllowedFindingPatterns(
@@ -503,16 +575,22 @@ export function scanEngineeringStandards(options: EngineeringStandardsScanOption
   const scaleDir = options.scaleDir ?? '.scale'
   const policy = loadEngineeringStandardsPolicy(projectDir, scaleDir)
   const externalBaseline = loadEngineeringStandardsBaseline(projectDir, scaleDir)
-  const baselineFindings = [...policy.baselineFindings, ...externalBaseline.findings]
   const frameworks = loadFrameworksCatalog(projectDir, scaleDir, options.now)
   const files = findSourceFiles(projectDir, policy, options.changedFiles)
-  const findings = files
+  const rawFindings = files
     .flatMap(file => scanFile(projectDir, file, policy, frameworks))
     .map(finding => applyRuleSeverityPolicy(finding, policy))
-    .filter(finding =>
-      !isAllowedFindingPattern(finding, policy) &&
-      (options.includeBaselineFindings || !isBaselineFinding(finding, baselineFindings)),
-    )
+    .filter(finding => !isAllowedFindingPattern(finding, policy))
+
+  const findings = options.includeBaselineFindings
+    ? rawFindings
+    : absorbBaselineFindings(rawFindings, [
+        ...policy.baselineFindings.map((entry, index) => ({ ...entry, source: 'inline' as const, index })),
+        ...externalBaseline.findings.map((entry, index) => ({ ...entry, source: 'external' as const, index })),
+      ], {
+        enforcePerFileCounts: policy.ratchet.enabled && policy.ratchet.enforcePerFileCounts,
+      }).unabsorbed
+
   return {
     projectDir,
     policyPath: engineeringStandardsPolicyPath(projectDir, scaleDir),
@@ -522,6 +600,106 @@ export function scanEngineeringStandards(options: EngineeringStandardsScanOption
     frameworks,
     findings,
     summary: summarizeStandards(files.length, findings),
+    warnings: [...policy.warnings, ...externalBaseline.warnings, ...frameworks.warnings.map(warning => warning.message)],
+  }
+}
+
+export function ratchetEngineeringStandards(
+  options: EngineeringStandardsRatchetOptions = {},
+): EngineeringStandardsRatchetReport {
+  const projectDir = options.projectDir ?? process.cwd()
+  const scaleDir = options.scaleDir ?? '.scale'
+  const policy = loadEngineeringStandardsPolicy(projectDir, scaleDir)
+  const externalBaseline = loadEngineeringStandardsBaseline(projectDir, scaleDir)
+  const baselinePath = engineeringStandardsBaselinePath(projectDir, scaleDir)
+  const policyPath = engineeringStandardsPolicyPath(projectDir, scaleDir)
+  const frameworks = loadFrameworksCatalog(projectDir, scaleDir, options.now)
+  const files = findSourceFiles(projectDir, policy, options.changedFiles)
+  const scannedPathSet = options.changedFiles
+    ? new Set(files.map(file => normalizePath(relative(projectDir, file))))
+    : undefined
+
+  const rawFindings = files
+    .flatMap(file => scanFile(projectDir, file, policy, frameworks))
+    .map(finding => applyRuleSeverityPolicy(finding, policy))
+    .filter(finding => !isAllowedFindingPattern(finding, policy))
+
+  const enforcePerFileCounts = options.enforcePerFileCounts ?? policy.ratchet.enforcePerFileCounts
+  const failOnStale = options.failOnStale ?? policy.ratchet.failOnStaleBaseline
+
+  const taggedBaselines: TaggedBaselineEntry[] = [
+    ...policy.baselineFindings.map((entry, index) => ({ ...entry, source: 'inline' as const, index })),
+    ...externalBaseline.findings.map((entry, index) => ({ ...entry, source: 'external' as const, index })),
+  ]
+
+  const absorbed = absorbBaselineFindings(rawFindings, taggedBaselines, {
+    enforcePerFileCounts,
+    scannedPathSet,
+  })
+  const newViolations = absorbed.unabsorbed
+  const blockingNewViolations = newViolations.filter(finding => finding.severity === 'fail')
+
+  let tightened = false
+  let removedBaselineCount = 0
+  let reducedBaselineCount = 0
+  let tightenBlockedReason: string | undefined
+  let staleBaselineEntries = absorbed.staleEntries
+
+  if (options.tighten) {
+    if (blockingNewViolations.length > 0) {
+      tightenBlockedReason = `Refused to tighten baseline while ${blockingNewViolations.length} blocking new violation(s) exist.`
+    } else if (existsSync(baselinePath) && externalBaseline.findings.length > 0) {
+      const nextExternalFindings: EngineeringStandardsBaselineRuleEntry[] = []
+      for (let index = 0; index < externalBaseline.findings.length; index += 1) {
+        const entry = externalBaseline.findings[index]
+        const evaluated = !scannedPathSet || scannedPathSet.has(normalizePath(entry.path))
+        if (!evaluated) {
+          nextExternalFindings.push(entry)
+          continue
+        }
+        const consumed = absorbed.externalConsumedCounts.get(index) ?? 0
+        if (consumed === 0) {
+          removedBaselineCount += 1
+          continue
+        }
+        if (entry.line === undefined && enforcePerFileCounts) {
+          const prevCap = entry.maxCount ?? 1
+          if (consumed < prevCap) {
+            reducedBaselineCount += 1
+            nextExternalFindings.push({ ...entry, maxCount: consumed })
+            continue
+          }
+        }
+        nextExternalFindings.push(entry)
+      }
+
+      if (removedBaselineCount > 0 || reducedBaselineCount > 0) {
+        writeTightenedExternalBaseline(baselinePath, nextExternalFindings)
+        tightened = true
+        staleBaselineEntries = staleBaselineEntries.filter(item => item.source !== 'external')
+      }
+    }
+  }
+
+  const ok = blockingNewViolations.length === 0 && (!failOnStale || staleBaselineEntries.length === 0)
+
+  return {
+    ok,
+    projectDir,
+    policyPath,
+    baselinePath,
+    enforcePerFileCounts,
+    failOnStale,
+    filesScanned: files.length,
+    totalRawFindings: rawFindings.length,
+    absorbedCount: absorbed.absorbedCount,
+    newViolations,
+    blockingNewViolations,
+    staleBaselineEntries,
+    tightened,
+    removedBaselineCount,
+    reducedBaselineCount,
+    ...(tightenBlockedReason ? { tightenBlockedReason } : {}),
     warnings: [...policy.warnings, ...externalBaseline.warnings, ...frameworks.warnings.map(warning => warning.message)],
   }
 }
@@ -774,6 +952,19 @@ function scanLine(
       message: 'New any-based type escape weakens interface contracts.',
       evidence,
       fix: 'Model the real type or isolate unknown input at the boundary.',
+    })
+  }
+
+  if (/\bas\s+unknown\b/.test(line) && (!ast || ast.hasUnknownCast(lineNumber))) {
+    findings.push({
+      severity: 'warn',
+      category: 'code-quality',
+      ruleId: 'unknown-cast',
+      path,
+      line: lineNumber,
+      message: 'Type cast through "as unknown" weakens boundary type safety.',
+      evidence,
+      fix: 'Validate external input with a type guard or narrow the interface instead of casting through unknown.',
     })
   }
 
@@ -1221,6 +1412,23 @@ function applyRuleSeverityPolicy(
   finding: EngineeringStandardFinding,
   policy: ResolvedEngineeringStandardsPolicy,
 ): EngineeringStandardFinding {
+  const maturity = policy.ratchet.ruleMaturity[finding.ruleId]
+  if (maturity) {
+    const severityByMaturity: Record<GateMaturityStage, EngineeringStandardSeverity> = {
+      experimental: 'info',
+      soak: 'warn',
+      blocking: 'fail',
+    }
+    const targetSeverity = severityByMaturity[maturity]
+    if (targetSeverity === finding.severity) return finding
+    return {
+      ...finding,
+      severity: targetSeverity,
+      message: maturity === 'blocking'
+        ? `${finding.message} This rule is in blocking maturity stage.`
+        : `${finding.message} [maturity: ${maturity}]`,
+    }
+  }
   if (finding.severity === 'fail' || !policy.blockingRules.includes(finding.ruleId)) return finding
   return {
     ...finding,
@@ -1456,15 +1664,138 @@ function isAllowedFindingPattern(
   })
 }
 
-function isBaselineFinding(
-  finding: EngineeringStandardFinding,
-  baselineFindings: ResolvedEngineeringStandardsPolicy['baselineFindings'],
-): boolean {
-  return baselineFindings.some(item =>
-    item.ruleId === finding.ruleId &&
-    normalizePath(item.path) === normalizePath(finding.path) &&
-    (item.line === undefined || item.line === finding.line),
-  )
+interface TaggedBaselineEntry extends EngineeringStandardsBaselineRuleEntry {
+  source: 'inline' | 'external'
+  index: number
+}
+
+interface BaselineAbsorptionResult {
+  unabsorbed: EngineeringStandardFinding[]
+  absorbedCount: number
+  staleEntries: EngineeringStandardsStaleBaselineEntry[]
+  externalConsumedCounts: Map<number, number>
+}
+
+function absorbBaselineFindings(
+  findings: EngineeringStandardFinding[],
+  baselineEntries: TaggedBaselineEntry[],
+  options: { enforcePerFileCounts: boolean; scannedPathSet?: Set<string> },
+): BaselineAbsorptionResult {
+  const entries = baselineEntries.map(entry => ({
+    ...entry,
+    normalizedPath: normalizePath(entry.path),
+    cap: entry.line !== undefined
+      ? (entry.maxCount ?? 1)
+      : options.enforcePerFileCounts
+        ? (entry.maxCount ?? 1)
+        : Number.POSITIVE_INFINITY,
+    consumed: 0,
+  }))
+
+  const exactLineBuckets = new Map<string, typeof entries>()
+  const fileBuckets = new Map<string, typeof entries>()
+  for (const entry of entries) {
+    const key = entry.line !== undefined
+      ? `${entry.ruleId}\0${entry.normalizedPath}\0${entry.line}`
+      : `${entry.ruleId}\0${entry.normalizedPath}`
+    const map = entry.line !== undefined ? exactLineBuckets : fileBuckets
+    const bucket = map.get(key) ?? []
+    bucket.push(entry)
+    map.set(key, bucket)
+  }
+
+  const matched = new Array<boolean>(findings.length).fill(false)
+  let absorbedCount = 0
+
+  // Pass 1: consume exact line-pinned baseline entries first so they don't get masked by file-level entries.
+  for (let i = 0; i < findings.length; i += 1) {
+    const finding = findings[i]
+    if (finding.line === undefined) continue
+    const key = `${finding.ruleId}\0${normalizePath(finding.path)}\0${finding.line}`
+    const bucket = exactLineBuckets.get(key)
+    if (!bucket) continue
+    const slot = bucket.find(entry => entry.consumed < entry.cap)
+    if (slot) {
+      slot.consumed += 1
+      matched[i] = true
+      absorbedCount += 1
+    }
+  }
+
+  // Pass 2: consume file-level baseline entries up to each entry's count cap.
+  for (let i = 0; i < findings.length; i += 1) {
+    if (matched[i]) continue
+    const finding = findings[i]
+    const key = `${finding.ruleId}\0${normalizePath(finding.path)}`
+    const bucket = fileBuckets.get(key)
+    if (!bucket) continue
+    const slot = bucket.find(entry => entry.consumed < entry.cap)
+    if (slot) {
+      slot.consumed += 1
+      matched[i] = true
+      absorbedCount += 1
+    }
+  }
+
+  const unabsorbed = findings.filter((_, index) => !matched[index])
+  const externalConsumedCounts = new Map<number, number>()
+  const staleEntries: EngineeringStandardsStaleBaselineEntry[] = []
+
+  for (const entry of entries) {
+    if (entry.source === 'external') {
+      externalConsumedCounts.set(entry.index, entry.consumed)
+    }
+    const evaluated = !options.scannedPathSet || options.scannedPathSet.has(entry.normalizedPath)
+    if (!evaluated) continue
+    const effectiveAllowed = Number.isFinite(entry.cap) ? entry.cap : 1
+    if (entry.consumed === 0 || (Number.isFinite(entry.cap) && entry.consumed < entry.cap)) {
+      staleEntries.push({
+        source: entry.source,
+        ruleId: entry.ruleId,
+        path: entry.normalizedPath,
+        ...(entry.line === undefined ? {} : { line: entry.line }),
+        allowedCount: effectiveAllowed,
+        observedCount: entry.consumed,
+        ...(entry.reason ? { reason: entry.reason } : {}),
+      })
+    }
+  }
+
+  return {
+    unabsorbed,
+    absorbedCount,
+    staleEntries,
+    externalConsumedCounts,
+  }
+}
+
+function writeTightenedExternalBaseline(
+  baselinePath: string,
+  entries: EngineeringStandardsBaselineRuleEntry[],
+): void {
+  let existing: EngineeringStandardsBaselineFile = {}
+  if (existsSync(baselinePath)) {
+    try {
+      existing = JSON.parse(readFileSync(baselinePath, 'utf-8')) as EngineeringStandardsBaselineFile
+    } catch (error) {
+      // Fall back to fresh metadata if the existing file is unreadable.
+      void error
+    }
+  }
+  writeFileSync(baselinePath, JSON.stringify({
+    version: existing.version ?? 1,
+    generatedAt: new Date().toISOString(),
+    ...(existing.taskId ? { taskId: existing.taskId } : {}),
+    scope: existing.scope ?? 'Legacy findings tracked separately. New findings and changed-file findings must still be fixed before completion.',
+    ...(existing.reason ? { reason: existing.reason } : {}),
+    findings: entries.map(entry => ({
+      ruleId: entry.ruleId,
+      path: normalizePath(entry.path),
+      ...(entry.line === undefined ? {} : { line: entry.line }),
+      ...(entry.maxCount === undefined ? {} : { maxCount: entry.maxCount }),
+      ...(entry.reason ? { reason: entry.reason } : {}),
+    })),
+  }, null, 2) + '\n', 'utf-8')
 }
 
 function dedupeFindings(findings: EngineeringStandardFinding[]): EngineeringStandardFinding[] {

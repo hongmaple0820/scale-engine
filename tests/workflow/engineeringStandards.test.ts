@@ -9,6 +9,7 @@ import {
   engineeringStandardsPolicyPath,
   engineeringStandardsPolicyTemplate,
   frameworksCatalogPath,
+  ratchetEngineeringStandards,
   scanEngineeringStandards,
   settleEngineeringStandards,
 } from '../../src/workflow/EngineeringStandards.js'
@@ -644,6 +645,161 @@ export function loadUser(id: string) {
       const report = scanEngineeringStandards({ projectDir })
 
       expect(report.findings.some(f => f.ruleId === 'empty-catch')).toBe(true)
+    })
+
+    it('detects real as unknown casts while ignoring literal strings', () => {
+      const projectDir = makeProject()
+      write(projectDir, '.scale/engineering-standards.json', engineeringStandardsPolicyTemplate())
+      write(projectDir, 'src/domain/safeCastDoc.ts', "export const hint = 'avoid x as unknown as Foo'\n")
+      write(projectDir, 'src/domain/realCast.ts', 'export function cast(v: string): number { return (v as unknown) as number }\n')
+
+      const report = scanEngineeringStandards({ projectDir })
+
+      expect(report.findings.some(f => f.path === 'src/domain/safeCastDoc.ts' && f.ruleId === 'unknown-cast')).toBe(false)
+      expect(report.findings).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          path: 'src/domain/realCast.ts',
+          ruleId: 'unknown-cast',
+          severity: 'warn',
+          line: 1,
+        }),
+      ]))
+    })
+  })
+
+  describe('Ratchet baseline blocking & gate maturity lifecycle', () => {
+    it('enforces per-file baseline count caps so a second violation in the same file blocks', () => {
+      const projectDir = makeProject()
+      write(projectDir, '.scale/engineering-standards.json', JSON.stringify({
+        version: 1,
+        mode: 'block',
+        ratchet: {
+          enabled: true,
+          enforcePerFileCounts: true,
+        },
+        baselineFindings: [
+          { ruleId: 'empty-catch', path: 'src/legacy/service.ts', maxCount: 1, reason: 'existing single debt' },
+        ],
+      }, null, 2))
+      write(projectDir, 'src/legacy/service.ts', [
+        'export function a() { try { workA() } catch (e) {} }',
+        'export function b() { try { workB() } catch (e) {} }',
+        '',
+      ].join('\n'))
+
+      const scan = scanEngineeringStandards({ projectDir })
+      const ratchet = ratchetEngineeringStandards({ projectDir })
+
+      expect(scan.summary.blockingFindings).toBe(1)
+      expect(ratchet.ok).toBe(false)
+      expect(ratchet.absorbedCount).toBe(1)
+      expect(ratchet.blockingNewViolations).toHaveLength(1)
+      expect(ratchet.blockingNewViolations[0]).toMatchObject({
+        ruleId: 'empty-catch',
+        path: 'src/legacy/service.ts',
+        line: 2,
+      })
+    })
+
+    it('applies experimental, soak, and blocking rule maturity stages deterministically', () => {
+      const projectDir = makeProject()
+      write(projectDir, '.scale/engineering-standards.json', JSON.stringify({
+        version: 1,
+        mode: 'block',
+        ratchet: {
+          enabled: true,
+          ruleMaturity: {
+            'unknown-cast': 'experimental',
+            'type-escape': 'soak',
+            'ad-hoc-console-log': 'blocking',
+          },
+        },
+      }, null, 2))
+      write(projectDir, 'src/domain/maturity.ts', [
+        'export function demo(x: any): number {',
+        '  console.log(x)',
+        '  return (x as unknown) as number',
+        '}',
+        '',
+      ].join('\n'))
+
+      const report = ratchetEngineeringStandards({ projectDir })
+
+      expect(report.ok).toBe(false)
+      expect(report.newViolations).toEqual(expect.arrayContaining([
+        expect.objectContaining({ ruleId: 'unknown-cast', severity: 'info' }),
+        expect.objectContaining({ ruleId: 'type-escape', severity: 'warn' }),
+        expect.objectContaining({ ruleId: 'ad-hoc-console-log', severity: 'fail' }),
+      ]))
+      expect(report.blockingNewViolations.map(f => f.ruleId)).toEqual(['ad-hoc-console-log'])
+    })
+
+    it('detects stale baseline entries and monotonically tightens only when zero blocking new violations exist', () => {
+      const projectDir = makeProject()
+      write(projectDir, '.scale/engineering-standards.json', JSON.stringify({
+        version: 1,
+        mode: 'block',
+        ratchet: {
+          enabled: true,
+          enforcePerFileCounts: true,
+        },
+      }, null, 2))
+      write(projectDir, '.scale/engineering-standards-baseline.json', JSON.stringify({
+        version: 1,
+        findings: [
+          { ruleId: 'empty-catch', path: 'src/legacy/fixed.ts', line: 1, reason: 'legacy debt' },
+          { ruleId: 'empty-catch', path: 'src/legacy/partial.ts', maxCount: 2, reason: 'legacy debt' },
+        ],
+      }, null, 2))
+      write(projectDir, 'src/legacy/fixed.ts', 'export function clean() { return true }\n')
+      write(projectDir, 'src/legacy/partial.ts', 'export function oneLeft() { try { run() } catch (e) {} }\n')
+
+      // Check fail-on-stale before tightening
+      const staleCheck = ratchetEngineeringStandards({ projectDir, failOnStale: true })
+      expect(staleCheck.ok).toBe(false)
+      expect(staleCheck.staleBaselineEntries).toHaveLength(2)
+
+      // Tighten removes cleared entry and reduces maxCount from 2 -> 1
+      const tightened = ratchetEngineeringStandards({ projectDir, tighten: true, failOnStale: true })
+      expect(tightened.ok).toBe(true)
+      expect(tightened.tightened).toBe(true)
+      expect(tightened.removedBaselineCount).toBe(1)
+      expect(tightened.reducedBaselineCount).toBe(1)
+
+      const updatedBaseline = JSON.parse(
+        readFileSync(join(projectDir, '.scale', 'engineering-standards-baseline.json'), 'utf-8'),
+      ) as { findings: Array<{ ruleId: string; path: string; maxCount?: number }> }
+      expect(updatedBaseline.findings).toEqual([
+        expect.objectContaining({ ruleId: 'empty-catch', path: 'src/legacy/partial.ts', maxCount: 1 }),
+      ])
+    })
+
+    it('refuses to tighten baseline when a new blocking violation is introduced', () => {
+      const projectDir = makeProject()
+      write(projectDir, '.scale/engineering-standards.json', JSON.stringify({
+        version: 1,
+        mode: 'block',
+        ratchet: {
+          enabled: true,
+          enforcePerFileCounts: true,
+        },
+      }, null, 2))
+      const originalBaseline = JSON.stringify({
+        version: 1,
+        findings: [
+          { ruleId: 'empty-catch', path: 'src/legacy/fixed.ts', line: 1, reason: 'legacy debt' },
+        ],
+      }, null, 2) + '\n'
+      write(projectDir, '.scale/engineering-standards-baseline.json', originalBaseline)
+      write(projectDir, 'src/legacy/fixed.ts', 'export const ok = true\n')
+      write(projectDir, 'src/feature/regression.ts', 'export function bad() { try { run() } catch (e) {} }\n')
+
+      const report = ratchetEngineeringStandards({ projectDir, tighten: true })
+
+      expect(report.ok).toBe(false)
+      expect(report.tightened).toBe(false)
+      expect(report.tightenBlockedReason).toContain('blocking new violation')
+      expect(readFileSync(join(projectDir, '.scale', 'engineering-standards-baseline.json'), 'utf-8')).toBe(originalBaseline)
     })
   })
 })
