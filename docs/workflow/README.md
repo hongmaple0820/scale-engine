@@ -79,7 +79,7 @@ make verify-docs-health
 node scripts/workflow/docs-health.mjs --json
 ```
 
-`learning-health` is the companion gate for self-learning governance. It checks that repo-local reusable skills live under `.scale/skills/`, release packages include those skills and the learning gate script, memory provider routing still requires evidence, and default/CI verification profiles run the learning gate.
+`learning-health` is the companion gate for self-learning governance. It checks that repo-local reusable skills live under `.scale/skills/`, release packages include those skills and the learning gate script, memory provider routing still requires evidence, and default/CI verification profiles run the learning gate. The canonical `.scale/skills/{planning,code-review,tdd}/SKILL.md` skills (`v2.0.0`) enforce Widest First capability-seam planning with 4-state ADRs, Anti-Slop boundary-trust code review with ratchet debt and copy hygiene, and high-signal real-component TDD with a cost-matched verification staircase.
 
 Storage and disk-cleanup requests route through the bundled `storage-analyzer` skill under `.scale/skills/storage-analyzer`. The workflow treats it as a recommended capability with required read-only scan evidence, generated report evidence, and an explicit cleanup-confirmation boundary; destructive cleanup remains a user-confirmed action, not an automatic workflow step.
 

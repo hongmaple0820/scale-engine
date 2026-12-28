@@ -12,7 +12,7 @@
     {
       "name": "code-review",
       "path": "code-review/SKILL.md",
-      "description": "Code quality review checklist"
+      "description": "Enterprise Anti-Slop code review covering boundary trust, type safety, ratchet gates, copy hygiene, and honest verification"
     },
     {
       "name": "debugging",
@@ -47,7 +47,7 @@
     {
       "name": "planning",
       "path": "planning/SKILL.md",
-      "description": "Architecture planning template"
+      "description": "Enterprise architecture planning with Widest First, Capability Seams, Minimal Entropy, and 4-state ADR lifecycle"
     },
     {
       "name": "pr-creator",
@@ -77,7 +77,7 @@
     {
       "name": "tdd",
       "path": "tdd/SKILL.md",
-      "description": "Test-driven development workflow"
+      "description": "High-signal TDD and staircase verification workflow favoring real components, red-test regression proof, and anti-bloat discipline"
     },
     {
       "name": "update-docs",
