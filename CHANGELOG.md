@@ -215,6 +215,23 @@
 - 相关发现（未处理，建议另开任务）：`src/shield/PolicyCompiler.ts patchClaudeSettings` 也向
   `.claude/settings.json` 写平铺 `{type, command}` hook 条目，Shield 子系统有独立测试面，本次不动。
 
+## 0.63.0 - 2026-12-29
+
+### 新增
+
+- **Cortex 晋升非退步回测与技能锁刷新**：新增 `src/cortex/SkillPromotionBacktest.ts` 实现 Baseline-vs-Candidate 非退步晋升回测门禁，增强 `SkillPromoter`、`MemloomBridge` 与 `cortexCommands` 编排闭环；`SkillsAudit.ts` 支持 `skills.lock.json` 确定性刷新，并同步收紧 `.scale/engineering-standards-baseline.json` 基线。
+- **棘轮阻塞门禁与动态工作流画像解析**：`EngineeringStandards.ts` 新增 Ratchet 阻塞门禁防止工程规范技术债回流；新增 `src/workflow/WorkflowProfileResolver.ts` 与 `.scale/workflow.profile.json` 动态解析机制并接入工作流证据与升级命令。
+- **企业治理模板、静态质量门禁与 ADR 复盘技能**：新增 `src/workflow/GovernanceTemplates.ts`（企业级 AGENTS/profile 脚手架）、`scripts/workflow/verify-adr-upgrade.mjs` / `verify-copy-slop.mjs` / `verify-test-antipatterns.mjs` 三项静态质量门禁，以及内置技能 `.scale/skills/decision-adr-and-postmortem/SKILL.md`。
+
+### 变更
+
+- **核心内置技能升级至 v2.0.0**：将 `planning`、`code-review` 与 `tdd` 三个内置技能升级至 `v2.0.0` 企业标准并同步技能索引与清单。
+- **简化 Gitee 本地同步链路**：`local-release.mjs` 改为从本地直接推送分支与 Tag 至 `gitee`（不同步 Gitee Release），移除已废弃的 `scripts/release/sync-gitee-releases.mjs` 及对应 npm 脚本与单测。
+
+### 修复
+
+- **发布后回测与 E2E/UI 竞态加固**：加固 `scripts/release/post-publish-smoke.mjs` 的 npm Registry CDN 传播等待与重试机制（补齐 `tests/workflow/postPublishSmoke.test.ts`），放宽 `studio100xE2e.test.ts` 的 BootSplash 分离边界，并将 `tests/dashboard/studioV2Ui.test.ts` 改为轮询异步 `recordedActions` 以消除 CI 竞态失败。
+
 ## 0.62.0 - 2026-12-25
 
 ### 新增

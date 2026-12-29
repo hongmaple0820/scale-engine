@@ -8,8 +8,8 @@
  */
 window.SCALE_RELEASES = {
   product: 'SCALE Engine',
-  current: '0.62.0',
-  lastUpdated: '2026-12-25',
+  current: '0.63.0',
+  lastUpdated: '2026-12-29',
   roadmap: {
     now: [
       {
@@ -116,10 +116,46 @@ window.SCALE_RELEASES = {
   },
   changelog: [
     {
+      version: '0.63.0',
+      date: '2026-12-29',
+      zh: {
+        tag: '当前版本',
+        added: [
+          '新增 Cortex Baseline-vs-Candidate 非退步晋升回测门禁（SkillPromotionBacktest.ts）、MemloomBridge 增强与 skills.lock.json 确定性刷新，并收紧工程规范基线。',
+          'EngineeringStandards 新增 Ratchet 棘轮阻塞门禁，新增 WorkflowProfileResolver 与 .scale/workflow.profile.json 动态工作流画像解析。',
+          '新增企业级 AGENTS/profile 脚手架（GovernanceTemplates）、三项静态质量门禁（verify-adr-upgrade / verify-copy-slop / verify-test-antipatterns）及 decision-adr-and-postmortem 技能。',
+        ],
+        changed: [
+          'planning、code-review、tdd 三个内置技能升级至 v2.0.0 企业标准。',
+          'local-release.mjs 精简为本地 git push 同步 gitee 分支与 Tag，移除已废弃的 sync-gitee-releases 脚本。',
+        ],
+        fixed: [
+          '加固 post-publish-smoke.mjs 的 CDN 传播等待与重试逻辑，并修正 studio100xE2e 的 BootSplash 分离边界。',
+          'studioV2Ui.test.ts 改为轮询异步 recordedActions，消除 CI 下的异步竞态失败。',
+        ],
+      },
+      en: {
+        tag: 'Current',
+        added: [
+          'Added Cortex Baseline-vs-Candidate non-regression promotion backtest gate (SkillPromotionBacktest.ts), enhanced MemloomBridge, deterministic skills.lock.json refresh, and tightened engineering standards baseline.',
+          'Added Ratchet blocking gate to EngineeringStandards plus WorkflowProfileResolver and dynamic .scale/workflow.profile.json resolution.',
+          'Added enterprise AGENTS/profile scaffolding (GovernanceTemplates), three static quality gates (verify-adr-upgrade, verify-copy-slop, verify-test-antipatterns), and the decision-adr-and-postmortem skill.',
+        ],
+        changed: [
+          'Upgraded built-in planning, code-review, and tdd skills to v2.0.0 enterprise standards.',
+          'Simplified local-release.mjs to sync branches and tags to gitee via local git push and removed obsolete sync-gitee-releases script.',
+        ],
+        fixed: [
+          'Hardened post-publish-smoke.mjs CDN propagation wait/retry logic and adjusted BootSplash detach margins in studio100xE2e.',
+          'Updated studioV2Ui.test.ts to poll async recordedActions, eliminating CI race conditions.',
+        ],
+      },
+    },
+    {
       version: '0.62.0',
       date: '2026-12-25',
       zh: {
-        tag: '当前版本',
+        tag: '稳定版',
         added: [
           '新增零依赖 Raw-mode TUI 终端交互提示、全局安装默认流程与完整生命周期 UX 测试，同步补齐安装-发版生命周期规范文档。',
           'Unified Studio 新增启动/分页骨架屏、界面视觉降噪、宿主插件一键修复 CTA 与 HTTP 安全响应头。',
@@ -136,7 +172,7 @@ window.SCALE_RELEASES = {
         ],
       },
       en: {
-        tag: 'Current',
+        tag: 'Stable',
         added: [
           'Added zero-dependency raw-mode TUI prompts, global-install default flow, full lifecycle UX tests, and install-release lifecycle standard docs.',
           'Added boot/pagination skeletons, UI denoising, one-click plugin repair CTA, and HTTP security headers to Unified Studio.',
