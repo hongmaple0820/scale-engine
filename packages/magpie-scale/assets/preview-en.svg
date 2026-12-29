@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" width="960" height="470" role="img" aria-label="@hongmaple0820/magpie-scale v0.1.1 — Magpie Plugin (Schematic)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" width="960" height="470" role="img" aria-label="@hongmaple0820/magpie-scale v0.1.2 — Magpie Plugin (Schematic)">
   <rect width="960" height="470" fill="#f4efe3"/>
   <rect x="18" y="18" width="924" height="434" rx="14" fill="#ece5d5" stroke="#cfc6b2" stroke-width="1.5"/>
-  <text x="40" y="60" font-family="Georgia,serif" font-size="22" font-weight="700" fill="#1c2b25">@hongmaple0820/magpie-scale v0.1.1 — Magpie Plugin (Schematic)</text>
+  <text x="40" y="60" font-family="Georgia,serif" font-size="22" font-weight="700" fill="#1c2b25">@hongmaple0820/magpie-scale v0.1.2 — Magpie Plugin (Schematic)</text>
   <text x="40" y="88" font-family="ui-monospace,Consolas,monospace" font-size="12" fill="#1b4336">Schematic Diagram · Shared Kernel + Fallback · Live UI adapts to host theme & locale</text>
   <line x1="40" y1="108" x2="920" y2="108" stroke="#cfc6b2" stroke-width="1"/>
   <rect x="40" y="132" width="880" height="58" rx="8" fill="#ffffff" stroke="#cfc6b2" stroke-width="1.2"/>

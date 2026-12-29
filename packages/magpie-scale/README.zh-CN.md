@@ -12,7 +12,7 @@
 
 ## 插件阐述
 
-`@hongmaple0820/magpie-scale`（当前 `v0.1.1`）— 面向 Magpie 的 SCALE 治理、Shield 拦截与 SEP-1865 内嵌 MCP App 面板（`ui://scale/dashboard.html`）插件包，内置离线兜底运行时，支持独立安装使用。
+`@hongmaple0820/magpie-scale`（当前 `v0.1.2`）— 面向 Magpie 的 SCALE 治理、Shield 拦截与 SEP-1865 内嵌 MCP App 面板（`ui://scale/dashboard.html`）插件包，内置离线兜底运行时，支持独立安装使用。
 
 - **独立安装说明**：100% 可独立离线运行 —— 采用 `portable` 模式完整内置 `dist/bin/offline/scale-mcp.mjs`、`scale-gate.mjs`、`scale-shield.mjs` 与 `ui/dashboard.html`，零本机路径泄漏。
 

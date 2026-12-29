@@ -1,6 +1,6 @@
 {
   "name": "@hongmaple0820/magpie-scale",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "SCALE Engine governance, Shield hooks & MCP App Studio plugin for Magpie (shared core kernel with automatic offline fallback)",
   "type": "module",
   "main": "./dist/bin/scale-mcp.mjs",

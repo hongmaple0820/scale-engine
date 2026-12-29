@@ -12,7 +12,7 @@
 
 ## Overview
 
-`@hongmaple0820/magpie-scale` (`v0.1.1`) — SCALE Engine governance plugin, Shield hooks, and SEP-1865 MCP App Studio (`ui://scale/dashboard.html`) packaged specifically for Magpie Library import and standalone execution.
+`@hongmaple0820/magpie-scale` (`v0.1.2`) — SCALE Engine governance plugin, Shield hooks, and SEP-1865 MCP App Studio (`ui://scale/dashboard.html`) packaged specifically for Magpie Library import and standalone execution.
 
 - **Standalone Compatibility:** 100% standalone offline ready — built in `portable` mode with bundled `dist/bin/offline/scale-mcp.mjs`, `scale-gate.mjs`, `scale-shield.mjs`, and `ui/dashboard.html`. Zero hardcoded local paths.
 
