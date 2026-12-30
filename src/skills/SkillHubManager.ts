@@ -93,6 +93,10 @@ function buildScanCacheKey(home: string, projectDir?: string | null, scaleDir?: 
   return `${normalizeForCompare(home)}|${projectKey ? normalizeForCompare(projectKey) : ''}|${normalizedScale}`
 }
 
+function buildGlobalScanCacheKey(home: string): string {
+  return `__global__|${normalizeForCompare(home)}`
+}
+
 function diskIndexPathForHome(home: string): string {
   return join(home, '.scale', 'cache', 'skill-hub-index.v1.json')
 }
@@ -153,9 +157,9 @@ function writeDiskIndexEntry(home: string, cacheKey: string, result: UnifiedSkil
         // overwrite corrupted cache file cleanly
       }
     }
-    const keys = Object.keys(existing.entries)
-    if (keys.length >= 6 && !existing.entries[cacheKey]) {
-      const oldest = keys.sort((a, b) => (existing.entries[a]?.savedAt ?? 0) - (existing.entries[b]?.savedAt ?? 0))[0]
+    const nonGlobalKeys = Object.keys(existing.entries).filter(k => !k.startsWith('__global__|'))
+    if (!cacheKey.startsWith('__global__|') && nonGlobalKeys.length >= 6 && !existing.entries[cacheKey]) {
+      const oldest = nonGlobalKeys.sort((a, b) => (existing.entries[a]?.savedAt ?? 0) - (existing.entries[b]?.savedAt ?? 0))[0]
       if (oldest) delete existing.entries[oldest]
     }
     existing.entries[cacheKey] = {
@@ -214,11 +218,19 @@ interface CacheEntry {
   result: UnifiedSkillsScanResult
 }
 
+interface GlobalSkillsCacheEntry {
+  expiresAt: number
+  roots: SkillRootInventory[]
+  skills: UnifiedInstalledSkill[]
+}
+
 const scanCache = new Map<string, CacheEntry>()
+const globalScanCache = new Map<string, GlobalSkillsCacheEntry>()
 
 export function invalidateSkillHubCache(): void {
   diskIndexInvalidatedAt = Date.now()
   scanCache.clear()
+  globalScanCache.clear()
 }
 
 function resolveHome(homeDir?: string): string {
@@ -896,8 +908,23 @@ export function reconcileSkillHubAsync(options: ScanUnifiedSkillsOptions = {}): 
       const fresh = finalizeUnifiedSkillsResult(updatedRoots, skills)
       const freshFp = fingerprintScanResult(fresh)
       const changed = freshFp !== prevFp
-      scanCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, result: fresh })
-      writeDiskIndexEntry(home, cacheKey, fresh)
+      const expiresAt = Date.now() + CACHE_TTL_MS
+      scanCache.set(cacheKey, { expiresAt, result: fresh })
+      const globalKey = buildGlobalScanCacheKey(home)
+      const globalRoots = updatedRoots.filter(r => r.scope !== 'project')
+      const globalSkills = skills.filter(s => s.scope !== 'project')
+      globalScanCache.set(globalKey, { expiresAt, roots: globalRoots, skills: globalSkills })
+      writeDiskIndexEntry(
+        home,
+        globalKey,
+        finalizeUnifiedSkillsResult(
+          cloneRootsForMax(globalRoots, maxSkills),
+          cloneSkillsResetDup(globalSkills),
+        ),
+      )
+      if (!options.projectDir?.trim() || updatedRoots.some(r => r.scope === 'project' && r.exists)) {
+        writeDiskIndexEntry(home, cacheKey, fresh)
+      }
       const summary: SkillHubReconcileSummary = {
         changed,
         totalSkills: fresh.totalSkills,
@@ -926,9 +953,135 @@ export function scheduleAsyncSkillHubReconcile(options: ScanUnifiedSkillsOptions
   timer.unref?.()
 }
 
+function cloneRootsForMax(roots: SkillRootInventory[], maxSkills: number): SkillRootInventory[] {
+  return roots.map(root => ({
+    ...root,
+    overloaded: root.skillCount > maxSkills,
+  }))
+}
+
+function cloneSkillsResetDup(skills: UnifiedInstalledSkill[]): UnifiedInstalledSkill[] {
+  return skills.map(skill => ({
+    ...skill,
+    duplicatePlatforms: undefined,
+    conflict: undefined,
+  }))
+}
+
+function scanGlobalSkillLayer(
+  home: string,
+  maxSkills: number,
+  forceRefresh: boolean,
+): { roots: SkillRootInventory[]; skills: UnifiedInstalledSkill[]; source: 'memory-cache' | 'disk-cache' | 'live-scan' } {
+  const globalKey = buildGlobalScanCacheKey(home)
+
+  if (!forceRefresh) {
+    const cached = globalScanCache.get(globalKey)
+    if (cached && cached.expiresAt > Date.now()) {
+      return { roots: cached.roots, skills: cached.skills, source: 'memory-cache' }
+    }
+    const diskEntry = readDiskIndexEntry(home, globalKey)
+    if (diskEntry) {
+      hydrateSkillMetaFromResult(diskEntry.result)
+      const roots = diskEntry.result.roots.filter(r => r.scope !== 'project')
+      const skills = diskEntry.result.skills.filter(s => s.scope !== 'project')
+      globalScanCache.set(globalKey, { expiresAt: Date.now() + CACHE_TTL_MS, roots, skills })
+      if (Date.now() - diskEntry.savedAt >= CACHE_TTL_MS) {
+        scheduleAsyncSkillHubReconcile({ homeDir: home, maxSkillsPerRoot: maxSkills }, 80)
+      }
+      return { roots, skills, source: 'disk-cache' }
+    }
+  }
+
+  const roots = collectSkillHubRoots({
+    homeDir: home,
+    maxSkillsPerRoot: maxSkills,
+  })
+  const skills: UnifiedInstalledSkill[] = []
+  for (const root of roots) {
+    if (!root.exists) continue
+    skills.push(...scanDirectoryForSkills(root.rootDir, root, true))
+    skills.push(...scanDirectoryForSkills(join(root.rootDir, '.disabled'), root, false))
+  }
+
+  globalScanCache.set(globalKey, { expiresAt: Date.now() + CACHE_TTL_MS, roots, skills })
+  writeDiskIndexEntry(
+    home,
+    globalKey,
+    finalizeUnifiedSkillsResult(cloneRootsForMax(roots, maxSkills), cloneSkillsResetDup(skills)),
+  )
+  return { roots, skills, source: 'live-scan' }
+}
+
+function scanProjectSkillLayer(
+  projectDir: string | null | undefined,
+  scaleKey: string,
+  maxSkills: number,
+): { roots: SkillRootInventory[]; skills: UnifiedInstalledSkill[] } {
+  if (!projectDir || !projectDir.trim()) {
+    return { roots: [], skills: [] }
+  }
+  const projectRoot = resolve(projectDir, scaleKey, 'skills')
+  const exists = existsSync(projectRoot) && isDirectoryEntry(projectRoot)
+  const root: SkillRootInventory = {
+    id: 'project',
+    label: 'Project (.scale/skills)',
+    platformId: 'project',
+    scope: 'project',
+    rootDir: projectRoot,
+    writable: true,
+    exists,
+    skillCount: 0,
+    overloaded: false,
+  }
+  if (!exists) {
+    return { roots: [root], skills: [] }
+  }
+  const enabled = scanDirectoryForSkills(projectRoot, root, true)
+  const disabled = scanDirectoryForSkills(join(projectRoot, '.disabled'), root, false)
+  root.skillCount = enabled.length
+  root.overloaded = enabled.length > maxSkills
+  return { roots: [root], skills: [...enabled, ...disabled] }
+}
+
+function mergeSkillLayers(
+  projectLayer: { roots: SkillRootInventory[]; skills: UnifiedInstalledSkill[] },
+  globalLayer: { roots: SkillRootInventory[]; skills: UnifiedInstalledSkill[] },
+  maxSkills: number,
+): UnifiedSkillsScanResult {
+  const seenRootPaths = new Set<string>()
+  const mergedRoots: SkillRootInventory[] = []
+
+  for (const r of projectLayer.roots) {
+    const key = normalizeForCompare(r.rootDir)
+    if (seenRootPaths.has(key)) continue
+    seenRootPaths.add(key)
+    mergedRoots.push({ ...r, overloaded: r.skillCount > maxSkills })
+  }
+
+  const keptGlobalRootPaths = new Set<string>()
+  for (const r of globalLayer.roots) {
+    const key = normalizeForCompare(r.rootDir)
+    if (seenRootPaths.has(key)) continue
+    seenRootPaths.add(key)
+    keptGlobalRootPaths.add(key)
+    mergedRoots.push({ ...r, overloaded: r.skillCount > maxSkills })
+  }
+
+  const mergedSkills: UnifiedInstalledSkill[] = [
+    ...cloneSkillsResetDup(projectLayer.skills),
+    ...cloneSkillsResetDup(
+      globalLayer.skills.filter(s => keptGlobalRootPaths.has(normalizeForCompare(s.rootDir))),
+    ),
+  ]
+
+  return finalizeUnifiedSkillsResult(mergedRoots, mergedSkills)
+}
+
 export function scanUnifiedSkills(options: ScanUnifiedSkillsOptions = {}): UnifiedSkillsScanResult {
   const home = resolveHome(options.homeDir)
   const scaleKey = options.scaleDir?.trim() || '.scale'
+  const maxSkills = options.maxSkillsPerRoot ?? DEFAULT_MAX_SKILLS_PER_ROOT
   const cacheKey = buildScanCacheKey(home, options.projectDir, scaleKey)
 
   if (!options.forceRefresh) {
@@ -940,31 +1093,33 @@ export function scanUnifiedSkills(options: ScanUnifiedSkillsOptions = {}): Unifi
     const diskEntry = readDiskIndexEntry(home, cacheKey)
     if (diskEntry) {
       hydrateSkillMetaFromResult(diskEntry.result)
-      scanCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, result: diskEntry.result })
+      const expiresAt = Date.now() + CACHE_TTL_MS
+      scanCache.set(cacheKey, { expiresAt, result: diskEntry.result })
+      const globalKey = buildGlobalScanCacheKey(home)
+      if (!globalScanCache.has(globalKey)) {
+        globalScanCache.set(globalKey, {
+          expiresAt,
+          roots: diskEntry.result.roots.filter(r => r.scope !== 'project'),
+          skills: diskEntry.result.skills.filter(s => s.scope !== 'project'),
+        })
+      }
       lastScanSource = 'disk-cache'
-      scheduleAsyncSkillHubReconcile(options, 80)
+      if (Date.now() - diskEntry.savedAt >= CACHE_TTL_MS) {
+        scheduleAsyncSkillHubReconcile(options, 80)
+      }
       return diskEntry.result
     }
   }
 
-  const roots = collectSkillHubRoots({
-    projectDir: options.projectDir,
-    scaleDir: scaleKey,
-    homeDir: home,
-    maxSkillsPerRoot: options.maxSkillsPerRoot,
-  })
+  const globalLayer = scanGlobalSkillLayer(home, maxSkills, Boolean(options.forceRefresh))
+  const projectLayer = scanProjectSkillLayer(options.projectDir, scaleKey, maxSkills)
+  const result = mergeSkillLayers(projectLayer, globalLayer, maxSkills)
 
-  const skills: UnifiedInstalledSkill[] = []
-  for (const root of roots) {
-    if (!root.exists) continue
-    skills.push(...scanDirectoryForSkills(root.rootDir, root, true))
-    skills.push(...scanDirectoryForSkills(join(root.rootDir, '.disabled'), root, false))
-  }
-
-  const result = finalizeUnifiedSkillsResult(roots, skills)
-  lastScanSource = 'live-scan'
+  lastScanSource = options.forceRefresh || globalLayer.source === 'live-scan' ? 'live-scan' : globalLayer.source
   scanCache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, result })
-  writeDiskIndexEntry(home, cacheKey, result)
+  if (!options.projectDir?.trim() || projectLayer.roots.some(r => r.exists)) {
+    writeDiskIndexEntry(home, cacheKey, result)
+  }
   return result
 }
 

@@ -1,8 +1,8 @@
-import { execFileSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { runExternalCommandSync } from '../core/ExternalCommand.js'
+import { dirname, join, resolve } from 'node:path'
+import { externalCommandExists, runExternalCommandSync } from '../core/ExternalCommand.js'
 import { runGbrainCommandSync } from '../core/GbrainRuntime.js'
 import { wrapCliCommandWithRtk } from './RtkRuntime.js'
 
@@ -70,6 +70,64 @@ export interface ToolCapabilityRegistryOptions {
 const probeCache = new Map<string, { at: number; report: ToolCapabilityReport }>()
 const DEFAULT_PROBE_CACHE_TTL_MS = 60_000
 const PROBE_CACHE_MAX_ENTRIES = 32
+
+type VersionProbeResult = { ok: boolean; stdout?: string; stderr?: string }
+const CLI_VERSION_DISK_TTL_MS = 5 * 60 * 1000
+const cliVersionCache = new Map<string, { at: number; result: VersionProbeResult }>()
+let cliVersionInvalidatedAt = 0
+
+function cliVersionDiskCachePath(): string {
+  const home = process.env.SCALE_HOME?.trim() || homedir()
+  return join(home, '.scale', 'cache', 'tool-version-probes.v1.json')
+}
+
+function readCliVersionDiskCache(cacheKey: string): VersionProbeResult | null {
+  const filePath = cliVersionDiskCachePath()
+  if (!existsSync(filePath)) return null
+  try {
+    const parsed = JSON.parse(readFileSync(filePath, 'utf-8')) as {
+      version?: number
+      entries?: Record<string, { savedAt: number; result: VersionProbeResult }>
+    }
+    const entry = parsed.version === 1 ? parsed.entries?.[cacheKey] : undefined
+    if (!entry?.result) return null
+    if (entry.savedAt <= cliVersionInvalidatedAt) return null
+    if (Date.now() - entry.savedAt > CLI_VERSION_DISK_TTL_MS) return null
+    return entry.result
+  } catch {
+    return null
+  }
+}
+
+function writeCliVersionDiskCache(cacheKey: string, result: VersionProbeResult): void {
+  const filePath = cliVersionDiskCachePath()
+  try {
+    let entries: Record<string, { savedAt: number; result: VersionProbeResult }> = {}
+    if (existsSync(filePath)) {
+      try {
+        const parsed = JSON.parse(readFileSync(filePath, 'utf-8')) as {
+          version?: number
+          entries?: Record<string, { savedAt: number; result: VersionProbeResult }>
+        }
+        if (parsed.version === 1 && parsed.entries) entries = { ...parsed.entries }
+      } catch {
+        // overwrite corrupted disk cache
+      }
+    }
+    const keys = Object.keys(entries)
+    if (keys.length >= 64 && !entries[cacheKey]) {
+      const oldest = keys.sort((a, b) => (entries[a]?.savedAt ?? 0) - (entries[b]?.savedAt ?? 0))[0]
+      if (oldest) delete entries[oldest]
+    }
+    entries[cacheKey] = { savedAt: Math.max(Date.now(), cliVersionInvalidatedAt + 1), result }
+    mkdirSync(dirname(filePath), { recursive: true })
+    const tmp = `${filePath}.${randomUUID().slice(0, 8)}.tmp`
+    writeFileSync(tmp, JSON.stringify({ version: 1, entries }), 'utf-8')
+    renameSync(tmp, filePath)
+  } catch {
+    // non-fatal disk cache failure
+  }
+}
 
 export const TOOL_CAPABILITY_CATALOG: ToolCatalogEntry[] = [
   {
@@ -327,13 +385,16 @@ export function inspectToolCapabilities(options: ToolCapabilityRegistryOptions =
     const cached = probeCache.get(cacheKey)
     if (cached && Date.now() - cached.at < ttlMs) return cached.report
   }
+  const useCliVersionCache = cacheable && ttlMs > 0
+  const runVersionFn = options.runVersion ?? ((command: string, args: string[]) =>
+    defaultRunVersion(command, args, { useCache: useCliVersionCache, ttlMs }))
   const tools = resolveCatalogSelection(options.toolIds)
     .map(tool => inspectToolCapability(tool, {
       projectDir,
       homeDir,
       env,
       commandExists: options.commandExists ?? defaultCommandExists,
-      runVersion: options.runVersion ?? defaultRunVersion,
+      runVersion: runVersionFn,
     }))
   const installed = tools.filter(tool => tool.installed).length
   const missing = tools.length - installed
@@ -359,6 +420,8 @@ export function inspectToolCapabilities(options: ToolCapabilityRegistryOptions =
 /** Drop cached capability probes (tests, or after installing a tool in-process). */
 export function clearToolCapabilityCache(): void {
   probeCache.clear()
+  cliVersionCache.clear()
+  cliVersionInvalidatedAt = Date.now()
 }
 
 function resolveCatalogSelection(toolIds: string[] | undefined): ToolCatalogEntry[] {
@@ -484,33 +547,58 @@ function skillCandidatePaths(skillId: string, projectDir: string, homeDir: strin
 }
 
 function defaultCommandExists(command: string): boolean {
-  try {
-    execFileSync(process.platform === 'win32' ? 'where.exe' : 'which', [command], { stdio: 'ignore' })
-    return true
-  } catch {
-    return false
-  }
+  return externalCommandExists(command)
 }
 
-function defaultRunVersion(command: string, args: string[]): { ok: boolean; stdout?: string; stderr?: string } {
+function defaultRunVersion(
+  command: string,
+  args: string[],
+  cacheOpts: { useCache: boolean; ttlMs: number } = { useCache: false, ttlMs: 0 },
+): VersionProbeResult {
+  const rawPath = process.env.PATH ?? process.env.Path ?? ''
+  const cacheKey = cacheOpts.useCache && cacheOpts.ttlMs > 0
+    ? `${process.platform}\0${rawPath}\0${command}\0${args.join('\0')}`
+    : ''
+  if (cacheKey) {
+    const memHit = cliVersionCache.get(cacheKey)
+    if (memHit && Date.now() - memHit.at < cacheOpts.ttlMs) {
+      return memHit.result
+    }
+    const diskHit = readCliVersionDiskCache(cacheKey)
+    if (diskHit) {
+      cliVersionCache.set(cacheKey, { at: Date.now(), result: diskHit })
+      return diskHit
+    }
+  }
+
+  const record = (result: VersionProbeResult): VersionProbeResult => {
+    if (cacheKey) {
+      cliVersionCache.set(cacheKey, { at: Date.now(), result })
+      writeCliVersionDiskCache(cacheKey, result)
+    }
+    return result
+  }
+
   if (command === 'gbrain') {
     const result = runGbrainCommandSync(args, {
       timeout: 5000,
       env: process.env,
     })
-    return result.exitCode === 0
-      ? { ok: true, stdout: result.stdout || result.stderr }
-      : { ok: false, stdout: result.stdout, stderr: result.stderr || `gbrain command failed with exit code ${result.exitCode}` }
+    return record(
+      result.exitCode === 0
+        ? { ok: true, stdout: result.stdout || result.stderr }
+        : { ok: false, stdout: result.stdout, stderr: result.stderr || `gbrain command failed with exit code ${result.exitCode}` },
+    )
   }
   try {
     const invocation = wrapCliCommandWithRtk(command, args, defaultCommandExists)
     const stdout = runExternalCommandSync(invocation.command, invocation.args, { encoding: 'utf-8', timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'] })
-    return { ok: true, stdout: String(stdout) }
+    return record({ ok: true, stdout: String(stdout) })
   } catch (error) {
-    return {
+    return record({
       ok: false,
       stderr: error instanceof Error ? error.message : String(error),
-    }
+    })
   }
 }
 

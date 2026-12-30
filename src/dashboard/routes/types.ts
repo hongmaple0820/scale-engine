@@ -12,5 +12,7 @@ export interface DashboardRouteContext {
   getOrchestrator?: () => ReconciliationLoop | null
   getPromptStudioReport?: () => unknown
   invalidateCaches: () => void
+  /** Register an active long-lived stream/timer cleanup invoked on DashboardServer.stop() */
+  registerCleanup?: (cleanup: () => void) => () => void
   authToken?: string
 }

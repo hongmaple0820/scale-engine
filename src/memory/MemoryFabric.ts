@@ -11,7 +11,11 @@ import { SessionLedger, type RuntimeSessionEvent, type RuntimeSessionLevel } fro
 import { redactEvidenceText } from '../tools/ToolEvidenceStore.js'
 import { InstinctStore } from '../cortex/InstinctStore.js'
 import type { Instinct } from '../cortex/InstinctExtractor.js'
-import { recallMemoryProviders, type MemoryProviderRecallItem } from './MemoryProviders.js'
+import {
+  recallMemoryProviders,
+  type MemoryProviderRecallItem,
+  type MemoryProviderRecallReport,
+} from './MemoryProviders.js'
 import { resolvePathWithinRoots } from '../core/pathSafety.js'
 
 export interface MemoryFabricOptions {
@@ -30,6 +34,8 @@ export interface ContextPackInput {
   files?: string[]
   budgetTokens?: number
   knowledgeTopK?: number
+  /** Optional pre-fetched recall report to avoid redundant provider health & query probes */
+  prefetchedMemoryRecall?: MemoryProviderRecallReport
 }
 
 export interface ContextPackTask {
@@ -197,7 +203,7 @@ export class MemoryFabric {
       this.runtimeEvidenceSection(task),
       this.sessionEventsSection(task),
       this.cortexInstinctSection(),
-      await this.providerMemorySection(task, input.knowledgeTopK ?? DEFAULT_KNOWLEDGE_TOP_K),
+      await this.providerMemorySection(task, input.knowledgeTopK ?? DEFAULT_KNOWLEDGE_TOP_K, input.prefetchedMemoryRecall),
       await this.knowledgeSection(task, input.knowledgeTopK ?? DEFAULT_KNOWLEDGE_TOP_K),
       this.graphSection(),
     ]
@@ -299,7 +305,19 @@ export class MemoryFabric {
     }
   }
 
-  private async providerMemorySection(task: ContextPackTask, topK: number): Promise<DraftSection> {
+  private async providerMemorySection(
+    task: ContextPackTask,
+    topK: number,
+    prefetchedMemoryRecall?: MemoryProviderRecallReport,
+  ): Promise<DraftSection> {
+    if (prefetchedMemoryRecall) {
+      return {
+        id: 'provider-memory',
+        title: 'Provider Memory Recall',
+        priority: 70,
+        items: prefetchedMemoryRecall.items.slice(0, topK).map(toProviderMemoryItem),
+      }
+    }
     const query = [task.task, task.files.join(' ')].filter(Boolean).join('\n')
     const report = await recallMemoryProviders({
       projectDir: this.projectDir,

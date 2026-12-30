@@ -12,6 +12,13 @@ const DEFAULT_RUNTIME: CommandRuntime = {
   spawnSync: childProcess.spawnSync,
 }
 
+const PATH_LOOKUP_CACHE_TTL_MS = 5_000
+const pathLookupCache = new Map<string, { expiresAt: number; value: string | null }>()
+
+export function clearExternalCommandCache(): void {
+  pathLookupCache.clear()
+}
+
 function isExecutableFile(candidate: string): boolean {
   try {
     if (!existsSync(candidate) || !statSync(candidate).isFile()) return false
@@ -55,25 +62,43 @@ function resolveCommandOnPath(command: string): string | null {
   const trimmed = command.trim().replace(/^"+|"+$/g, '')
   if (!trimmed) return null
 
-  if (/[\\/]/.test(trimmed)) {
-    if (isExecutableFile(trimmed)) return trimmed
-    if (process.platform === 'win32' && !extname(trimmed)) {
-      for (const ext of windowsExtensions()) {
-        const candidate = `${trimmed}${ext}`
-        if (isExecutableFile(candidate)) return candidate
-      }
-    }
-    return null
+  const rawPath = process.env.PATH ?? process.env.Path ?? ''
+  const rawPathExt = process.platform === 'win32' ? (process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD') : ''
+  const cacheKey = `${process.platform}\0${rawPath}\0${rawPathExt}\0${trimmed}`
+  const now = Date.now()
+  const cached = pathLookupCache.get(cacheKey)
+  if (cached && cached.expiresAt > now) {
+    return cached.value
   }
 
-  const rawPath = process.env.PATH ?? process.env.Path ?? ''
-  for (const rawDir of rawPath.split(delimiter)) {
-    const dir = rawDir.trim().replace(/^"+|"+$/g, '')
-    if (!dir) continue
-    const hit = matchInDir(dir, trimmed)
-    if (hit) return hit
+  let resolved: string | null = null
+  if (/[\\/]/.test(trimmed)) {
+    if (isExecutableFile(trimmed)) {
+      resolved = trimmed
+    } else if (process.platform === 'win32' && !extname(trimmed)) {
+      for (const ext of windowsExtensions()) {
+        const candidate = `${trimmed}${ext}`
+        if (isExecutableFile(candidate)) {
+          resolved = candidate
+          break
+        }
+      }
+    }
+  } else {
+    for (const rawDir of rawPath.split(delimiter)) {
+      const dir = rawDir.trim().replace(/^"+|"+$/g, '')
+      if (!dir) continue
+      const hit = matchInDir(dir, trimmed)
+      if (hit) {
+        resolved = hit
+        break
+      }
+    }
   }
-  return null
+
+  if (pathLookupCache.size > 256) pathLookupCache.clear()
+  pathLookupCache.set(cacheKey, { expiresAt: now + PATH_LOOKUP_CACHE_TTL_MS, value: resolved })
+  return resolved
 }
 
 export function resolveExternalCommandPath(

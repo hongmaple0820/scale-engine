@@ -146,13 +146,16 @@ export function registerAgentRuntimeRoutes(ctx: DashboardRouteContext): void {
       })
 
       let closed = false
+      let wakeSleep: (() => void) | null = null
+      let sleepTimer: ReturnType<typeof setTimeout> | null = null
+
       const unsubscribe = plane.subscribeRunStream(sessionId, (event) => {
         if (closed) return
         void stream.writeSSE({
           event: event.type,
           data: JSON.stringify(event),
         }).catch(() => {
-          closed = true
+          cleanup()
         })
       })
 
@@ -162,18 +165,45 @@ export function registerAgentRuntimeRoutes(ctx: DashboardRouteContext): void {
           event: 'heartbeat',
           data: JSON.stringify({ sessionId, ts: Date.now(), ...plane.getActiveRunStatus(sessionId) }),
         }).catch(() => {
-          closed = true
+          cleanup()
         })
       }, 15_000)
+      heartbeat.unref?.()
 
-      stream.onAbort(() => {
+      let unregisterCleanup: (() => void) | undefined
+      const cleanup = () => {
+        if (closed) return
         closed = true
         clearInterval(heartbeat)
+        if (sleepTimer) {
+          clearTimeout(sleepTimer)
+          sleepTimer = null
+        }
         unsubscribe()
-      })
+        unregisterCleanup?.()
+        unregisterCleanup = undefined
+        const wake = wakeSleep
+        wakeSleep = null
+        wake?.()
+      }
 
-      while (!closed) {
-        await stream.sleep(1000)
+      unregisterCleanup = ctx.registerCleanup?.(cleanup)
+      stream.onAbort(cleanup)
+
+      try {
+        while (!closed) {
+          await new Promise<void>(resolveSleep => {
+            wakeSleep = resolveSleep
+            sleepTimer = setTimeout(() => {
+              sleepTimer = null
+              wakeSleep = null
+              resolveSleep()
+            }, 1000)
+            sleepTimer.unref?.()
+          })
+        }
+      } finally {
+        cleanup()
       }
     })
   })

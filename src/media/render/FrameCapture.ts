@@ -4,6 +4,7 @@
 // frames. Playwright is an optional dependency: absence surfaces as
 // MEDIA_BIN_MISSING with install guidance instead of a crash.
 
+import { spawnSync, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
@@ -48,6 +49,7 @@ interface PlaywrightPage {
 interface PlaywrightBrowser {
   newPage(options: { viewport: { width: number; height: number }; deviceScaleFactor: number }): Promise<PlaywrightPage>
   close(): Promise<void>
+  process?(): ChildProcess | null
 }
 interface PlaywrightChromium {
   executablePath?: () => string
@@ -71,11 +73,35 @@ function buildLaunchArgs(executablePath?: string): string[] {
   return executablePath ? ['--headless=new', ...HEADLESS_LAUNCH_ARGS] : [...HEADLESS_LAUNCH_ARGS]
 }
 
+function forceKillBrowserProcess(proc: ChildProcess | null | undefined): void {
+  if (!proc) return
+  const pid = proc.pid
+  if (pid && pid > 0) {
+    if (process.platform === 'win32') {
+      try {
+        spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+          stdio: 'ignore',
+          windowsHide: true,
+          timeout: 3_000,
+        })
+      } catch {
+        // fall through to proc.kill
+      }
+    } else {
+      try { process.kill(-pid, 'SIGKILL') } catch { /* ignore */ }
+    }
+  }
+  try { proc.kill('SIGKILL') } catch { /* ignore */ }
+  try { proc.unref?.() } catch { /* ignore */ }
+}
+
 async function closeBrowserBounded(browser: PlaywrightBrowser, timeoutMs = 5_000): Promise<void> {
+  const proc = typeof browser.process === 'function' ? browser.process() : null
   let timer: ReturnType<typeof setTimeout> | undefined
+  let closed = false
   try {
     await Promise.race([
-      browser.close().catch(() => undefined),
+      browser.close().then(() => { closed = true }).catch(() => { closed = true }),
       new Promise<void>((resolveTimeout) => {
         timer = setTimeout(resolveTimeout, timeoutMs)
         timer.unref?.()
@@ -83,6 +109,9 @@ async function closeBrowserBounded(browser: PlaywrightBrowser, timeoutMs = 5_000
     ])
   } finally {
     if (timer) clearTimeout(timer)
+    if (!closed) {
+      forceKillBrowserProcess(proc)
+    }
   }
 }
 

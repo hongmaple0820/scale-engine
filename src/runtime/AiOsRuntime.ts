@@ -732,6 +732,7 @@ export async function createAiOsPlan(input: AiOsRuntimeInput): Promise<AiOsRunti
     files,
     budgetTokens: Math.max(1, Math.floor(budget / 2)),
     knowledgeTopK: input.memoryTopK,
+    prefetchedMemoryRecall: memoryRecall,
   })
   const skillPolicy = loadSkillRoutingPolicy(projectDir, scaleDir)
   const skillPlan = createSkillPlan({

@@ -1,3 +1,4 @@
+import { spawnSync, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -85,15 +86,39 @@ export function buildLaunchArgs(executablePath?: string): string[] {
   return executablePath ? ['--headless=new', ...HEADLESS_LAUNCH_ARGS] : [...HEADLESS_LAUNCH_ARGS]
 }
 
+function forceKillBrowserProcess(proc: ChildProcess | null | undefined): void {
+  if (!proc) return
+  const pid = proc.pid
+  if (pid && pid > 0) {
+    if (process.platform === 'win32') {
+      try {
+        spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+          stdio: 'ignore',
+          windowsHide: true,
+          timeout: 3_000,
+        })
+      } catch {
+        // fall through to proc.kill
+      }
+    } else {
+      try { process.kill(-pid, 'SIGKILL') } catch { /* ignore */ }
+    }
+  }
+  try { proc.kill('SIGKILL') } catch { /* ignore */ }
+  try { proc.unref?.() } catch { /* ignore */ }
+}
+
 export async function closeBrowserBounded(
-  browser: { close: () => Promise<void> } | undefined,
+  browser: { close: () => Promise<void>; process?: () => ChildProcess | null } | undefined,
   timeoutMs = 5_000,
 ): Promise<void> {
   if (!browser) return
+  const proc = typeof browser.process === 'function' ? browser.process() : null
   let timer: ReturnType<typeof setTimeout> | undefined
+  let closed = false
   try {
     await Promise.race([
-      browser.close().catch(() => undefined),
+      browser.close().then(() => { closed = true }).catch(() => { closed = true }),
       new Promise<void>((resolveTimeout) => {
         timer = setTimeout(resolveTimeout, timeoutMs)
         timer.unref?.()
@@ -101,6 +126,9 @@ export async function closeBrowserBounded(
     ])
   } finally {
     if (timer) clearTimeout(timer)
+    if (!closed) {
+      forceKillBrowserProcess(proc)
+    }
   }
 }
 

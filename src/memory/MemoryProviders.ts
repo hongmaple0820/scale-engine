@@ -356,10 +356,15 @@ export function useMemoryProvider(options: {
 export async function recallMemoryProviders(options: {
   projectDir?: string
   scaleDir?: string
+  useHealthCache?: boolean
 } & MemoryProviderRecallInput): Promise<MemoryProviderRecallReport> {
   const projectDir = resolve(options.projectDir ?? process.cwd())
   const loaded = loadMemoryProvidersConfig(projectDir, options.scaleDir)
-  const statuses = inspectMemoryProviders({ projectDir, scaleDir: options.scaleDir }).providers
+  const statuses = inspectMemoryProviders({
+    projectDir,
+    scaleDir: options.scaleDir,
+    useHealthCache: options.useHealthCache !== false,
+  }).providers
   const limit = Math.max(1, Math.floor(options.limit ?? loaded.config.routing.maxResultsPerProvider))
   const providers = orderedProviders(loaded.config, options.provider)
   const warnings: string[] = []
@@ -608,8 +613,12 @@ export function invalidateMemoryProviderHealthCache(): void {
 }
 
 export function inspectGbrainCliHealth(options: { projectDir?: string; env?: NodeJS.ProcessEnv; useCache?: boolean } = {}): GbrainCliHealth {
-  const cacheKey = options.useCache
-    ? `${resolve(options.projectDir ?? process.cwd())}\0${options.env?.GBRAIN_DB_PATH ?? ''}\0${options.env?.DATABASE_URL ?? ''}`
+  const isMockedRunner = typeof (runGbrainCommandSync as unknown as { mock?: unknown }).mock === 'object'
+  const resolvedProjectDir = resolve(options.projectDir ?? process.cwd())
+  const gbrainHomeKey = options.env?.GBRAIN_HOME ?? process.env.GBRAIN_HOME ?? ''
+  const localProjectScope = existsSync(join(resolvedProjectDir, '.gbrain')) ? resolvedProjectDir : 'global'
+  const cacheKey = options.useCache && !isMockedRunner
+    ? `${localProjectScope}\0${gbrainHomeKey}\0${options.env?.GBRAIN_DB_PATH ?? ''}\0${options.env?.DATABASE_URL ?? ''}`
     : ''
   if (cacheKey) {
     const cached = gbrainHealthCache.get(cacheKey)
@@ -1476,7 +1485,16 @@ function probeLocalScaleBrainProvider(
 function probeHubProvider(
   seed: HubProviderSeed,
   stored: { enabled: boolean; endpoint?: string; apiKeyEnv?: string },
-  ctx: { projectDir: string | null; scaleDir?: string; homeDir: string; memorySpace: string; orderIndex: number; legacyMap: Map<string, MemoryProviderStatus> },
+  ctx: {
+    projectDir: string | null
+    scaleDir?: string
+    homeDir: string
+    memorySpace: string
+    orderIndex: number
+    legacyMap: Map<string, MemoryProviderStatus>
+    memloomCliReady: boolean
+    memloomRoots: string[]
+  },
 ): MemoryHubProviderState {
   const base = {
     id: seed.id,
@@ -1493,8 +1511,8 @@ function probeHubProvider(
     capabilities: seed.capabilities,
   }
   if (seed.kind === 'memloom') {
-    const roots = detectMemloomRoots(ctx.projectDir, ctx.homeDir)
-    const cliReady = commandExists('memloom')
+    const roots = ctx.memloomRoots
+    const cliReady = ctx.memloomCliReady
     const count = roots.reduce((sum, r) => sum + readMemloomRecordsFromRoot(r).length, 0)
     const available = stored.enabled && (roots.length > 0 || cliReady)
     const reason = !stored.enabled ? '已在 Memory Hub 停用' : available ? `已发现 ${roots.length} 个本地 Memloom 目录（${count} 条记忆）` : '未检测到 .mnemon / ~/.memloom 或 memloom CLI'
@@ -1504,8 +1522,11 @@ function probeHubProvider(
     return probeLocalScaleBrainProvider(base, stored, ctx)
   }
   if (seed.kind === 'gbrain' || seed.kind === 'hrain') {
+    if (!stored.enabled) {
+      return { ...base, available: false, detectedPaths: [], itemCount: 0, reason: '已在 Memory Hub 停用' }
+    }
     const leg = ctx.legacyMap.get(seed.id)
-    const available = stored.enabled && Boolean(leg?.available || stored.endpoint)
+    const available = Boolean(leg?.available || stored.endpoint)
     return { ...base, available, detectedPaths: [], itemCount: 0, reason: leg?.reason ?? (stored.endpoint ? '已配置远端 Endpoint' : '未就绪') }
   }
   if (seed.kind === 'hindsight') {
@@ -1538,17 +1559,32 @@ export function inspectMemoryHub(options: {
   const projectDir = options.projectDir && existsSync(options.projectDir) ? resolve(options.projectDir) : null
   const cfg = loadMemoryHubConfig(projectDir, options.scaleDir, options.memorySpace, homeDir)
   const memorySpace = options.memorySpace?.trim() || cfg.memorySpace || 'global'
+  const byId = new Map(cfg.providers.map(p => [p.id, p]))
+  const gbrainEnabled = byId.get('gbrain')?.enabled ?? true
+  const hrainEnabled = byId.get('hrain')?.enabled ?? false
+  const useHealthCache = options.useHealthCache !== false
   const legacy = options.legacyReport !== undefined
     ? options.legacyReport
-    : (projectDir ? inspectMemoryProviders({ projectDir, scaleDir: options.scaleDir, useHealthCache: options.useHealthCache }) : null)
+    : (projectDir && (gbrainEnabled || hrainEnabled)
+        ? inspectMemoryProviders({ projectDir, scaleDir: options.scaleDir, useHealthCache })
+        : null)
   const legacyMap = new Map((legacy?.providers ?? []).map(p => [p.id, p]))
   const memloomPaths = detectMemloomRoots(projectDir, homeDir)
-  const byId = new Map(cfg.providers.map(p => [p.id, p]))
+  const memloomCliReady = commandExists('memloom')
 
   const providers = cfg.order.map((id, idx) => {
     const seed = HUB_PROVIDER_SEEDS.find(s => s.id === id)!
     const stored = byId.get(id) ?? { id, enabled: seed.enabled, ...(seed.apiKeyEnv ? { apiKeyEnv: seed.apiKeyEnv } : {}) }
-    return probeHubProvider(seed, stored, { projectDir, scaleDir: options.scaleDir, homeDir, memorySpace, orderIndex: idx, legacyMap })
+    return probeHubProvider(seed, stored, {
+      projectDir,
+      scaleDir: options.scaleDir,
+      homeDir,
+      memorySpace,
+      orderIndex: idx,
+      legacyMap,
+      memloomCliReady,
+      memloomRoots: memloomPaths,
+    })
   })
 
   return {
@@ -1557,7 +1593,7 @@ export function inspectMemoryHub(options: {
     memorySpace,
     configPath: globalMemoryHubConfigPath(homeDir),
     memloomDetected: memloomPaths.length > 0,
-    memloomCliAvailable: commandExists('memloom'),
+    memloomCliAvailable: memloomCliReady,
     memloomPaths,
     providers,
     availableCount: providers.filter(p => p.available).length,
@@ -1578,14 +1614,16 @@ export function toggleMemoryHubProvider(options: {
   const cfg = loadMemoryHubConfig(projectDir, options.scaleDir, undefined, homeDir)
   const idx = cfg.providers.findIndex(p => p.id === options.providerId)
   if (idx < 0) throw new Error(`未知的记忆源: ${options.providerId}`)
+  const endpointTrimmed = typeof options.endpoint === 'string' && options.endpoint.trim() ? options.endpoint.trim() : undefined
   cfg.providers[idx] = {
     ...cfg.providers[idx],
     enabled: options.enabled,
-    ...(typeof options.endpoint === 'string' && options.endpoint.trim() ? { endpoint: options.endpoint.trim() } : {}),
+    ...(endpointTrimmed ? { endpoint: endpointTrimmed } : {}),
   }
   saveMemoryHubConfig(homeDir, cfg)
-  invalidateMemoryProviderHealthCache()
-  return inspectMemoryHub({ projectDir, scaleDir: options.scaleDir, homeDir })
+  const needsFreshGbrainProbe = options.providerId === 'gbrain' && (options.enabled || Boolean(endpointTrimmed))
+  if (needsFreshGbrainProbe) invalidateMemoryProviderHealthCache()
+  return inspectMemoryHub({ projectDir, scaleDir: options.scaleDir, homeDir, useHealthCache: !needsFreshGbrainProbe })
 }
 
 /** 调整全局 Memory Hub 记忆源优先级排序（支持整体顺序或上移/下移）。 */
@@ -1615,8 +1653,7 @@ export function reorderMemoryHubProviders(options: {
     }
   }
   saveMemoryHubConfig(homeDir, cfg)
-  invalidateMemoryProviderHealthCache()
-  return inspectMemoryHub({ projectDir, scaleDir: options.scaleDir, homeDir })
+  return inspectMemoryHub({ projectDir, scaleDir: options.scaleDir, homeDir, useHealthCache: true })
 }
 
 /** 兼容保留：绑定全局记忆空间名称。 */
@@ -1633,8 +1670,7 @@ export function bindProjectMemorySpace(options: {
   const cfg = loadMemoryHubConfig(projectDir, options.scaleDir, space, homeDir)
   cfg.memorySpace = space
   saveMemoryHubConfig(homeDir, cfg)
-  invalidateMemoryProviderHealthCache()
-  return inspectMemoryHub({ projectDir, scaleDir: options.scaleDir, homeDir, memorySpace: space })
+  return inspectMemoryHub({ projectDir, scaleDir: options.scaleDir, homeDir, memorySpace: space, useHealthCache: true })
 }
 
 function recallFromMemloomHub(

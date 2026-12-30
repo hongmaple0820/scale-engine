@@ -32,7 +32,10 @@ async function waitForNoOverflow(page: import('playwright').Page, label: string)
 
 async function closeDrawerWithEscape(page: import('playwright').Page): Promise<void> {
   await page.keyboard.press('Escape')
-  await page.locator('.drawer-backdrop').waitFor({ state: 'detached', timeout: 5_000 })
+  await page.waitForFunction(
+    () => document.querySelectorAll('.drawer-backdrop').length === 0,
+    { timeout: 5_000 },
+  )
 }
 
 describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Headless Browser E2E', () => {
@@ -394,6 +397,7 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       await page.waitForTimeout(250)
       await page.click('[data-testid="vault-save-submit-btn"]')
       await page.waitForSelector('[data-testid^="vault-card-"]', { timeout: 8_000 })
+      await page.waitForFunction(() => document.querySelectorAll('.drawer-backdrop').length === 0, { timeout: 5_000 })
       await page.locator('[data-testid^="vault-ai-btn-"]').first().click()
       await page.waitForSelector('[data-testid="vault-ai-prompt-text"]', { timeout: 5_000 })
       const aiPromptText = await page.textContent('[data-testid="vault-ai-prompt-text"]')

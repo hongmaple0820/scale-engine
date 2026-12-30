@@ -1059,6 +1059,7 @@ export class DashboardServer {
   private currentProject: DashboardProjectSummary
   private projects: DashboardProjectSummary[]
   private server: ServerType | null = null
+  private activeStreamCleanups = new Set<() => void>()
   private agentControlPlane: AgentControlPlane | null = null
   private orchestrator: ReconciliationLoop | null = null
   private dashboardServiceStatusCache: DashboardCacheEntry<DashboardServiceStatus> | null = null
@@ -2264,6 +2265,10 @@ export class DashboardServer {
       getOrchestrator: () => this.orchestrator,
       getPromptStudioReport: () => this.getPromptStudioReport(),
       invalidateCaches: () => this.invalidateDashboardReportCaches(),
+      registerCleanup: (cleanup: () => void) => {
+        this.activeStreamCleanups.add(cleanup)
+        return () => { this.activeStreamCleanups.delete(cleanup) }
+      },
       authToken: this.authToken,
     }
     registerPromptRoutes(routeCtx)
@@ -2323,14 +2328,18 @@ export class DashboardServer {
 
         // Subscribe to EventBus for real-time updates
         let alive = true
+        let wakeSleep: (() => void) | null = null
+        let sleepTimer: ReturnType<typeof setTimeout> | null = null
+
         const heartbeat = setInterval(async () => {
           if (!alive) return
           try {
             await stream.writeSSE({ data: '{}', event: 'heartbeat' })
           } catch {
-            alive = false
+            cleanup()
           }
         }, 30000)
+        heartbeat.unref?.()
 
         // Listen for events (runtime bus + internal agent-control bus)
         const forward = async (event: BusEvent): Promise<void> => {
@@ -2349,23 +2358,46 @@ export class DashboardServer {
               event: 'event',
             })
           } catch {
-            alive = false
+            cleanup()
           }
         }
         const unsubRuntime = this.bus?.on('*', forward)
         const unsubAgent = this.agentControlBus.on('*', forward)
 
-        // Wait until client disconnects
-        stream.onAbort(() => {
+        const cleanup = () => {
+          if (!alive) return
           alive = false
           clearInterval(heartbeat)
+          if (sleepTimer) {
+            clearTimeout(sleepTimer)
+            sleepTimer = null
+          }
           unsubRuntime?.unsubscribe()
           unsubAgent.unsubscribe()
-        })
+          this.activeStreamCleanups.delete(cleanup)
+          const wake = wakeSleep
+          wakeSleep = null
+          wake?.()
+        }
 
-        // Keep alive
-        while (alive) {
-          await new Promise(r => setTimeout(r, 1000))
+        this.activeStreamCleanups.add(cleanup)
+        stream.onAbort(cleanup)
+
+        // Keep alive until client disconnects or DashboardServer.stop() runs
+        try {
+          while (alive) {
+            await new Promise<void>(resolveSleep => {
+              wakeSleep = resolveSleep
+              sleepTimer = setTimeout(() => {
+                sleepTimer = null
+                wakeSleep = null
+                resolveSleep()
+              }, 1000)
+              sleepTimer.unref?.()
+            })
+          }
+        } finally {
+          cleanup()
         }
       })
     })
@@ -5688,11 +5720,16 @@ export class DashboardServer {
   }
 
   stop(): void {
+    for (const cleanup of Array.from(this.activeStreamCleanups)) {
+      try { cleanup() } catch { /* ignore stream cleanup error */ }
+    }
+    this.activeStreamCleanups.clear()
+    try { this.feishuBridge?.stop() } catch { /* ignore bridge stop error */ }
     this.agentControlPlane?.dispose()
     this.agentControlPlane = null
     const server = this.server as { close: () => void; closeAllConnections?: () => void } | null
-    server?.close()
     server?.closeAllConnections?.()
+    server?.close()
     this.server = null
     logger.info('Dashboard 2.0 stopped')
   }
