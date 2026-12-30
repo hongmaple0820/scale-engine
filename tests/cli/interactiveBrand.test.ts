@@ -217,4 +217,52 @@ describe('interactive global-first install (R7)', () => {
     expect(result.cancelled).toBe(true)
     expect(syncedCalls).toEqual([true])
   })
+
+  it('defaults host plugin installation to SharedKernel (shared) when user accepts defaults', async () => {
+    const out = collectOutput()
+    const pluginCalls: Array<{ mode?: string; platforms?: string[] }> = []
+    const result = await runInteractiveGlobalInstallFlow({
+      lang: 'zh',
+      explicitLang: true,
+      agents: ['codex'],
+      input: Readable.from(['\n', '\n']),
+      output: out.stream,
+      syncImpl: (opts) => ({
+        ok: true,
+        dryRun: Boolean(opts?.dryRun),
+        homeDir: opts?.homeDir ?? '/tmp',
+        syncedCount: opts?.dryRun ? 0 : 1,
+        totalSelected: 1,
+        customRulesCount: 0,
+        sharedSkillsDir: '/tmp/.scale/skills',
+        targets: [{ id: 'codex', displayName: 'Codex', detected: true, status: 'synced', rulePath: '/tmp/.codex/AGENTS.md', uiPanelMode: 'none', uiOpenHint: '' }],
+      }),
+      installPluginsImpl: (opts) => {
+        pluginCalls.push({ mode: opts?.mode, platforms: opts?.platforms as string[] | undefined })
+        return {
+          ok: true,
+          mode: opts?.mode ?? 'shared',
+          targets: (opts?.platforms ?? []) as any,
+          results: [{
+            ok: true,
+            platform: 'codex',
+            displayName: 'OpenAI Codex',
+            action: 'installed',
+            runtimeMode: opts?.mode ?? 'shared',
+            installDir: '/tmp/.codex/plugins/scale-engine',
+            version: '0.63.0',
+            hostConnected: true,
+            message: 'installed codex (shared)',
+          }],
+        }
+      },
+      ensureDirsImpl: () => {},
+    })
+
+    expect(result.ok).toBe(true)
+    expect(result.pluginMode).toBe('shared')
+    expect(pluginCalls).toHaveLength(1)
+    expect(pluginCalls[0]).toEqual({ mode: 'shared', platforms: ['codex'] })
+    expect(out.text()).toContain('共享全局内核（省空间推荐）')
+  })
 })

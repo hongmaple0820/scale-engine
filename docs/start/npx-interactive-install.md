@@ -39,7 +39,7 @@ npx -y @hongmaple0820/scale-engine@latest install --project
 - 品牌徽标卡片、产品核心价值、作者与主/镜像双站信息及作用域说明。
 - 原生键盘交互（`↑/↓` 移动光标、`Space` 多选勾选、`a` 全选、`Enter` 确认、`Esc` 返回/取消、`Ctrl+C` 干净退出；管道/`TERM=dumb` 自动降级编号输入）。
 - 全局环境自动探测（OS / Node / 已安装宿主与原生插件平台）。
-- 安装语言选择与目标宿主/插件模式（离线便携 `portable` / 共享内核 `shared` / 仅规范）选择。
+- 安装语言选择与目标宿主/插件模式（共享内核 `shared`（默认省空间） / 离线便携 `portable` / 仅规范）选择。
 - 变更预览卡片与 Braille Spinner 分步执行耗时。
 - 失败原因、阻塞项、修复建议与下一步命令说明。
 

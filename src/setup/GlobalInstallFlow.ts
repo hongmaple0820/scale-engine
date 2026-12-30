@@ -88,7 +88,7 @@ export async function runInteractiveGlobalInstallFlow(
   const installPluginsFn = options.installPluginsImpl ?? installDetectedOrAllPlugins
   const ensureDirsFn = options.ensureDirsImpl ?? ensureEvolutionDirs
   let lang: 'zh' | 'en' = options.lang ?? 'zh'
-  let pluginMode: GlobalPluginSyncMode = options.pluginMode ?? 'portable'
+  let pluginMode: GlobalPluginSyncMode = options.pluginMode ?? 'shared'
 
   try {
     const zhInit = lang !== 'en'
@@ -131,10 +131,10 @@ export async function runInteractiveGlobalInstallFlow(
       pluginMode = await askCliSelect<GlobalPluginSyncMode>(session, {
         title: zh ? '选择宿主插件安装模式' : 'Choose host plugin mode',
         lang,
-        defaultValue: 'portable',
+        defaultValue: 'shared',
         choices: [
-          { value: 'portable', label: zh ? '离线便携插件（推荐）' : 'Portable offline plugins (recommended)', hint: zh ? '自带独立运行时，宿主内零依赖直接可用' : 'Ships standalone runtime; works without external deps' },
-          { value: 'shared', label: zh ? '共享全局内核（轻量）' : 'Shared global kernel (lightweight)', hint: zh ? '薄壳桥接到本机全局 scale-engine' : 'Thin shell bridged to the local global scale-engine' },
+          { value: 'shared', label: zh ? '共享全局内核（省空间推荐）' : 'Shared global kernel (recommended)', hint: zh ? '薄壳指向 ~/.scale/kernel/runtime.json，多宿主零重复拷贝' : 'Thin shell bridged to ~/.scale/kernel/runtime.json; zero duplicate copies' },
+          { value: 'portable', label: zh ? '断网独立模式（离线便携）' : 'Portable offline plugins', hint: zh ? '每个宿主内嵌独立运行时，适合断网或无全局 CLI 环境' : 'Bundles standalone runtime per host for air-gapped environments' },
           { value: 'standards-only', label: zh ? '仅同步全局规范与 Skills' : 'Standards & shared skills only', hint: zh ? '暂不安装原生宿主插件包' : 'Skip installing native host plugin bundles' },
         ],
       })

@@ -127,13 +127,13 @@ export async function runInteractiveHub(options: InteractiveHubOptions = {}): Pr
         write(`  ${zh ? '检测到' : 'Detected'}: ${detected.length > 0 ? detected.map(p => p.id).join(', ') : (zh ? '无（可在后续用 scale plugin install --all）' : 'none (use scale plugin install --all)')}`)
         if (detected.length > 0) {
           const confirm = await askCliConfirm(session, {
-            title: zh ? `是否以离线便携模式同步这 ${detected.length} 个宿主插件？` : `Sync portable plugin bundles for these ${detected.length} detected hosts?`,
+            title: zh ? `是否以共享全局内核（SharedKernel）模式同步这 ${detected.length} 个宿主插件？` : `Sync SharedKernel plugin shells for these ${detected.length} detected hosts?`,
             defaultValue: true,
             lang,
           })
           if (confirm) {
-            write(renderStepHeading(2, 2, zh ? '同步原生插件包' : 'Syncing native plugin bundles', styler))
-            const batch = installDetectedOrAllPlugins({ mode: 'portable', connectHost: true, apply: true })
+            write(renderStepHeading(2, 2, zh ? '同步原生插件包（SharedKernel）' : 'Syncing native plugin bundles (SharedKernel)', styler))
+            const batch = installDetectedOrAllPlugins({ mode: 'shared', connectHost: true, apply: true })
             for (const item of batch.results) write(`  - ${item.message}`)
           }
         }

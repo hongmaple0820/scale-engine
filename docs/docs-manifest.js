@@ -14,7 +14,7 @@ window.SCALE_DOC_MANIFEST = {
       "file": "docs/start/npx-interactive-install.md",
       "group": "start",
       "title": "npx 与交互式安装指南",
-      "hash": "8881d53d59"
+      "hash": "48afba243b"
     },
     {
       "slug": "agent-workflow",
