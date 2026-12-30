@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from 'preact/hooks'
+import { usePresence } from '../hooks/usePresence'
 import { Icon } from './Icon'
 
 interface ConfirmDialogProps {
@@ -14,7 +16,7 @@ interface ConfirmDialogProps {
 }
 
 /**
- * 统一非阻塞二次确认弹窗，兼容浏览器与沙箱化 MCP App iframe（禁用原生 window.confirm）。
+ * 统一非阻塞二次确认弹窗（usePresence 驱动可打断进/退场动画），兼容浏览器与沙箱化 MCP App iframe。
  */
 export function ConfirmDialog({
   open,
@@ -28,16 +30,44 @@ export function ConfirmDialog({
   onCancel,
   testId = 'confirm-dialog',
 }: ConfirmDialogProps) {
-  if (!open) return null
+  const { mounted, state } = usePresence(open, 160)
+  const onCancelRef = useRef(onCancel)
+  onCancelRef.current = onCancel
+
+  useLayoutEffect(() => {
+    if (!open || busy) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onCancelRef.current()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [open, busy])
+
+  if (!mounted) return null
   return (
-    <div class="modal-backdrop" onClick={onCancel}>
-      <div class="modal-card" role="alertdialog" aria-modal="true" data-testid={testId} onClick={e => e.stopPropagation()}>
+    <div
+      class="modal-backdrop"
+      data-state={state}
+      aria-hidden={state === 'exiting' ? 'true' : undefined}
+      onClick={busy ? undefined : onCancel}
+    >
+      <div
+        class="modal-card"
+        data-state={state}
+        role="alertdialog"
+        aria-modal="true"
+        data-testid={testId}
+        onClick={e => e.stopPropagation()}
+      >
         <div class="drawer-head">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Icon name="alert" size={16} />
             <strong>{title}</strong>
           </div>
-          <button type="button" class="btn btn-ghost btn-sm" onClick={onCancel}>
+          <button type="button" class="btn btn-ghost btn-sm" disabled={busy} onClick={onCancel}>
             <Icon name="x" size={14} />
           </button>
         </div>

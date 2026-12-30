@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef } from 'preact/hooks'
+import { usePresence } from '../hooks/usePresence'
 
 interface DrawerProps {
   open: boolean
@@ -9,10 +10,11 @@ interface DrawerProps {
   children?: ComponentChildren
 }
 
-/** 右侧滑出抽屉，承载规则编辑、L2 自愈预览、L3 Diff 审核与卸载/离线安装详情。支持 Escape 键与遮罩点击关闭。 */
+/** 右侧滑出抽屉（usePresence 驱动可打断进/退场动画），支持 Escape 与遮罩点击关闭。 */
 export function Drawer({ open, title, onClose, footer, children }: DrawerProps) {
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
+  const { mounted, state } = usePresence(open, 210)
 
   // Register synchronously on DOM commit so Escape works immediately once the drawer is visible
   useLayoutEffect(() => {
@@ -27,10 +29,15 @@ export function Drawer({ open, title, onClose, footer, children }: DrawerProps) 
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [open])
 
-  if (!open) return null
+  if (!mounted) return null
   return (
-    <div class="drawer-backdrop" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div class="drawer-panel" role="dialog" aria-modal="true" aria-label={title}>
+    <div
+      class="drawer-backdrop"
+      data-state={state}
+      aria-hidden={state === 'exiting' ? 'true' : undefined}
+      onClick={e => { if (e.target === e.currentTarget) onClose() }}
+    >
+      <div class="drawer-panel" data-state={state} role="dialog" aria-modal="true" aria-label={title}>
         <div class="drawer-head">
           <h3 class="card-title">{title}</h3>
           <button type="button" class="btn btn-ghost btn-sm" onClick={onClose}>关闭</button>

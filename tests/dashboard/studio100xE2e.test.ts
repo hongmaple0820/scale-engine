@@ -488,6 +488,7 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
       await page.waitForSelector('[data-testid="mobile-nav-drawer"]', { timeout: 5_000 })
       await page.click('[data-testid="mobile-nav-providers"]')
       await page.waitForSelector('[data-testid="settings-providers-panel"]', { timeout: 8_000 })
+      await page.locator('[data-testid="mobile-nav-drawer"]').waitFor({ state: 'detached', timeout: 5_000 })
       expect(await page.locator('[data-testid="mobile-nav-drawer"]').count()).toBe(0)
       await page.click('[data-testid="mobile-tab-skills"]')
       await page.waitForSelector('[data-testid="skills-hub-view"]', { timeout: 8_000 })
@@ -501,7 +502,7 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
     }
   }, 120_000)
 
-  it('plays theme-matched >=5s boot splash with live stages and supports instant skip via button & Escape', async () => {
+  it('uses 150ms adaptive instant launch by default and plays skippable replay splash via ?boot=1', async () => {
     const page = await browser!.newPage({ viewport: { width: 1440, height: 900 } })
     const consoleErrors: string[] = []
     const pageErrors: string[] = []
@@ -509,44 +510,43 @@ describe.skipIf(!chromiumReady || !bundleHtmlReady)('SCALE Studio 100x Real Head
     page.on('pageerror', err => pageErrors.push(err.message))
 
     try {
-      // 1. Force boot splash via ?boot=1 and verify it runs >= 5s and uses warm light theme tokens
+      // 1. Default route without ?boot=1: instant launch without a 5s artificial wait
+      const t0 = Date.now()
+      await page.goto(`${baseUrl}/#home`, { waitUntil: 'domcontentloaded', timeout: 30_000 })
+      await page.locator('[data-testid="topbar-sync-pill"]').waitFor({ state: 'visible', timeout: 15_000 })
+      expect(await page.locator('[data-testid="boot-splash"]').count()).toBe(0)
+      expect(Date.now() - t0).toBeLessThan(10_000)
+
+      // 2. Explicit replay via ?boot=1 shows adaptive-threshold metadata, plays crisp replay, and auto-detaches
       await page.goto(`${baseUrl}/?boot=1#home`, { waitUntil: 'domcontentloaded', timeout: 30_000 })
       const splash = page.locator('[data-testid="boot-splash"]')
       await splash.waitFor({ state: 'visible', timeout: 10_000 })
-      const durationMs = Number(await splash.getAttribute('data-duration-ms'))
-      expect(durationMs).toBeGreaterThanOrEqual(5000)
+      expect(await splash.getAttribute('data-mode')).toBe('replay')
+      expect(Number(await splash.getAttribute('data-threshold-ms'))).toBe(150)
       await waitForNoOverflow(page, 'boot-splash-light-1440')
 
-      // Still visible after 3.2s (confirms >= 5s minimum duration, never flashes away prematurely)
-      await page.waitForTimeout(3200)
-      expect(await splash.isVisible()).toBe(true)
-
-      // Wait for initial state commit behind the overlay so slow CI /api/app/state latency
-      // does not consume BootSplash's auto-detach timeout budget (5400ms + 380ms fade)
       await page.locator('[data-testid="topbar-sync-pill"]').waitFor({ state: 'attached', timeout: 25_000 })
-
-      // Finishes automatically after ~5.4s + 380ms fade (generous margin for loaded macOS CI RAF jitter)
-      await splash.waitFor({ state: 'detached', timeout: 15_000 })
+      await splash.waitFor({ state: 'detached', timeout: 10_000 })
       await page.waitForSelector('[data-testid="topbar-sync-pill"]', { timeout: 10_000 })
 
-      // 2. Switch to dark mode -> reload -> verify dark charcoal theme + instant Skip button
+      // 3. Switch to dark mode -> reload with ?boot=1 -> verify dark charcoal theme + instant Skip button
       await page.click('[data-testid="theme-btn-dark"]')
       await page.reload({ waitUntil: 'domcontentloaded', timeout: 30_000 })
       await splash.waitFor({ state: 'visible', timeout: 10_000 })
       const darkBg = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--surface-0').trim())
       expect(darkBg).toBe('#121316')
-      await page.locator('[data-testid="topbar-sync-pill"]').waitFor({ state: 'attached', timeout: 20_000 })
       const skipT0 = Date.now()
       await page.click('[data-testid="boot-skip-btn"]')
-      await splash.waitFor({ state: 'detached', timeout: 8_000 })
+      await splash.waitFor({ state: 'detached', timeout: 10_000 })
+      await page.locator('[data-testid="topbar-sync-pill"]').waitFor({ state: 'visible', timeout: 15_000 })
       expect(Date.now() - skipT0).toBeLessThan(3_500)
 
-      // 3. Reload -> verify Escape key skips immediately
+      // 4. Reload with ?boot=1 -> verify Escape key skips immediately
       await page.reload({ waitUntil: 'domcontentloaded', timeout: 30_000 })
       await splash.waitFor({ state: 'visible', timeout: 10_000 })
-      await page.locator('[data-testid="topbar-sync-pill"]').waitFor({ state: 'attached', timeout: 20_000 })
       await page.keyboard.press('Escape')
-      await splash.waitFor({ state: 'detached', timeout: 8_000 })
+      await splash.waitFor({ state: 'detached', timeout: 10_000 })
+      await page.locator('[data-testid="topbar-sync-pill"]').waitFor({ state: 'visible', timeout: 15_000 })
 
       expect(consoleErrors).toEqual([])
       expect(pageErrors).toEqual([])

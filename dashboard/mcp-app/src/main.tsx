@@ -1,11 +1,12 @@
 import { render } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { ActivityProgressDock, type ActivityTaskItem } from './components/ActivityProgressDock'
-import { BootSplash, shouldShowBootSplash } from './components/BootSplash'
+import { BootSplash, isExplicitBootQuery, shouldShowBootSplash } from './components/BootSplash'
 import { CommandPalette, type CommandItem } from './components/CommandPalette'
 import { Icon, type IconName } from './components/Icon'
 import { OnboardingGuide } from './components/OnboardingGuide'
 import { WorkspaceSwitcher } from './components/WorkspaceSwitcher'
+import { usePresence } from './hooks/usePresence'
 import { HttpStudioTransport, McpStudioTransport, readEmbeddedSnapshot, type StudioTransport } from './transport'
 import type {
   AppActionResponse,
@@ -34,6 +35,25 @@ interface ToastMessage {
   id: number
   text: string
   tone: 'ok' | 'error'
+  closing?: boolean
+}
+
+function ToastCard({ toast, onDismiss }: { toast: ToastMessage; onDismiss: (id: number) => void }) {
+  const { mounted, state } = usePresence(!toast.closing, 170, true)
+  if (!mounted) return null
+  return (
+    <div
+      class="toast toast-rich"
+      data-state={state}
+      style={{ borderColor: toast.tone === 'error' ? 'var(--danger)' : 'var(--brand)' }}
+    >
+      <Icon name={toast.tone === 'error' ? 'xCircle' : 'checkCircle'} size={14} />
+      <span class="toast-body">{toast.text}</span>
+      <button type="button" class="btn-icon-quiet" aria-label="关闭通知" onClick={() => onDismiss(toast.id)}>
+        <Icon name="x" size={12} />
+      </button>
+    </div>
+  )
 }
 
 interface RouteState {
@@ -738,6 +758,7 @@ function MobileNavDrawer({
 }) {
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
+  const { mounted, state: presenceState } = usePresence(open, 210)
   // Register synchronously on DOM commit so Escape works immediately once the mobile drawer is visible
   useLayoutEffect(() => {
     if (!open) return
@@ -746,12 +767,12 @@ function MobileNavDrawer({
     return () => window.removeEventListener('keydown', onKey)
   }, [open])
 
-  if (!open) return null
+  if (!mounted) return null
   const groups = buildSidebarNavGroups(state)
 
   return (
-    <div class="mobile-nav-backdrop" data-testid="mobile-nav-drawer" onClick={onClose}>
-      <div class="mobile-nav-sheet" role="dialog" aria-modal="true" aria-label="移动端主导航" onClick={e => e.stopPropagation()}>
+    <div class="mobile-nav-backdrop" data-state={presenceState} data-testid="mobile-nav-drawer" onClick={onClose}>
+      <div class="mobile-nav-sheet" data-state={presenceState} role="dialog" aria-modal="true" aria-label="移动端主导航" onClick={e => e.stopPropagation()}>
         <div class="mobile-nav-head">
           <div class="row-actions" style={{ gap: '8px' }}>
             <strong style={{ fontSize: '14px' }}>SCALE Studio</strong>
@@ -977,6 +998,7 @@ function normalizeNavRoute(nextDomain: WorkspaceDomainId, subTab?: string): Part
 function App() {
   const s = useStudioAppState()
   const [bootVisible, setBootVisible] = useState<boolean>(() => shouldShowBootSplash())
+  const [bootReplay, setBootReplay] = useState<boolean>(() => isExplicitBootQuery())
   const [bootReplayKey, setBootReplayKey] = useState(0)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [activities, setActivities] = useState<ActivityTaskItem[]>([])
@@ -1017,13 +1039,16 @@ function App() {
       })
     }).catch(() => {})
   }, [Boolean(s.state)])
+  const dismissToast = (id: number) => {
+    s.setToasts(prev => prev.map(t => (t.id === id ? { ...t, closing: true } : t)))
+    window.setTimeout(() => s.setToasts(prev => prev.filter(t => t.id !== id)), 190)
+  }
   const pushToast = (text: string, tone: 'ok' | 'error' = 'ok') => {
     const id = Date.now() + Math.floor(Math.random() * 1000)
-    s.setToasts(prev => [...prev.slice(-2), { id, text, tone }])
+    s.setToasts(prev => [...prev.slice(-2), { id, text, tone, closing: false }])
     const duration = tone === 'error' ? 6500 : 3800
-    window.setTimeout(() => s.setToasts(prev => prev.filter(t => t.id !== id)), duration)
+    window.setTimeout(() => dismissToast(id), duration)
   }
-  const dismissToast = (id: number) => s.setToasts(prev => prev.filter(t => t.id !== id))
   const routeRef = useRef<RouteState>({
     domain: s.domain,
     explorerSub: s.explorerSub,
@@ -1193,7 +1218,7 @@ function App() {
       navigate,
       runAction,
       handleThemeChange,
-      () => { setBootReplayKey(k => k + 1); setBootVisible(true) },
+      () => { setBootReplay(true); setBootReplayKey(k => k + 1); setBootVisible(true) },
       s.isEmbedded,
       () => void s.transport.openPageInBrowser('agents'),
     ),
@@ -1204,8 +1229,9 @@ function App() {
       <BootSplash
         key={bootReplayKey}
         visible={bootVisible}
+        replay={bootReplay}
         state={s.state}
-        onFinish={() => setBootVisible(false)}
+        onFinish={() => { setBootVisible(false); setBootReplay(false) }}
       />
       {!s.state ? (
         <StudioBootSkeleton />
@@ -1274,13 +1300,7 @@ function App() {
           />
           <div class="toast-wrap" aria-live="polite">
             {s.toasts.map(t => (
-              <div key={t.id} class="toast toast-rich" style={{ borderColor: t.tone === 'error' ? 'var(--danger)' : 'var(--brand)' }}>
-                <Icon name={t.tone === 'error' ? 'xCircle' : 'checkCircle'} size={14} />
-                <span class="toast-body">{t.text}</span>
-                <button type="button" class="btn-icon-quiet" aria-label="关闭通知" onClick={() => dismissToast(t.id)}>
-                  <Icon name="x" size={12} />
-                </button>
-              </div>
+              <ToastCard key={t.id} toast={t} onDismiss={dismissToast} />
             ))}
           </div>
         </>

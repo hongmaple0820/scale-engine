@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { usePresence } from '../hooks/usePresence'
 
 export interface CommandItem {
   id: string
@@ -14,11 +15,12 @@ interface CommandPaletteProps {
   onClose: () => void
 }
 
-/** 全局 Cmd/Ctrl + K 命令面板，直达全部 5 大领域 / 13 个子模块与高频动作。 */
+/** 全局 Cmd/Ctrl + K 命令面板（usePresence 驱动可打断进/退场动画），直达全部领域与高频动作。 */
 export function CommandPalette({ open, items, onClose }: CommandPaletteProps) {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
+  const { mounted, state } = usePresence(open, 160)
 
   const q = query.trim().toLowerCase()
   const filtered = q
@@ -32,7 +34,7 @@ export function CommandPalette({ open, items, onClose }: CommandPaletteProps) {
     queueMicrotask(() => inputRef.current?.focus())
   }, [open])
 
-  if (!open) return null
+  if (!mounted) return null
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -52,8 +54,13 @@ export function CommandPalette({ open, items, onClose }: CommandPaletteProps) {
   }
 
   return (
-    <div class="cmd-backdrop" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div class="cmd-dialog" role="dialog" aria-label="快速命令面板">
+    <div
+      class="cmd-backdrop"
+      data-state={state}
+      aria-hidden={state === 'exiting' ? 'true' : undefined}
+      onClick={e => { if (e.target === e.currentTarget) onClose() }}
+    >
+      <div class="cmd-dialog" data-state={state} role="dialog" aria-label="快速命令面板">
         <div class="cmd-input-row">
           <input
             ref={inputRef}

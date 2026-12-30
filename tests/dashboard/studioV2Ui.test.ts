@@ -1076,7 +1076,8 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
 
     await page.getByTestId('home-heal-preview-btn').click()
     await page.getByTestId('confirm-self-heal-btn').waitFor({ state: 'visible' })
-    await page.locator('.drawer-head button', { hasText: '关闭' }).click()
+    await page.locator('.drawer-panel:not([data-state="exiting"]) .drawer-head button', { hasText: '关闭' }).click()
+    await page.waitForFunction(() => document.querySelectorAll('.drawer-backdrop').length === 0, { timeout: 5_000 })
 
     // 3. Partitioned Doc Tree & Split Markdown Editor in Alpha workspace
     await page.getByTestId('launch-open-delivery').click()
@@ -1213,7 +1214,8 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('content-provider-test-result').waitFor({ state: 'visible' })
     await page.getByTestId('content-save-config-btn').click()
     await expectRecordedAction(a => a.action === 'save_content_config')
-    await page.locator('.drawer-head button', { hasText: '关闭' }).click()
+    await page.locator('.drawer-panel:not([data-state="exiting"]) .drawer-head button', { hasText: '关闭' }).click()
+    await page.waitForFunction(() => document.querySelectorAll('.drawer-backdrop').length === 0, { timeout: 5_000 })
 
     // 2. Track 1: WeChat 5-stage wizard + 14-theme preview + phone toggle + draft push drawer
     await page.goto(`${baseUrl}/#content`, { waitUntil: 'networkidle' })
@@ -1236,7 +1238,8 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('wechat-push-open-btn').click()
     await page.getByTestId('wechat-push-dryrun-btn').click()
     await page.getByTestId('wechat-push-result').waitFor({ state: 'visible' })
-    await page.locator('.drawer-head button', { hasText: '关闭' }).first().click()
+    await page.locator('.drawer-panel:not([data-state="exiting"]) .drawer-head button', { hasText: '关闭' }).first().click()
+    await page.waitForFunction(() => document.querySelectorAll('.drawer-backdrop').length === 0, { timeout: 5_000 })
 
     if (shotDir) {
       await page.evaluate(() => { const el = document.querySelector('main.content'); if (el) el.scrollTop = 0 })
@@ -1384,7 +1387,8 @@ describe.runIf(chromiumReady)('Studio v2 M1 UI (Playwright Chromium 1280x860)', 
     await page.getByTestId('preset-chip-siliconflow').click()
     await page.getByTestId('content-save-channel-btn').click()
     await expectRecordedAction(a => a.action === 'save_content_channel')
-    await page.locator('.drawer-head button', { hasText: '关闭' }).click()
+    await page.locator('.drawer-panel:not([data-state="exiting"]) .drawer-head button', { hasText: '关闭' }).click()
+    await page.waitForFunction(() => document.querySelectorAll('.drawer-backdrop').length === 0, { timeout: 5_000 })
 
     await page.getByTestId('image-workbench-grid').waitFor({ state: 'visible' })
     await page.getByTestId('studio-param-pills').waitFor({ state: 'visible' })
