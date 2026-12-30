@@ -61,7 +61,7 @@
   },
   "scripts": {
     "postinstall": "node scripts/workflow/check-native-abi.mjs",
-    "build": "tsc && node scripts/workflow/cleanup-dashboard-legacy.mjs && node scripts/release/build-mcp-app.mjs && node scripts/release/build-plugin-bundles.mjs && node scripts/docs/build-pages.mjs && node scripts/release/generate-release-manifest.mjs",
+    "build": "node scripts/workflow/cleanup-dashboard-legacy.mjs && tsc && node scripts/release/build-mcp-app.mjs && node scripts/release/build-plugin-bundles.mjs && node scripts/docs/build-pages.mjs && node scripts/release/generate-release-manifest.mjs",
     "dev": "bun --watch src/api/cli.ts",
     "test": "node scripts/workflow/run-vitest.mjs --timeout-ms 1800000 --testTimeout=180000",
     "test:affected": "node scripts/workflow/run-affected-tests.mjs",
@@ -148,16 +148,13 @@
     "@types/node": "^22.0.0",
     "@typescript-eslint/eslint-plugin": "^8.60.1",
     "@typescript-eslint/parser": "^8.59.3",
-    "@vitejs/plugin-vue": "^6.0.10",
     "@vitest/coverage-v8": "5.0.5",
-    "echarts": "^6.1.0",
     "eslint": "^9.0.0",
     "preact": "^11.2.0",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
     "vite": "^8.3.5",
-    "vitest": "^5.0.5",
-    "vue": "^3.5.44"
+    "vitest": "^5.0.5"
   },
   "engines": {
     "node": ">=22.12.0"

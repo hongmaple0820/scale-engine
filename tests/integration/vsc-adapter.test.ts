@@ -1,7 +1,6 @@
 // VSC Adapter Tests
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { VSCAdapter } from '../../src/adapters/VSCAdapter.js'
-import { createAdapter, SUPPORTED_AGENTS } from '../../src/adapters/index.js'
+import { VSCAdapter, createAdapter, SUPPORTED_AGENTS } from '../../src/adapters/index.js'
 import { Doctor } from '../../src/api/doctor.js'
 import { SkillDiscovery } from '../../src/skills/SkillDiscovery.js'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'

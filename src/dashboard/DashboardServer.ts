@@ -1318,13 +1318,13 @@ export class DashboardServer {
 
   private setupSPA(): void {
     // Unified Preact Studio is the canonical UI served from both MCP App and browser root.
-    const packagedVueSpa = join(__dirname, 'spa')
-    const projectVueSpa = join(__dirname, '..', '..', 'dist', 'dashboard', 'spa')
-    const hasVueDashboard = (dir: string) => existsSync(join(dir, 'index.html'))
-    const vueSpaDir = hasVueDashboard(projectVueSpa)
-      ? projectVueSpa
-      : hasVueDashboard(packagedVueSpa) && !packagedVueSpa.replace(/\\/g, '/').endsWith('/src/dashboard/spa')
-        ? packagedVueSpa
+    const packagedStudioSpa = join(__dirname, 'spa')
+    const projectStudioSpa = join(__dirname, '..', '..', 'dist', 'dashboard', 'spa')
+    const hasStudioDashboard = (dir: string) => existsSync(join(dir, 'index.html'))
+    const studioSpaDir = hasStudioDashboard(projectStudioSpa)
+      ? projectStudioSpa
+      : hasStudioDashboard(packagedStudioSpa)
+        ? packagedStudioSpa
         : ''
     const mimeTypes: Record<string, string> = {
       '.html': 'text/html; charset=utf-8',
@@ -1368,19 +1368,19 @@ export class DashboardServer {
       })
     }
 
-    const serveVueSpa = async (c: Context) => {
-      if (existsSync(vueSpaDir)) {
+    const serveStudioSpa = async (c: Context) => {
+      if (existsSync(studioSpaDir)) {
         const requiresAuth = Boolean(this.authToken) || this.scopedTokens.length > 0 || !isDashboardLoopbackHost(this.host) || this.allowedHosts.some(host => !isDashboardLoopbackHost(host))
         const cookieHeader = c.req.header('Cookie') ?? ''
         const cookieMatch = cookieHeader.match(new RegExp(`(?:^|;\\s*)${DASHBOARD_AUTH_COOKIE}=([^;]+)`))
         const authHeader = c.req.header('Authorization') ?? (cookieMatch?.[1] ? `Bearer ${decodeURIComponent(cookieMatch[1])}` : undefined)
         const authorized = !requiresAuth || resolveDashboardAuthorization(authHeader, this.authToken, this.scopedTokens) !== null
-        return this.serveVueSpaIndex(vueSpaDir, requiresAuth && !authorized)
+        return this.serveStudioSpaIndex(studioSpaDir, requiresAuth && !authorized)
       }
-      return c.html('<!doctype html><html><head><title>SCALE Engine Dashboard</title></head><body><main id="app">Run npm run build to generate the Vue dashboard.</main></body></html>', 503)
+      return c.html('<!doctype html><html><head><title>SCALE Engine Dashboard</title></head><body><main id="app">Run npm run build to generate the Unified Studio dashboard.</main></body></html>', 503)
     }
 
-    this.app.get('/assets/*', (c) => serveStatic(c, '/assets/', join(vueSpaDir, 'assets')))
+    this.app.get('/assets/*', (c) => serveStatic(c, '/assets/', join(studioSpaDir, 'assets')))
 
     // Backward-compatible preview URLs from the migration period.
     this.app.get('/spa', (c) => c.redirect('/'))
@@ -1388,8 +1388,8 @@ export class DashboardServer {
     this.app.get('/vue', (c) => c.redirect('/'))
     this.app.get('/vue/*', (c) => c.redirect('/'))
 
-    // Root Vue dashboard.
-    this.app.get('/', serveVueSpa)
+    // Root Unified Studio dashboard.
+    this.app.get('/', serveStudioSpa)
 
     this.app.get('/favicon.ico', () => new Response(null, {
       status: 204,
@@ -1402,8 +1402,8 @@ export class DashboardServer {
 
   // ── API Routes ───────────────────────────────────────────────────────
 
-  private async serveVueSpaIndex(vueSpaDir: string, authLocked = false): Promise<Response> {
-    const indexPath = join(vueSpaDir, 'index.html')
+  private async serveStudioSpaIndex(studioSpaDir: string, authLocked = false): Promise<Response> {
+    const indexPath = join(studioSpaDir, 'index.html')
     if (!existsSync(indexPath)) return new Response(null, { status: 404 })
     const html = readFileSync(indexPath, 'utf-8')
     const bootstrap = authLocked

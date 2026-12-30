@@ -5,56 +5,63 @@ import type { IAgentAdapter } from './ClaudeCodeAdapter.js'
 import { ClaudeCodeAdapter } from './ClaudeCodeAdapter.js'
 import { CodexAdapter } from './CodexAdapter.js'
 import { OpenCodeAdapter } from './OpenCodeAdapter.js'
-import { CursorAdapter } from './CursorAdapter.js'
-import { GeminiAdapter } from './GeminiAdapter.js'
-import { OpenClawAdapter } from './OpenClawAdapter.js'
-import { HermesAdapter } from './HermesAdapter.js'
-import { TraeAdapter } from './TraeAdapter.js'
-import { WorkBuddyAdapter } from './WorkBuddyAdapter.js'
 import { ZCodeAdapter } from './ZCodeAdapter.js'
-import { VSCAdapter } from './VSCAdapter.js'
-import { QCoderAdapter } from './QCoderAdapter.js'
 import { DeepSeekTuiAdapter } from './DeepSeekTuiAdapter.js'
 import { AiderAdapter } from './AiderAdapter.js'
-import { WindsurfAdapter } from './WindsurfAdapter.js'
-import { KimiAdapter } from './KimiAdapter.js'
-import { DoubaoAdapter } from './DoubaoAdapter.js'
-import { KiroAdapter } from './KiroAdapter.js'
-import { QoderAdapter } from './QoderAdapter.js'
-import { JCodeAdapter } from './JCodeAdapter.js'
-import { ClineAdapter } from './ClineAdapter.js'
-import { KiloCodeAdapter } from './KiloCodeAdapter.js'
 import { AntigravityAdapter } from './AntigravityAdapter.js'
+import {
+  CursorAdapter,
+  GeminiAdapter,
+  OpenClawAdapter,
+  HermesAdapter,
+  TraeAdapter,
+  WorkBuddyAdapter,
+  VSCAdapter,
+  QCoderAdapter,
+  WindsurfAdapter,
+  KimiAdapter,
+  DoubaoAdapter,
+  KiroAdapter,
+  QoderAdapter,
+  JCodeAdapter,
+  ClineAdapter,
+  KiloCodeAdapter,
+  DECLARATIVE_ADAPTER_SPECS,
+  DECLARATIVE_ADAPTER_MAP,
+  type DeclarativeAgentPlatform,
+} from './DeclarativeAdapters.js'
 import type { AgentPlatform } from '../artifact/types.js'
 
 // Re-export all adapters and shared types
 export type { IAgentAdapter, AdapterConfig, InitResult, SettingsJson, HookEntry } from './ClaudeCodeAdapter.js'
+export type { DeclarativeAgentPlatform }
+export { DECLARATIVE_ADAPTER_SPECS, DECLARATIVE_ADAPTER_MAP }
 export { ClaudeCodeAdapter } from './ClaudeCodeAdapter.js'
 export { CodexAdapter } from './CodexAdapter.js'
 export { OpenCodeAdapter } from './OpenCodeAdapter.js'
-export { CursorAdapter } from './CursorAdapter.js'
-export { GeminiAdapter } from './GeminiAdapter.js'
-export { OpenClawAdapter } from './OpenClawAdapter.js'
-export { HermesAdapter } from './HermesAdapter.js'
-export { TraeAdapter } from './TraeAdapter.js'
-export { WorkBuddyAdapter } from './WorkBuddyAdapter.js'
+export { CursorAdapter }
+export { GeminiAdapter }
+export { OpenClawAdapter }
+export { HermesAdapter }
+export { TraeAdapter }
+export { WorkBuddyAdapter }
 export { ZCodeAdapter } from './ZCodeAdapter.js'
-export { VSCAdapter } from './VSCAdapter.js'
-export { QCoderAdapter } from './QCoderAdapter.js'
+export { VSCAdapter }
+export { QCoderAdapter }
 export { DeepSeekTuiAdapter } from './DeepSeekTuiAdapter.js'
 export { AiderAdapter } from './AiderAdapter.js'
-export { WindsurfAdapter } from './WindsurfAdapter.js'
-export { KimiAdapter } from './KimiAdapter.js'
-export { DoubaoAdapter } from './DoubaoAdapter.js'
-export { KiroAdapter } from './KiroAdapter.js'
-export { QoderAdapter } from './QoderAdapter.js'
-export { JCodeAdapter } from './JCodeAdapter.js'
-export { ClineAdapter } from './ClineAdapter.js'
-export { KiloCodeAdapter } from './KiloCodeAdapter.js'
+export { WindsurfAdapter }
+export { KimiAdapter }
+export { DoubaoAdapter }
+export { KiroAdapter }
+export { QoderAdapter }
+export { JCodeAdapter }
+export { ClineAdapter }
+export { KiloCodeAdapter }
 export { AntigravityAdapter } from './AntigravityAdapter.js'
 
 // ============================================================================
-// Adapter Registry
+// Adapter Registry (preserve exact historical platform order)
 // ============================================================================
 
 const ADAPTER_MAP: Record<AgentPlatform, new () => IAgentAdapter> = {

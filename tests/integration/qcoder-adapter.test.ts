@@ -1,7 +1,6 @@
 // QCoder (Qwen Code) Adapter Tests
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { QCoderAdapter } from '../../src/adapters/QCoderAdapter.js'
-import { createAdapter, SUPPORTED_AGENTS } from '../../src/adapters/index.js'
+import { QCoderAdapter, createAdapter, SUPPORTED_AGENTS } from '../../src/adapters/index.js'
 import { Doctor } from '../../src/api/doctor.js'
 import { SkillDiscovery } from '../../src/skills/SkillDiscovery.js'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'

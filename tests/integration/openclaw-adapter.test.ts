@@ -1,7 +1,6 @@
 // OpenClaw Adapter Tests
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { OpenClawAdapter } from '../../src/adapters/OpenClawAdapter.js'
-import { createAdapter, SUPPORTED_AGENTS } from '../../src/adapters/index.js'
+import { OpenClawAdapter, createAdapter, SUPPORTED_AGENTS } from '../../src/adapters/index.js'
 import { Doctor } from '../../src/api/doctor.js'
 import { SkillDiscovery } from '../../src/skills/SkillDiscovery.js'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'

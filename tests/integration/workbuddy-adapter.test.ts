@@ -1,7 +1,6 @@
 // WorkBuddy Adapter Tests
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { WorkBuddyAdapter } from '../../src/adapters/WorkBuddyAdapter.js'
-import { createAdapter, SUPPORTED_AGENTS } from '../../src/adapters/index.js'
+import { WorkBuddyAdapter, createAdapter, SUPPORTED_AGENTS } from '../../src/adapters/index.js'
 import { Doctor } from '../../src/api/doctor.js'
 import { SkillDiscovery } from '../../src/skills/SkillDiscovery.js'
 import { rmSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
