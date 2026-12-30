@@ -3,11 +3,15 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createAdapter } from '../../src/adapters/index.js'
-import { ensureGitInitialized, finalizeGitInitialization, type GitInitReport } from '../../src/setup/GitGuardian.js'
+import { ensureGitInitialized, ensureLocalGitExclude, finalizeGitInitialization, type GitInitReport } from '../../src/setup/GitGuardian.js'
 import { runCustomerInstall } from '../../src/setup/CustomerInstall.js'
 import { safeRmSync } from '../helpers/fs.js'
 
-vi.mock('../../src/setup/GitGuardian.js', () => ({ ensureGitInitialized: vi.fn(), finalizeGitInitialization: vi.fn() }))
+vi.mock('../../src/setup/GitGuardian.js', () => ({
+  ensureGitInitialized: vi.fn(),
+  ensureLocalGitExclude: vi.fn(),
+  finalizeGitInitialization: vi.fn(),
+}))
 vi.mock('../../src/adapters/index.js', () => ({ createAdapter: vi.fn(), SUPPORTED_AGENTS: ['codex'] }))
 vi.mock('../../src/api/quickstart.js', () => ({
   classifyProject: () => ({ language: 'typescript', recommendedPack: 'standard', recommendedProfile: 'standard' }),
@@ -48,6 +52,14 @@ beforeEach(() => {
     expect(existsSync(join(dir, '.scale'))).toBe(false)
     return gitReport
   })
+  vi.mocked(ensureLocalGitExclude).mockImplementation(() => ({
+    ok: true,
+    path: join(dir, '.git', 'info', 'exclude'),
+    created: false,
+    updated: true,
+    added: ['.codex/'],
+    present: [],
+  }))
   vi.mocked(finalizeGitInitialization).mockImplementation((projectDir, report) => {
     calls.push('commit')
     expect(projectDir).toBe(dir)
@@ -78,17 +90,21 @@ describe('customer install Git lifecycle integration', () => {
     expect(report.git?.committed).toBe(true)
     expect(report.steps.every(step => step.total === 8)).toBe(true)
   })
-  it('--no-git skips detection, initialization and commit', async () => {
+  it('--no-git skips detection, initialization, local exclude and commit', async () => {
     const report = await runCustomerInstall({ ...options(), noGit: true })
     expect(calls).toEqual(['adapter'])
     expect(report.git).toBeUndefined()
+    expect(report.localExclude).toBeUndefined()
     expect(ensureGitInitialized).not.toHaveBeenCalled()
+    expect(ensureLocalGitExclude).not.toHaveBeenCalled()
     expect(finalizeGitInitialization).not.toHaveBeenCalled()
   })
-  it('existing repositories are not committed and warnings propagate', async () => {
+  it('existing repositories are not committed, still write local .git/info/exclude, and propagate warnings', async () => {
     Object.assign(gitReport, { status: 'repo', initialized: false, reused: true, warnings: ['dirty repository'] })
     const report = await runCustomerInstall(options())
     expect(finalizeGitInitialization).not.toHaveBeenCalled()
+    expect(ensureLocalGitExclude).toHaveBeenCalledWith(dir)
+    expect(report.localExclude?.ok).toBe(true)
     expect(report.warnings).toContain('dirty repository')
   })
   it('broken Git stops installation before generated files exist', async () => {

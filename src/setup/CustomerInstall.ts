@@ -12,7 +12,13 @@ import type { ScaleLanguage } from '../i18n/Language.js'
 import { writeGovernanceTemplates } from '../workflow/GovernanceTemplates.js'
 import { verifySetup, type SetupVerificationReport } from './SetupVerification.js'
 import { runSetupWizard, type SetupWizardReport } from './SetupWizard.js'
-import { ensureGitInitialized, finalizeGitInitialization, type GitInitReport } from './GitGuardian.js'
+import {
+  ensureGitInitialized,
+  ensureLocalGitExclude,
+  finalizeGitInitialization,
+  type GitInitReport,
+  type LocalGitExcludeResult,
+} from './GitGuardian.js'
 import { activateShield, type ShieldActivationReport } from '../shield/ShieldActivation.js'
 import { recordSurfaceFromInit } from '../surface/ScaleSurface.js'
 import {
@@ -107,6 +113,7 @@ export interface CustomerInstallReport {
   setup?: SetupWizardReport
   verification?: SetupVerificationReport
   git?: GitInitReport
+  localExclude?: LocalGitExcludeResult
   shield?: ShieldActivationReport
   steps: CliProgressEvent[]
   warnings: string[]
@@ -312,6 +319,20 @@ export async function runCustomerInstall(options: CustomerInstallOptions = {}): 
       emit(shield.ok ? 'ok' : 'warn', lang === 'zh' ? 'Shield 策略已就绪' : 'Shield policy ready', shield.message)
     }
 
+    // Write managed `# SCALE:BEGIN / # SCALE:END` personal-agent exclude rules into
+    // `.git/info/exclude` so generated host dirs never pollute `git status` or `.gitignore`.
+    let localExclude: LocalGitExcludeResult | undefined
+    if (!options.noGit && git?.ok && typeof ensureLocalGitExclude === 'function') {
+      try {
+        localExclude = ensureLocalGitExclude(projectDir)
+        if (!localExclude.ok && localExclude.skippedReason) {
+          warnings.push(`未写入 .git/info/exclude 托管段：${localExclude.skippedReason}`)
+        }
+      } catch (error) {
+        warnings.push(`未写入 .git/info/exclude 托管段：${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+
     let setup: SetupWizardReport | undefined
     if (options.skipDeps || dependencyPacks.length === 0) {
       emit('skip', lang === 'zh' ? '第三方能力安装' : 'Third-party capabilities', lang === 'zh' ? '使用核心工作流模式' : 'core workflow mode')
@@ -389,6 +410,7 @@ export async function runCustomerInstall(options: CustomerInstallOptions = {}): 
       setup,
       verification,
       git,
+      localExclude,
       shield,
       steps,
       warnings: uniqueStrings(warnings),

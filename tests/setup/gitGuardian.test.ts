@@ -6,13 +6,19 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
   addSubrepo,
   DEFAULT_GITIGNORE_ENTRIES,
+  DEFAULT_LOCAL_EXCLUDE_ENTRIES,
   detectGitStatus,
   ensureGitIgnore,
   ensureGitInitialized,
+  ensureLocalGitExclude,
   finalizeGitInitialization,
   inspectGitGuardian,
   inspectSubrepos,
+  LOCAL_EXCLUDE_BEGIN,
+  LOCAL_EXCLUDE_END,
   readSubrepoConfig,
+  removeLocalGitExclude,
+  resolveLocalGitExcludePath,
   resolveSubrepoConfigPath,
   writeSubrepoConfig,
 } from '../../src/setup/GitGuardian.js'
@@ -711,5 +717,120 @@ describe('GitGuardian > 子仓库安全配置及状态', () => {
     expect(report.repository.status).toBe('nested')
     expect(report.subrepos.repos).toHaveLength(1)
     expect(report.subrepos.repos[0]).toMatchObject({ path: 'own child', state: 'unknown' })
+  }, GIT_TEST_TIMEOUT)
+})
+
+describe('GitGuardian > .git/info/exclude 托管段零污染', () => {
+  it('幂等写入 # SCALE:BEGIN/END 托管段、保留既有用户规则，且不改动共享 .gitignore', () => {
+    const dir = makeDir()
+    initRepo(dir)
+    const sharedGitignore = join(dir, '.gitignore')
+    writeFileSync(sharedGitignore, 'dist/\n', 'utf8')
+    git(dir, ['add', '--', '.gitignore'])
+    git(dir, ['commit', '-m', 'add gitignore'])
+
+    const excludePath = resolveLocalGitExcludePath(dir)
+    mkdirSync(join(excludePath, '..'), { recursive: true })
+    writeFileSync(excludePath, '# user personal rules\n*.local.log\n', 'utf8')
+
+    const first = ensureLocalGitExclude(dir)
+    expect(first.ok).toBe(true)
+    expect(first.updated).toBe(true)
+    expect(first.added).toEqual([...DEFAULT_LOCAL_EXCLUDE_ENTRIES])
+    expect(first.present).toEqual([])
+
+    const content = readFileSync(excludePath, 'utf8')
+    expect(content).toContain('# user personal rules\n*.local.log')
+    expect(content).toContain(LOCAL_EXCLUDE_BEGIN)
+    expect(content).toContain('.codex/')
+    expect(content).toContain('.claude/')
+    expect(content).toContain(LOCAL_EXCLUDE_END)
+
+    // 共享 .gitignore 零 diff
+    expect(readFileSync(sharedGitignore, 'utf8')).toBe('dist/\n')
+    expect(git(dir, ['diff', '--', '.gitignore']).trim()).toBe('')
+
+    // 第二次调用严格幂等
+    const second = ensureLocalGitExclude(dir)
+    expect(second.ok).toBe(true)
+    expect(second.updated).toBe(false)
+    expect(second.added).toEqual([])
+    expect(second.present).toEqual([...DEFAULT_LOCAL_EXCLUDE_ENTRIES])
+    expect(readFileSync(excludePath, 'utf8')).toBe(content)
+  }, GIT_TEST_TIMEOUT)
+
+  it('在真实仓库中隐藏全部个人宿主派生目录（git status 归零），同时保留 AGENTS.md 可追踪', () => {
+    const dir = makeDir()
+    initRepo(dir)
+    ensureLocalGitExclude(dir)
+
+    for (const rel of ['.claude/settings.json', '.codex/hooks.json', '.cursor/rules/a.mdc', '.workbuddy/settings.json', '.hook-state/s.json']) {
+      const full = join(dir, rel)
+      mkdirSync(join(full, '..'), { recursive: true })
+      writeFileSync(full, '{}\n', 'utf8')
+    }
+    expect(git(dir, ['status', '--porcelain']).trim()).toBe('')
+
+    writeFileSync(join(dir, 'AGENTS.md'), '# Shared Project Contract\n', 'utf8')
+    expect(git(dir, ['status', '--porcelain']).trim()).toBe('?? AGENTS.md')
+  }, GIT_TEST_TIMEOUT)
+
+  it('removeLocalGitExclude 仅摘除 SCALE 托管段并保留用户自定义规则', () => {
+    const dir = makeDir()
+    initRepo(dir)
+    const excludePath = resolveLocalGitExcludePath(dir)
+    mkdirSync(join(excludePath, '..'), { recursive: true })
+    writeFileSync(excludePath, '# user-top\nmy-scratch/\n', 'utf8')
+
+    ensureLocalGitExclude(dir)
+    const removed = removeLocalGitExclude(dir)
+    expect(removed.ok).toBe(true)
+    expect(removed.removed).toBe(true)
+
+    const after = readFileSync(excludePath, 'utf8')
+    expect(after).toContain('# user-top\nmy-scratch/')
+    expect(after).not.toContain(LOCAL_EXCLUDE_BEGIN)
+    expect(after).not.toContain('.codex/')
+
+    // 再次卸载安全幂等
+    expect(removeLocalGitExclude(dir).removed).toBe(false)
+  }, GIT_TEST_TIMEOUT)
+
+  it('linked worktree 解析共享 info/exclude；nested 子目录不触碰父仓库', () => {
+    const dir = makeDir()
+    initRepo(dir)
+    const wt = join(root, `wt-${++sequence}`)
+    git(dir, ['worktree', 'add', '-b', 'feat-exclude', wt])
+    try {
+      const wtRes = ensureLocalGitExclude(wt)
+      expect(wtRes.ok).toBe(true)
+      expect(wtRes.updated).toBe(true)
+      expect(readFileSync(wtRes.path, 'utf8')).toContain(LOCAL_EXCLUDE_BEGIN)
+      expect(removeLocalGitExclude(wt).removed).toBe(true)
+    } finally {
+      git(dir, ['worktree', 'remove', '--force', wt])
+    }
+
+    const nested = join(dir, 'subproject')
+    mkdirSync(nested)
+    const nestedRes = ensureLocalGitExclude(nested)
+    expect(nestedRes.ok).toBe(true)
+    expect(nestedRes.updated).toBe(false)
+    expect(nestedRes.skippedReason).toContain('nested')
+  }, GIT_TEST_TIMEOUT)
+
+  it('拒绝符号链接伪造的 .git/info/exclude 及未闭合托管段', (context) => {
+    const dir = makeDir()
+    initRepo(dir)
+    const excludePath = resolveLocalGitExcludePath(dir)
+    mkdirSync(join(excludePath, '..'), { recursive: true })
+    writeFileSync(excludePath, `${LOCAL_EXCLUDE_BEGIN}\n.codex/\n`, 'utf8')
+    expect(() => ensureLocalGitExclude(dir)).toThrow(/未闭合/)
+
+    const outside = join(root, `outside-exclude-${++sequence}`)
+    writeFileSync(outside, 'secret\n', 'utf8')
+    rmSync(excludePath, { force: true })
+    makeSymlink(outside, excludePath, context, false)
+    expect(() => ensureLocalGitExclude(dir)).toThrow(/符号链接/)
   }, GIT_TEST_TIMEOUT)
 })

@@ -75,7 +75,25 @@
       "links": { "readme": "README.md", "npm": "https://www.npmjs.com/package/@hongmaple0820/scale-engine" }
     }
   ],
-  "platforms": [".claude-plugin/marketplace.json", ".claude-plugin/plugin.json"],
+  "platforms": [
+    ".claude-plugin/marketplace.json",
+    ".claude-plugin/plugin.json",
+    ".agents/plugins/marketplace.json",
+    ".codex-plugin/plugin.json"
+  ],
+  "codexMeta": {
+    "displayName": "SCALE Engine",
+    "shortDescription": "Executable AI workflow gates",
+    "sourcePath": "./",
+    "skills": "./.scale/skills/",
+    "websiteURL": "https://scale-engine.hongmaple.top/",
+    "capabilities": ["Interactive", "Write"],
+    "defaultPrompt": [
+      "Inspect project governance status and run SCALE preflight checks",
+      "Plan and verify a feature using SCALE define-plan-build-verify workflow",
+      "Audit repository skills, rules, and engineering standards with SCALE"
+    ]
+  },
   "pluginMeta": {
     "license": "MIT",
     "entrypoints": {

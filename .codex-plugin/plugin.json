@@ -1,0 +1,41 @@
+{
+  "name": "scale-engine",
+  "version": "0.63.0",
+  "description": "An executable AI governance engine with workflow gates, evidence and skill orchestration.",
+  "author": {
+    "name": "鸿枫 / hongmaple",
+    "email": "2496155694@qq.com",
+    "url": "https://scale-os.hongmaple.top/"
+  },
+  "homepage": "https://github.com/hongmaple0820/scale-engine#readme",
+  "repository": "https://github.com/hongmaple0820/scale-engine",
+  "license": "SEE LICENSE IN LICENSE",
+  "keywords": [
+    "workflow",
+    "fsm",
+    "guardrails",
+    "evolution",
+    "tdd",
+    "agents",
+    "governance",
+    "i18n"
+  ],
+  "skills": "./.scale/skills/",
+  "interface": {
+    "displayName": "SCALE Engine",
+    "shortDescription": "Executable AI workflow gates",
+    "longDescription": "SCALE Engine is an executable AI agent governance engine: FSM-based workflow orchestration, hard gates that codify quality rules (tsc / ESLint / Shield / tests), a continuous-evolution engine for rules, and traceable HTML evidence artifacts. It turns principles like 'inspect before you change' and 'no passing claim without verification' from words into machine-enforced gates, giving multi-agent work a clear discipline. Forked from upstream yeachan-heo/scale-engine; this repository is maintained by 鸿枫 / hongmaple.",
+    "developerName": "hongmaple",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "websiteURL": "https://scale-engine.hongmaple.top/",
+    "defaultPrompt": [
+      "Inspect project governance status and run SCALE preflight checks",
+      "Plan and verify a feature using SCALE define-plan-build-verify workflow",
+      "Audit repository skills, rules, and engineering standards with SCALE"
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "scale-engine",
+  "interface": {
+    "displayName": "SCALE Engine"
+  },
+  "plugins": [
+    {
+      "name": "scale-engine",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

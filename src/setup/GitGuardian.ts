@@ -29,6 +29,27 @@ export const DEFAULT_GITIGNORE_ENTRIES = [
   '.planning/cache/',
 ] as const
 
+export const LOCAL_EXCLUDE_BEGIN = '# SCALE:BEGIN'
+export const LOCAL_EXCLUDE_END = '# SCALE:END'
+
+/**
+ * 个人宿主派生目录默认写入仓库私有的 `.git/info/exclude` 托管段，
+ * 既避免 `git status` 噪音，也不篡改团队共享的 `.gitignore`。
+ */
+export const DEFAULT_LOCAL_EXCLUDE_ENTRIES = [
+  '.agent/',
+  '.claude/',
+  '.codex/',
+  '.cursor/',
+  '.deepseek/',
+  '.hook-state/',
+  '.qoder/',
+  '.windsurf/',
+  '.workbuddy/',
+  '.workbuddy-ai/',
+  '.zcode/',
+] as const
+
 export const DEFAULT_INITIAL_COMMIT_MESSAGE = 'chore: init scale-engine workspace'
 
 export function detectGitStatus(projectDir: string): GitStatusReport {
@@ -121,6 +142,184 @@ export function ensureGitIgnore(
     writeFileSync(path, content, { flag: created ? 'wx' : 'w' })
   }
   return { path, created, added, present }
+}
+
+export interface LocalGitExcludeResult {
+  ok: boolean
+  path: string
+  created: boolean
+  updated: boolean
+  added: string[]
+  present: string[]
+  skippedReason?: string
+}
+
+export interface LocalGitExcludeRemoveResult {
+  ok: boolean
+  path: string
+  removed: boolean
+  skippedReason?: string
+}
+
+export function resolveLocalGitExcludePath(projectDir: string): string {
+  const dir = requireDirectory(projectDir)
+  requireOwnRepository(dir)
+  const raw = runGit(dir, ['rev-parse', '--git-path', 'info/exclude']).trim()
+  if (!raw) throw new Error('无法解析 Git 本地排除文件（info/exclude）路径。')
+  const excludePath = resolve(dir, raw)
+  assertNoSymlinks(excludePath)
+  const info = entryStat(excludePath)
+  if (info && (!info.isFile() || info.nlink !== 1)) {
+    throw new Error('.git/info/exclude 必须是无硬链接的普通文件。')
+  }
+  return excludePath
+}
+
+export function ensureLocalGitExclude(
+  projectDir: string,
+  entries: readonly string[] = DEFAULT_LOCAL_EXCLUDE_ENTRIES,
+): LocalGitExcludeResult {
+  const detected = detectGitStatus(projectDir)
+  if (detected.status === 'none') {
+    return {
+      ok: true, path: '', created: false, updated: false, added: [], present: [],
+      skippedReason: 'not a git repository',
+    }
+  }
+  if (detected.status === 'broken') {
+    return {
+      ok: false, path: '', created: false, updated: false, added: [], present: [],
+      skippedReason: detected.message,
+    }
+  }
+  if (!detected.ownsRepository) {
+    return {
+      ok: true, path: '', created: false, updated: false, added: [], present: [],
+      skippedReason: 'nested repository (parent repo untouched)',
+    }
+  }
+
+  const normalizedEntries: string[] = []
+  const seenEntries = new Set<string>()
+  for (const entry of entries) {
+    if (typeof entry !== 'string' || /[\r\n\0]/.test(entry)) {
+      throw new Error('本地排除规则不能包含换行或 NUL。')
+    }
+    const trimmed = entry.trim()
+    if (!trimmed || seenEntries.has(trimmed)) continue
+    seenEntries.add(trimmed)
+    normalizedEntries.push(trimmed)
+  }
+
+  const excludePath = resolveLocalGitExcludePath(detected.projectDir)
+  const info = entryStat(excludePath)
+  const created = !info
+  const existing = created ? Buffer.alloc(0) : readFileSync(excludePath)
+  const hasBom = existing.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]))
+  const bodyBuf = hasBom ? existing.subarray(3) : existing
+  const rawText = bodyBuf.toString('utf8')
+  const newline = rawText.includes('\r\n') ? '\r\n' : '\n'
+  const lines = rawText.length ? rawText.split(/\r?\n/) : []
+
+  const beginIdx = lines.findIndex(line => line.trim() === LOCAL_EXCLUDE_BEGIN)
+  const endIdx = beginIdx >= 0
+    ? lines.findIndex((line, idx) => idx > beginIdx && line.trim() === LOCAL_EXCLUDE_END)
+    : -1
+  if (beginIdx >= 0 && endIdx < 0) {
+    throw new Error('.git/info/exclude 中存在未闭合的 # SCALE:BEGIN 托管段，请手工检查。')
+  }
+
+  const previousManaged = new Set<string>()
+  if (beginIdx >= 0 && endIdx > beginIdx) {
+    for (const line of lines.slice(beginIdx + 1, endIdx)) {
+      const trimmed = line.trim()
+      if (trimmed && !trimmed.startsWith('#')) previousManaged.add(trimmed)
+    }
+  }
+
+  const added: string[] = []
+  const present: string[] = []
+  for (const entry of normalizedEntries) {
+    if (previousManaged.has(entry)) present.push(entry)
+    else added.push(entry)
+  }
+
+  const managedBlock = [
+    LOCAL_EXCLUDE_BEGIN,
+    '# Managed by SCALE Engine (personal agent directories; shared .gitignore stays untouched)',
+    ...normalizedEntries,
+    LOCAL_EXCLUDE_END,
+  ]
+
+  let nextLines: string[]
+  if (beginIdx >= 0 && endIdx > beginIdx) {
+    nextLines = [...lines.slice(0, beginIdx), ...managedBlock, ...lines.slice(endIdx + 1)]
+  } else {
+    const trimmedTail = [...lines]
+    while (trimmedTail.length > 0 && trimmedTail[trimmedTail.length - 1] === '') trimmedTail.pop()
+    nextLines = trimmedTail.length > 0
+      ? [...trimmedTail, '', ...managedBlock, '']
+      : [...managedBlock, '']
+  }
+
+  const nextText = nextLines.join(newline)
+  const nextBodyBuf = Buffer.from(nextText, 'utf8')
+  const updated = created || !nextBodyBuf.equals(bodyBuf)
+  if (updated) {
+    mkdirSync(dirname(excludePath), { recursive: true })
+    assertNoSymlinks(excludePath)
+    const finalBuf = Buffer.concat([hasBom ? existing.subarray(0, 3) : Buffer.alloc(0), nextBodyBuf])
+    writeFileSync(excludePath, finalBuf, { flag: created ? 'wx' : 'w' })
+  }
+  return { ok: true, path: excludePath, created, updated, added, present }
+}
+
+export function removeLocalGitExclude(projectDir: string): LocalGitExcludeRemoveResult {
+  const detected = detectGitStatus(projectDir)
+  if (detected.status === 'none' || !detected.ownsRepository) {
+    return {
+      ok: true,
+      path: '',
+      removed: false,
+      skippedReason: detected.status === 'none' ? 'not a git repository' : 'nested repository (parent repo untouched)',
+    }
+  }
+  if (detected.status === 'broken') {
+    return { ok: false, path: '', removed: false, skippedReason: detected.message }
+  }
+
+  const excludePath = resolveLocalGitExcludePath(detected.projectDir)
+  const info = entryStat(excludePath)
+  if (!info) return { ok: true, path: excludePath, removed: false }
+
+  const existing = readFileSync(excludePath)
+  const hasBom = existing.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]))
+  const bodyBuf = hasBom ? existing.subarray(3) : existing
+  const rawText = bodyBuf.toString('utf8')
+  const newline = rawText.includes('\r\n') ? '\r\n' : '\n'
+  const lines = rawText.split(/\r?\n/)
+
+  const beginIdx = lines.findIndex(line => line.trim() === LOCAL_EXCLUDE_BEGIN)
+  if (beginIdx < 0) return { ok: true, path: excludePath, removed: false }
+  const endIdx = lines.findIndex((line, idx) => idx > beginIdx && line.trim() === LOCAL_EXCLUDE_END)
+  if (endIdx < 0) {
+    throw new Error('.git/info/exclude 中存在未闭合的 # SCALE:BEGIN 托管段，请手工检查。')
+  }
+
+  const before = lines.slice(0, beginIdx)
+  const after = lines.slice(endIdx + 1)
+  while (before.length > 0 && before[before.length - 1] === '' && after.length > 0 && after[0] === '') {
+    before.pop()
+  }
+  const merged = [...before, ...after]
+  while (merged.length > 1 && merged[merged.length - 1] === '' && merged[merged.length - 2] === '') {
+    merged.pop()
+  }
+  const nextText = merged.every(line => line === '') ? '' : `${merged.join(newline).replace(/(?:\r?\n)*$/, '')}${newline}`
+  const finalBuf = Buffer.concat([hasBom ? existing.subarray(0, 3) : Buffer.alloc(0), Buffer.from(nextText, 'utf8')])
+  assertNoSymlinks(excludePath)
+  writeFileSync(excludePath, finalBuf, { flag: 'w' })
+  return { ok: true, path: excludePath, removed: true }
 }
 
 export interface GitInitOptions {

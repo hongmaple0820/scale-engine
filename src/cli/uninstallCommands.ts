@@ -20,6 +20,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, wri
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { loadManifest, KNOWLEDGE_DOCS, PLATFORM_SURFACE } from '../surface/ScaleSurface.js'
+import { removeLocalGitExclude } from '../setup/GitGuardian.js'
 import {
   executeGlobalAgentUninstall,
   planGlobalAgentUninstall,
@@ -200,6 +201,14 @@ export function executeProjectUninstall(plan: ProjectUninstallPlan, options: { p
       rmSync(join(plan.projectDir, rel), { recursive: true, force: true })
       result.removed.push(rel)
     } catch { /* best-effort */ }
+  }
+  try {
+    const excludeCleanup = removeLocalGitExclude(plan.projectDir)
+    if (excludeCleanup.removed) {
+      result.removed.push('.git/info/exclude（移除 SCALE 托管忽略段）')
+    }
+  } catch (error) {
+    result.warnings.push(`清理 .git/info/exclude 托管段失败: ${error instanceof Error ? error.message : String(error)}`)
   }
   if (!plan.scaleExists) {
     result.ok = true

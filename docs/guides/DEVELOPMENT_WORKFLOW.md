@@ -116,6 +116,8 @@ R4 新增 GitGuardian（`src/setup/GitGuardian.ts`），提供 `none / repo / ne
 - `scale git status --dir . --json`：只读汇总主仓和 `.scale/subrepos.json` 中已登记的子仓库，包含分支、脏文件、gitlink 偏移和冲突状态。没有登记的子仓不自动发现。
 - `scale install`：生成工作流文件前准备 Git；只有本次新建的仓库在安装结束后尝试初始提交。提交范围是 `.gitignore` 和安装器明确报告的普通文件，不扫描/暂存整个项目，不强加被忽略的运行时文件。
 - `scale install --no-git`：完全跳过 GitGuardian；`--git-init-nested` 显式创建独立嵌套仓库，不自动修改父仓库 `.gitignore`。默认沿用父仓库。
+- **`.git/info/exclude` 零污染托管段（Phase 0）**：项目级安装在不传 `--no-git` 时，通过 `ensureLocalGitExclude()` 将个人 AI 宿主派生目录（`.claude/`、`.codex/`、`.cursor/`、`.windsurf/`、`.zcode/`、`.workbuddy/`、`.workbuddy-ai/`、`.qoder/`、`.deepseek/`、`.hook-state/`、`.agent/`）幂等写入仓库私有的 `.git/info/exclude`（`# SCALE:BEGIN / # SCALE:END`），既不产生 `git status` 未跟踪噪音，也不篡改团队共享的 `.gitignore`；`scale uninstall` 时自动调用 `removeLocalGitExclude()` 无痕回收托管段。
+- **Codex 原生 Marketplace 插件标准**：仓库根通过 `catalog/source.json` + `npm run marketplace:sync` 同步生成符合 `openai/plugins` 标准的 `.agents/plugins/marketplace.json` 与 `.codex-plugin/plugin.json`（纳入 `docs:health` 校验）。
 - `scale git init --dry-run`：只预览；不带该开关时，新仓初始提交仅包含 `.gitignore`。已有仓库、子模块和关联工作树仅检查，不修改它们的 `.gitignore`、暂存区、Git 配置或提交。
 - `scale setup`：计划阶段只检查 Git；仅显式 `--apply` 或 `--yes` 才准备 Git，新仓只提交 `.gitignore`，第三方安装产物留待人工审阅。`--verify` 不调用 GitGuardian，`--no-git` 可跳过。
 - 提交不成功不会伪造作者、跳过 hook/签名或自动清理；安装报告通过 `git.committed=false`、`warnings` 和 `nextSteps` 提示人工处理。`git.ok` 表示初始化/复用成功，不等于已提交；独立 `scale git init` 在初始提交失败时返回非零退出码。

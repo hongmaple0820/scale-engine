@@ -124,11 +124,69 @@ function antigravityMarketplace() {
   };
 }
 
+function codexMarketplace() {
+  const codex = src.codexMeta || {};
+  return {
+    name: P.id,
+    interface: {
+      displayName: codex.displayName || P.name.en,
+    },
+    plugins: plugins.map((p) => ({
+      name: p.name,
+      source: {
+        source: "local",
+        path: codex.sourcePath || "./",
+      },
+      policy: {
+        installation: codex.installation || "AVAILABLE",
+        authentication: codex.authentication || "ON_INSTALL",
+      },
+      category: p.category.en,
+    })),
+  };
+}
+
+function codexPlugin() {
+  const p = plugins[0];
+  const codex = src.codexMeta || {};
+  return {
+    name: P.id,
+    version: p ? p.version : "0.0.0",
+    description: P.tagline.en,
+    author: {
+      name: P.author.name,
+      email: P.author.email,
+      url: P.author.website,
+    },
+    homepage,
+    repository: repoUrl,
+    license: P.license.label,
+    keywords: P.keywords,
+    skills: codex.skills || "./.scale/skills/",
+    interface: {
+      displayName: codex.displayName || P.name.en,
+      shortDescription: codex.shortDescription || "Executable AI workflow gates",
+      longDescription: P.description.en,
+      developerName: "hongmaple",
+      category: p ? p.category.en : "Developer Tools",
+      capabilities: codex.capabilities || ["Interactive", "Write"],
+      websiteURL: codex.websiteURL || "https://scale-engine.hongmaple.top/",
+      defaultPrompt: codex.defaultPrompt || [
+        "Inspect project governance status and run SCALE preflight checks",
+        "Plan and verify a feature using SCALE define-plan-build-verify workflow",
+        "Audit repository skills, rules, and engineering standards with SCALE",
+      ],
+    },
+  };
+}
+
 const BUILDERS = {
   "marketplace.json": rootMarketplace,
   ".claude-plugin/marketplace.json": claudeMarketplace,
   ".claude-plugin/plugin.json": claudePlugin,
   ".antigravity-plugin/marketplace.json": antigravityMarketplace,
+  ".agents/plugins/marketplace.json": codexMarketplace,
+  ".codex-plugin/plugin.json": codexPlugin,
 };
 
 function badge(label, message, color) {

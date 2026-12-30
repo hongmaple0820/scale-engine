@@ -109,4 +109,44 @@ describe('customer install', () => {
     expect(readFileSync(join(projectDir, 'CLAUDE.md'), 'utf-8')).toContain('SCALE Language Policy')
     expect(report.nextSteps).toContain('scale define "你的功能" --dir .')
   })
+
+  it('keeps existing repo .gitignore untouched and hides personal agent dirs via .git/info/exclude', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'scale-install-exclude-e2e-'))
+    tempDirs.push(root)
+    const projectDir = join(root, 'repo')
+    mkdirSync(projectDir)
+    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
+    execFileSync('git', ['-C', projectDir, 'init', '-b', 'main'], { env })
+    execFileSync('git', ['-C', projectDir, 'config', 'user.name', 'SCALE Test'], { env })
+    execFileSync('git', ['-C', projectDir, 'config', 'user.email', 'scale@example.test'], { env })
+    writeFileSync(join(projectDir, '.gitignore'), 'node_modules/\n', 'utf8')
+    execFileSync('git', ['-C', projectDir, 'add', '--', '.gitignore'], { env })
+    execFileSync('git', ['-C', projectDir, 'commit', '-m', 'init'], { env })
+
+    const report = await runCustomerInstall({
+      projectDir,
+      agent: 'codex,claude-code',
+      profile: 'standard',
+      governancePack: 'standard',
+      interactive: false,
+      skipDeps: true,
+      skipVerify: true,
+      lang: 'en',
+    })
+
+    expect(report.ok).toBe(true)
+    expect(report.git?.reused).toBe(true)
+    expect(report.localExclude?.ok).toBe(true)
+    expect(report.localExclude?.updated).toBe(true)
+    expect(readFileSync(join(projectDir, '.gitignore'), 'utf8')).toBe('node_modules/\n')
+    expect(execFileSync('git', ['-C', projectDir, 'diff', '--', '.gitignore'], { encoding: 'utf8', env }).trim()).toBe('')
+
+    const statusLines = execFileSync('git', ['-C', projectDir, 'status', '--porcelain'], { encoding: 'utf8', env })
+      .split(/\r?\n/)
+      .filter(Boolean)
+    expect(statusLines.some(line => line.includes('.codex'))).toBe(false)
+    expect(statusLines.some(line => line.includes('.claude'))).toBe(false)
+    expect(statusLines.some(line => line.includes('.hook-state'))).toBe(false)
+    expect(readFileSync(join(projectDir, '.git', 'info', 'exclude'), 'utf8')).toContain('# SCALE:BEGIN')
+  }, 120_000)
 })

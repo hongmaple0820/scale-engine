@@ -591,7 +591,7 @@ export function scaffoldZCodePluginBundle(targetDir: string, options: PluginBund
   copyScaleBrandAssets(options.packageRoot, targetDir)
 }
 
-/** 在目标目录装配 Codex 原生插件包（`plugin.json` + `.codex-plugin/plugin.json` + `mcp.json` + `bin/` + `skills/`）。 */
+/** 在目标目录装配 Codex 原生插件包（`plugin.json` + `.codex-plugin/plugin.json` + `.mcp.json` / `mcp.json` + `bin/` + `skills/`）。 */
 export function scaffoldCodexPluginBundle(targetDir: string, options: PluginBundleScaffoldOptions): void {
   const scaleDir = options.scaleDir ?? '.scale'
   const pluginMetaDir = join(targetDir, '.codex-plugin')
@@ -603,10 +603,34 @@ export function scaffoldCodexPluginBundle(targetDir: string, options: PluginBund
 
   const manifest = {
     name: 'scale-engine',
-    version: options.version ?? '0.60.0',
+    version: options.version ?? '0.63.0',
     description: 'Executable engineering standards, Shield gates, Cortex instincts, and MCP governance for Codex.',
-    skills: 'skills',
+    author: {
+      name: '鸿枫 / hongmaple',
+      email: '2496155694@qq.com',
+      url: 'https://scale-os.hongmaple.top/',
+    },
+    homepage: 'https://github.com/hongmaple0820/scale-engine#readme',
+    repository: 'https://github.com/hongmaple0820/scale-engine',
+    license: 'SEE LICENSE IN LICENSE',
+    keywords: ['workflow', 'fsm', 'guardrails', 'codex', 'governance', 'mcp'],
+    skills: './skills/',
+    mcpServers: './.mcp.json',
     mcp: 'mcp.json',
+    interface: {
+      displayName: 'SCALE Engine',
+      shortDescription: 'Executable AI workflow gates',
+      longDescription: 'Executable AI agent governance engine with workflow FSM, Shield hooks, Cortex instincts, and MCP Studio.',
+      developerName: 'hongmaple',
+      category: 'Developer Tools',
+      capabilities: ['Interactive', 'Write'],
+      websiteURL: 'https://scale-engine.hongmaple.top/',
+      defaultPrompt: [
+        'Inspect project governance status and run SCALE preflight checks',
+        'Plan and verify a feature using SCALE define-plan-build-verify workflow',
+        'Audit repository skills, rules, and engineering standards with SCALE',
+      ],
+    },
     extensions: {
       'com.openai': {
         displayName: 'SCALE Engine',
@@ -616,6 +640,7 @@ export function scaffoldCodexPluginBundle(targetDir: string, options: PluginBund
   }
   writeFileSync(join(targetDir, 'plugin.json'), JSON.stringify(manifest, null, 2), 'utf-8')
   writeFileSync(join(pluginMetaDir, 'plugin.json'), JSON.stringify(manifest, null, 2), 'utf-8')
+  writeFileSync(join(targetDir, '.mcp.json'), JSON.stringify(mcpPayload, null, 2), 'utf-8')
   writeFileSync(join(targetDir, 'mcp.json'), JSON.stringify(mcpPayload, null, 2), 'utf-8')
   copySkillsIntoBundle(options.skillsSourceDir, join(targetDir, 'skills'))
   copyScaleBrandAssets(options.packageRoot, targetDir)
