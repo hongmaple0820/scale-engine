@@ -257,3 +257,11 @@ scale skill outcome --skills impeccable,webapp-testing --domain ui --success --g
   - 优先使用 UIA/Accessibility Tree 并通过 `dedupePerceptionElements()`（IoU 去重）融合视觉框；`tryInstantShortcut()` 实现 1ms 本地快捷旁路（含非浏览器保护）；`FrameChangeGate` 以 SHA-256 过滤静态帧；`ComputerSafetyGuard` 强制高风险动作确认、坐标边界校验与 1000ms 内双击 `Esc` 急停；`recordCuaClockTrace()` 将 6 段时钟遥测写入 `.scale/telemetry/cua-clocks.jsonl`，并通过 `WinNativeMcpBridge` / `FreefallMcpBridge` 解耦底层传输（默认离线安全干跑）。
 - **P3 — 零 CLI 内置 AST RepoMap 与多源搜索路由器**（`AstRepoMap`、`CodeIntelligence`、`SearchCapability`）：
   - `buildAstRepoMap()` / `queryAstRepoMap()` 基于 `@typescript-eslint/typescript-estree` 与 Python/Go/Rust 提取器构建文件依赖图并执行确定性迭代 PageRank（`damping=0.85`, 20 轮，支持 `focusFiles`/`query` 个性化加权与严格 `maxTokens` 预算），作为内置 `ast-repomap` 提供者接入 `CodeIntelligence`；`UnifiedSearchRouter` 按查询意图自动路由 Context7（库文档）、Exa/Tavily（代码研究）与 DuckDuckGo/Tavily（通用检索），附带 SSRF/HTTPS 校验、HTML-to-Text 字节限流提取、URL 去重、引用元信息与 `.scale/cache/search/` 30 分钟磁盘缓存。
+
+## 统一工作流中间表示与能力清单（Workflow IR v1 & Capability Manifest v1）
+
+为消除多编排器并立、技能同质化冲突与跨行业接入瓶颈，SCALE Engine 引入以 `WorkflowFacade`（`src/workflow/WorkflowFacade.ts`）为核心的 Strangler-Fig 编译门面与零依赖共享类型契约（`src/shared/workflowIrTypes.ts`），详设见 [ADR-0007](../adr/proposed/ADR-0007-workflow-ir-v1-and-capability-manifest.md) 与 [WORKFLOW_IR_V1_SPEC.md](../architecture/WORKFLOW_IR_V1_SPEC.md)：
+
+- **Capability Manifest v1**：为技能与工具声明 `P0–P3` 权限分级（`fs / network / shell / secrets / sideEffect`）、商用许可与数据驻留策略（`commercialUse` / `dataResidency`）、生态位（`canonical | alternative | legacy`）及互斥组（`mutexGroup`），由 `validateCapabilityManifest()` 强校验防权限虚低申报。
+- **12 套跨行业 Outcome Profile × 3 档 ComplianceTier**：在 100% 兼容原有 6 套研发画像（`ProjectProfileId`）基础上，新增 `content-studio`、`legal-review`、`finance-analysis`、`market-research`、`education-career`、`personal-ops` 6 套行业画像，搭配 `personal-lite` / `opensource-pure`（默认）/ `enterprise-strict` 合规天花板。
+- **确定性互斥裁决与白盒回执**：包裹 `WorkflowProfileResolver`、`AdaptiveWorkflowRouter`、`SkillPlanner` 与 `SkillOutcomeStore`（贝叶斯胜率与成对协同加权），确保每个 `mutexGroup` 至多激活 1 个胜出者，并输出 `UserDecisionReceipt`（前端单卡解释）与可复现的 `.scale/workflow.lock.json`（支持 `claude-code` / `codex` / `opencode` / `antigravity` / `dsh` / `magpie` 6 端与通用 `AGENTS.md` 编译）。
