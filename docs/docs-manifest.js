@@ -42,7 +42,7 @@ window.SCALE_DOC_MANIFEST = {
       "file": "README.md",
       "group": "project",
       "title": "SCALE Engine v0.64.0",
-      "hash": "3b1f0fbdc9"
+      "hash": "ae69bea5b1"
     },
     {
       "slug": "roadmap",

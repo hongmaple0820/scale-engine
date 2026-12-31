@@ -318,6 +318,14 @@ make verify PROFILE=default
 - [docs/guides/DEVELOPMENT_WORKFLOW.md](docs/guides/DEVELOPMENT_WORKFLOW.md) — 日常开发闭环
 - [docs/workflow/README.md](docs/workflow/README.md) — 门禁、分支策略和升级入口
 
+## 进阶交付套件：Maple Skills Pro（闭源商业版，独立可选）
+
+开源版 **SCALE Engine** 与免费版 **Maple Skills** 保持完整可用；**本仓库及开源工作流不会自动引入、下载或内置闭源版 `skills-pro`**。
+
+若你是独立开发者、一人公司（OPC）或前置交付工程师（FDE），需要一套覆盖全生命周期的产品交付与商业审计技能包，可了解独立闭源商业版 **Maple Skills Pro v2.0**（18 项高阶技能 · 15 套可执行审计引擎 · 24 宿主矩阵 · Markdown 交付报告导出 · Ed25519 离线授权）：涵盖九阶段闭环、文案与功能歧义审计、Web/App/桌面/小程序/游戏多平台适配、前端工艺去 AI 味与去技术泄露、品牌灵魂与后端选型 ADR、部署与内网穿透安全、零 Cookie 统计与 Hub 降级、反脆 E2E 门禁及声明合规体系。
+
+- 作者官网：[https://scale-os.hongmaple.top/](https://scale-os.hongmaple.top/) · 商业授权：`2496155694@qq.com` · 微信：`mapleCx330` · QQ：`2496155694`
+
 ## 社区与推广
 
 | 平台 | 链接 | 说明 |
