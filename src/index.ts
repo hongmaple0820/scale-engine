@@ -168,6 +168,7 @@ export {
   WorkBuddyAdapter,
   ZCodeAdapter,
   VSCAdapter,
+  WarpAdapter,
   QCoderAdapter,
   DeepSeekTuiAdapter,
   AiderAdapter,

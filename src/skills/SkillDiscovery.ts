@@ -110,7 +110,7 @@ export interface ISkillDiscovery {
 const GLOBAL_PLATFORMS: AgentPlatform[] = ['claude-code', 'codex', 'opencode', 'deepseek-tui']
 
 /** 项目级平台：skills 目录在项目目录下 */
-const PROJECT_PLATFORMS: AgentPlatform[] = ['cursor', 'gemini', 'openclaw', 'hermes', 'trae', 'workbuddy', 'vsc', 'qcoder', 'qoder', 'jcode', 'aider', 'windsurf', 'kimi', 'doubao', 'kiro', 'cline', 'kilocode', 'antigravity', 'zcode']
+const PROJECT_PLATFORMS: AgentPlatform[] = ['cursor', 'gemini', 'openclaw', 'hermes', 'trae', 'workbuddy', 'vsc', 'qcoder', 'qoder', 'jcode', 'aider', 'windsurf', 'kimi', 'doubao', 'kiro', 'cline', 'kilocode', 'antigravity', 'zcode', 'warp']
 
 const PLATFORM_SKILLS_DIRS: Record<AgentPlatform, string> = {
   // 全局级（homedir）
@@ -138,6 +138,7 @@ const PLATFORM_SKILLS_DIRS: Record<AgentPlatform, string> = {
   'kilocode': join('.kilocode', 'skills'),
   'antigravity': join('.agents', 'skills'),
   'zcode': join('.zcode', 'skills'),
+  'warp': join('.warp', 'skills'),
 }
 
 export class SkillDiscovery implements ISkillDiscovery {

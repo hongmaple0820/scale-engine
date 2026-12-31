@@ -23,6 +23,7 @@ export type DeclarativeAgentPlatform =
   | 'qoder'
   | 'trae'
   | 'vsc'
+  | 'warp'
   | 'windsurf'
   | 'workbuddy'
 
@@ -170,6 +171,19 @@ export const DECLARATIVE_ADAPTER_SPECS: Record<DeclarativeAgentPlatform, Generic
     installedPaths: ['.vscode/scale.json'],
     settingsShape: 'legacy-lowercase-hooks',
   },
+  warp: {
+    agentType: 'warp',
+    displayName: 'Warp',
+    settingsPath: '.warp/settings.json',
+    knowledgeDocPath: 'AGENTS.md',
+    skillsDir: '.warp/skills',
+    extraDirs: ['.warp/rules'],
+    installedPaths: ['.warp/settings.json', '.warp/rules'],
+    notes: [
+      'Warp reads project-level AGENTS.md and .warp/rules guidance cleanly without clobbering user terminal profiles.',
+      'Project-local SCALE metadata stays isolated under .warp/ for zero global terminal pollution.',
+    ],
+  },
   windsurf: {
     agentType: 'windsurf',
     displayName: 'Windsurf',
@@ -246,6 +260,10 @@ export class VSCAdapter extends GenericProjectAgentAdapter {
   constructor() { super(DECLARATIVE_ADAPTER_SPECS.vsc) }
 }
 
+export class WarpAdapter extends GenericProjectAgentAdapter {
+  constructor() { super(DECLARATIVE_ADAPTER_SPECS.warp) }
+}
+
 export class WindsurfAdapter extends GenericProjectAgentAdapter {
   constructor() { super(DECLARATIVE_ADAPTER_SPECS.windsurf) }
 }
@@ -274,6 +292,7 @@ export const DECLARATIVE_ADAPTER_MAP: Record<DeclarativeAgentPlatform, new () =>
   qoder: QoderAdapter,
   trae: TraeAdapter,
   vsc: VSCAdapter,
+  warp: WarpAdapter,
   windsurf: WindsurfAdapter,
   workbuddy: WorkBuddyAdapter,
 }

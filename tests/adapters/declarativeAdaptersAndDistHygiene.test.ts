@@ -21,6 +21,7 @@ import {
   SUPPORTED_AGENTS,
   TraeAdapter,
   VSCAdapter,
+  WarpAdapter,
   WindsurfAdapter,
   WorkBuddyAdapter,
   createAdapter,
@@ -52,6 +53,7 @@ const EXPECTED_SUPPORTED_AGENTS = [
   'cline',
   'kilocode',
   'antigravity',
+  'warp',
 ] as const
 
 const RETIRED_SHELL_ADAPTER_FILES = [
@@ -74,7 +76,7 @@ const RETIRED_SHELL_ADAPTER_FILES = [
 ] as const
 
 describe('Phase 2: Declarative Adapter Convergence & Legacy Hygiene', () => {
-  it('preserves all 23 SUPPORTED_AGENTS in exact order and instantiates every platform', () => {
+  it('preserves all 24 SUPPORTED_AGENTS in exact order and instantiates every platform', () => {
     expect(SUPPORTED_AGENTS).toEqual([...EXPECTED_SUPPORTED_AGENTS])
     for (const agent of SUPPORTED_AGENTS) {
       const instance = createAdapter(agent)
@@ -85,9 +87,9 @@ describe('Phase 2: Declarative Adapter Convergence & Legacy Hygiene', () => {
     }
   })
 
-  it('converges all 16 shell adapters into DeclarativeAdapters while preserving named exports and WorkBuddy MCP helper', () => {
+  it('converges all 17 declarative shell adapters into DeclarativeAdapters while preserving named exports and WorkBuddy MCP helper', () => {
     const declarativeIds = Object.keys(DECLARATIVE_ADAPTER_SPECS)
-    expect(declarativeIds).toHaveLength(16)
+    expect(declarativeIds).toHaveLength(17)
     expect(Object.keys(DECLARATIVE_ADAPTER_MAP).sort()).toEqual([...declarativeIds].sort())
 
     // Ensure all 16 tiny shell files were actually removed from src/adapters/
@@ -111,6 +113,7 @@ describe('Phase 2: Declarative Adapter Convergence & Legacy Hygiene', () => {
       QoderAdapter,
       TraeAdapter,
       VSCAdapter,
+      WarpAdapter,
       WindsurfAdapter,
       WorkBuddyAdapter,
     }

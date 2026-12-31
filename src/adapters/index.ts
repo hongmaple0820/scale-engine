@@ -17,6 +17,7 @@ import {
   TraeAdapter,
   WorkBuddyAdapter,
   VSCAdapter,
+  WarpAdapter,
   QCoderAdapter,
   WindsurfAdapter,
   KimiAdapter,
@@ -47,6 +48,7 @@ export { TraeAdapter }
 export { WorkBuddyAdapter }
 export { ZCodeAdapter } from './ZCodeAdapter.js'
 export { VSCAdapter }
+export { WarpAdapter }
 export { QCoderAdapter }
 export { DeepSeekTuiAdapter } from './DeepSeekTuiAdapter.js'
 export { AiderAdapter } from './AiderAdapter.js'
@@ -88,6 +90,7 @@ const ADAPTER_MAP: Record<AgentPlatform, new () => IAgentAdapter> = {
   'cline': ClineAdapter,
   'kilocode': KiloCodeAdapter,
   'antigravity': AntigravityAdapter,
+  'warp': WarpAdapter,
 }
 
 /** All supported agent type identifiers */

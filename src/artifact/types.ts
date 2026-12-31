@@ -931,6 +931,7 @@ export type AgentPlatform =
   | 'kilocode'
   | 'antigravity'
   | 'zcode'
+  | 'warp'
 
 /** Skill 引用 */
 export interface SkillRef {
