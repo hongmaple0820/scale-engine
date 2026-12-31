@@ -215,6 +215,37 @@
 - 相关发现（未处理，建议另开任务）：`src/shield/PolicyCompiler.ts patchClaudeSettings` 也向
   `.claude/settings.json` 写平铺 `{type, command}` hook 条目，Shield 子系统有独立测试面，本次不动。
 
+## 0.64.0 - 2026-12-31
+
+### 新增 / Added
+
+- **统一工作流中间表示与能力清单（Workflow IR v1 / Capability Manifest v1）**（`5ed5a5d`）：新增零依赖类型契约 `src/shared/workflowIrTypes.ts`、编译门面 `src/workflow/WorkflowFacade.ts` 与设计规范（`ADR-0007`、`WORKFLOW_IR_V1_SPEC.md`），支持 `P0–P3` 权限分级校验、12 套跨行业 Outcome Profile × 3 档合规天花板、确定性互斥裁决、`UserDecisionReceipt` 白盒回执与 `.scale/workflow.lock.json` 输出。
+- **增量受影响测试图谱（Affected Test Graph v3）**（`79305f7`）：新增 `scripts/workflow/lib/affected-test-graph.mjs`、`scripts/workflow/run-affected-tests.mjs` 与 `npm run test:affected` / `test:affected:plan`，并在 `scripts/gates/G5-verify.sh` 接入 `--mode affected` / `--affected` 增量验证（变更全局配置时自动安全回退全量测试）。
+- **Codex 原生 Marketplace 插件标准与 `.git/info/exclude` 零污染托管段**（`8e5de08`）：`catalog/source.json` 与 `scripts/sync-marketplace.mjs` 同步生成符合 `openai/plugins` 规范的 `.agents/plugins/marketplace.json` 与 `.codex-plugin/plugin.json` 并纳入 `docs:health` 校验；`GitGuardian.ts` 新增 `ensureLocalGitExclude()` / `removeLocalGitExclude()` 将 11 个个人宿主派生目录幂等写入仓库私有 `.git/info/exclude`（`# SCALE:BEGIN / # SCALE:END`），绝不篡改团队共享 `.gitignore`，`scale uninstall` 自动无痕回收。
+- **Unified Studio 150ms 自适应瞬开与 Apple 级 Fluid Motion 体系**（`f725860`）：新增零依赖可打断进退场原语 `dashboard/mcp-app/src/hooks/usePresence.ts`（接入 `Drawer` / `ConfirmDialog` / `CommandPalette` / `MobileNavDrawer` / `ToastCard`）、统一 CSS `linear()` 弹簧动效 Token、按钮/胶囊 `:active` 微压反馈、Switch 拨块拉伸与 `prefers-reduced-transparency` 降级，配套 `tests/dashboard/studioFluidMotion.test.ts` 静态与产物门禁。
+
+### 变更 / Changed
+
+- **全局宿主插件默认切换为 SharedKernel 共享内核模式**（`69d82a1`）：`GlobalInstallFlow.ts` 与 `interactiveHub.ts` 默认由 `portable` 切换为 `shared`（指向 `~/.scale/kernel/runtime.json`，消除多宿主重复拷贝，保留 `portable` 为离线可选项）。
+- **16 个轻量 Agent Adapter 声明式收敛**（`25c1fbb`）：将 16 个纯配置壳适配器收敛至 `src/adapters/DeclarativeAdapters.ts`，100% 保留具名类导出、23 平台顺序与 `WorkBuddyAdapter.buildMcpConfig()`。
+- **构建前置清零 `dist/` 孤儿产物**（`25c1fbb`）：`cleanup-dashboard-legacy.mjs` 前置至 `npm run build` 的 `tsc` 之前（白名单保留 `platform-plugins` / `release-bundles`），清零 84 个历史无源编译产物，`npm pack` 体积缩至 1,918 文件 / 4.8 MB。
+- **移除 5.4s 开机强制等待并清零 `transition: all`**（`f725860`）：`BootSplash.tsx` 改用 `BOOT_ADAPTIVE_THRESHOLD_MS = 150` 自适应瞬开（保留 `?boot=1` / `Ctrl+K` 1.8s 短重播），清零 `styles.css` 全部 5 处 `transition: all`。
+
+### 移除 / Removed
+
+- **退役遗留 Vue 依赖与废弃 SPA 文件**（`25c1fbb`）：删除已被屏蔽的 `src/dashboard/spa/index.html` 并从 `package.json` / `package-lock.json` 移除零引用的 `vue`、`@vitejs/plugin-vue`、`echarts`；同步清理 `DashboardServer.ts` 旧 Vue SPA 命名。
+
+### 修复 / Fixed
+
+- **消除 SSE 长连接与浏览器进程句柄泄漏，补齐多级探测缓存**（`1234482`）：`DashboardServer.ts` 与 `src/dashboard/routes/agents.ts` 新增 `activeStreamCleanups` / `registerCleanup` 与 `.unref()` 定时器，`stop()` 主动释放全部活跃 SSE 流；`FrameCapture.ts` 与 `playwrightTestHelper.ts` 补齐浏览器进程树强杀兜底；为 `ExternalCommand.ts`、`ToolCapabilityRegistry.ts`、`SkillHubManager.ts` 与 `MemoryProviders.ts` / `MemoryFabric.ts` / `AiOsRuntime.ts` 补齐探测与召回缓存。
+- **macOS `/tmp` 系统软链别名兼容**：`GitGuardian.ts` 扩展 `resolveAllowedDarwinSystemSymlinkAlias()` 同时放行 macOS 固定系统别名 `/var -> /private/var` 与 `/tmp -> /private/tmp`，继续严格拒绝任意项目内符号链接。
+
+### English Summary
+
+- **Added**: Workflow IR v1, Capability Manifest v1, `WorkflowFacade`, and `ADR-0007` (`5ed5a5d`); Affected Test Graph v3 incremental runner & `G5-verify.sh --affected` (`79305f7`); native Codex `openai/plugins` marketplace & `.git/info/exclude` zero-pollution managed block (`8e5de08`); Unified Studio 150ms adaptive boot, interruptible `usePresence` hook, and Apple-grade CSS `linear()` spring motion tokens (`f725860`).
+- **Changed & Removed**: Defaulted global host plugins to `SharedKernel` mode (`69d82a1`); consolidated 16 shell agent adapters into `src/adapters/DeclarativeAdapters.ts`, purged 84 orphan `dist/` artifacts pre-build, and retired obsolete Vue SPA legacy & unused `vue`/`@vitejs/plugin-vue`/`echarts` devDependencies (`25c1fbb`); removed the 5.4s artificial boot floor and all `transition: all` rules (`f725860`).
+- **Fixed**: Eliminated SSE stream and browser process-tree handle leaks and added multi-layer probe caches across `ExternalCommand`, `ToolCapabilityRegistry`, `SkillHubManager`, and `MemoryProviders`/`MemoryFabric` (`1234482`); allowed the fixed macOS `/tmp -> /private/tmp` system symlink alias in `GitGuardian.ts`.
+
 ## 0.63.0 - 2026-12-29
 
 ### 新增

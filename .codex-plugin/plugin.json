@@ -1,6 +1,6 @@
 {
   "name": "scale-engine",
-  "version": "0.63.0",
+  "version": "0.64.0",
   "description": "An executable AI governance engine with workflow gates, evidence and skill orchestration.",
   "author": {
     "name": "鸿枫 / hongmaple",

@@ -8,8 +8,8 @@
  */
 window.SCALE_RELEASES = {
   product: 'SCALE Engine',
-  current: '0.63.0',
-  lastUpdated: '2026-12-29',
+  current: '0.64.0',
+  lastUpdated: '2026-12-31',
   roadmap: {
     now: [
       {
@@ -116,10 +116,50 @@ window.SCALE_RELEASES = {
   },
   changelog: [
     {
+      version: '0.64.0',
+      date: '2026-12-31',
+      zh: {
+        tag: '当前版本',
+        added: [
+          '新增 Workflow IR v1、Capability Manifest v1 与 WorkflowFacade 编译门面（ADR-0007 / WORKFLOW_IR_V1_SPEC.md），支持 P0–P3 权限校验、12 套跨行业 Outcome Profile × 3 档合规天花板、确定性互斥裁决与 .scale/workflow.lock.json。',
+          '新增 Affected Test Graph v3 增量受影响测试运行器（npm run test:affected 与 G5-verify.sh --affected），全局配置变更时自动安全回退全量测试。',
+          '接入 openai/plugins 原生 Codex Marketplace（.agents/plugins/marketplace.json + .codex-plugin/plugin.json），并在 GitGuardian 新增 .git/info/exclude 零污染托管段（scale uninstall 自动无痕回收，绝不篡改团队 .gitignore）。',
+          'Unified Studio 落地 150ms 自适应瞬开、零依赖可打断 usePresence 原语（Drawer / ConfirmDialog / CommandPalette / ToastCard）与统一 CSS linear() 弹簧动效体系。',
+        ],
+        changed: [
+          '全局宿主插件默认切换为 SharedKernel 共享内核模式，消除多宿主重复拷贝（保留 portable 离线选项）。',
+          '16 个轻量 Agent Adapter 声明式收敛至 DeclarativeAdapters.ts；构建前置清零 84 个 dist/ 孤儿产物并彻底退役遗留 Vue SPA 与 vue/@vitejs/plugin-vue/echarts 依赖。',
+          '移除 BootSplash 5.4s 人工强制等待（保留 ?boot=1 / Ctrl+K 1.8s 重播）并清零 styles.css 全部 transition: all。',
+        ],
+        fixed: [
+          '消除 DashboardServer SSE 长连接与 Playwright 浏览器进程树句柄泄漏，补齐 ExternalCommand、ToolCapabilityRegistry、SkillHubManager 与 MemoryProviders/MemoryFabric 多级探测缓存。',
+          'GitGuardian 放行 macOS 固定系统别名 /tmp -> /private/tmp（与 /var -> /private/var 并列），继续严格拦截任意项目内符号链接。',
+        ],
+      },
+      en: {
+        tag: 'Current',
+        added: [
+          'Added Workflow IR v1, Capability Manifest v1, and WorkflowFacade (ADR-0007 / WORKFLOW_IR_V1_SPEC.md) with P0–P3 permission validation, 12 cross-industry Outcome Profiles × 3 compliance ceilings, deterministic mutex arbitration, and .scale/workflow.lock.json.',
+          'Added Affected Test Graph v3 incremental runner (npm run test:affected and G5-verify.sh --affected) with automatic full-suite fallback on global config changes.',
+          'Added native openai/plugins Codex Marketplace manifests (.agents/plugins/marketplace.json and .codex-plugin/plugin.json) and GitGuardian .git/info/exclude zero-pollution managed blocks (cleaned automatically by scale uninstall without touching shared .gitignore).',
+          'Delivered 150ms adaptive boot, zero-dependency interruptible usePresence transitions (Drawer / ConfirmDialog / CommandPalette / ToastCard), and unified CSS linear() spring motion tokens in Unified Studio.',
+        ],
+        changed: [
+          'Defaulted global host plugin installs to SharedKernel mode to avoid duplicate per-host copies while keeping portable mode optional.',
+          'Consolidated 16 lightweight shell adapters into DeclarativeAdapters.ts; purged 84 orphan dist/ artifacts before tsc and retired legacy Vue SPA files plus unused vue/@vitejs/plugin-vue/echarts devDependencies.',
+          'Removed the 5.4s artificial BootSplash floor (keeping 1.8s ?boot=1 / Ctrl+K replay) and replaced all transition: all declarations in styles.css.',
+        ],
+        fixed: [
+          'Eliminated DashboardServer SSE stream and browser process-tree handle leaks and added multi-layer probe caches across ExternalCommand, ToolCapabilityRegistry, SkillHubManager, and MemoryProviders/MemoryFabric.',
+          'Allowed the fixed macOS /tmp -> /private/tmp system symlink alias alongside /var -> /private/var in GitGuardian while continuing to block arbitrary project symlinks.',
+        ],
+      },
+    },
+    {
       version: '0.63.0',
       date: '2026-12-29',
       zh: {
-        tag: '当前版本',
+        tag: '稳定版',
         added: [
           '新增 Cortex Baseline-vs-Candidate 非退步晋升回测门禁（SkillPromotionBacktest.ts）、MemloomBridge 增强与 skills.lock.json 确定性刷新，并收紧工程规范基线。',
           'EngineeringStandards 新增 Ratchet 棘轮阻塞门禁，新增 WorkflowProfileResolver 与 .scale/workflow.profile.json 动态工作流画像解析。',
@@ -135,7 +175,7 @@ window.SCALE_RELEASES = {
         ],
       },
       en: {
-        tag: 'Current',
+        tag: 'Stable',
         added: [
           'Added Cortex Baseline-vs-Candidate non-regression promotion backtest gate (SkillPromotionBacktest.ts), enhanced MemloomBridge, deterministic skills.lock.json refresh, and tightened engineering standards baseline.',
           'Added Ratchet blocking gate to EngineeringStandards plus WorkflowProfileResolver and dynamic .scale/workflow.profile.json resolution.',

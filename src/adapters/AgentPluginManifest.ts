@@ -603,7 +603,7 @@ export function scaffoldCodexPluginBundle(targetDir: string, options: PluginBund
 
   const manifest = {
     name: 'scale-engine',
-    version: options.version ?? '0.63.0',
+    version: options.version ?? '0.64.0',
     description: 'Executable engineering standards, Shield gates, Cortex instincts, and MCP governance for Codex.',
     author: {
       name: '鸿枫 / hongmaple',
