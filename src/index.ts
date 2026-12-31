@@ -718,6 +718,41 @@ export type {
   SecuritySelfHealOptions,
 } from './security/SecuritySelfHeal.js'
 
+// Phase S4 Trust & Defense — Unified Studio Security Center Facade & Types
+export {
+  collectSecurityCenterSnapshot,
+  updateSecurityPolicyAction,
+  saveConfidentialIgnoreAction,
+  previewDlpRedactionAction,
+  previewSecurityHealAction,
+  applySecurityHealAction,
+  manageQuarantineAction,
+  exportSecurityAuditReportAction,
+  handleSecurityCenterAppAction,
+} from './dashboard/SecurityFacade.js'
+export type { SecurityFacadeScope } from './dashboard/SecurityFacade.js'
+export type {
+  SecurityCenterPolicyTier,
+  SecurityCenterCheckStatus,
+  SecurityCenterHealTier,
+  SecurityCenterAssetKind,
+  SecurityCenterAssetStatus,
+  SecurityCenterRiskLevel,
+  SecurityCenterSubTab,
+  SecurityCenterPolicyView,
+  SecurityCenterVaultView,
+  SecurityCenterCheckView,
+  SecurityAssetRow,
+  SecurityQuarantineItemView,
+  SecurityAuditEventView,
+  SecurityAuditChainView,
+  SecurityCenterSnapshot,
+  SecurityDlpPreviewResult,
+  SecurityHealPreviewView,
+  SecurityHealApplyView,
+  SecurityExportReportResult,
+} from './shared/securityCenterTypes.js'
+
 // Workflow IR v1, Capability Manifest v1 & Unified Workflow Facade (ADR-0007)
 export {
   DEFAULT_COMPLIANCE_TIER,

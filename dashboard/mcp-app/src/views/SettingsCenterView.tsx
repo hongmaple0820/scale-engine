@@ -14,6 +14,7 @@ import { ChannelEditorPanel } from './ChannelEditorPanel'
 import { ChannelsGovernanceView } from './ChannelsGovernanceView'
 import { CloudSyncView } from './CloudSyncView'
 import { LearningDistillationView } from './LearningDistillationView'
+import { SecurityCenterView } from './SecurityCenterView'
 import { VaultHubView } from './VaultHubView'
 
 interface SettingsCenterViewProps {
@@ -204,6 +205,17 @@ export function SettingsCenterView({
         state={state}
         busy={busy}
         onNavigate={(d, s) => onNavigate?.(d, s)}
+        onRunAction={onRunAction}
+        onToast={onToast}
+      />
+    )
+  }
+  if (subTab === 'security') {
+    return (
+      <SecurityCenterView
+        state={state}
+        busy={busy}
+        onNavigate={onNavigate}
         onRunAction={onRunAction}
         onToast={onToast}
       />

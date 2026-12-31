@@ -59,6 +59,7 @@ import { registerCortexRoutes } from './routes/cortex.js'
 import { registerSkillRoutes } from './routes/skills.js'
 import { registerSyncRoutes } from './routes/sync.js'
 import { registerLearningRoutes } from './routes/learning.js'
+import { registerSecurityRoutes } from './routes/security.js'
 import { registerAgentRuntimeRoutes } from './routes/agents.js'
 import { registerEvidenceRoutes } from './routes/evidence.js'
 import { registerTaskReviewRoutes } from './routes/tasks.js'
@@ -2276,6 +2277,7 @@ export class DashboardServer {
     registerSkillRoutes(routeCtx)
     registerSyncRoutes(routeCtx)
     registerLearningRoutes(routeCtx)
+    registerSecurityRoutes(routeCtx)
     registerAgentRuntimeRoutes(routeCtx)
     registerEvidenceRoutes(routeCtx)
     registerTaskReviewRoutes(routeCtx)

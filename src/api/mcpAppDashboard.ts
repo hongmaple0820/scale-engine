@@ -74,10 +74,12 @@ import { runPublishingGate } from '../shared/writingLintAndGate.js'
 import type { EditorialPlatformId } from '../shared/editorialTypes.js'
 import { collectLearningDistillationSnapshot } from '../dashboard/LearningDistillationFacade.js'
 import { handleLearningDistillationAppAction } from '../dashboard/LearningDistillationAppActions.js'
+import { collectSecurityCenterSnapshot, handleSecurityCenterAppAction } from '../dashboard/SecurityFacade.js'
 import { CloudSyncEngine } from '../sync/CloudSyncEngine.js'
 import type { SkillHubSummarySnapshot } from '../shared/skillHubTypes.js'
 import type { CloudSyncStatusSnapshot } from '../shared/cloudSyncTypes.js'
 import type { LearningDistillationSnapshot } from '../shared/learningDistillationTypes.js'
+import type { SecurityCenterSnapshot } from '../shared/securityCenterTypes.js'
 import type {
   SaveContentModelChannelInput,
   SaveContentStudioSettingsInput,
@@ -310,6 +312,7 @@ export interface ScaleAppLiveState {
   skillHub?: SkillHubSummarySnapshot
   cloudSync?: CloudSyncStatusSnapshot
   learningDistillation?: LearningDistillationSnapshot
+  securityCenter?: SecurityCenterSnapshot
   vaultHub?: VaultHubSnapshot
   academy?: AcademySnapshot
 }
@@ -783,6 +786,11 @@ export function collectScaleAppState(options: {
       return new CloudSyncEngine(homeDir).getStatusSnapshot(activeDir, scaleDir)
     })(),
     learningDistillation: collectLearningDistillationSnapshot({
+      projectDir: activeDir,
+      scaleDir,
+      homeDir,
+    }),
+    securityCenter: collectSecurityCenterSnapshot({
       projectDir: activeDir,
       scaleDir,
       homeDir,
@@ -2329,6 +2337,13 @@ export async function executeScaleAppAction(
 
   const learningRes = await handleLearningDistillationAppAction(action, args, ctx)
   if (learningRes) return finalizeAction(learningRes)
+
+  const securityCenterRes = handleSecurityCenterAppAction(action, args, {
+    homeDir,
+    projectDir: ctx.workspaceDir ?? ctx.projectDir,
+    scaleDir: ctx.scaleDir,
+  })
+  if (securityCenterRes) return finalizeAction(securityCenterRes)
 
   const vaultAcademyRes = tryHandleVaultAndAcademyAction(action, args, {
     homeDir,

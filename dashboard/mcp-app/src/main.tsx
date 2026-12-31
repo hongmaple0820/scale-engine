@@ -97,6 +97,7 @@ function routeFromHash(rawHash: string = window.location.hash): Partial<RouteSta
   if (hash === 'wechat-settings') return { domain: 'settings', settingsSub: 'wechat' }
   if (hash === 'sync' || hash === 'cloud-sync') return { domain: 'settings', settingsSub: 'sync' }
   if (hash === 'vault' || hash === 'secrets' || hash === 'credentials') return { domain: 'settings', settingsSub: 'vault' }
+  if (hash === 'security' || hash === 'security-center' || hash === 'trust') return { domain: 'settings', settingsSub: 'security' }
   if (hash === 'learning' || hash === 'distillation') return { domain: 'settings', settingsSub: 'learning', learningTab: 'switches' }
   if (hash === 'learning-skills') return { domain: 'settings', settingsSub: 'learning', learningTab: 'skills' }
   if (hash === 'learning-prompts') return { domain: 'settings', settingsSub: 'learning', learningTab: 'prompts' }
@@ -141,6 +142,7 @@ function buildCommandItems(
     { id: 'exp-skills', label: '能力与资产 · 技能中心 / 云市场 / 工作流编排', group: '能力与资产', run: () => navigate('explorer', 'skills') },
     { id: 'exp-academy', label: '能力与资产 · 认知成长台 (SM-2 复习 / 费曼 AI 导师)', group: '能力与资产', run: () => navigate('explorer', 'academy') },
     { id: 'set-vault', label: '系统配置 · 凭据保险库 (SSH/云平台/网站 E2EE 密钥)', group: '系统配置', run: () => navigate('settings', 'vault') },
+    { id: 'set-security', label: '系统配置 · 安全守护中心 (资产体检 / 脱敏演练 / L1-L3 自愈)', group: '系统配置', run: () => navigate('settings', 'security') },
     { id: 'exp-os', label: '文档与产物 · AgentOS 任务队列', group: '文档与产物', run: () => navigate('explorer', 'agentos') },
     { id: 'exp-shield', label: '文档与产物 · Shield 拦截流', group: '文档与产物', run: () => navigate('explorer', 'shield') },
     { id: 'cnt-pipe', label: '创作中心 · 自媒体流水线 (选题→发布→复盘)', group: '创作中心', run: () => navigate('content', 'pipeline') },
@@ -517,6 +519,8 @@ function buildSidebarNavGroups(state: StudioAppState): ReadonlyArray<{ label: st
   const skillSlugs = state.skillHub?.uniqueSlugs ?? 0
   const syncConflicts = state.cloudSync?.pendingConflicts.length ?? 0
   const vaultTotal = state.vaultHub?.total ?? 0
+  const securityScore = state.securityCenter?.score
+  const securityBlocking = state.securityCenter?.blockingCount ?? 0
   const academyDue = state.academy?.dueCount ?? 0
 
   return [
@@ -629,6 +633,17 @@ function buildSidebarNavGroups(state: StudioAppState): ReadonlyArray<{ label: st
     {
       label: '系统配置',
       items: [
+        {
+          id: 'security',
+          label: '安全守护',
+          icon: 'shield',
+          domain: 'settings',
+          subTab: 'security',
+          testId: 'nav-item-security',
+          badge: securityBlocking > 0 ? `${securityBlocking}!` : securityScore !== undefined ? String(securityScore) : undefined,
+          badgeTone: securityBlocking > 0 ? 'warn' : (securityScore ?? 100) >= 85 ? 'ok' : 'warn',
+          match: r => r.domain === 'settings' && r.settingsSub === 'security',
+        },
         {
           id: 'vault',
           label: '凭据保险库',
@@ -925,6 +940,10 @@ const PASSIVE_READ_ACTIONS = new Set([
   'learning_distill_status',
   'learning_distill_preview_skills',
   'learning_distill_preview_prompts',
+  'security_scan',
+  'security_dlp_preview',
+  'security_heal_preview',
+  'security_audit_export',
 ])
 
 const TRACKED_ACTIVITY_LABELS: Record<string, { title: string; category: ActivityTaskItem['category'] }> = {
@@ -1151,7 +1170,7 @@ function App() {
       // Merge full state OR partial domain slices immediately so UI never goes stale
       if (res.state) {
         s.setState(res.state)
-      } else if (res.skillHub || res.cloudSync || res.editorial || res.learningDistillation || res.knowledge) {
+      } else if (res.skillHub || res.cloudSync || res.editorial || res.learningDistillation || res.securityCenter || res.knowledge) {
         s.setState(prev => {
           if (!prev) return prev
           return {
@@ -1159,6 +1178,7 @@ function App() {
             ...(res.skillHub ? { skillHub: res.skillHub } : {}),
             ...(res.cloudSync ? { cloudSync: res.cloudSync } : {}),
             ...(res.learningDistillation ? { learningDistillation: res.learningDistillation } : {}),
+            ...(res.securityCenter ? { securityCenter: res.securityCenter } : {}),
             ...(res.knowledge ? { knowledge: res.knowledge } : {}),
             ...(res.editorial && prev.contentStudio
               ? { contentStudio: { ...prev.contentStudio, editorial: res.editorial } }

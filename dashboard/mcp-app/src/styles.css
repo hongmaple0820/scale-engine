@@ -3407,3 +3407,147 @@ html, body, #app {
     -webkit-backdrop-filter: none !important;
   }
 }
+
+/* Phase S4: Unified Studio #security Center (Fluid Motion, explicit property transitions, 390px responsive) */
+.sec-root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.sec-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.sec-hero {
+  display: grid;
+  grid-template-columns: minmax(260px, 1.15fr) minmax(300px, 1.55fr);
+  gap: 14px;
+  align-items: center;
+}
+.sec-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.sec-hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.sec-ring {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+.sec-ring circle {
+  transition: stroke-dashoffset var(--dur-base) var(--ease-spring), stroke var(--dur-fast) var(--ease-out);
+}
+.sec-ring-val {
+  position: absolute;
+  font-size: 16px;
+  font-weight: 750;
+  color: var(--ink-1);
+}
+.sec-hero-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+.sec-kpi-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.sec-tier-seg {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.sec-tier-seg .seg-btn {
+  padding: 4px 4px;
+  font-size: 11px;
+  text-align: center;
+}
+.sec-subtabs {
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.sec-checks-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+}
+.sec-check-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line-1);
+  background: var(--surface-0);
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.sec-check-item[data-status="error"] {
+  border-color: color-mix(in srgb, var(--danger) 42%, var(--line-1));
+}
+.sec-check-item[data-status="warn"] {
+  border-color: color-mix(in srgb, var(--warn) 42%, var(--line-1));
+}
+.sec-asset-list,
+.sec-switch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sec-asset-row {
+  width: 100%;
+  cursor: pointer;
+  border: 1px solid var(--line-1);
+  border-radius: var(--radius-md);
+  background: var(--surface-0);
+  font: inherit;
+  color: inherit;
+  transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform var(--dur-instant) var(--ease-spring-snappy);
+}
+.sec-asset-row:hover {
+  border-color: var(--brand);
+}
+.sec-asset-row:active {
+  transform: scale(0.992);
+}
+.sec-dlp-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-1);
+}
+@media (max-width: 960px) {
+  .sec-hero {
+    grid-template-columns: 1fr;
+  }
+  .sec-hero-kpis {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .sec-hero-left {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .sec-checks-grid {
+    grid-template-columns: 1fr;
+  }
+}
