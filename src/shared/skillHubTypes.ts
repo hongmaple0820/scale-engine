@@ -114,6 +114,9 @@ export interface SkillMarketPreview {
   item: SkillMarketItem
   skillMarkdown: string
   verifiedSha256: string
+  merkleHash?: string
+  trustScore?: number
+  riskLevel?: 'P0' | 'P1' | 'P2' | 'P3'
   sizeBytes: number
   lineCount: number
   blocked: boolean
@@ -153,6 +156,10 @@ export interface SkillMarketInstallResult {
   skippedTargets: Array<{ platformId: string; reason: string }>
   blocked?: boolean
   risk?: 'low' | 'medium' | 'high' | 'blocked'
+  trustScore?: number
+  merkleHash?: string
+  quarantineId?: string
+  trustLockUpdated?: boolean
   findings?: SkillMarketAuditFinding[]
   lockUpdated?: boolean
   error?: string

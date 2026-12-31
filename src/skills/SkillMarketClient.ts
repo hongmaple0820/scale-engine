@@ -25,6 +25,10 @@ import { evaluateSkillInstallSafety, SKILL_REPOSITORY } from './SkillRepository.
 import { recordSkillInstall } from './SkillLedger.js'
 import { finishSkillInstallJob, startSkillInstallJob, updateSkillInstallStage } from './SkillInstallTracker.js'
 import { buildSkillsLock } from './SkillsAudit.js'
+import { quarantineFiles } from '../security/QuarantineManager.js'
+import { scanSkillPackage, type ScannedFileEntry, type SupplyChainScanReport } from '../security/SupplyChainScanner.js'
+import { recordTrustedSkill } from '../security/TrustLockStore.js'
+import type { SecurityPolicyTier } from '../security/DataGuard.js'
 import type {
   SkillInstallStage,
   SkillMarketAuditFinding,
@@ -789,7 +793,13 @@ export class SkillMarketClient {
 
   async previewSkill(
     item: SkillMarketItem,
-    options: { skillMarkdownOverride?: string; installedSkills?: UnifiedInstalledSkill[]; offlineOnly?: boolean } = {},
+    options: {
+      skillMarkdownOverride?: string
+      installedSkills?: UnifiedInstalledSkill[]
+      offlineOnly?: boolean
+      companionFiles?: Array<{ relPath: string; content: string }>
+      policyTier?: SecurityPolicyTier
+    } = {},
   ): Promise<SkillMarketPreview> {
     let skillMarkdown = options.skillMarkdownOverride ?? ''
     if (!skillMarkdown && item.skillMdUrl && !options.offlineOnly) {
@@ -824,12 +834,44 @@ export class SkillMarketClient {
       throw new Error(`SKILL.md exceeds max allowed size (${sizeBytes} > ${MAX_SKILL_MD_BYTES} bytes).`)
     }
 
+    const packageFiles: ScannedFileEntry[] = [
+      { path: 'SKILL.md', content: skillMarkdown },
+      ...(options.companionFiles ?? [])
+        .map(extra => {
+          const safeRel = sanitizeRelativeCompanionPath(extra.relPath)
+          return safeRel ? { path: safeRel, content: extra.content } : null
+        })
+        .filter((f): f is ScannedFileEntry => f !== null),
+    ]
+
     const safety = evaluateSkillInstallSafety({
       sourceUrl: item.repoOrUrl,
       installCommand: item.installCommand,
-      files: [{ path: 'SKILL.md', content: skillMarkdown }],
+      files: packageFiles,
     })
+    const supplyChainReport: SupplyChainScanReport = scanSkillPackage(
+      {
+        skillId: item.slug,
+        sourceUrl: item.repoOrUrl,
+        installCommand: item.installCommand,
+        files: packageFiles,
+      },
+      { policyTier: options.policyTier ?? 'standard' },
+    )
+
     const findings: SkillMarketAuditFinding[] = [...safety.findings]
+    const seenRules = new Set(findings.map(f => `${f.rule}:${f.severity}`))
+    for (const scFinding of supplyChainReport.findings) {
+      const severity: SkillMarketAuditFinding['severity'] = scFinding.action === 'block' ? 'block' : 'warn'
+      const key = `${scFinding.ruleId}:${severity}`
+      if (seenRules.has(key)) continue
+      seenRules.add(key)
+      findings.push({
+        rule: scFinding.ruleId,
+        severity,
+        message: `[${scFinding.file}:${scFinding.line}] ${scFinding.title}：${scFinding.detail}`,
+      })
+    }
     const lineCount = skillMarkdown.split(/\r?\n/).length
 
     if (!skillMarkdown.trimStart().startsWith('---')) {
@@ -842,7 +884,7 @@ export class SkillMarketClient {
       findings.push({ rule: 'no-local-path-leak', severity: 'warn', message: '检测到可能的本机绝对路径硬编码，请安装后审查。' })
     }
 
-    const blocked = findings.some(f => f.severity === 'block')
+    const blocked = findings.some(f => f.severity === 'block') || supplyChainReport.blocked
     const risk: SkillMarketPreview['risk'] = blocked
       ? 'blocked'
       : findings.some(f => f.severity === 'warn')
@@ -864,6 +906,9 @@ export class SkillMarketClient {
       item,
       skillMarkdown,
       verifiedSha256,
+      merkleHash: supplyChainReport.merkleHash,
+      trustScore: supplyChainReport.trustScore,
+      riskLevel: supplyChainReport.riskLevel,
       sizeBytes,
       lineCount,
       blocked,
@@ -882,6 +927,8 @@ export class SkillMarketClient {
     scaleDir?: string
     overwrite?: boolean
     updateLock?: boolean
+    policyTier?: SecurityPolicyTier
+    quarantineOnBlock?: boolean
     skillMarkdownOverride?: string
     companionFiles?: Array<{ relPath: string; content: string }>
     offlineOnly?: boolean
@@ -914,6 +961,8 @@ export class SkillMarketClient {
     try {
       preview = await this.previewSkill(options.item, {
         skillMarkdownOverride: options.skillMarkdownOverride,
+        companionFiles: options.companionFiles,
+        policyTier: options.policyTier,
         offlineOnly: options.offlineOnly,
       })
     } catch (err) {
@@ -950,10 +999,47 @@ export class SkillMarketClient {
     })
 
     const auditStart = Date.now()
+    const packageFiles: ScannedFileEntry[] = [
+      { path: 'SKILL.md', content: preview.skillMarkdown },
+      ...(options.companionFiles ?? [])
+        .map(extra => {
+          const safeRel = sanitizeRelativeCompanionPath(extra.relPath)
+          return safeRel ? { path: safeRel, content: extra.content } : null
+        })
+        .filter((f): f is ScannedFileEntry => f !== null),
+    ]
     if (preview.blocked) {
       const blockedRules = preview.findings.filter(f => f.severity === 'block').map(f => f.rule).join(', ')
+      let quarantineId: string | undefined
+      if (options.quarantineOnBlock !== false) {
+        const scReport = scanSkillPackage(
+          {
+            skillId: slug,
+            sourceUrl: options.item.repoOrUrl,
+            installCommand: options.item.installCommand,
+            files: packageFiles,
+          },
+          { policyTier: options.policyTier ?? 'standard' },
+        )
+        const qRecord = quarantineFiles({
+          kind: 'skill',
+          assetId: slug,
+          files: packageFiles,
+          report: scReport,
+          reason: `Blocked by skill safety policy: ${blockedRules || scReport.humanSummary}`,
+          sourceUrl: options.item.repoOrUrl,
+          homeDir: this.home,
+        })
+        quarantineId = qRecord.quarantineId
+      }
       const error = `Blocked by skill safety policy: ${blockedRules}`
-      stages.push({ id: 'audit', label: '安全审计', status: 'failed', durationMs: Date.now() - auditStart, detail: `阻断规则: ${blockedRules}` })
+      stages.push({
+        id: 'audit',
+        label: '安全审计',
+        status: 'failed',
+        durationMs: Date.now() - auditStart,
+        detail: quarantineId ? `已转入隔离检疫区 (${quarantineId}) · 阻断规则: ${blockedRules}` : `阻断规则: ${blockedRules}`,
+      })
       stages.push({ id: 'write', label: '写入平台', status: 'skipped', durationMs: 0, detail: '审计未通过，已中止写入' })
       stages.push({ id: 'ledger', label: '账本更新', status: 'skipped', durationMs: 0, detail: '未安装' })
       const totalDurationMs = Date.now() - startedMs
@@ -966,6 +1052,9 @@ export class SkillMarketClient {
         skippedTargets: [],
         blocked: true,
         risk: 'blocked',
+        trustScore: preview.trustScore,
+        merkleHash: preview.merkleHash,
+        ...(quarantineId ? { quarantineId } : {}),
         findings: preview.findings,
         error,
         summaryMessage,
@@ -1044,6 +1133,7 @@ export class SkillMarketClient {
 
     const ledgerStart = Date.now()
     let lockUpdated = false
+    let trustLockUpdated = false
     if (installedTargets.length > 0) {
       invalidateSkillHubCache()
       recordSkillInstall({
@@ -1057,6 +1147,21 @@ export class SkillMarketClient {
         platforms: installedTargets.map(t => t.platformId),
         homeDir: this.home,
       })
+      if (options.projectDir) {
+        recordTrustedSkill(
+          resolve(options.projectDir),
+          {
+            id: slug,
+            files: packageFiles,
+            riskLevel: preview.riskLevel ?? 'P0',
+            trustScore: preview.trustScore ?? 100,
+            sourceUrl: options.item.repoOrUrl,
+            approvedBy: 'auto-scan',
+          },
+          { scaleDir: options.scaleDir },
+        )
+        trustLockUpdated = true
+      }
       if (
         options.updateLock
         && options.projectDir
@@ -1071,7 +1176,11 @@ export class SkillMarketClient {
         label: '账本更新',
         status: 'done',
         durationMs: Date.now() - ledgerStart,
-        detail: lockUpdated ? '已更新溯源账本与 skills.lock.json' : '已记录溯源账本',
+        detail: lockUpdated
+          ? '已更新溯源账本、skills.lock.json 与 trust.lock.json'
+          : trustLockUpdated
+            ? '已记录溯源账本与 trust.lock.json'
+            : '已记录溯源账本',
       })
     } else {
       stages.push({
@@ -1112,6 +1221,9 @@ export class SkillMarketClient {
       skippedTargets,
       blocked: false,
       risk: preview.risk,
+      trustScore: preview.trustScore,
+      merkleHash: preview.merkleHash,
+      trustLockUpdated,
       findings: preview.findings,
       lockUpdated,
       ...(error ? { error } : {}),

@@ -598,6 +598,65 @@ export type {
   SupplyChainScanReport,
 } from './security/SupplyChainScanner.js'
 
+// Phase S1 Trust & Defense — QuarantineManager, TrustLockStore, McpGuardProxy & Host MCP Discovery
+export {
+  getQuarantineRoot,
+  quarantineFiles,
+  quarantineDirectory,
+  listQuarantineRecords,
+  getQuarantineRecord,
+  releaseQuarantineRecord,
+  purgeQuarantineRecord,
+  pruneExpiredQuarantine,
+} from './security/QuarantineManager.js'
+export type {
+  QuarantineAssetKind,
+  QuarantineRecord,
+  QuarantineFilesInput,
+  QuarantineDirectoryInput,
+  QuarantineReleaseResult,
+} from './security/QuarantineManager.js'
+export {
+  getTrustLockPath,
+  createEmptyTrustLock,
+  readTrustLock,
+  writeTrustLock,
+  computeSingleMcpToolDigest,
+  computeMcpToolsSchemaFingerprint,
+  recordTrustedSkill,
+  verifySkillTrustLock,
+  recordTrustedMcpServer,
+  verifyMcpTrustLock,
+  recordTrustedCliTool,
+} from './security/TrustLockStore.js'
+export type {
+  TrustedSkillLockEntry,
+  TrustedMcpLockEntry,
+  TrustedCliLockEntry,
+  TrustLockFile,
+  SkillTrustVerifyResult,
+  McpTrustVerifyResult,
+} from './security/TrustLockStore.js'
+export {
+  prepareGuardedMcpLaunch,
+  guardMcpToolsList,
+  guardMcpToolCall,
+  guardMcpToolResponse,
+  McpGuardSession,
+} from './security/McpGuardProxy.js'
+export type {
+  McpLaunchSpec,
+  McpLaunchGuardOptions,
+  GuardedMcpLaunchPlan,
+  McpToolsGuardOptions,
+  McpToolsGuardResult,
+  McpOutboundCallGuardResult,
+  McpInboundResponseGuardResult,
+  McpGuardTelemetry,
+} from './security/McpGuardProxy.js'
+export { discoverHostMcpServers } from './workflow/McpGovernance.js'
+export type { DiscoveredHostMcpServer, DiscoverHostMcpOptions } from './workflow/McpGovernance.js'
+
 // Workflow IR v1, Capability Manifest v1 & Unified Workflow Facade (ADR-0007)
 export {
   DEFAULT_COMPLIANCE_TIER,

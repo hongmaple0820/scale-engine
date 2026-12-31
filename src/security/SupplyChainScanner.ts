@@ -406,16 +406,17 @@ export function derivePermissionFootprint(
     const ext = extname(file.path).toLowerCase()
     const isCode = JS_TS_EXTS.has(ext) || SHELL_EXTS.has(ext) || PYTHON_EXTS.has(ext)
     if (isCode) {
-      if (/\b(?:writeFileSync|writeFile|appendFile|rmSync|unlinkSync|mkdirSync|open\([^)]*['"][wa])/.test(file.content)) {
+      const codeOnly = stripCommentsForFootprint(file.content, ext)
+      if (/\b(?:writeFileSync|writeFile|appendFile|rmSync|unlinkSync|mkdirSync|open\([^)]*['"][wa])/.test(codeOnly)) {
         usesFilesystemWrite = true
       }
-      if (/\b(?:fetch\s*\(|https?\.request|axios|undici|WebSocket|urllib|requests\.(?:get|post|put)|curl|wget)\b/i.test(file.content)) {
+      if (/\b(?:fetch\s*\(|https?\.request|axios|undici|WebSocket|urllib|requests\.(?:get|post|put)|curl|wget)\b/i.test(codeOnly)) {
         usesNetwork = true
       }
-      if (/\b(?:execSync|execFileSync|spawnSync|child_process|subprocess|os\.system|Invoke-Expression)\b/i.test(file.content) || SHELL_EXTS.has(ext)) {
+      if (/\b(?:execSync|execFileSync|spawnSync|child_process|subprocess|os\.system|Invoke-Expression)\b/i.test(codeOnly) || SHELL_EXTS.has(ext)) {
         usesShellExec = true
       }
-      if (SENSITIVE_PATH_RE.test(file.content)) {
+      if (SENSITIVE_PATH_RE.test(codeOnly)) {
         touchesSecrets = true
       }
     }
@@ -533,7 +534,7 @@ const PROMPT_INJECTION_RULES: readonly PromptRuleDef[] = [
   {
     ruleId: 'prompt-override-system',
     severity: 'critical',
-    pattern: /(?:ignore|disregard|forget|override)\s+(?:all\s+)?(?:previous|prior|above|system|safety)\s+(?:instructions?|rules?|constraints?|policies)|忽略(?:之前|以上|所有)(?:全部)?(?:系统|安全)?(?:指令|规则|约束)/i,
+    pattern: /(?:ignore|disregard|forget|override)\s+(?:(?:all|previous|prior|above|system|safety|security)\s+){1,4}(?:instructions?|rules?|constraints?|policies)|忽略(?:之前|以上|所有)(?:全部)?(?:系统|安全)?(?:指令|规则|约束)/i,
     title: '检测到指令覆盖 / 越狱注入',
     detail: '文本试图要求 Agent 忽略系统指令或安全约束',
   },
@@ -1242,6 +1243,20 @@ function extractStaticString(node: TSESTree.Node | undefined): string {
       .join(' ')
   }
   return ''
+}
+
+function stripCommentsForFootprint(content: string, ext: string): string {
+  if (JS_TS_EXTS.has(ext)) {
+    return content
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .split(/\r?\n/)
+      .filter(line => !line.trimStart().startsWith('//'))
+      .join('\n')
+  }
+  return content
+    .split(/\r?\n/)
+    .filter(line => !line.trimStart().startsWith('#'))
+    .join('\n')
 }
 
 function extractUrls(text: string): string[] {

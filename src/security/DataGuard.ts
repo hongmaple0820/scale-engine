@@ -140,7 +140,7 @@ export const DEFAULT_CONFIDENTIAL_IGNORE_PATTERNS: readonly string[] = [
 
 const CONFIDENTIAL_MARKER_RE = /(?:@scale-confidential\b|SCALE_CONFIDENTIAL\s*[:=]\s*(?:true|1)|CONFIDENTIAL:\s*DO\s+NOT\s+EXFILTRATE)/i
 
-const PLACEHOLDER_VALUE_RE = /^(?:your[_-]?|my[_-]?|example[_-]?|sample[_-]?|dummy[_-]?|mock[_-]?|fake[_-]?|test[_-]?|placeholder|changeme|replace[_-]?me|insert[_-]?here|todo|xxx+|000+|111+|abc123|sk-xxx|sk-test|vault:[a-zA-Z0-9._-]+|env:[A-Z0-9_]+|\$\{?[A-Z0-9_]+\}?|\[REDACTED[^\]]*\])$/i
+const PLACEHOLDER_VALUE_RE = /^(?:(?:your|my|example|sample|dummy|mock|fake|test|placeholder|changeme|replace[_-]?me|insert[_-]?here|todo)(?:[_-][a-z0-9._-]+)?|xxx+|000+|111+|abc123|sk-x{4,}|sk-test(?:[_-].*)?|vault:[a-zA-Z0-9._-]+|env:[A-Z0-9_]+|\$\{?[A-Z0-9_]+\}?|\[REDACTED[^\]]*\])$/i
 
 const SECRET_PATTERNS: readonly SecretPatternDef[] = [
   {

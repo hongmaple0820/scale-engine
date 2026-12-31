@@ -51,6 +51,15 @@ function buildValidSyntheticCnId(prefix17 = '11010519900307001'): string {
   return `${prefix17}${checkChars[sum % 11]}`
 }
 
+// 生成通过 Luhn 校验位的合成卡号（非真实银行卡）
+function buildValidSyntheticLuhnCard(prefix18 = '622202100112345678'): string {
+  for (let d = 0; d <= 9; d += 1) {
+    const candidate = `${prefix18}${d}`
+    if (isValidLuhnCard(candidate)) return candidate
+  }
+  throw new Error('Failed to build synthetic Luhn card')
+}
+
 afterEach(() => {
   while (tempDirs.length > 0) {
     safeRmSync(tempDirs.pop()!)
@@ -125,14 +134,16 @@ describe('DataGuard > Tier 2 PII 隐私与本机路径指纹脱敏', () => {
     expect(isValidChineseIdCard(invalidId)).toBe(false)
 
     // Luhn 有效合成卡号 vs Luhn 无效订单号
-    expect(isValidLuhnCard('6222021001123456786')).toBe(true)
-    expect(isValidLuhnCard('6222021001123456780')).toBe(false)
+    const validCard = buildValidSyntheticLuhnCard()
+    const invalidCard = `${validCard.slice(0, -1)}${(Number(validCard.slice(-1)) + 1) % 10}`
+    expect(isValidLuhnCard(validCard)).toBe(true)
+    expect(isValidLuhnCard(invalidCard)).toBe(false)
     expect(isValidLuhnCard('1111111111111111')).toBe(false)
 
     const text = [
       `联系手机 13812345678`,
       `证件 ${validId}，非证件 ${invalidId}`,
-      `卡号 6222021001123456786，订单 6222021001123456780`,
+      `卡号 ${validCard}，订单 ${invalidCard}`,
       `邮箱 alice.zhang@corp-real.cn，示例 demo@example.com`,
       `路径 /Users/alice/workspace/secret.ts 与内网 192.168.10.25，回环 127.0.0.1`,
     ].join('\n')
@@ -149,8 +160,8 @@ describe('DataGuard > Tier 2 PII 隐私与本机路径指纹脱敏', () => {
     expect(res.sanitizedText).not.toContain('13812345678')
     expect(res.sanitizedText).not.toContain(validId)
     expect(res.sanitizedText).toContain(invalidId)
-    expect(res.sanitizedText).not.toContain('6222021001123456786')
-    expect(res.sanitizedText).toContain('6222021001123456780')
+    expect(res.sanitizedText).not.toContain(validCard)
+    expect(res.sanitizedText).toContain(invalidCard)
     expect(res.sanitizedText).not.toContain('alice.zhang@corp-real.cn')
     expect(res.sanitizedText).toContain('demo@example.com')
     expect(res.sanitizedText).not.toContain('/Users/alice/workspace/secret.ts')
