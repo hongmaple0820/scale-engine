@@ -718,16 +718,33 @@ function entryStat(path: string): ReturnType<typeof lstatSync> | undefined {
   }
 }
 
+const MACOS_SYSTEM_SYMLINK_ALIASES: Readonly<Record<string, string>> = {
+  '/var': '/private/var',
+  '/tmp': '/private/tmp',
+}
+
+export function resolveAllowedDarwinSystemSymlinkAlias(
+  currentPath: string,
+  resolvedTarget: string,
+  platform: NodeJS.Platform = process.platform,
+): string | null {
+  if (platform !== 'darwin') return null
+  const expected = MACOS_SYSTEM_SYMLINK_ALIASES[currentPath]
+  return expected && resolvedTarget === expected ? expected : null
+}
+
 function assertNoSymlinks(path: string): void {
   const absolute = resolve(path)
   let current = parse(absolute).root
   for (const part of absolute.slice(current.length).split(sep).filter(Boolean)) {
     current = join(current, part)
     if (entryStat(current)?.isSymbolicLink()) {
-      // macOS exposes its system temporary directory through /var -> /private/var.
-      // Permit only this fixed OS alias; arbitrary project symlinks remain rejected.
-      if (process.platform === 'darwin' && current === '/var' && canonical(current) === '/private/var') {
-        current = '/private/var'
+      // macOS exposes its system temporary directories through fixed root aliases
+      // (/var -> /private/var, /tmp -> /private/tmp). Permit only these fixed OS aliases;
+      // arbitrary project symlinks remain rejected.
+      const allowedAlias = resolveAllowedDarwinSystemSymlinkAlias(current, canonical(current))
+      if (allowedAlias) {
+        current = allowedAlias
         continue
       }
       throw new Error(`拒绝符号链接路径：${current}`)

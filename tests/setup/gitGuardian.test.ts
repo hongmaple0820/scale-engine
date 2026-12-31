@@ -18,6 +18,7 @@ import {
   LOCAL_EXCLUDE_END,
   readSubrepoConfig,
   removeLocalGitExclude,
+  resolveAllowedDarwinSystemSymlinkAlias,
   resolveLocalGitExcludePath,
   resolveSubrepoConfigPath,
   writeSubrepoConfig,
@@ -162,11 +163,38 @@ afterAll(() => {
 }, GIT_TEST_TIMEOUT)
 
 describe('GitGuardian > 仓库真实检测', () => {
+  it('resolveAllowedDarwinSystemSymlinkAlias 仅在 darwin 放行 /var 与 /tmp 固定系统别名', () => {
+    expect(resolveAllowedDarwinSystemSymlinkAlias('/var', '/private/var', 'darwin')).toBe('/private/var')
+    expect(resolveAllowedDarwinSystemSymlinkAlias('/tmp', '/private/tmp', 'darwin')).toBe('/private/tmp')
+    expect(resolveAllowedDarwinSystemSymlinkAlias('/tmp', '/evil/tmp', 'darwin')).toBeNull()
+    expect(resolveAllowedDarwinSystemSymlinkAlias('/var', '/evil/var', 'darwin')).toBeNull()
+    expect(resolveAllowedDarwinSystemSymlinkAlias('/etc', '/private/etc', 'darwin')).toBeNull()
+    expect(resolveAllowedDarwinSystemSymlinkAlias('/tmp/sub', '/private/tmp/sub', 'darwin')).toBeNull()
+    expect(resolveAllowedDarwinSystemSymlinkAlias('/var', '/private/var', 'linux')).toBeNull()
+    expect(resolveAllowedDarwinSystemSymlinkAlias('/tmp', '/private/tmp', 'win32')).toBeNull()
+  })
+
   it.skipIf(process.platform !== 'darwin')('accepts the macOS system /var -> /private/var temp alias', () => {
     const aliasPath = root.replace(/^\/private\/var(?=\/)/, '/var')
     expect(aliasPath).not.toBe(root)
     expect(detectGitStatus(aliasPath)).toMatchObject({ status: 'none', ownsRepository: false })
   })
+
+  it.skipIf(process.platform !== 'darwin')('accepts the macOS system /tmp -> /private/tmp alias for repo detection and local exclude', () => {
+    const tmpDir = mkdtempSync('/tmp/scale-git-guardian-tmp-')
+    try {
+      expect(tmpDir.startsWith('/tmp/')).toBe(true)
+      expect(detectGitStatus(tmpDir)).toMatchObject({ status: 'none', ownsRepository: false })
+      rawGit(tmpDir, ['init', '-b', 'main'])
+      expect(detectGitStatus(tmpDir)).toMatchObject({ status: 'repo', ownsRepository: true })
+      const excl = ensureLocalGitExclude(tmpDir)
+      expect(excl.ok).toBe(true)
+      expect(excl.updated).toBe(true)
+      expect(removeLocalGitExclude(tmpDir).removed).toBe(true)
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true })
+    }
+  }, GIT_TEST_TIMEOUT)
 
   it('独立目录报告 none', () => {
     expect(detectGitStatus(makeDir())).toMatchObject({ status: 'none', ownsRepository: false })
