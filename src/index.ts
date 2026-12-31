@@ -521,14 +521,47 @@ export {
   isVaultRef,
   parseVaultRefKey,
   maskSecret,
+  buildKeychainCommandSpec,
+  inspectVaultProtectionStatus,
   setVaultSecret,
+  getVaultSecretBuffer,
   getVaultSecret,
+  withVaultSecret,
+  migrateLegacyVaultEntries,
   hasVaultSecret,
   deleteVaultSecret,
   listVaultKeys,
   resolveMaskedOrVaultSecret,
 } from './security/CredentialVault.js'
-export type { VaultEntrySummary, VaultOptions } from './security/CredentialVault.js'
+export type {
+  VaultKeyProtectionTier,
+  VaultKeyBackendPreference,
+  VaultKeychainDriver,
+  KeychainCommandSpec,
+  VaultProtectionStatus,
+  VaultMigrationResult,
+  VaultEntrySummary,
+  VaultOptions,
+} from './security/CredentialVault.js'
+export {
+  inspectExternalCommandTrust,
+  inspectCliSupplyChainArgs,
+} from './core/ExternalCommand.js'
+export type {
+  PathTrustStatus,
+  ExternalCommandTrustOptions,
+  ExternalCommandTrustReport,
+  CliSupplyChainFinding,
+  ExternalCommandSyncOptions,
+} from './core/ExternalCommand.js'
+export {
+  auditSafeCommand,
+} from './tools/SafeCommandRunner.js'
+export type {
+  SafeCommandSecurityAudit,
+  SafeCommandOptions,
+  SafeCommandResult,
+} from './tools/SafeCommandRunner.js'
 
 // Phase S0 Trust & Defense Core — DataGuard DLP, EnvSanitizer & SupplyChainScanner
 export {
