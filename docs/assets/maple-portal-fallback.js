@@ -1,7 +1,7 @@
-/* Auto-generated offline fallback data snapshot (2026-12-31T05:26:54.020Z) */
+/* Auto-generated offline fallback data snapshot (2026-12-31T15:49:26.731Z) */
 /* Shared data: sponsors + works + friends + compact public announcements */
 window.__MAPLE_PORTAL_FALLBACK__ = {
-  "generatedAt": "2026-12-31T05:26:54.020Z",
+  "generatedAt": "2026-12-31T15:49:26.731Z",
   "schemaVersion": 2,
   "sponsors": {
     "ok": true,

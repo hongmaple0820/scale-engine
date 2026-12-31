@@ -301,7 +301,7 @@
       + '.mpe-modal-footer{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}'
       + '.mpe-snooze{font-size:11.5px;color:#8a8d8f;background:none;border:0;cursor:pointer;padding:4px 0;text-decoration:underline}'
       + '.mpe-ok{padding:7px 14px;border-radius:10px;border:0;background:#1f4d36;color:#fff;font-size:12.5px;font-weight:600;cursor:pointer}'
-      + '.mpe-nav-desc{display:block;font-size:10.5px;line-height:1.35;opacity:.62;margin-top:1px;font-weight:400;max-width:100%;white-space:normal;overflow-wrap:anywhere}'
+      + '.mpe-nav-desc{display:block;font-size:max(9.5px,.8em);line-height:1.35;opacity:.62;margin-top:1px;font-weight:400;letter-spacing:normal;text-transform:none;max-width:100%;white-space:normal;overflow-wrap:anywhere}'
       + '.mpe-cross{margin:28px auto 0;max-width:1120px;padding:0 16px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}'
       + '.mpe-cross-inner{border:1px solid rgba(120,105,85,.2);border-radius:14px;padding:14px 16px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;'
       + 'background:rgba(127,110,85,.05);color:#3a352e}'
@@ -322,17 +322,24 @@
       + '.mpe-mm-menu::-webkit-scrollbar-track{background:transparent}'
       + '.mpe-mm-menu[hidden]{display:none!important}'
       + '.mpe-mm.mpe-mm-header{display:flex;justify-content:flex-end;width:100%;box-sizing:border-box;padding:6px 16px 8px}'
+      + '.mpe-mm.mpe-mm-header .mpe-mm-menu{right:16px}'
       + '.mpe-mm-menu a{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:8px 10px;border-radius:8px;color:inherit;text-decoration:none;font-size:12.5px;font-weight:600;line-height:1.35;white-space:normal}'
       + '.mpe-mm-menu a:hover{background:rgba(127,110,85,.12)}'
       + '.mpe-mm-menu .mpe-nav-title{display:block;font-weight:600}'
+      + '.mpe-mm-menu .mpe-nav-desc{font-size:11px;opacity:.66}'
       + '.mpe-menu{max-height:min(72vh,600px)!important;overflow-y:auto!important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:rgba(127,110,85,.45) transparent}'
       + '.mpe-menu::-webkit-scrollbar{width:6px;height:6px}'
       + '.mpe-menu::-webkit-scrollbar-thumb{background:rgba(127,110,85,.42);border-radius:999px}'
       + '.mpe-menu::-webkit-scrollbar-track{background:transparent}'
-      + '.mpe-menu a.mpe-has-desc{display:flex!important;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;height:auto!important;min-height:38px;padding:7px 10px!important;line-height:1.35!important;white-space:normal!important;box-sizing:border-box}'
-      + '.mpe-menu a.mpe-has-desc>.mpe-nav-title{display:block;font-weight:600}'
-      + '.mpe-menu-group{display:block;padding:8px 10px 4px;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.55}'
-+ '.mpe-menu.mpe-menu-fix{position:fixed!important;left:8px!important;right:8px!important;width:auto!important;min-width:0!important;max-width:none!important;transform:none!important;z-index:2147481800!important}'
+      + '.mpe-menu a.mpe-has-desc{display:grid!important;grid-template-columns:minmax(0,1fr)!important;align-items:center!important;align-content:center!important;justify-items:stretch!important;row-gap:1px!important;height:auto!important;min-height:38px;white-space:normal!important;box-sizing:border-box;text-align:left}'
+      + '.mpe-menu a.mpe-has-desc.mpe-has-prefix{grid-template-columns:auto minmax(0,1fr)!important;column-gap:var(--mpe-prefix-gap,8px)!important}'
+      + '.mpe-menu a.mpe-has-desc.mpe-has-prefix>.mpe-nav-desc{grid-column:2}'
+      + '.mpe-menu a.mpe-has-desc>.mpe-nav-title{display:block;font-size:inherit;font-weight:inherit;line-height:inherit;white-space:normal}'
+      + ':where(.mpe-menu) :where(a.mpe-has-desc){padding:7px 10px;border-radius:8px}'
+      + '.mpe-menu.mpe-has-arrow-after a.mpe-has-desc{position:relative;padding-right:calc(var(--mpe-arrow-r,11px) + 18px)}'
+      + '.mpe-menu.mpe-has-arrow-after a.mpe-has-desc::after{position:absolute!important;right:var(--mpe-arrow-r,11px)!important;top:50%!important;transform:translateY(-50%)!important;display:block}'
+      + ':where(.mpe-menu-group){display:block;padding:8px 10px 4px;margin:0;font-size:max(10px,.68em);font-weight:700;letter-spacing:.06em;text-transform:uppercase;line-height:1.4;opacity:.55}'
++ '.mpe-menu.mpe-menu-fix{position:fixed!important;transform:none!important;z-index:2147481800!important}'
       + '@media (max-width:640px){.mpe-menu{max-height:min(64vh,480px)}.mpe-mm-menu{min-width:220px;max-width:min(86vw,300px)}}';
     var style = el('style', { id: 'mpe-style' });
     style.textContent = css;
@@ -1237,6 +1244,25 @@
     return '';
   }
 
+  // 注入项沿用宿主菜单锚点的视觉：状态/交互类不复制，前缀装饰（编号、箭头等）按模板克隆
+  var MPE_STATE_CLASS = /^(active|is-active|current|is-current|selected|is-selected|open|is-open|opened|hover|focus|focus-visible|expanded|show|is-show|visible|router-link-active|router-link-exact-active|nav-jump|has-active)$/i;
+  var MPE_DECOR_CLASS = /(^|[\s_-])(num|number|idx|index|icon|ico|arrow|prefix|bullet|dot|badge)([\s_-]|$)/i;
+  var MPE_GROUP_SELECTOR = '.nav-more-head, .nav-more-group, .nav-more-label, .nav-menu-k, .ms-master-menu-head, .mpe-menu-group';
+
+  function isInjectedAnchor(a) {
+    return !!(a && a.nodeType === 1 && (a.classList.contains('mpe-master-link') || a.hasAttribute('data-mpe-injected')));
+  }
+
+  function hasDecorPrefix(a) {
+    try {
+      var first = a && a.firstElementChild;
+      if (!first) return false;
+      var cls = String(first.className || '');
+      if (/mpe-/.test(cls) || first.hasAttribute('data-nav') || first.hasAttribute('data-i18n')) return false;
+      return MPE_DECOR_CLASS.test(cls);
+    } catch (_) { return false; }
+  }
+
   function attachDesc(a, desc) {
     if (!a || !desc) return;
     if (a.querySelector(':scope > .mpe-nav-desc')) return;
@@ -1254,9 +1280,10 @@
     }
     a.appendChild(el('span', { class: 'mpe-nav-desc', text: desc }));
     a.classList.add('mpe-has-desc');
+    if (hasDecorPrefix(a)) a.classList.add('mpe-has-prefix');
   }
 
-  /* ---------------------------------------------- nav menus (scrollable + tidy) */
+  /* ---------------------------------------------- nav menus (scrollable + host-matched) */
 
   var MENU_SELECTOR = '.nav-more-menu, #masterNavMenu, #navMoreMenu, #navDrawerList, .nav-more-panel, .nav-menu, #msMasterNavMenu, .ms-master-nav-menu, [class*="dropdown"] [class*="menu"], [class*="megamenu"], [class*="submenu"]';
   var MENU_EXCLUDE_ANCESTOR = '.ms-fed-foot, .mp-fed-foot, .mpe-cross, .mpe-modal, .mpe-lg-modal, .mpe-toast, .mpe-mm-menu, .mpe-mm';
@@ -1283,18 +1310,132 @@
     return node.querySelectorAll('a[href]').length >= 2;
   }
 
+  // 取宿主菜单里的原生锚点作模板：复制其 class（让注入项继承站点自己的字号/字重/内边距/hover/箭头），
+  // 并识别 ::after 箭头与编号前缀等装饰，避免注入项吃「菜单容器」的默认字号而与原生项大小不一。
+  function pickAnchorTemplate(menu) {
+    var anchors = Array.prototype.slice.call(menu.querySelectorAll('a[href]'));
+    var native = anchors.filter(function (a) { return !isInjectedAnchor(a); });
+    if (!native.length) return null;
+    var tpl = null;
+    for (var i = 0; i < native.length; i++) {
+      if (masterPathKey(native[i].getAttribute('href') || '')) { tpl = native[i]; break; }
+    }
+    if (!tpl) tpl = native[native.length - 1];
+    var classes = [];
+    try {
+      Array.prototype.forEach.call(tpl.classList, function (c) {
+        if (!c || /^mpe-/.test(c) || MPE_STATE_CLASS.test(c)) return;
+        if (classes.indexOf(c) === -1) classes.push(c);
+      });
+    } catch (_) {}
+    var hasArrowAfter = false;
+    var padRight = '11px';
+    var prefixGap = '8px';
+    try {
+      var aft = getComputedStyle(tpl, '::after');
+      var content = aft ? String(aft.content || '') : '';
+      hasArrowAfter = !!content && content !== 'none' && content !== 'normal' && content !== '""' && content !== "''" && /[↗→›»]/.test(content);
+      var tcs = getComputedStyle(tpl);
+      if (tcs && tcs.paddingRight && tcs.paddingRight !== '0px') padRight = tcs.paddingRight;
+      if (tcs && tcs.columnGap && tcs.columnGap !== 'normal') prefixGap = tcs.columnGap;
+    } catch (_) {}
+    var decorClass = '';
+    var decorTag = 'span';
+    var decorText = '↗';
+    try {
+      for (var k = 0; k < tpl.children.length; k++) {
+        var ch = tpl.children[k];
+        var ccl = String(ch.className || '');
+        if (ccl.indexOf('mpe-') !== -1 || ch.tagName === 'SMALL') break;
+        if (ccl && MPE_DECOR_CLASS.test(ccl)) {
+          decorClass = ccl;
+          decorTag = ch.tagName.toLowerCase();
+          var dt = (ch.textContent || '').trim();
+          if (/^[↗→›»]/.test(dt)) decorText = dt.slice(0, 2);
+          break;
+        }
+      }
+    } catch (_) {}
+    return {
+      classes: classes,
+      hasArrowAfter: hasArrowAfter,
+      padRight: padRight,
+      prefixGap: prefixGap,
+      decorClass: decorClass,
+      decorTag: decorTag,
+      decorText: decorText,
+    };
+  }
+
+  function createMasterAnchor(item, en, tpl) {
+    var cls = ['mpe-master-link', 'mpe-has-desc'];
+    if (tpl && tpl.classes && tpl.classes.length) cls = cls.concat(tpl.classes);
+    var children = [];
+    var inlineArrow = true;
+    if (tpl && tpl.decorClass) {
+      children.push(el(tpl.decorTag || 'span', { class: tpl.decorClass, text: tpl.decorText || '↗' }));
+      cls.push('mpe-has-prefix');
+      inlineArrow = false;
+    }
+    // 模板自带的悬停箭头（如 atlas 的 .nav-more-link::after）由宿主伪元素出箭头，不再重复拼文本箭头
+    if (tpl && tpl.hasArrowAfter) inlineArrow = false;
+    var label = en ? item.labelEn : item.label;
+    children.push(el('span', { class: 'mpe-nav-title', text: inlineArrow ? label + ' ↗' : label }));
+    children.push(el('span', { class: 'mpe-nav-desc', text: en ? item.descEn : item.desc }));
+    return el('a', {
+      href: MASTER_ORIGIN + item.path,
+      target: '_blank',
+      rel: 'noopener noreferrer',
+      class: cls.join(' '),
+      'data-mpe-injected': item.id,
+    }, children);
+  }
+
+  // 若天然主站入口与注入项在容器内连续相邻，把分组标题放到整段主站入口之前（而不是只罩住新补的几条）
+  function findMasterBlockStart(firstInjected) {
+    if (!firstInjected || !firstInjected.parentNode) return null;
+    var sibs = Array.prototype.slice.call(firstInjected.parentNode.children);
+    var firstMaster = null;
+    var firstMasterIdx = -1;
+    var injIdx = -1;
+    for (var i = 0; i < sibs.length; i++) {
+      if (sibs[i] === firstInjected) { injIdx = i; break; }
+      if (sibs[i].tagName !== 'A' || isInjectedAnchor(sibs[i])) continue;
+      if (!firstMaster && masterPathKey(sibs[i].getAttribute('href') || '')) {
+        firstMaster = sibs[i];
+        firstMasterIdx = i;
+      }
+    }
+    if (!firstMaster || injIdx < 0 || firstMasterIdx > injIdx) return null;
+    for (var j = firstMasterIdx + 1; j < injIdx; j++) {
+      var s = sibs[j];
+      if (s.tagName === 'A' && !masterPathKey(s.getAttribute('href') || '')) return null;
+    }
+    return firstMaster;
+  }
+
   function ensureGroupHeader(menu, refNode, en) {
     if (!refNode || !refNode.parentNode) return;
-    // 站点自带「主站精选」分组标签（如 atlas 的 p.nav-more-label、ai-game-vault 的 .nav-more-head）时不再重复注入
-    if (menu.querySelector('.nav-more-head, .nav-more-group, .nav-more-label, .mpe-menu-group')) return;
+    var parent = refNode.parentNode;
+    // 站点自带分组标签（atlas 的 p.nav-more-label、ai-game-box 的 .nav-more-head、memloom 的 .nav-menu-k 等）时不再重复注入
+    if (menu.querySelector(MPE_GROUP_SELECTOR) || parent.querySelector(MPE_GROUP_SELECTOR)) return;
     var labels = menu.querySelectorAll('p, span, div, li, strong, h4, h5');
     for (var i = 0; i < labels.length; i++) {
       if (labels[i].children.length) continue;
       var txt = (labels[i].textContent || '').trim();
-      if (/^(主站精选|Master\s*Picks)$/i.test(txt)) return;
+      if (/^(主站精选|Master\s*Picks|Master\s*Hub)$/i.test(txt)) return;
     }
-    var head = el('span', { class: 'mpe-menu-group', text: en ? 'Master Picks' : '主站精选' });
-    refNode.parentNode.insertBefore(head, refNode);
+    // 目标分组容器已有自己的标题元素（如 memloom 的 .nav-menu-k）时不再加标题
+    var sibs = parent.children;
+    for (var s = 0; s < sibs.length; s++) {
+      var sb = sibs[s];
+      if (sb === refNode) break;
+      if (sb.tagName === 'A') continue;
+      var st = (sb.textContent || '').trim();
+      if (st.length > 0 && st.length <= 24 && !sb.querySelector('a[href]')) return;
+    }
+    var head = el(/^(UL|OL)$/.test(parent.tagName) ? 'li' : 'span', { class: 'mpe-menu-group', text: en ? 'Master Picks' : '主站精选' });
+    parent.insertBefore(head, refNode);
   }
 
   function enhanceMenus() {
@@ -1318,30 +1459,36 @@
       var menuSig = (menu.id || '') + ' ' + (menu.className || '').toString();
       var isMasterMenu = !!lastMaster || /nav-more-menu|masterNavMenu|navMoreMenu|navDrawerList|nav-more-panel/.test(menuSig);
       if (isMasterMenu) {
+        var tpl = pickAnchorTemplate(menu);
+        if (tpl) {
+          // 只记录一次宿主原生值：本层给 .mpe-has-desc 加上箭头留白后，再次测量会读到被自己撑大的 padding-right
+          if (tpl.hasArrowAfter && !menu.classList.contains('mpe-has-arrow-after')) {
+            menu.classList.add('mpe-has-arrow-after');
+            menu.style.setProperty('--mpe-arrow-r', tpl.padRight || '11px');
+          }
+          if (tpl.decorClass && !menu.style.getPropertyValue('--mpe-prefix-gap')) {
+            menu.style.setProperty('--mpe-prefix-gap', tpl.prefixGap || '8px');
+          }
+        }
         var firstInjected = null;
         NAV_ITEMS.forEach(function (item) {
           var key = item.path.replace(/\/+$/, '') || '/';
           if (seenPaths[key]) return;
-          var a = el('a', {
-            href: MASTER_ORIGIN + item.path,
-            target: '_blank',
-            rel: 'noopener noreferrer',
-            class: 'mpe-master-link mpe-has-desc',
-            'data-mpe-injected': item.id,
-          }, [
-            el('span', { class: 'mpe-nav-title', text: (en ? item.labelEn : item.label) + ' ↗' }),
-            el('span', { class: 'mpe-nav-desc', text: en ? item.descEn : item.desc }),
-          ]);
+          var a = createMasterAnchor(item, en, tpl);
           seenPaths[key] = true;
           if (!firstInjected) firstInjected = a;
-          if (lastMaster && lastMaster.parentNode === menu) {
-            menu.insertBefore(a, lastMaster.nextSibling);
+          // 跟随已有主站入口所在的容器（如 memloom 的 .nav-menu-group「Master Hub」），保持站点自己的分组结构
+          if (lastMaster && lastMaster.parentNode) {
+            lastMaster.parentNode.insertBefore(a, lastMaster.nextSibling);
           } else {
             menu.appendChild(a);
           }
           lastMaster = a;
         });
-        if (firstInjected) ensureGroupHeader(menu, firstInjected, en);
+        if (firstInjected) {
+          var blockStart = findMasterBlockStart(firstInjected);
+          ensureGroupHeader(menu, blockStart || firstInjected, en);
+        }
       }
 
       // 为菜单内链接补充一行小字描述（幂等，自愈：站点脚本重绘导致小字丢失时会补回）
@@ -1375,7 +1522,7 @@
       var a = sp.parentNode;
       if (!a) return;
       a.removeChild(sp);
-      a.classList.remove('mpe-has-desc');
+      a.classList.remove('mpe-has-desc', 'mpe-has-prefix');
       a.removeAttribute('data-mpe-desc');
     });
     enhanceMenus();
@@ -1444,6 +1591,24 @@
     return null;
   }
 
+  // 顶部固定/吸顶条（赞助轮播、公告条等）压住菜单顶部时，返回这些条的最低边；没有遮挡返回 0
+  function topOccluderBottom(rect, menu) {
+    var max = 0;
+    var bars = document.querySelectorAll('.mdc-u-bar, [data-mdc-role], .sponsor-ribbon, .partner-strip, .mpe-rail, .mpe-announce');
+    Array.prototype.forEach.call(bars, function (b) {
+      if (b === menu || b.contains(menu) || menu.contains(b)) return;
+      var c = getComputedStyle(b);
+      if (c.position !== 'fixed' && c.position !== 'sticky') return;
+      if (c.display === 'none' || c.visibility === 'hidden') return;
+      var br = b.getBoundingClientRect();
+      if (br.width < 40 || br.height < 8) return;
+      if (br.right <= rect.left || br.left >= rect.right) return;
+      if (br.bottom <= rect.top + 2 || br.top >= Math.min(rect.bottom, rect.top + 160)) return;
+      if (br.bottom > max) max = br.bottom;
+    });
+    return max;
+  }
+
   // 菜单越出视口（窄屏 header 横向滚动时常见）时，固定到视口内并允许滚动
   function clampMenusToViewport() {
     try {
@@ -1455,8 +1620,21 @@
         var cs = getComputedStyle(m);
         if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.05) return;
         if (cs.position === 'static') return;
+        // 复位上一轮为让开顶部吸顶条加的下移量后再测量
+        if (m.hasAttribute('data-mpe-shift')) {
+          m.style.removeProperty('margin-top');
+          m.removeAttribute('data-mpe-shift');
+        }
         var r = m.getBoundingClientRect();
         if (r.width < 40 || r.height < 20) return;
+        // 顶部被吸顶条压住时把菜单下移让开（否则前几条永远被盖住）
+        var occl = topOccluderBottom(r, m);
+        if (occl > r.top + 2 && occl < r.bottom - 40) {
+          var shift = Math.ceil(occl - r.top + 6);
+          m.style.setProperty('margin-top', shift + 'px', 'important');
+          m.setAttribute('data-mpe-shift', String(shift));
+          r = m.getBoundingClientRect();
+        }
         // 垂直方向：菜单底部超出视口（高菜单 + 低锚点，常见于注入主站条目后的子站长菜单）时，限制高度改为内部滚动
         if (r.bottom > vh - 8) {
           var avail = Math.max(180, Math.floor(vh - 8 - Math.max(8, r.top)));
@@ -1467,12 +1645,15 @@
           }
         }
         if (r.left >= 4 && r.right <= vw - 4) return;
+        // 水平越界时只做平移收进视口，并保留菜单自身宽度（不要把窄下拉拉成通栏）
         var top = Math.max(8, Math.min(Math.round(r.top), vh - 140));
+        var w = Math.min(Math.ceil(r.width), vw - 16);
+        var left = Math.max(8, Math.min(Math.round(r.left), vw - 8 - w));
         m.style.setProperty('position', 'fixed', 'important');
-        m.style.setProperty('left', '8px', 'important');
-        m.style.setProperty('right', '8px', 'important');
+        m.style.setProperty('left', left + 'px', 'important');
+        m.style.setProperty('right', 'auto', 'important');
         m.style.setProperty('top', top + 'px', 'important');
-        m.style.setProperty('width', 'auto', 'important');
+        m.style.setProperty('width', w + 'px', 'important');
         m.style.setProperty('min-width', '0', 'important');
         m.style.setProperty('max-width', 'none', 'important');
         m.style.setProperty('transform', 'none', 'important');
@@ -1498,6 +1679,10 @@
         Array.prototype.forEach.call(document.querySelectorAll('.mpe-menu-vfix'), function (m) {
           ['max-height', 'overflow-y'].forEach(function (k) { m.style.removeProperty(k); });
           m.classList.remove('mpe-menu-vfix');
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('[data-mpe-shift]'), function (m) {
+          m.style.removeProperty('margin-top');
+          m.removeAttribute('data-mpe-shift');
         });
         setTimeout(clampMenusToViewport, 120);
       });
