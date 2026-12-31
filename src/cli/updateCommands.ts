@@ -179,6 +179,9 @@ export async function runInteractiveUpdateFlow(options: InteractiveUpdateOptions
       write(`  ${styler.green('✓')} ${zh ? `已更新：v${apply.currentVersion} → v${apply.targetVersion ?? '?'}` : `Updated: v${apply.currentVersion} → v${apply.targetVersion ?? '?'}`}`)
       if (synced) write(`  ${zh ? '已同步 Agent' : 'Agents synced'}：${synced.syncedCount}/${synced.totalSelected}`)
       if (apply.pluginUpdate) write(`  ${zh ? '已更新插件' : 'Plugins updated'}：${apply.pluginUpdate.updatedCount}`)
+      if (apply.securityAutoHealed?.length) {
+        write(`  ${zh ? '安全 L1 静默自愈' : 'Security L1 self-heal'}：${apply.securityAutoHealed.join(', ')}`)
+      }
     } else {
       write(`  ${styler.yellow('!')} ${apply.reason ?? (zh ? '未执行更新' : 'No update applied')}`)
     }
@@ -289,6 +292,9 @@ const applySubCommand = defineCommand({
     if (result.applied) {
       console.log(`Updated SCALE Engine: v${result.currentVersion} -> v${result.targetVersion}`)
       console.log(`Re-synced agents: ${result.syncReport?.syncedCount ?? 0}/${result.syncReport?.totalSelected ?? 0}`)
+      if (result.securityAutoHealed?.length) {
+        console.log(`Security L1 self-heal: ${result.securityAutoHealed.join(', ')}`)
+      }
     } else {
       console.log(result.reason ?? 'No update applied.')
       if (!result.ok) process.exitCode = 1

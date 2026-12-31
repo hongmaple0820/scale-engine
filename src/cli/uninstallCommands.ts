@@ -21,6 +21,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { loadManifest, KNOWLEDGE_DOCS, PLATFORM_SURFACE } from '../surface/ScaleSurface.js'
 import { removeLocalGitExclude } from '../setup/GitGuardian.js'
+import { getQuarantineRoot } from '../security/QuarantineManager.js'
 import {
   executeGlobalAgentUninstall,
   planGlobalAgentUninstall,
@@ -47,9 +48,10 @@ import {
 const SECTION_BEGIN = '<!-- SCALE:BEGIN -->'
 const SECTION_END = '<!-- SCALE:END -->'
 
-/** 个人记忆数据相对项目目录的候选路径；卸载默认保留，清除需二次确认。 */
+/** 个人记忆与安全审计数据相对项目目录的候选路径；卸载默认保留，清除需二次确认。 */
 const PROJECT_PERSONAL_DATA_CANDIDATES = [
   '.scale/memory',
+  '.scale/security',
   '.scale/knowledge.db',
   '.scale/scale.db',
 ] as const
@@ -412,6 +414,7 @@ export const uninstallCommand = defineCommand({
     agents: { type: 'string', default: '', description: 'Comma-separated global agent ids (with --global)' },
     all: { type: 'boolean', default: false, description: 'Target all supported global agents (with --global)' },
     'purge-custom': { type: 'boolean', default: false, description: 'Also delete ~/.scale/custom-standards/ (with --global; double confirmation)' },
+    'purge-vault': { type: 'boolean', default: false, description: 'Also securely wipe ~/.scale/vault.enc.json and salt (with --global; requires --yes or DELETE confirmation)' },
     json: { type: 'boolean', default: false, description: 'Print JSON output' },
     lang: { type: 'string', description: 'Output language zh/en' },
   },
@@ -514,9 +517,49 @@ function collectGlobalPersonalData(homeDir: string): string[] {
     join(homeDir, '.scale', 'memory-hub.json'),
     join(homeDir, '.scale', 'evolution'),
     join(homeDir, '.scale', 'custom-standards'),
+    join(homeDir, '.scale', 'security'),
     join(homeDir, '.scale', 'vault.enc.json'),
     join(homeDir, '.scale', '.vault.salt'),
+    join(homeDir, '.scale', '.vault.key.dpapi'),
   ].filter(path => existsSync(path))
+}
+
+/** 安全覆写并删除全局加密凭据库与盐值文件（仅在显式 --purge-vault 且二次确认后调用）。 */
+export function purgeGlobalVaultFiles(homeDir: string = homedir()): string[] {
+  const candidates = [
+    join(homeDir, '.scale', 'vault.enc.json'),
+    join(homeDir, '.scale', '.vault.salt'),
+    join(homeDir, '.scale', '.vault.key.dpapi'),
+  ]
+  const purged: string[] = []
+  for (const file of candidates) {
+    if (!existsSync(file)) continue
+    try {
+      const size = Math.max(64, Math.min(statSync(file).size, 1024 * 1024))
+      writeFileSync(file, Buffer.alloc(size, 0))
+    } catch {
+      // best-effort zero-fill overwrite before removal
+    }
+    try {
+      rmSync(file, { force: true })
+      purged.push(file)
+    } catch {
+      // best-effort removal
+    }
+  }
+  return purged
+}
+
+/** 清理全局临时隔离检疫区（~/.scale/quarantine）。 */
+export function cleanGlobalQuarantineDir(homeDir: string = homedir()): boolean {
+  const quarantineRoot = getQuarantineRoot(homeDir)
+  if (!existsSync(quarantineRoot)) return false
+  try {
+    rmSync(quarantineRoot, { recursive: true, force: true })
+    return true
+  } catch {
+    return false
+  }
 }
 
 function renderGlobalPlan(plan: GlobalUninstallPlan, lang: 'zh' | 'en', write: (line?: string) => void, preservedDataPaths: string[]): void {
@@ -555,7 +598,7 @@ export async function runGlobalUninstallCli(args: Record<string, unknown>): Prom
     .split(/[\n,]/)
     .map(item => item.trim())
     .filter(Boolean)
-  const homeDir = homedir()
+  const homeDir = typeof args.homeDir === 'string' && args.homeDir.trim() ? resolve(args.homeDir) : homedir()
   const output = (args.output as NodeJS.WritableStream | undefined) ?? process.stdout
   const externalSession = args.session as CliPromptSession | undefined
   const machineOutput = Boolean(args.json) || Boolean(args.yes) || (!externalSession && !isInteractiveTty())
@@ -563,17 +606,19 @@ export async function runGlobalUninstallCli(args: Record<string, unknown>): Prom
   const write = (line = '') => output.write(`${line}\n`)
   const preservedDataPaths = collectGlobalPersonalData(homeDir)
   const wantPurgeCustom = Boolean(args['purge-custom'])
+  const wantPurgeVault = Boolean(args['purge-vault'])
   const dryRunFlag = Boolean(args['dry-run'])
   const executeFlag = Boolean(args.exec || args.yes)
 
   if (dryRunFlag || (machineOutput && !executeFlag)) {
     const plan = planGlobalAgentUninstall({
+      homeDir,
       agents: agents.length > 0 ? agents : undefined,
       all: Boolean(args.all),
       purgeCustom: wantPurgeCustom,
     })
     if (machineOutput) {
-      console.log(JSON.stringify({ ...plan, preservedDataPaths }, null, 2))
+      console.log(JSON.stringify({ ...plan, preservedDataPaths, vaultPreserved: !wantPurgeVault }, null, 2))
       return
     }
     for (const line of renderBrandBanner({ lang, styler, subtitle: zh ? '全局卸载预览（不修改任何文件）' : 'Global uninstall preview (read-only)' })) write(line)
@@ -584,29 +629,45 @@ export async function runGlobalUninstallCli(args: Record<string, unknown>): Prom
 
   if (machineOutput) {
     let purgeCustom = wantPurgeCustom
+    let purgeVault = wantPurgeVault
     const warnings: string[] = []
     if (purgeCustom && !args.yes) {
       purgeCustom = false
       warnings.push('清除个人自定义规范需要显式 --yes；已改为保留数据。')
     }
+    if (purgeVault && !args.yes) {
+      purgeVault = false
+      warnings.push('彻底清除加密凭据库需要显式 --yes；已改为保留 ~/.scale/vault.enc.json。')
+    }
     const result = executeGlobalAgentUninstall({
+      homeDir,
       agents: agents.length > 0 ? agents : undefined,
       all: Boolean(args.all),
       purgeCustom,
       dryRun: false,
     })
-    console.log(JSON.stringify({ ...result, preservedDataPaths, warnings }, null, 2))
+    const quarantineCleaned = cleanGlobalQuarantineDir(homeDir)
+    const purgedVaultFiles = purgeVault ? purgeGlobalVaultFiles(homeDir) : []
+    const remainingPreserved = collectGlobalPersonalData(homeDir)
+    console.log(JSON.stringify({
+      ...result,
+      quarantineCleaned,
+      purgedVaultFiles,
+      preservedDataPaths: remainingPreserved,
+      warnings,
+    }, null, 2))
     if (!result.ok) process.exitCode = 1
     return
   }
 
-  // TTY 交互 / --exec：预览 → 确认 → （可选二次确认清除自定义数据）→ 执行 → 总结。
+  // TTY 交互 / --exec：预览 → 确认 → （可选二次确认清除自定义数据/凭据库）→ 执行 → 总结。
   for (const line of renderBrandBanner({
     lang,
     styler,
-    subtitle: zh ? '全局卸载向导（默认保留个人数据）' : 'Global uninstall (keeps personal data by default)',
+    subtitle: zh ? '全局卸载向导（默认保留个人数据与加密凭据库）' : 'Global uninstall (keeps personal data & vault by default)',
   })) write(line)
   const plan = planGlobalAgentUninstall({
+    homeDir,
     agents: agents.length > 0 ? agents : undefined,
     all: Boolean(args.all),
     purgeCustom: false,
@@ -618,6 +679,7 @@ export async function runGlobalUninstallCli(args: Record<string, unknown>): Prom
   }
 
   let purgeCustom = false
+  let purgeVault = false
   if (!args.exec) {
     const ownsSession = !externalSession
     const session = externalSession ?? createCliPromptSession(process.stdin, output)
@@ -636,6 +698,14 @@ export async function runGlobalUninstallCli(args: Record<string, unknown>): Prom
           if (!purgeCustom) write(styler.yellow(zh ? '  确认文本不匹配，已改为保留。' : '  Confirmation did not match; keeping data.'))
         }
       }
+      if (wantPurgeVault && preservedDataPaths.some(p => p.includes('vault.enc.json'))) {
+        const ans = await askCliConfirm(session, { title: zh ? '同时永久覆写擦除全局加密凭据库（不可恢复）？' : 'Also securely wipe the global encrypted CredentialVault (irreversible)?', defaultValue: false, lang })
+        if (ans) {
+          const typed = await askCliText(session, { title: zh ? '请输入 DELETE 确认永久擦除加密凭据库' : 'Type DELETE to confirm wiping the encrypted vault', lang })
+          purgeVault = typed.trim().toUpperCase() === 'DELETE'
+          if (!purgeVault) write(styler.yellow(zh ? '  确认文本不匹配，已保留加密凭据库。' : '  Confirmation did not match; keeping encrypted vault.'))
+        }
+      }
     } catch (error) {
       if (isCliCancelledError(error)) {
         write(cancellationMessage(lang))
@@ -646,20 +716,26 @@ export async function runGlobalUninstallCli(args: Record<string, unknown>): Prom
     } finally {
       if (ownsSession) session.rl.close()
     }
-  } else if (wantPurgeCustom) {
-    purgeCustom = true
+  } else {
+    if (wantPurgeCustom) purgeCustom = true
+    if (wantPurgeVault && Boolean(args.yes)) purgeVault = true
   }
 
   const result = executeGlobalAgentUninstall({
+    homeDir,
     agents: agents.length > 0 ? agents : undefined,
     all: Boolean(args.all),
     purgeCustom,
     dryRun: false,
   })
+  const quarantineCleaned = cleanGlobalQuarantineDir(homeDir)
+  const purgedVaultFiles = purgeVault ? purgeGlobalVaultFiles(homeDir) : []
   if (result.removals.length === 0 && result.strips.length === 0) {
     write(zh ? '\n  未发现可移除的 SCALE 全局资产。' : '\n  No SCALE global assets found.')
   } else {
     write(`\n${zh ? '全局卸载完成' : 'Global uninstall complete'}（${zh ? '执行' : 'applied'} ${result.appliedCount} ${zh ? '项，错误' : ', errors'} ${result.errors.length}）`)
+    if (quarantineCleaned) write(zh ? '  ✓ 已清理临时隔离检疫区 (~/.scale/quarantine)' : '  ✓ Cleaned temporary quarantine directory (~/.scale/quarantine)')
+    if (purgedVaultFiles.length > 0) write(zh ? `  ! 已安全覆写并移除 ${purgedVaultFiles.length} 个加密凭据库文件` : `  ! Securely wiped ${purgedVaultFiles.length} encrypted vault file(s)`)
     for (const err of result.errors) write(`  [ERROR] ${err}`)
   }
   for (const line of renderBrandFooter(lang, styler)) write(line)

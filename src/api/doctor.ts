@@ -19,6 +19,9 @@ import { inspectToolCapabilities, type ToolCapabilityReport } from '../tools/Too
 import { inspectBetterSqlite3Runtime } from '../env/EnvironmentDoctor.js'
 import { diagnoseOsControlReadiness } from '../capabilities/OsPlatformProfile.js'
 import { detectTesterArmyE2eRuntime } from '../qa/HybridE2eReplay.js'
+import { diagnoseSecurityPosture, type SecurityPostureReport } from '../security/SecuritySelfHeal.js'
+import type { SecurityPolicyTier } from '../security/DataGuard.js'
+import type { VaultKeyProtectionTier } from '../security/CredentialVault.js'
 
 export interface DiagnosticResult {
   name: string
@@ -26,7 +29,7 @@ export interface DiagnosticResult {
   message: string
   fix?: string
   optional?: boolean // Optional checks don't affect overall health
-  category?: 'governance' | 'knowledge-graph' | 'runtime' | 'memory'
+  category?: 'governance' | 'knowledge-graph' | 'runtime' | 'memory' | 'security'
 }
 
 export interface DoctorReport {
@@ -64,6 +67,16 @@ export interface DoctorReport {
     cachedFlows: number
     cachedSteps: number
   }
+  security?: {
+    score: number
+    status: 'ok' | 'warn' | 'error'
+    policyTier: SecurityPolicyTier
+    vaultBackend: VaultKeyProtectionTier
+    vaultDegraded: boolean
+    blockingIssues: number
+    autoHealableCount: number
+    quarantineCount: number
+  }
 }
 
 interface DoctorDeps {
@@ -74,6 +87,7 @@ interface DoctorDeps {
   inspectBetterSqlite3RuntimeImpl?: typeof inspectBetterSqlite3Runtime
   diagnoseOsControlReadinessImpl?: typeof diagnoseOsControlReadiness
   detectTesterArmyE2eRuntimeImpl?: typeof detectTesterArmyE2eRuntime
+  diagnoseSecurityPostureImpl?: typeof diagnoseSecurityPosture
   nodeVersionImpl?: () => string
   nodeRequirementImpl?: () => string
 }
@@ -207,6 +221,22 @@ export class Doctor {
     configHealthCheck.category = 'governance'
     checks.push(configHealthCheck)
 
+    const securityPosture: SecurityPostureReport = (this.deps.diagnoseSecurityPostureImpl ?? diagnoseSecurityPosture)({
+      projectDir: this.projectDir,
+      scaleDir: this.scaleDir,
+      autoHealL1: false,
+      includeHostMcp: true,
+    })
+    const securityCheck: DiagnosticResult = {
+      name: 'Security Posture & Vault',
+      status: securityPosture.status === 'error' ? 'fail' : securityPosture.status === 'warn' ? 'warn' : 'ok',
+      message: `score=${securityPosture.score}/100 · tier=${securityPosture.policy.tier} · vault=${securityPosture.vaultStatus.activeBackend}${securityPosture.vaultStatus.degraded ? ' (degraded)' : ''} · quarantine=${securityPosture.quarantineCount} · blocking=${securityPosture.blockingCount}`,
+      ...(securityPosture.status !== 'ok' ? { fix: 'Run: scale security scan && scale security heal --apply' } : {}),
+      optional: true,
+      category: 'security',
+    }
+    checks.push(securityCheck)
+
     // Optional knowledge graph checks (non-blocking)
     const pythonCheck = this.checkPython(bootstrapPlan)
     const graphifyCheck = this.checkGraphifyCli(toolCapabilities, bootstrapPlan)
@@ -276,6 +306,16 @@ export class Doctor {
         e2eCliInstalled: hybridE2eReport.e2eCliInstalled,
         cachedFlows: hybridE2eReport.replayCache.flowFiles,
         cachedSteps: hybridE2eReport.replayCache.totalCachedSteps,
+      },
+      security: {
+        score: securityPosture.score,
+        status: securityPosture.status,
+        policyTier: securityPosture.policy.tier,
+        vaultBackend: securityPosture.vaultStatus.activeBackend,
+        vaultDegraded: securityPosture.vaultStatus.degraded,
+        blockingIssues: securityPosture.blockingCount,
+        autoHealableCount: securityPosture.autoHealableCount,
+        quarantineCount: securityPosture.quarantineCount,
       },
     }
   }

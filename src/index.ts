@@ -690,6 +690,34 @@ export type {
 export { discoverHostMcpServers } from './workflow/McpGovernance.js'
 export type { DiscoveredHostMcpServer, DiscoverHostMcpOptions } from './workflow/McpGovernance.js'
 
+// Phase S3 Trust & Defense — SecuritySelfHeal (L1/L2/L3), Audit Chain & SecurityVerifier
+export {
+  defaultSecurityPolicy,
+  readSecurityPolicy,
+  writeSecurityPolicy,
+  appendSecurityAuditEvent,
+  readSecurityAuditEvents,
+  verifySecurityAuditChain,
+  runSecurityL1AutoHeal,
+  diagnoseSecurityPosture,
+  previewSecuritySelfHealPlan,
+  runSecuritySelfHeal,
+  triggerSecurityEmergencyResponse,
+} from './security/SecuritySelfHeal.js'
+export type {
+  SecurityPolicyConfig,
+  SecuritySelfHealTier,
+  SecurityCheckStatus,
+  SecuritySelfHealCheckItem,
+  SecurityPostureReport,
+  SecuritySelfHealPlanItem,
+  SecuritySelfHealPlanPreview,
+  SecurityIncidentReport,
+  SecuritySelfHealResult,
+  SecurityAuditEvent,
+  SecuritySelfHealOptions,
+} from './security/SecuritySelfHeal.js'
+
 // Workflow IR v1, Capability Manifest v1 & Unified Workflow Facade (ADR-0007)
 export {
   DEFAULT_COMPLIANCE_TIER,
@@ -852,6 +880,15 @@ export {
   checkProtectedPath,
 } from './shield/ProtectedPaths.js'
 export type { ShieldInput, ShieldDecision } from './shield/ShieldProtocol.js'
+export { verifyProjectSecurity } from './shield/SecurityVerifier.js'
+export type {
+  SecurityCheckCategory,
+  SecurityVerifySeverity,
+  SecurityVerifyReport,
+  SecurityVerifyFinding,
+  SecurityVerifyOptions,
+  SecurityCheckSummary,
+} from './shield/SecurityVerifier.js'
 
 // Cortex + Evidence（供 DSH 插件直接调用；与 Shield 同属 T1 三桥依赖面）
 export { InstinctStore } from './cortex/InstinctStore.js'

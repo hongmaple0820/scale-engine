@@ -21,6 +21,12 @@ import {
 } from './GitGuardian.js'
 import { activateShield, type ShieldActivationReport } from '../shield/ShieldActivation.js'
 import { recordSurfaceFromInit } from '../surface/ScaleSurface.js'
+import type { SecurityPolicyTier } from '../security/DataGuard.js'
+import {
+  diagnoseSecurityPosture,
+  writeSecurityPolicy,
+  type SecurityPostureReport,
+} from '../security/SecuritySelfHeal.js'
 import {
   askCliConfirm,
   askCliSelect,
@@ -57,6 +63,10 @@ export interface CustomerInstallOptions {
   gitInitNested?: boolean
   /** Skip Shield policy compilation and hook registration. */
   noShield?: boolean
+  /** Optional security posture tier written to .scale/security.policy.json during install. */
+  securityTier?: SecurityPolicyTier
+  /** Skip read-only post-install security posture scan. */
+  skipSecurityScan?: boolean
   lang?: ScaleLanguage
   memoryProvider?: string
   memoryMode?: 'auto' | 'local-only' | 'external-first'
@@ -115,6 +125,7 @@ export interface CustomerInstallReport {
   git?: GitInitReport
   localExclude?: LocalGitExcludeResult
   shield?: ShieldActivationReport
+  securityPosture?: SecurityPostureReport
   steps: CliProgressEvent[]
   warnings: string[]
   nextSteps: string[]
@@ -376,11 +387,27 @@ export async function runCustomerInstall(options: CustomerInstallOptions = {}): 
       emit(verification.ok ? 'ok' : 'warn', lang === 'zh' ? '安装验收完成' : 'Verification finished', verification.ok ? 'passed' : `${verification.summary.blockingIssues.length} blocker(s)`)
     }
 
+    // Optional explicit security policy tier initialization
+    let securityPolicyPath: string | undefined
+    if (options.securityTier) {
+      try {
+        const written = writeSecurityPolicy(projectDir, { tier: options.securityTier }, { scaleDir, actor: 'lifecycle' })
+        securityPolicyPath = written.path
+      } catch (error) {
+        warnings.push(`未写入安全策略配置：${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+
     if (git?.initialized) {
       emit('run', lang === 'zh' ? '保存安装初始提交' : 'Save initial install commit')
       // Adapter reports also contain directories. Never pass a directory to git add:
       // only explicit generated regular files belong in the initial snapshot.
-      const files = [...init.created, ...(shield?.hooks ?? []), ...(shield?.policyPath ? [shield.policyPath] : [])].filter(path => {
+      const files = [
+        ...init.created,
+        ...(shield?.hooks ?? []),
+        ...(shield?.policyPath ? [shield.policyPath] : []),
+        ...(securityPolicyPath ? [securityPolicyPath] : []),
+      ].filter(path => {
         try { return lstatSync(path).isFile() } catch { return false }
       }).map(path => relative(projectDir, path).split(sep).join('/'))
       git = finalizeGitInitialization(projectDir, git, files)
@@ -389,6 +416,20 @@ export async function runCustomerInstall(options: CustomerInstallOptions = {}): 
       emit('skip', lang === 'zh' ? '保存安装初始提交' : 'Save initial install commit', options.noGit ? '--no-git' : 'existing repository')
     }
     if (git) warnings.push(...git.warnings)
+
+    let securityPosture: SecurityPostureReport | undefined
+    if (!options.skipSecurityScan) {
+      try {
+        securityPosture = diagnoseSecurityPosture({
+          projectDir,
+          scaleDir,
+          autoHealL1: false,
+          includeHostMcp: true,
+        })
+      } catch {
+        // Read-only security scan never blocks installation completion
+      }
+    }
 
     const selection = {
       agent: formatAgents(agents),
@@ -412,6 +453,7 @@ export async function runCustomerInstall(options: CustomerInstallOptions = {}): 
       git,
       localExclude,
       shield,
+      ...(securityPosture ? { securityPosture } : {}),
       steps,
       warnings: uniqueStrings(warnings),
       nextSteps: uniqueStrings([...(git?.nextSteps ?? []), ...buildCustomerNextSteps(selection)]),

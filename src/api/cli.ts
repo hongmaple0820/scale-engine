@@ -136,6 +136,7 @@ const main = defineCommand({
     'cross-review': lazy(() => import('../review/reviewCommands.js'), 'reviewCommand'),
     'review-delta': lazy(() => import('../cli/deltaReviewCommands.js'), 'deltaReviewCommand'),
     shield: lazy(() => import('../cli/shieldCommands.js'), 'shieldCommand'),
+    security: lazy(() => import('../cli/securityCommands.js'), 'securityCommand'),
     spec: lazy(() => import('../cli/specCommands.js'), 'specCommand'),
     clean: lazy(() => import('../cli/cleanCommands.js'), 'cleanCommand'),
     migrate: lazy(() => import('../cli/migrateCommands.js'), 'migrateCommand'),

@@ -25,6 +25,12 @@ import {
   type GlobalSyncReport,
 } from './GlobalStandardsManager.js'
 import { ensureEvolutionDirs, getEvolutionDir, listCandidates } from './StandardsEvolution.js'
+import {
+  diagnoseSecurityPosture,
+  runSecurityL1AutoHeal,
+  runSecuritySelfHeal,
+  type SecurityPostureReport,
+} from '../security/SecuritySelfHeal.js'
 
 export interface BuiltinGateRuleMeta {
   id: string
@@ -47,7 +53,7 @@ export const BUILTIN_GATE_RULES: readonly BuiltinGateRuleMeta[] = [
 
 export type SelfHealStatus = 'ok' | 'warn' | 'error'
 export type SelfHealTier = 'L1' | 'L2' | 'L3'
-export type StudioTabId = 'overview' | 'standards' | 'evolution' | 'agents' | 'workspace'
+export type StudioTabId = 'overview' | 'standards' | 'evolution' | 'agents' | 'workspace' | 'security'
 
 export interface SelfHealCheckItem {
   id: string
@@ -66,6 +72,7 @@ export interface GovernanceHealthReport {
   status: SelfHealStatus
   autoHealableCount: number
   autoHealedL1?: string[]
+  securityPosture?: SecurityPostureReport
   checks: SelfHealCheckItem[]
 }
 
@@ -95,6 +102,7 @@ export interface SelfHealExecutionResult {
   healedChecks: string[]
   remainingIssues: SelfHealCheckItem[]
   syncReport?: GlobalSyncReport
+  securityHealedChecks?: string[]
   report: GovernanceHealthReport
 }
 
@@ -527,15 +535,24 @@ export function runSafeL1AutoHeal(options: {
       detail: `autoHealedL1=${healed.join(',')}`,
     })
   }
+  try {
+    const secL1 = runSecurityL1AutoHeal({ homeDir, projectDir: options.projectDir })
+    for (const secId of secL1) {
+      healed.push(`security:${secId}`)
+    }
+  } catch {
+    // 安全 L1 静默自愈不阻断既有治理自愈流程
+  }
   return healed
 }
 
-/** 运行 6 项真实治理健康检查并返回综合评分（0-100）与分级自愈清单。 */
+/** 运行 6 项真实治理健康检查并返回综合评分（0-100）、安全态势摘要与分级自愈清单。 */
 export function diagnoseGovernanceHealth(options: {
   homeDir?: string
   projectDir?: string | null
   scanWorkspaceDiff?: boolean
   autoHealL1?: boolean
+  includeSecurityPosture?: boolean
 } = {}): GovernanceHealthReport {
   const homeDir = options.homeDir ?? homedir()
   const activeDir = resolveActiveWorkspaceDir(options.projectDir ?? undefined, homeDir)
@@ -547,6 +564,20 @@ export function diagnoseGovernanceHealth(options: {
     homeDir,
     scanDiff: options.scanWorkspaceDiff ?? false,
   })
+
+  let securityPosture: SecurityPostureReport | undefined
+  if (options.includeSecurityPosture !== false) {
+    try {
+      securityPosture = diagnoseSecurityPosture({
+        homeDir,
+        projectDir: activeDir,
+        autoHealL1: false,
+        includeHostMcp: true,
+      })
+    } catch {
+      // 安全体检失败时保留既有治理报告
+    }
+  }
 
   const checks: SelfHealCheckItem[] = [
     checkCustomStandardsIntegrity(homeDir),
@@ -571,6 +602,7 @@ export function diagnoseGovernanceHealth(options: {
     status,
     autoHealableCount: checks.filter(c => c.status !== 'ok' && c.autoHealable).length,
     ...(autoHealedL1?.length ? { autoHealedL1 } : {}),
+    ...(securityPosture ? { securityPosture } : {}),
     checks,
   }
 }
@@ -634,6 +666,8 @@ export function runGovernanceSelfHeal(options: {
   homeDir?: string
   projectDir?: string | null
   checkIds?: string[]
+  includeSecurityHeal?: boolean
+  allowL3Quarantine?: boolean
 } = {}): SelfHealExecutionResult {
   const homeDir = options.homeDir ?? homedir()
   const before = diagnoseGovernanceHealth({ homeDir, projectDir: options.projectDir })
@@ -661,12 +695,26 @@ export function runGovernanceSelfHeal(options: {
     syncReport = syncGlobalStandards({ homeDir, agents: Array.from(agentsToSync) })
   }
 
+  let securityHealedChecks: string[] | undefined
+  if (options.includeSecurityHeal && !filterSet) {
+    try {
+      const secHeal = runSecuritySelfHeal({
+        homeDir,
+        projectDir: options.projectDir,
+        allowL3Quarantine: options.allowL3Quarantine,
+      })
+      securityHealedChecks = secHeal.healedChecks
+    } catch {
+      // 安全自愈异常不回滚已完成的治理修复
+    }
+  }
+
   const after = diagnoseGovernanceHealth({ homeDir, projectDir: options.projectDir })
   appendLifecycleAudit(homeDir, {
     action: 'install',
     target: 'self-heal',
     outcome: 'ok',
-    detail: `score=${before.score}->${after.score}, healed=${healedChecks.join(',') || 'none'}`,
+    detail: `score=${before.score}->${after.score}, healed=${healedChecks.join(',') || 'none'}${securityHealedChecks?.length ? `, securityHealed=${securityHealedChecks.join(',')}` : ''}`,
   })
 
   return {
@@ -676,6 +724,7 @@ export function runGovernanceSelfHeal(options: {
     healedChecks,
     remainingIssues: after.checks.filter(c => c.status !== 'ok'),
     syncReport,
+    ...(securityHealedChecks ? { securityHealedChecks } : {}),
     report: after,
   }
 }

@@ -41,6 +41,7 @@ import {
 } from '../plugins/PluginLifecycleManager.js'
 import { getPlatformPluginSpec, type PluginPlatformId } from '../plugins/PluginRegistry.js'
 import { registerSharedKernel } from '../plugins/SharedKernel.js'
+import { runSecurityL1AutoHeal } from '../security/SecuritySelfHeal.js'
 
 const STANDARDS_BEGIN = '<!-- SCALE-STANDARDS:BEGIN -->'
 const STANDARDS_END = '<!-- SCALE-STANDARDS:END -->'
@@ -151,6 +152,7 @@ export interface ScaleUpdateApplyResult {
   syncReport?: GlobalSyncReport
   pluginUpdate?: PluginUpdateResult
   offlineResult?: OfflineArchiveInstallResult
+  securityAutoHealed?: string[]
   reason?: string
 }
 
@@ -1214,6 +1216,15 @@ export async function applyScaleEngineUpdate(options: {
       homeDir,
       dryRun: options.dryRun !== false,
     })
+    let securityAutoHealed: string[] | undefined
+    if (!offlineRes.dryRun && offlineRes.ok) {
+      try {
+        const healed = runSecurityL1AutoHeal({ homeDir })
+        if (healed.length > 0) securityAutoHealed = healed
+      } catch {
+        // 安全 L1 静默自愈不阻断离线升级结果
+      }
+    }
     return {
       ok: offlineRes.ok,
       dryRun: offlineRes.dryRun,
@@ -1225,6 +1236,7 @@ export async function applyScaleEngineUpdate(options: {
       source: 'archive',
       installMode,
       offlineResult: offlineRes,
+      ...(securityAutoHealed ? { securityAutoHealed } : {}),
       reason: offlineRes.dryRun ? `可从离线包 (${offlineRes.archiveKind}) 更新 ${offlineRes.targetAgents.join(', ')}` : undefined,
     }
   }
@@ -1315,12 +1327,19 @@ export async function applyScaleEngineUpdate(options: {
     } catch {
       // 保留标准同步成功结果，避免单个插件更新失败阻断主升级流程
     }
+    let securityAutoHealed: string[] | undefined
+    try {
+      const healed = runSecurityL1AutoHeal({ homeDir })
+      if (healed.length > 0) securityAutoHealed = healed
+    } catch {
+      // 安全 L1 静默自愈不阻断主升级流程
+    }
     savePolicyInternal(homeDir, { ...readUpdatePolicy(homeDir), lastAppliedAt: new Date().toISOString(), latestVersion: targetVersion })
     appendLifecycleAudit(homeDir, {
       action: 'update',
       target: `${check.currentVersion} -> ${targetVersion}`,
       outcome: 'ok',
-      detail: `source=npm, synced=${syncReport.syncedCount}/${syncReport.totalSelected}${pluginUpdate ? `, pluginsUpdated=${pluginUpdate.updatedCount}` : ''}`,
+      detail: `source=npm, synced=${syncReport.syncedCount}/${syncReport.totalSelected}${pluginUpdate ? `, pluginsUpdated=${pluginUpdate.updatedCount}` : ''}${securityAutoHealed ? `, securityL1=${securityAutoHealed.join(',')}` : ''}`,
     })
     return {
       ok: true,
@@ -1335,6 +1354,7 @@ export async function applyScaleEngineUpdate(options: {
       command,
       syncReport,
       ...(pluginUpdate ? { pluginUpdate } : {}),
+      ...(securityAutoHealed ? { securityAutoHealed } : {}),
     }
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err)
@@ -1389,6 +1409,13 @@ async function applyGithubReleaseOfflineUpdate(
     writeFileSync(zipPath, Buffer.from(await zipRes.arrayBuffer()))
 
     const offlineRes = installFromOfflineArchive({ archivePath: zipPath, expectedSha256: expectedSha, homeDir, dryRun: false })
+    let securityAutoHealed: string[] | undefined
+    try {
+      const healed = runSecurityL1AutoHeal({ homeDir })
+      if (healed.length > 0) securityAutoHealed = healed
+    } catch {
+      // 安全 L1 静默自愈不阻断离线升级结果
+    }
     savePolicyInternal(homeDir, { ...readUpdatePolicy(homeDir), lastAppliedAt: new Date().toISOString(), latestVersion: check.latestVersion ?? undefined })
     return {
       ok: offlineRes.ok,
@@ -1402,6 +1429,7 @@ async function applyGithubReleaseOfflineUpdate(
       installMode: check.installMode,
       command: bundleAsset.downloadUrl,
       offlineResult: offlineRes,
+      ...(securityAutoHealed ? { securityAutoHealed } : {}),
     }
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err)
