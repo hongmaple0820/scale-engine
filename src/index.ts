@@ -530,6 +530,74 @@ export {
 } from './security/CredentialVault.js'
 export type { VaultEntrySummary, VaultOptions } from './security/CredentialVault.js'
 
+// Phase S0 Trust & Defense Core — DataGuard DLP, EnvSanitizer & SupplyChainScanner
+export {
+  DEFAULT_CONFIDENTIAL_IGNORE_PATTERNS,
+  computeShannonEntropy,
+  isValidChineseIdCard,
+  isValidLuhnCard,
+  maskSensitivePreview,
+  loadConfidentialPatterns,
+  isConfidentialSource,
+  inspectAndSanitizeText,
+  inspectAndSanitizePayload,
+  restoreRedactedText,
+} from './security/DataGuard.js'
+export type {
+  DataSecurityTier,
+  SecurityPolicyTier,
+  DataGuardDirection,
+  DataGuardAction,
+  DataGuardSeverity,
+  DataGuardMatch,
+  DataGuardOptions,
+  DataGuardResult,
+  DataGuardPayloadResult,
+  ConfidentialCheckResult,
+} from './security/DataGuard.js'
+export {
+  ANTI_TELEMETRY_ENV,
+  BASE_SAFE_ENV_KEYS,
+  CLI_TOOLCHAIN_ENV_KEYS,
+  PROXY_ENV_KEYS,
+  DANGEROUS_LOADER_ENV_KEYS,
+  isSensitiveEnvKey,
+  isDangerousLoaderEnvKey,
+  sanitizeProcessEnv,
+  auditEnvExposure,
+  zeroBuffer,
+  withSanitizedEnv,
+} from './security/EnvSanitizer.js'
+export type {
+  EnvIsolationProfile,
+  EnvSanitizeOptions,
+  SanitizedEnvResult,
+  EnvExposureFinding,
+  EnvExposureReport,
+} from './security/EnvSanitizer.js'
+export {
+  hasRemotePipeToShell,
+  computeFilesMerkleHash,
+  scanSingleFile,
+  scanSkillPackage,
+  scanSkillDirectory,
+  scanMcpToolDefinitions,
+  derivePermissionFootprint,
+} from './security/SupplyChainScanner.js'
+export type {
+  SupplyChainFindingCategory,
+  SupplyChainSeverity,
+  SupplyChainVerdict,
+  ConfirmationSource,
+  ScannedFileEntry,
+  SkillPackageScanInput,
+  McpToolDescriptor,
+  SupplyChainScanOptions,
+  SupplyChainFinding,
+  PermissionFootprint,
+  SupplyChainScanReport,
+} from './security/SupplyChainScanner.js'
+
 // Workflow IR v1, Capability Manifest v1 & Unified Workflow Facade (ADR-0007)
 export {
   DEFAULT_COMPLIANCE_TIER,
