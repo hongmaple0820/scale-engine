@@ -320,7 +320,8 @@
       + '.mpe-mm-menu::-webkit-scrollbar{width:6px;height:6px}'
       + '.mpe-mm-menu::-webkit-scrollbar-thumb{background:rgba(127,110,85,.42);border-radius:999px}'
       + '.mpe-mm-menu::-webkit-scrollbar-track{background:transparent}'
-      + '.mpe-mm-menu[hidden]{display:none}'
+      + '.mpe-mm-menu[hidden]{display:none!important}'
+      + '.mpe-mm.mpe-mm-header{display:flex;justify-content:flex-end;width:100%;box-sizing:border-box;padding:6px 16px 8px}'
       + '.mpe-mm-menu a{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:8px 10px;border-radius:8px;color:inherit;text-decoration:none;font-size:12.5px;font-weight:600;line-height:1.35;white-space:normal}'
       + '.mpe-mm-menu a:hover{background:rgba(127,110,85,.12)}'
       + '.mpe-mm-menu .mpe-nav-title{display:block;font-weight:600}'
@@ -1284,7 +1285,14 @@
 
   function ensureGroupHeader(menu, refNode, en) {
     if (!refNode || !refNode.parentNode) return;
-    if (menu.querySelector('.nav-more-head, .nav-more-group, .mpe-menu-group')) return;
+    // 站点自带「主站精选」分组标签（如 atlas 的 p.nav-more-label、ai-game-vault 的 .nav-more-head）时不再重复注入
+    if (menu.querySelector('.nav-more-head, .nav-more-group, .nav-more-label, .mpe-menu-group')) return;
+    var labels = menu.querySelectorAll('p, span, div, li, strong, h4, h5');
+    for (var i = 0; i < labels.length; i++) {
+      if (labels[i].children.length) continue;
+      var txt = (labels[i].textContent || '').trim();
+      if (/^(主站精选|Master\s*Picks)$/i.test(txt)) return;
+    }
     var head = el('span', { class: 'mpe-menu-group', text: en ? 'Master Picks' : '主站精选' });
     refNode.parentNode.insertBefore(head, refNode);
   }
@@ -1449,6 +1457,15 @@
         if (cs.position === 'static') return;
         var r = m.getBoundingClientRect();
         if (r.width < 40 || r.height < 20) return;
+        // 垂直方向：菜单底部超出视口（高菜单 + 低锚点，常见于注入主站条目后的子站长菜单）时，限制高度改为内部滚动
+        if (r.bottom > vh - 8) {
+          var avail = Math.max(180, Math.floor(vh - 8 - Math.max(8, r.top)));
+          if (Math.abs(r.height - avail) > 4) {
+            m.style.setProperty('max-height', avail + 'px', 'important');
+            m.style.setProperty('overflow-y', 'auto', 'important');
+            m.classList.add('mpe-menu-vfix');
+          }
+        }
         if (r.left >= 4 && r.right <= vw - 4) return;
         var top = Math.max(8, Math.min(Math.round(r.top), vh - 140));
         m.style.setProperty('position', 'fixed', 'important');
@@ -1478,6 +1495,10 @@
           });
           m.classList.remove('mpe-menu-fix');
         });
+        Array.prototype.forEach.call(document.querySelectorAll('.mpe-menu-vfix'), function (m) {
+          ['max-height', 'overflow-y'].forEach(function (k) { m.style.removeProperty(k); });
+          m.classList.remove('mpe-menu-vfix');
+        });
         setTimeout(clampMenusToViewport, 120);
       });
     } catch (_) {}
@@ -1496,7 +1517,17 @@
       if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
       return;
     }
-    if (existing) return;
+    if (existing) {
+      // 站点导航异步渲染完成后，把回退按钮从页头挪进真正的导航容器，避免独占一行 / 错位覆盖正文
+      var better = pickFallbackHost();
+      if (better && better.tagName === 'NAV' && better !== existing.parentNode && !existing.contains(better)) {
+        better.appendChild(existing);
+        existing.classList.remove('mpe-mm-header');
+      } else if (existing.parentNode && existing.parentNode.tagName === 'HEADER') {
+        existing.classList.add('mpe-mm-header');
+      }
+      return;
+    }
     var host = pickFallbackHost();
     if (!host) return;
     // 页头本身可能是竖向布局，避免把按钮挤到奇怪的位置
@@ -1537,7 +1568,7 @@
     document.addEventListener('keydown', function (e) {
       if (e && (e.key === 'Escape' || e.key === 'Esc')) close();
     });
-    var wrap = el('div', { class: 'mpe-mm' }, [btn, menu]);
+    var wrap = el('div', { class: 'mpe-mm' + (host.tagName === 'HEADER' ? ' mpe-mm-header' : '') }, [btn, menu]);
     host.appendChild(wrap);
   }
 

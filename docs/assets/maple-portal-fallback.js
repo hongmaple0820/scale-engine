@@ -1,7 +1,7 @@
-/* Auto-generated offline fallback data snapshot (2026-12-31T05:06:56.829Z) */
+/* Auto-generated offline fallback data snapshot (2026-12-31T05:26:54.020Z) */
 /* Shared data: sponsors + works + friends + compact public announcements */
 window.__MAPLE_PORTAL_FALLBACK__ = {
-  "generatedAt": "2026-12-31T05:06:56.829Z",
+  "generatedAt": "2026-12-31T05:26:54.020Z",
   "schemaVersion": 2,
   "sponsors": {
     "ok": true,
@@ -431,7 +431,7 @@ window.__MAPLE_PORTAL_FALLBACK__ = {
         "screenshot": "/images/works/maple-skills.webp",
         "screenshotUrl": "https://scale-os.hongmaple.top/images/works/maple-skills.webp",
         "screenshotAlt": "Maple Skills 官网首页预览截图",
-        "githubStars": null,
+        "githubStars": 7,
         "githubStarUrl": "https://github.com/hongmaple0820/skills/stargazers",
         "accent": "amber",
         "tags": [
@@ -1004,9 +1004,9 @@ window.__MAPLE_PORTAL_FALLBACK__ = {
         "badge": "2027 拼假",
         "category": "2027 Holiday Planner · 3D Festival Stage & Travel Guide",
         "tagline": "依据官方 2027 放假安排打造的拼假与旅行决策应用 —— 年假动态规划最优解（春节请 4 休 13、国庆请 1 休 8）、六种语气请假话术、9 套 3D 节日主题舞台与明信片导出。",
-        "mono": "pinjia.scale-os.hongmaple.top · 9 3D themes · DP planner · .ics export",
+        "mono": "pinjia.hongmaple.top · 9 3D themes · DP planner · .ics export",
         "siteLabel": "打开拼假计算器",
-        "siteUrl": "https://pinjia.scale-os.hongmaple.top/",
+        "siteUrl": "https://pinjia.hongmaple.top/",
         "githubUrl": null,
         "install": null,
         "screenshot": "/images/works/holiday-engine.webp",
@@ -1185,8 +1185,8 @@ window.__MAPLE_PORTAL_FALLBACK__ = {
         "name": "2027 拼假计算器 · Holiday Engine",
         "tagline": "2027 官方放假与调休日历、年假动态规划最优解、六种请假话术与 9 套 3D 节日主题舞台。",
         "taglineEn": "Official 2027 holiday calendar, dynamic annual-leave planner, leave message generator & 9 interactive 3D festival stages.",
-        "url": "https://pinjia.scale-os.hongmaple.top/",
-        "displayUrl": "pinjia.scale-os.hongmaple.top",
+        "url": "https://pinjia.hongmaple.top/",
+        "displayUrl": "pinjia.hongmaple.top",
         "pluginUrl": null,
         "pluginLabel": null,
         "category": "sister",
