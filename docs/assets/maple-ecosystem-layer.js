@@ -267,7 +267,7 @@
       + '.mpe-modal-footer{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;flex-wrap:wrap}'
       + '.mpe-snooze{font-size:11.5px;color:#8a8d8f;background:none;border:0;cursor:pointer;padding:4px 0;text-decoration:underline}'
       + '.mpe-ok{padding:7px 14px;border-radius:10px;border:0;background:#1f4d36;color:#fff;font-size:12.5px;font-weight:600;cursor:pointer}'
-      + '.mpe-nav-desc{display:block;font-size:10.5px;line-height:1.35;opacity:.62;margin-top:1px;font-weight:400;max-width:230px;white-space:normal}'
+      + '.mpe-nav-desc{display:block;font-size:10.5px;line-height:1.35;opacity:.62;margin-top:1px;font-weight:400;max-width:100%;white-space:normal;overflow-wrap:anywhere}'
       + '.mpe-cross{margin:28px auto 0;max-width:1120px;padding:0 16px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}'
       + '.mpe-cross-inner{border:1px solid rgba(120,105,85,.2);border-radius:14px;padding:14px 16px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;'
       + 'background:rgba(127,110,85,.05);color:#3a352e}'
@@ -280,11 +280,25 @@
       + '.mpe-mm-btn{display:inline-flex;align-items:center;gap:4px;padding:6px 10px;border-radius:9px;border:1px solid rgba(120,105,85,.28);'
       + 'background:transparent;color:inherit;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}'
       + '.mpe-mm-btn:hover{background:rgba(127,110,85,.1)}'
-      + '.mpe-mm-menu{position:absolute;top:calc(100% + 6px);right:0;min-width:248px;max-width:290px;padding:8px;border-radius:12px;z-index:2147481900;'
+      + '.mpe-mm-menu{position:absolute;top:calc(100% + 6px);right:0;min-width:256px;max-width:320px;max-height:min(70vh,560px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(127,110,85,.45) transparent;padding:8px;border-radius:12px;z-index:2147481900;'
       + 'background:#fff;color:#292d2f;border:1px solid #e6dfd4;box-shadow:0 14px 40px rgba(25,20,12,.2);text-align:left}'
       + '@media (prefers-color-scheme:dark){.mpe-mm-menu{background:#1c1b19;color:#f2efe9;border-color:rgba(255,255,255,.12)}}'
-      + '.mpe-mm-menu a{display:block;padding:7px 9px;border-radius:8px;color:inherit;text-decoration:none;font-size:12.5px;font-weight:600}'
-      + '.mpe-mm-menu a:hover{background:rgba(127,110,85,.12)}';
+      + '.mpe-mm-menu::-webkit-scrollbar{width:6px;height:6px}'
+      + '.mpe-mm-menu::-webkit-scrollbar-thumb{background:rgba(127,110,85,.42);border-radius:999px}'
+      + '.mpe-mm-menu::-webkit-scrollbar-track{background:transparent}'
+      + '.mpe-mm-menu[hidden]{display:none}'
+      + '.mpe-mm-menu a{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:8px 10px;border-radius:8px;color:inherit;text-decoration:none;font-size:12.5px;font-weight:600;line-height:1.35;white-space:normal}'
+      + '.mpe-mm-menu a:hover{background:rgba(127,110,85,.12)}'
+      + '.mpe-mm-menu .mpe-nav-title{display:block;font-weight:600}'
+      + '.mpe-menu{max-height:min(72vh,600px)!important;overflow-y:auto!important;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:rgba(127,110,85,.45) transparent}'
+      + '.mpe-menu::-webkit-scrollbar{width:6px;height:6px}'
+      + '.mpe-menu::-webkit-scrollbar-thumb{background:rgba(127,110,85,.42);border-radius:999px}'
+      + '.mpe-menu::-webkit-scrollbar-track{background:transparent}'
+      + '.mpe-menu a.mpe-has-desc{display:flex!important;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;height:auto!important;min-height:38px;padding:7px 10px!important;line-height:1.35!important;white-space:normal!important;box-sizing:border-box}'
+      + '.mpe-menu a.mpe-has-desc>.mpe-nav-title{display:block;font-weight:600}'
+      + '.mpe-menu-group{display:block;padding:8px 10px 4px;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.55}'
++ '.mpe-menu.mpe-menu-fix{position:fixed!important;left:8px!important;right:8px!important;width:auto!important;min-width:0!important;max-width:none!important;transform:none!important;z-index:2147481800!important}'
+      + '@media (max-width:640px){.mpe-menu{max-height:min(64vh,480px)}.mpe-mm-menu{min-width:220px;max-width:min(86vw,300px)}}';
     var style = el('style', { id: 'mpe-style' });
     style.textContent = css;
     (document.head || document.documentElement).appendChild(style);
@@ -913,7 +927,24 @@
     { re: /#(worksMatrix|works-matrix|works)/, zh: '同作者作品矩阵', en: 'Portfolio matrix by the author' },
     { re: /#(friends|links)/, zh: '友情链接与生态伙伴', en: 'Friend links & ecosystem' },
     { re: /#(community|content-system|support|contact)/, zh: '公众号 / 交流群 / 社区入口', en: 'Community & support channels' },
+    { re: /#(architecture|memory)/, zh: '记忆架构与工作原理', en: 'Memory architecture & how it works' },
+    { re: /#(studio|dashboard|playground)/, zh: '可视化工作台与实时演示', en: 'Visual studio & live demo' },
+    { re: /#(agents|agent)/, zh: 'Agent 集成与协作方式', en: 'Agent integration & collaboration' },
+    { re: /#(cli|command)/, zh: '命令行安装与常用命令', en: 'CLI install & commands' },
+    { re: /#(resources|knowledge)/, zh: '知识库与扩展资源', en: 'Knowledge base & resources' },
+    { re: /#(contributing|contribute)/, zh: '参与贡献与开发指南', en: 'Contributing & dev guide' },
+    { re: /#(license)/, zh: '开源协议与使用条款', en: 'License & terms' },
+    { re: /#(patrons|donate|donation)/, zh: '赞助者与支持者名单', en: 'Patrons & supporters' },
+    { re: /docs\.html/, zh: '完整文档中心与使用手册', en: 'Full documentation & handbook' },
     { re: /github\.com/, zh: '源码仓库与 Star 支持', en: 'Source repository & Star support' },
+    // hash 路由站点（ai-game-box 等）
+    { re: /^#\/?library\b/, zh: '全部游戏与筛选浏览', en: 'Browse all games' },
+    { re: /^#\/?deals\b/, zh: '限免、漏洞与福利情报', en: 'Freebies, deals & alerts' },
+    { re: /^#\/?assets\b/, zh: '素材与 AI 创作资源合集', en: 'Assets & creative resources' },
+    { re: /^#\/?skills\b/, zh: 'Agent 接入与技能扩展', en: 'Agent integration & skills' },
+    { re: /^#\/?models\b/, zh: '主流模型能力与价格对照', en: 'Model capability comparison' },
+    { re: /^#\/?about\b/, zh: '项目背景与作者信息', en: 'About & author' },
+    { re: /^#\/?sponsors\b/, zh: '赞助伙伴与生态合作', en: 'Sponsors & partners' },
   ];
 
   function descForAnchor(a) {
@@ -921,6 +952,11 @@
     var href = a.getAttribute('href') || '';
     var txt = (a.textContent || '').trim();
     var key = a.getAttribute('data-i18n') || '';
+    var jump = a.getAttribute('data-jump') || '';
+    if (jump) {
+      if (/works/i.test(jump)) return en ? 'Portfolio matrix by the author' : '同作者作品矩阵';
+      if (/friend/i.test(jump)) return en ? 'Friend links & ecosystem' : '友情链接与生态伙伴';
+    }
     var match;
     for (var i = 0; i < DESC_BY_HREF.length; i++) {
       if (DESC_BY_HREF[i].re.test(href)) {
@@ -959,96 +995,261 @@
     if (a.querySelector(':scope > .mpe-nav-desc')) return;
     // 若锚点里已有 <small> 描述则不重复添加
     if (a.querySelector('small')) return;
-    var small = el('span', { class: 'mpe-nav-desc', text: desc });
-    a.appendChild(small);
+    // 站点 i18n 常用 el.textContent = dict[key] 覆盖整个锚点，会把追加的小字一起吞掉。
+    // 若锚点自带 data-i18n，先把原始文本搬进一个带 data-i18n 的标题 span，让小字得以保留。
+    if (a.getAttribute('data-i18n') && !a.querySelector(':scope > .mpe-nav-title')) {
+      var i18nKey = a.getAttribute('data-i18n');
+      var label = el('span', { class: 'mpe-nav-title', 'data-i18n': i18nKey });
+      label.textContent = (a.textContent || '').trim();
+      a.textContent = '';
+      a.removeAttribute('data-i18n');
+      a.appendChild(label);
+    }
+    a.appendChild(el('span', { class: 'mpe-nav-desc', text: desc }));
+    a.classList.add('mpe-has-desc');
   }
 
-  function decorateExtraMenus() {
-    var menus = document.querySelectorAll('.nav-more-menu, #masterNavMenu, #navDrawer, [class*="dropdown"] [class*="menu"], [class*="submenu"], [class*="megamenu"]');
-    Array.prototype.forEach.call(menus, function (menu) {
-      if (menu.closest('footer')) return;
-      Array.prototype.forEach.call(menu.querySelectorAll('a[href]'), function (a) {
-        if (a.getAttribute('data-mpe-desc') === '1') return;
-        var d = descForAnchor(a);
-        if (!d) return;
-        a.setAttribute('data-mpe-desc', '1');
-        attachDesc(a, d);
-      });
-    });
+  /* ---------------------------------------------- nav menus (scrollable + tidy) */
+
+  var MENU_SELECTOR = '.nav-more-menu, #masterNavMenu, #navMoreMenu, #navDrawerList, .nav-more-panel, .nav-menu, #msMasterNavMenu, .ms-master-nav-menu, [class*="dropdown"] [class*="menu"], [class*="megamenu"], [class*="submenu"]';
+  var MENU_EXCLUDE_ANCESTOR = '.ms-fed-foot, .mp-fed-foot, .mpe-cross, .mpe-modal, .mpe-lg-modal, .mpe-toast, .mpe-mm-menu, .mpe-mm';
+
+  function isMasterHostname(host) {
+    var h = String(host || '').toLowerCase();
+    return h === 'hongmaple.top' || h === 'scale-os.hongmaple.top';
   }
 
-  function decorateMenus() {
-    decorateExtraMenus();
-    var masterAnchors = Array.prototype.slice.call(document.querySelectorAll('a[href*="scale-os.hongmaple.top"]'));
-    var containers = [];
-    masterAnchors.forEach(function (a) {
-      var p = a.parentElement;
-      if (!p) return;
-      if (containers.indexOf(p) === -1 && p.querySelectorAll('a[href*="scale-os.hongmaple.top"]').length >= 1) {
-        containers.push(p);
-      }
-    });
+  function masterPathKey(href) {
+    var u;
+    try { u = new URL(href, location.href); } catch (_) { return ''; }
+    if (!u || !isMasterHostname(u.hostname)) return '';
+    return u.pathname.replace(/\/+$/, '') || '/';
+  }
 
+  function isRealMenu(node) {
+    if (!node || node.nodeType !== 1) return false;
+    if (node.closest('footer')) return false;
+    if (node.closest(MENU_EXCLUDE_ANCESTOR)) return false;
+    var tag = node.tagName;
+    if (tag === 'P' || tag === 'SPAN' || tag === 'LI' || tag === 'DD' || tag === 'DT' || tag === 'BODY' || tag === 'MAIN' || /^H[1-6]$/.test(tag)) return false;
+    if (node.querySelector('footer')) return false;
+    return node.querySelectorAll('a[href]').length >= 2;
+  }
+
+  function ensureGroupHeader(menu, refNode, en) {
+    if (!refNode || !refNode.parentNode) return;
+    if (menu.querySelector('.nav-more-head, .nav-more-group, .mpe-menu-group')) return;
+    var head = el('span', { class: 'mpe-menu-group', text: en ? 'Master Picks' : '主站精选' });
+    refNode.parentNode.insertBefore(head, refNode);
+  }
+
+  function enhanceMenus() {
     var en = isEn();
-    containers.forEach(function (container) {
-      // 跳过整页 footer 一类的宽容器
-      if (container.querySelector('footer') || container.closest('footer')) return;
-      if (container.tagName === 'BODY' || container.tagName === 'MAIN') return;
+    var menus = document.querySelectorAll(MENU_SELECTOR);
+    Array.prototype.forEach.call(menus, function (menu) {
+      if (!isRealMenu(menu)) return;
 
-      var hasMaster = container.querySelector('a[href*="scale-os.hongmaple.top"]');
-      if (!hasMaster) return;
-
-      // 补齐 3 项缺失的主站入口（按顺序插在原主站菜单最后一项之后）
-      var lastRef = container.querySelector('a[href*="scale-os.hongmaple.top/software"]') || hasMaster;
-      NAV_ITEMS.forEach(function (item) {
-        var fullUrl = MASTER_ORIGIN + item.path;
-        var exists = Array.prototype.some.call(container.querySelectorAll('a[href]'), function (a) {
-          return (a.getAttribute('href') || '').indexOf(item.path) !== -1 && (a.getAttribute('href') || '').indexOf('scale-os.hongmaple.top') !== -1;
-        });
-        if (exists) return;
-        var a = el('a', {
-          href: fullUrl,
-          target: '_blank',
-          rel: 'noopener noreferrer',
-          class: 'mpe-master-link',
-          'data-mpe-injected': item.id,
-        }, [
-          el('span', { text: (en ? item.labelEn : item.label) + ' ↗' }),
-          el('span', { class: 'mpe-nav-desc', text: en ? item.descEn : item.desc }),
-        ]);
-        if (lastRef && lastRef.parentNode === container) {
-          container.insertBefore(a, lastRef.nextSibling);
-        } else {
-          container.appendChild(a);
+      var anchors = Array.prototype.slice.call(menu.querySelectorAll('a[href]'));
+      var seenPaths = {};
+      var lastMaster = null;
+      anchors.forEach(function (a) {
+        var key = masterPathKey(a.getAttribute('href') || '');
+        if (key) {
+          seenPaths[key] = true;
+          lastMaster = a;
         }
-        lastRef = a;
       });
 
-      // 为容器内所有菜单项补充一行小字描述
-      Array.prototype.forEach.call(container.querySelectorAll('a[href]'), function (a) {
-        if (a.getAttribute('data-mpe-desc') === '1') return;
+      // 仅对已含主站入口的菜单（或明确的“更多/主站”菜单）补齐缺失的主站条目，避免污染普通下拉与页面区块
+      var menuSig = (menu.id || '') + ' ' + (menu.className || '').toString();
+      var isMasterMenu = !!lastMaster || /nav-more-menu|masterNavMenu|navMoreMenu|navDrawerList|nav-more-panel/.test(menuSig);
+      if (isMasterMenu) {
+        var firstInjected = null;
+        NAV_ITEMS.forEach(function (item) {
+          var key = item.path.replace(/\/+$/, '') || '/';
+          if (seenPaths[key]) return;
+          var a = el('a', {
+            href: MASTER_ORIGIN + item.path,
+            target: '_blank',
+            rel: 'noopener noreferrer',
+            class: 'mpe-master-link mpe-has-desc',
+            'data-mpe-injected': item.id,
+          }, [
+            el('span', { class: 'mpe-nav-title', text: (en ? item.labelEn : item.label) + ' ↗' }),
+            el('span', { class: 'mpe-nav-desc', text: en ? item.descEn : item.desc }),
+          ]);
+          seenPaths[key] = true;
+          if (!firstInjected) firstInjected = a;
+          if (lastMaster && lastMaster.parentNode === menu) {
+            menu.insertBefore(a, lastMaster.nextSibling);
+          } else {
+            menu.appendChild(a);
+          }
+          lastMaster = a;
+        });
+        if (firstInjected) ensureGroupHeader(menu, firstInjected, en);
+      }
+
+      // 为菜单内链接补充一行小字描述（幂等，自愈：站点脚本重绘导致小字丢失时会补回）
+      Array.prototype.forEach.call(menu.querySelectorAll('a[href]'), function (a) {
+        if (a.querySelector(':scope > .mpe-nav-desc')) return;
         var d = descForAnchor(a);
         if (!d) return;
         a.setAttribute('data-mpe-desc', '1');
         attachDesc(a, d);
       });
+
+      if (!menu.classList.contains('mpe-menu')) menu.classList.add('mpe-menu');
     });
+  }
+
+  // 兼容旧调用名
+  function decorateMenus() {
+    enhanceMenus();
+  }
+
+  // 语言切换（html[lang] 变化）后重建菜单小字与主站条目，保证中英文一致
+  var lastEn = null;
+  function refreshMenusForLang() {
+    Array.prototype.forEach.call(document.querySelectorAll('.mpe-master-link'), function (a) {
+      if (a.parentNode) a.parentNode.removeChild(a);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('.mpe-menu-group'), function (g) {
+      if (g.parentNode) g.parentNode.removeChild(g);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('a.mpe-has-desc > .mpe-nav-desc'), function (sp) {
+      var a = sp.parentNode;
+      if (!a) return;
+      a.removeChild(sp);
+      a.classList.remove('mpe-has-desc');
+      a.removeAttribute('data-mpe-desc');
+    });
+    enhanceMenus();
+  }
+
+  function watchLang() {
+    try {
+      if (window.__MAPLE_ECO_LANG_WATCH__) return;
+      window.__MAPLE_ECO_LANG_WATCH__ = true;
+      lastEn = isEn();
+      var mo = new MutationObserver(function () {
+        var en = isEn();
+        if (en === lastEn) return;
+        lastEn = en;
+        refreshMenusForLang();
+      });
+      mo.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    } catch (_) {}
+  }
+
+  // SPA 站点会重绘导航（把注入的按钮/小字一起清掉），观察 DOM 变化并自愈
+  function watchMenuMutations() {
+    try {
+      if (window.__MAPLE_ECO_MENU_WATCH__ || !window.MutationObserver) return;
+      window.__MAPLE_ECO_MENU_WATCH__ = true;
+      var timer = null;
+      var mo = new MutationObserver(function () {
+        if (timer) return;
+        timer = setTimeout(function () {
+          timer = null;
+          try {
+            enhanceMenus();
+            injectMasterMenuFallback();
+          } catch (_) {}
+        }, 500);
+      });
+      mo.observe(document.body || document.documentElement, { childList: true, subtree: true });
+    } catch (_) {}
+  }
+
+  function pickFallbackHost() {
+    var header = document.querySelector('header');
+    var navs = Array.prototype.slice.call(document.querySelectorAll('nav'));
+    var linkNav = null;
+    for (var i = 0; i < navs.length; i++) {
+      if (navs[i].querySelectorAll('a[href]').length >= 2) { linkNav = navs[i]; break; }
+    }
+    if (linkNav) return linkNav;
+    if (header) return header;
+    return navs[0] || null;
+  }
+
+  // 菜单越出视口（窄屏 header 横向滚动时常见）时，固定到视口内并允许滚动
+  function clampMenusToViewport() {
+    try {
+      var vw = window.innerWidth || document.documentElement.clientWidth || 390;
+      var vh = window.innerHeight || document.documentElement.clientHeight || 700;
+      var list = document.querySelectorAll('.mpe-menu, .mpe-mm-menu, .nav-more-menu, .nav-menu, .nav-more-panel, #msMasterNavMenu');
+      Array.prototype.forEach.call(list, function (m) {
+        if (m.hidden) return;
+        var cs = getComputedStyle(m);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.05) return;
+        if (cs.position === 'static') return;
+        var r = m.getBoundingClientRect();
+        if (r.width < 40 || r.height < 20) return;
+        if (r.left >= 4 && r.right <= vw - 4) return;
+        var top = Math.max(8, Math.min(Math.round(r.top), vh - 140));
+        m.style.setProperty('position', 'fixed', 'important');
+        m.style.setProperty('left', '8px', 'important');
+        m.style.setProperty('right', '8px', 'important');
+        m.style.setProperty('top', top + 'px', 'important');
+        m.style.setProperty('width', 'auto', 'important');
+        m.style.setProperty('min-width', '0', 'important');
+        m.style.setProperty('max-width', 'none', 'important');
+        m.style.setProperty('transform', 'none', 'important');
+        m.style.setProperty('max-height', Math.max(200, vh - top - 12) + 'px', 'important');
+        m.classList.add('mpe-menu-fix');
+      });
+    } catch (_) {}
+  }
+
+  function watchMenuViewport() {
+    try {
+      if (window.__MAPLE_ECO_MENU_VP__) return;
+      window.__MAPLE_ECO_MENU_VP__ = true;
+      document.addEventListener('click', function () { setTimeout(clampMenusToViewport, 90); }, true);
+      document.addEventListener('keydown', function () { setTimeout(clampMenusToViewport, 90); }, true);
+      window.addEventListener('resize', function () {
+        Array.prototype.forEach.call(document.querySelectorAll('.mpe-menu-fix'), function (m) {
+          ['position', 'left', 'right', 'top', 'width', 'min-width', 'max-width', 'transform', 'max-height'].forEach(function (k) {
+            m.style.removeProperty(k);
+          });
+          m.classList.remove('mpe-menu-fix');
+        });
+        setTimeout(clampMenusToViewport, 120);
+      });
+    } catch (_) {}
   }
 
   function injectMasterMenuFallback() {
-    if (document.querySelector('.mpe-mm')) return;
+    var existing = document.querySelector('.mpe-mm');
+    // 任何导航/页头里已经出现主站链接（hongmaple.top 或 scale-os.hongmaple.top 任一域名）就不再补回退按钮
     var existingInNav = false;
     Array.prototype.forEach.call(document.querySelectorAll('nav a[href], header a[href]'), function (a) {
-      if ((a.getAttribute('href') || '').indexOf('scale-os.hongmaple.top') !== -1) existingInNav = true;
+      if (a.closest && a.closest('.mpe-mm')) return;
+      if (masterPathKey(a.getAttribute('href') || '')) existingInNav = true;
     });
-    if (existingInNav) return;
-    var host = document.querySelector('nav') || document.querySelector('header');
+    if (existingInNav) {
+      // 导航异步渲染出主站链接后，撤掉早先注入的回退按钮，避免重复入口
+      if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+      return;
+    }
+    if (existing) return;
+    var host = pickFallbackHost();
     if (!host) return;
+    // 页头本身可能是竖向布局，避免把按钮挤到奇怪的位置
     var en = isEn();
-    var menu = el('div', { class: 'mpe-mm-menu', hidden: true });
+    var menu = el('div', { class: 'mpe-mm-menu', hidden: true, role: 'menu' });
+    menu.appendChild(el('span', { class: 'mpe-menu-group', text: en ? 'Master Picks' : '主站精选' }));
     NAV_ITEMS.forEach(function (item) {
-      menu.appendChild(el('a', { href: MASTER_ORIGIN + item.path, target: '_blank', rel: 'noopener noreferrer' }, [
-        el('span', { text: (en ? item.labelEn : item.label) + ' ↗' }),
+      menu.appendChild(el('a', {
+        href: MASTER_ORIGIN + item.path,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        class: 'mpe-has-desc',
+        role: 'menuitem',
+      }, [
+        el('span', { class: 'mpe-nav-title', text: (en ? item.labelEn : item.label) + ' ↗' }),
         el('span', { class: 'mpe-nav-desc', text: en ? item.descEn : item.desc }),
       ]));
     });
@@ -1059,13 +1260,21 @@
       'aria-expanded': 'false',
       text: (en ? 'Master Picks' : '主站推荐') + ' ▾',
     });
+    function close() {
+      if (menu.hidden) return;
+      menu.hidden = true;
+      btn.setAttribute('aria-expanded', 'false');
+    }
     btn.addEventListener('click', function (e) {
       e.stopPropagation();
       var open = !menu.hidden;
       menu.hidden = open ? true : false;
       btn.setAttribute('aria-expanded', open ? 'false' : 'true');
     });
-    document.addEventListener('click', function () { if (!menu.hidden) { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); } });
+    document.addEventListener('click', function () { close(); });
+    document.addEventListener('keydown', function (e) {
+      if (e && (e.key === 'Escape' || e.key === 'Esc')) close();
+    });
     var wrap = el('div', { class: 'mpe-mm' }, [btn, menu]);
     host.appendChild(wrap);
   }
@@ -1724,6 +1933,9 @@
       injectCss();
       decorateMenus();
       injectMasterMenuFallback();
+      watchLang();
+      watchMenuMutations();
+      watchMenuViewport();
       // 异步渲染的站点（React/Vue/定时挂载导航）延迟再补一次
       setTimeout(function () { decorateMenus(); injectMasterMenuFallback(); }, 600);
       setTimeout(function () { decorateMenus(); injectMasterMenuFallback(); }, 1800);
