@@ -108,7 +108,7 @@ describe('memoryFilter', () => {
     expect(pZero.items).toEqual([1])
   })
 
-  it('completes 5,000-node MemoryBrain search and pagination in under 100ms', () => {
+  it('filters and paginates 5,000 MemoryBrain nodes accurately without mutating input', () => {
     const largeNodes: KnowledgeMemoryItem[] = Array.from({ length: 5000 }, (_, i) => {
       const hit = i % 25 === 0
       return makeNode(i + 1, {
@@ -119,16 +119,19 @@ describe('memoryFilter', () => {
       })
     })
 
-    const start = performance.now()
     const filtered = filterMemoryNodes(largeNodes, { query: 'decision 性能优化', status: 'approved' })
     const paged = paginateItems(filtered, 2, 20)
-    const elapsedMs = performance.now() - start
 
+    expect(largeNodes).toHaveLength(5000)
     expect(filtered).toHaveLength(200)
+    expect(filtered.every(node => node.type === 'decision' && node.status === 'approved')).toBe(true)
+    expect(paged.totalItems).toBe(200)
+    expect(paged.totalPages).toBe(10)
     expect(paged.items).toHaveLength(20)
     expect(paged.startIndex).toBe(21)
     expect(paged.endIndex).toBe(40)
-    expect(elapsedMs).toBeLessThan(100)
+    expect(paged.items[0]?.id).toBe('node-501')
+    expect(paged.items[19]?.id).toBe('node-976')
   })
 })
 

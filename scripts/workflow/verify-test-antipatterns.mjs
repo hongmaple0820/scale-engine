@@ -25,11 +25,241 @@ const IGNORED_DIRS = new Set([
 const TEST_FILE_RE = /\.(?:test|spec)\.[cm]?[jt]sx?$/i
 const PERF_TEST_FILE_RE = /\.performance\.(?:test|spec)\.[cm]?[jt]sx?$/i
 
+const REGEX_PRECEDING_KEYWORDS = new Set([
+  'return',
+  'case',
+  'throw',
+  'typeof',
+  'void',
+  'delete',
+  'in',
+  'instanceof',
+  'new',
+  'of',
+  'await',
+  'yield',
+  'else',
+  'do',
+])
+
+const REGEX_PRECEDING_CHARS = new Set([
+  '(', '[', '{', ',', ';', ':', '=', '!', '?', '&', '|', '^', '~', '+', '-', '*', '%', '<', '>',
+])
+
+/**
+ * Mask string literals, template text segments, regex bodies, and comments while
+ * preserving exact line numbers and quote delimiters so fixture strings do not
+ * trigger code-level antipattern rules (while `it("...", () => {})` remains detectable).
+ */
+function maskNonCodePreservingLines(source) {
+  const out = []
+  const n = source.length
+  const templateBraceDepths = []
+  let i = 0
+  let prevTokenType = 'start' // 'start' | 'punct' | 'ident' | 'value'
+  let prevIdent = ''
+
+  const canStartRegex = () =>
+    prevTokenType === 'start' ||
+    prevTokenType === 'punct' ||
+    (prevTokenType === 'ident' && REGEX_PRECEDING_KEYWORDS.has(prevIdent))
+
+  const pushMaskedChar = ch => {
+    out.push(ch === '\n' || ch === '\r' ? ch : 'x')
+  }
+
+  const scanTemplateText = () => {
+    while (i < n) {
+      const ch = source[i]
+      if (ch === '\\' && i + 1 < n) {
+        pushMaskedChar(ch)
+        pushMaskedChar(source[i + 1])
+        i += 2
+        continue
+      }
+      if (ch === '`') {
+        out.push('`')
+        i += 1
+        prevTokenType = 'value'
+        prevIdent = ''
+        return
+      }
+      if (ch === '$' && source[i + 1] === '{') {
+        out.push('$', '{')
+        i += 2
+        templateBraceDepths.push(0)
+        prevTokenType = 'punct'
+        prevIdent = ''
+        return
+      }
+      pushMaskedChar(ch)
+      i += 1
+    }
+  }
+
+  while (i < n) {
+    const ch = source[i]
+    const next = i + 1 < n ? source[i + 1] : ''
+
+    // Line comment
+    if (ch === '/' && next === '/') {
+      while (i < n && source[i] !== '\n' && source[i] !== '\r') {
+        out.push(' ')
+        i += 1
+      }
+      continue
+    }
+
+    // Block comment
+    if (ch === '/' && next === '*') {
+      out.push(' ', ' ')
+      i += 2
+      while (i < n) {
+        if (source[i] === '*' && source[i + 1] === '/') {
+          out.push(' ', ' ')
+          i += 2
+          break
+        }
+        out.push(source[i] === '\n' || source[i] === '\r' ? source[i] : ' ')
+        i += 1
+      }
+      continue
+    }
+
+    // Regex literal
+    if (ch === '/' && canStartRegex()) {
+      out.push('/')
+      i += 1
+      let inClass = false
+      while (i < n && source[i] !== '\n' && source[i] !== '\r') {
+        const rc = source[i]
+        if (rc === '\\' && i + 1 < n && source[i + 1] !== '\n' && source[i + 1] !== '\r') {
+          out.push('x', 'x')
+          i += 2
+          continue
+        }
+        if (rc === '[') inClass = true
+        else if (rc === ']') inClass = false
+        else if (rc === '/' && !inClass) {
+          out.push('/')
+          i += 1
+          while (i < n && /[a-z]/i.test(source[i])) {
+            out.push(source[i])
+            i += 1
+          }
+          break
+        }
+        out.push('x')
+        i += 1
+      }
+      prevTokenType = 'value'
+      prevIdent = ''
+      continue
+    }
+
+    // Single or double quoted string
+    if (ch === '\'' || ch === '"') {
+      const quote = ch
+      out.push(quote)
+      i += 1
+      while (i < n) {
+        const sc = source[i]
+        if (sc === '\\' && i + 1 < n) {
+          pushMaskedChar(sc)
+          pushMaskedChar(source[i + 1])
+          i += 2
+          continue
+        }
+        if (sc === quote) {
+          out.push(quote)
+          i += 1
+          break
+        }
+        if (sc === '\n' || sc === '\r') {
+          out.push(sc)
+          i += 1
+          break
+        }
+        out.push('x')
+        i += 1
+      }
+      prevTokenType = 'value'
+      prevIdent = ''
+      continue
+    }
+
+    // Template literal
+    if (ch === '`') {
+      out.push('`')
+      i += 1
+      scanTemplateText()
+      continue
+    }
+
+    // Track braces inside ${ ... } expressions
+    if (templateBraceDepths.length > 0) {
+      if (ch === '{') {
+        templateBraceDepths[templateBraceDepths.length - 1] += 1
+      } else if (ch === '}') {
+        const depth = templateBraceDepths[templateBraceDepths.length - 1]
+        if (depth === 0) {
+          templateBraceDepths.pop()
+          out.push('}')
+          i += 1
+          scanTemplateText()
+          continue
+        }
+        templateBraceDepths[templateBraceDepths.length - 1] = depth - 1
+      }
+    }
+
+    // Identifier / keyword
+    if (/[A-Za-z_$]/.test(ch)) {
+      let end = i + 1
+      while (end < n && /[A-Za-z0-9_$]/.test(source[end])) end += 1
+      const word = source.slice(i, end)
+      out.push(word)
+      prevTokenType = 'ident'
+      prevIdent = word
+      i = end
+      continue
+    }
+
+    // Number
+    if (/[0-9]/.test(ch)) {
+      out.push(ch)
+      prevTokenType = 'value'
+      prevIdent = ''
+      i += 1
+      continue
+    }
+
+    // Whitespace
+    if (/\s/.test(ch)) {
+      out.push(ch)
+      i += 1
+      continue
+    }
+
+    // Punctuation
+    out.push(ch)
+    if (REGEX_PRECEDING_CHARS.has(ch)) {
+      prevTokenType = 'punct'
+    } else {
+      prevTokenType = 'value'
+    }
+    prevIdent = ''
+    i += 1
+  }
+
+  return out.join('')
+}
+
 const RULES = [
   {
     ruleId: 'skipped-or-focused-test',
     severity: 'fail',
-    pattern: /^\s*(?:(?:describe|it|test|context|suite)\.(?:only|skip)|(?:fit|xit|fdescribe|xdescribe))\s*\(/,
+    pattern: /^\s*(?:(?:describe|it|test|suite)\.(?:only|skip)\s*\(|context\.(?:only|skip)\s*\(\s*['"`]|(?:fit|xit|fdescribe|xdescribe)\s*\()/,
     message: 'Unconditional .skip / .only test modifier committed to suite.',
     fix: 'Remove .only / .skip or use a documented conditional gate (e.g. it.skipIf) with an issue reference.',
   },
@@ -92,13 +322,15 @@ export function scanTestAntipatterns(options = {}) {
     const relPath = normalizePath(relative(root, fullPath))
     const isPerfFile = PERF_TEST_FILE_RE.test(relPath)
     const content = readFileSync(fullPath, 'utf8').replace(/^\uFEFF/, '')
-    const lines = content.split(/\r?\n/)
+    const rawLines = content.split(/\r?\n/)
+    const maskedLines = maskNonCodePreservingLines(content).split(/\r?\n/)
 
-    for (let i = 0; i < lines.length; i += 1) {
-      const line = lines[i]
-      if (/test-antipattern-ignore/.test(line)) continue
+    for (let i = 0; i < rawLines.length; i += 1) {
+      const rawLine = rawLines[i]
+      if (/test-antipattern-ignore/.test(rawLine)) continue
+      const line = maskedLines[i] ?? ''
       const trimmed = line.trim()
-      if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) continue
+      if (!trimmed) continue
 
       for (const rule of RULES) {
         if (rule.skipPerformanceTests && isPerfFile) continue
@@ -108,7 +340,7 @@ export function scanTestAntipatterns(options = {}) {
           severity: rule.severity,
           path: relPath,
           line: i + 1,
-          evidence: trimmed.slice(0, 140),
+          evidence: rawLine.trim().slice(0, 140),
           message: rule.message,
           fix: rule.fix,
         })
@@ -162,8 +394,15 @@ export function runNegativeSelfTest() {
       [
         'describe("clean suite", () => {',
         '  it.skipIf(!process.env.LIVE_API)("optional live check", () => { expect(true).toBe(true) })',
-        '  it("verifies deterministic state", () => {',
-        '    expect({ status: "ok" }).toEqual({ status: "ok" })',
+        '  it("handles runtime context.skip and string fixtures cleanly", (context) => {',
+        '    if (false) {',
+        '      context.skip()',
+        '    }',
+        '    const inlineFixture = "await page.waitForTimeout(500)\\n"',
+        '    const templateFixture = `',
+        'await page.waitForTimeout(250)',
+        '`',
+        '    expect(inlineFixture.length + templateFixture.length).toBeGreaterThan(0)',
         '  })',
         '})',
         '',

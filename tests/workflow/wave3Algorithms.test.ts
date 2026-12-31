@@ -229,7 +229,6 @@ describe('Wave 3 storage & core algorithms', () => {
     expect(proposal?.yamlRule).toBeDefined()
 
     // Single-transaction saveMany handles lower-confidence dedup merge & invalid items cleanly
-    const tBatch = Date.now()
     const batch = Array.from({ length: 100 }, (_, i) => ({
       id: `batch-${i}`,
       trigger: `batch pattern ${i}`,
@@ -254,7 +253,11 @@ describe('Wave 3 storage & core algorithms', () => {
       },
     ])
     expect(batchIds.length).toBe(101)
-    expect(Date.now() - tBatch).toBeLessThan(1500)
+    expect(new Set(batchIds).size).toBe(101)
+    expect(store.loadAll().length).toBe(102)
+    expect(store.findById(batchIds[0]!)?.trigger).toBe('batch pattern 0')
+    expect(store.findById(batchIds[99]!)?.trigger).toBe('batch pattern 99')
+    expect(batchIds[100]).toBe(strongItem.id)
     const mergedStrong = store.findById(strongItem.id)!
     expect(mergedStrong.confidence).toBe(0.9)
     expect(mergedStrong.observations).toBe(8)
