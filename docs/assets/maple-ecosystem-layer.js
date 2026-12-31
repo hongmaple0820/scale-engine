@@ -253,6 +253,40 @@
       + '.mpe-qr img{width:100%;max-width:150px;height:auto;border-radius:8px;display:block;margin:0 auto;background:#fff}'
       + '.mpe-qr strong{display:block;font-size:12px;margin-bottom:6px}'
       + '.mpe-qr span{display:block;font-size:11px;line-height:1.45;opacity:.72;margin-top:6px}'
+      + '.mpe-qr-media{position:relative;display:flex;align-items:center;justify-content:center;width:100%;min-height:150px;margin:0;padding:0;border:0;border-radius:8px;background:#f6f1e8;overflow:hidden;cursor:zoom-in}'
+      + '@media (prefers-color-scheme:dark){.mpe-qr-media{background:rgba(255,255,255,.05)}}'
+      + '.mpe-qr-media.is-loaded{background:#fff}'
+      + '.mpe-qr-media img{width:100%;max-width:150px;height:auto;border-radius:8px;display:block;margin:0 auto;background:#fff;opacity:0;transition:opacity .25s ease}'
+      + '.mpe-qr-media img.is-loaded{opacity:1}'
+      + '.mpe-qr-spinner{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:11px;color:#8a7c6a;text-align:center;padding:6px}'
+      + '@media (prefers-color-scheme:dark){.mpe-qr-spinner{color:#b7ad9d}}'
+      + '.mpe-qr-spinner i{display:block;width:20px;height:20px;border-radius:50%;border:2px solid rgba(194,73,0,.22);border-top-color:#c24900;animation:mpe-spin .8s linear infinite}'
+      + '@media (prefers-color-scheme:dark){.mpe-qr-spinner i{border-color:rgba(255,133,51,.22);border-top-color:#ff8533}}'
+      + '@keyframes mpe-spin{to{transform:rotate(360deg)}}'
+      + '.mpe-qr-zoomhint{position:absolute;right:4px;bottom:4px;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.62);color:#fff;font-size:10px;line-height:1.4;pointer-events:none}'
+      + '.mpe-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}'
+      + '.mpe-act{display:inline-flex;align-items:center;justify-content:center;gap:4px;flex:1 1 calc(50% - 4px);min-width:120px;padding:8px 10px;border-radius:9px;border:1px solid #e6dfd4;background:#fff;color:#292d2f;font-size:12px;font-weight:600;text-decoration:none;cursor:pointer;font-family:inherit;line-height:1.3}'
+      + '@media (prefers-color-scheme:dark){.mpe-act{background:#201f1c;border-color:rgba(255,255,255,.12);color:#f2efe9}}'
+      + '.mpe-act:hover{border-color:#c24900;color:#c24900}'
+      + '@media (prefers-color-scheme:dark){.mpe-act:hover{border-color:#ff8533;color:#ff8533}}'
+      + '.mpe-act.is-primary{background:#1f4d36;border-color:#1f4d36;color:#fff}'
+      + '.mpe-act.is-primary:hover{background:#173b29;color:#fff}'
+      + '.mpe-act.is-copied{border-color:#1f4d36;color:#1f4d36}'
+      + '@media (prefers-color-scheme:dark){.mpe-act.is-copied{border-color:#9fd8c4;color:#9fd8c4}}'
+      + '.mpe-lb{position:fixed;inset:0;z-index:2147482200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;background:rgba(10,8,6,.86);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}'
+      + '.mpe-lb[hidden]{display:none!important}'
+      + '.mpe-lb-top{position:absolute;top:14px;left:16px;right:16px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;color:#fff}'
+      + '.mpe-lb-title{font-size:13px;font-weight:700;line-height:1.4;text-align:center}'
+      + '.mpe-lb-desc{font-size:11.5px;line-height:1.45;opacity:.78;margin-top:2px;text-align:center}'
+      + '.mpe-lb-close{flex-shrink:0;width:34px;height:34px;border:0;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:18px;cursor:pointer;line-height:34px;padding:0;text-align:center}'
+      + '.mpe-lb-close:hover{background:rgba(255,255,255,.28)}'
+      + '.mpe-lb-body{display:flex;align-items:center;justify-content:center;max-width:100%;max-height:74vh;overflow:auto}'
+      + '.mpe-lb-body img{display:block;width:auto;height:auto;max-width:min(92vw,560px);max-height:74vh;border-radius:14px;background:#fff;padding:6px;box-sizing:border-box;cursor:zoom-in}'
+      + '.mpe-lb-body.is-zoomed img{max-width:none;max-height:none;cursor:zoom-out}'
+      + '.mpe-lb-tools{display:flex;align-items:center;gap:8px}'
+      + '.mpe-lb-btn{border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:6px 14px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}'
+      + '.mpe-lb-btn:hover{background:rgba(255,255,255,.22)}'
+      + '.mpe-lb-btn.is-solid{background:#fff;color:#292d2f;border-color:#fff}'
       + '.mpe-rec{margin-top:12px;border:1px solid #e6dfd4;border-radius:12px;padding:11px 12px;background:#faf7f1}'
       + '@media (prefers-color-scheme:dark){.mpe-rec{background:#201f1c;border-color:rgba(255,255,255,.1)}}'
       + '.mpe-rec-badge{font-size:11px;opacity:.62;margin-bottom:4px}'
@@ -727,16 +761,175 @@
     return [api, staticMap[key]].concat(locals);
   }
 
-  function makeResilientImg(key, alt) {
+  var COMMUNITY_LINKS = {
+    zsxq: 'https://t.zsxq.com/6T5Eq',
+    wechatPublicName: '鸿枫技术栈',
+    wechatId: 'mapleCx330',
+    qqGroup: 'https://qm.qq.com/q/RuCfOyaOUm',
+    qqGroupNumber: '628043364',
+    feishuWiki: 'https://my.feishu.cn/wiki/CtlXw9ZXQiDWf6kg8oVcBocfnWb',
+  };
+
+  function copyText(text, done) {
+    function fallback() {
+      var ok = false;
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { ok = document.execCommand('copy'); } catch (_) {}
+        document.body.removeChild(ta);
+      } catch (_) {}
+      done(!!ok);
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+        return;
+      }
+    } catch (_) {}
+    fallback();
+  }
+
+  var lbState = { root: null, body: null, img: null, title: null, desc: null, zoomBtn: null, zoomed: false, prevOverflow: '', onKey: null, lastFocus: null, close: null };
+
+  function ensureLightbox() {
+    if (lbState.root) return lbState.root;
+    var en = isEn();
+    var img = el('img', { alt: '', draggable: 'false' });
+    var body = el('div', { class: 'mpe-lb-body' }, [img]);
+    var title = el('div', { class: 'mpe-lb-title' });
+    var desc = el('div', { class: 'mpe-lb-desc' });
+    var closeBtn = el('button', { type: 'button', class: 'mpe-lb-close', 'aria-label': en ? 'Close preview' : '关闭预览', text: '×' });
+    var zoomBtn = el('button', { type: 'button', class: 'mpe-lb-btn', text: en ? 'Zoom in' : '放大' });
+    var closeText = el('button', { type: 'button', class: 'mpe-lb-btn is-solid', text: en ? 'Close' : '关闭' });
+    var root = el('div', { class: 'mpe-lb', role: 'dialog', 'aria-modal': 'true', 'aria-label': en ? 'Image preview' : '图片预览', hidden: true }, [
+      el('div', { class: 'mpe-lb-top' }, [el('div', { style: 'flex:1;min-width:0' }, [title, desc]), closeBtn]),
+      body,
+      el('div', { class: 'mpe-lb-tools' }, [zoomBtn, closeText]),
+    ]);
+
+    function applyZoom() {
+      body.className = 'mpe-lb-body' + (lbState.zoomed ? ' is-zoomed' : '');
+      zoomBtn.textContent = lbState.zoomed ? (isEn() ? 'Reset' : '还原') : (isEn() ? 'Zoom in' : '放大');
+    }
+    function close() {
+      if (root.hidden) return;
+      root.hidden = true;
+      lbState.zoomed = false;
+      applyZoom();
+      if (lbState.onKey) {
+        document.removeEventListener('keydown', lbState.onKey, true);
+        lbState.onKey = null;
+      }
+      try { document.body.style.overflow = lbState.prevOverflow; } catch (_) {}
+      if (lbState.lastFocus && lbState.lastFocus.focus) {
+        try { lbState.lastFocus.focus({ preventScroll: true }); } catch (_) {}
+      }
+      lbState.lastFocus = null;
+    }
+    function toggleZoom() {
+      lbState.zoomed = !lbState.zoomed;
+      applyZoom();
+    }
+
+    root.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (e.target === root) close();
+    });
+    body.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (e.target === img) toggleZoom();
+      else if (e.target === body) close();
+    });
+    img.addEventListener('click', function (e) { e.stopPropagation(); toggleZoom(); });
+    zoomBtn.addEventListener('click', function (e) { e.stopPropagation(); toggleZoom(); });
+    closeBtn.addEventListener('click', function (e) { e.stopPropagation(); close(); });
+    closeText.addEventListener('click', function (e) { e.stopPropagation(); close(); });
+
+    lbState.root = root;
+    lbState.body = body;
+    lbState.img = img;
+    lbState.title = title;
+    lbState.desc = desc;
+    lbState.zoomBtn = zoomBtn;
+    lbState.close = close;
+    document.body.appendChild(root);
+    return root;
+  }
+
+  function openLightbox(src, title, desc) {
+    var root = ensureLightbox();
+    var en = isEn();
+    lbState.lastFocus = document.activeElement;
+    lbState.zoomed = false;
+    lbState.body.className = 'mpe-lb-body';
+    lbState.zoomBtn.textContent = en ? 'Zoom in' : '放大';
+    lbState.title.textContent = title || '';
+    lbState.desc.textContent = desc || '';
+    lbState.desc.style.display = desc ? '' : 'none';
+    lbState.img.alt = title || '';
+    lbState.img.src = src || '';
+    if (root.hidden) {
+      try { lbState.prevOverflow = document.body.style.overflow; } catch (_) {}
+      try { document.body.style.overflow = 'hidden'; } catch (_) {}
+      root.hidden = false;
+      var onKey = function (e) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+          if (lbState.close) lbState.close();
+        }
+      };
+      lbState.onKey = onKey;
+      document.addEventListener('keydown', onKey, true);
+    }
+    try { lbState.zoomBtn.focus({ preventScroll: true }); } catch (_) {}
+  }
+
+  function makeResilientImg(key, alt, title, desc) {
     var sources = qrSources(key);
     var idx = 0;
-    var img = el('img', { alt: alt, loading: 'eager', decoding: 'async' });
-    img.addEventListener('error', function () {
+    var en = isEn();
+    var img = el('img', { alt: alt, loading: 'eager', decoding: 'async', draggable: 'false' });
+    var spinner = el('span', { class: 'mpe-qr-spinner', 'aria-hidden': 'true' }, [
+      el('i'),
+      document.createTextNode(en ? 'Loading…' : '加载中…'),
+    ]);
+    var hint = el('span', { class: 'mpe-qr-zoomhint', text: en ? 'Tap to zoom' : '点击放大' });
+    var media = el('button', {
+      type: 'button',
+      class: 'mpe-qr-media',
+      'aria-label': (title || alt) + (en ? ' — open large preview' : ' — 点击放大预览'),
+    }, [img, spinner, hint]);
+
+    function next() {
       idx += 1;
-      if (idx < sources.length) img.src = sources[idx];
+      if (idx < sources.length) {
+        img.src = sources[idx];
+      } else {
+        spinner.textContent = en ? 'QR code failed to load, please retry later' : '二维码加载失败，请稍后重试';
+      }
+    }
+    img.addEventListener('load', function () {
+      if (!img.naturalWidth) { next(); return; }
+      img.classList.add('is-loaded');
+      media.classList.add('is-loaded');
+      if (spinner.parentNode) spinner.parentNode.removeChild(spinner);
     });
+    img.addEventListener('error', next);
     img.src = sources[0];
-    return img;
+
+    media.addEventListener('click', function (e) {
+      e.stopPropagation();
+      openLightbox(img.currentSrc || img.src || sources[0], title || alt, desc || '');
+    });
+    return media;
   }
 
   function openModal(pool, opts) {
@@ -789,17 +982,70 @@
     var qrWrap = el('div', { class: 'mpe-qrs' });
     var publicCard = el('div', { class: 'mpe-qr' }, [
       el('strong', { text: en ? 'WeChat Official Account' : '微信公众号 · 鸿枫技术栈' }),
-      makeResilientImg('wechat-public-qr', en ? 'WeChat official account QR code' : '微信公众号二维码'),
+      makeResilientImg(
+        'wechat-public-qr',
+        en ? 'WeChat official account QR code' : '微信公众号二维码',
+        en ? 'WeChat Official Account' : '微信公众号 · 鸿枫技术栈',
+        en ? 'Scan to follow, or copy the account name and search it in WeChat' : '扫码关注，或在微信中搜索公众号名称'
+      ),
       el('span', { text: en ? 'Reply "group" for the latest group invite' : '回复「进群」获取最新群入口' }),
     ]);
     var groupCard = el('div', { class: 'mpe-qr' }, [
       el('strong', { text: en ? 'WeChat Group' : '微信交流群' }),
-      makeResilientImg('wechat-group-qr', en ? 'WeChat group QR code' : '微信交流群二维码'),
+      makeResilientImg(
+        'wechat-group-qr',
+        en ? 'WeChat group QR code' : '微信交流群二维码',
+        en ? 'WeChat Group' : '微信交流群',
+        en ? 'Scan to join; if the QR expired, copy the WeChat ID below to get invited' : '扫码加入；若群码过期，可复制下方作者微信号拉群'
+      ),
       el('span', { text: en ? 'If the QR expires, follow the account and reply "group" for the latest entry.' : '若二维码过期，可关注公众号回复「进群」获取最新入口。' }),
     ]);
     qrWrap.appendChild(publicCard);
     qrWrap.appendChild(groupCard);
     content.push(qrWrap);
+
+    function copyAction(label, value) {
+      var btn = el('button', { type: 'button', class: 'mpe-act', text: label });
+      btn.addEventListener('click', function () {
+        copyText(value, function (ok) {
+          btn.textContent = ok
+            ? (en ? 'Copied: ' + value : '已复制：' + value)
+            : (en ? 'Copy failed — copy manually: ' + value : '复制失败，请手动复制：' + value);
+          if (ok) btn.classList.add('is-copied');
+          setTimeout(function () {
+            btn.textContent = label;
+            btn.classList.remove('is-copied');
+          }, 2000);
+        });
+      });
+      return btn;
+    }
+
+    content.push(el('div', { class: 'mpe-actions' }, [
+      el('a', {
+        class: 'mpe-act is-primary',
+        href: COMMUNITY_LINKS.zsxq,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        text: en ? 'Open Knowledge Planet ↗' : '知识星球直达 ↗',
+      }),
+      el('a', {
+        class: 'mpe-act',
+        href: COMMUNITY_LINKS.qqGroup,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        text: (en ? 'QQ Group ' : 'QQ 交流群 ') + COMMUNITY_LINKS.qqGroupNumber + ' ↗',
+      }),
+      el('a', {
+        class: 'mpe-act',
+        href: COMMUNITY_LINKS.feishuWiki,
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        text: en ? 'Feishu Wiki ↗' : '飞书知识库 ↗',
+      }),
+      copyAction(en ? 'Copy author WeChat ID' : '复制作者微信号', COMMUNITY_LINKS.wechatId),
+      copyAction(en ? 'Copy official account name' : '复制公众号名', COMMUNITY_LINKS.wechatPublicName),
+    ]));
 
     if (item) {
       var rec = el('div', { class: 'mpe-rec' }, [
@@ -1162,16 +1408,32 @@
     } catch (_) {}
   }
 
+  function isVisibleHost(el) {
+    if (!el) return false;
+    try {
+      var r = el.getBoundingClientRect();
+      if (r.width < 24 || r.height < 12) return false;
+      if (r.right < 0 || r.bottom < 0 || r.left > (window.innerWidth || 1200)) return false;
+      var cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity < 0.05) return false;
+      return true;
+    } catch (_) { return false; }
+  }
+
   function pickFallbackHost() {
     var header = document.querySelector('header');
     var navs = Array.prototype.slice.call(document.querySelectorAll('nav'));
     var linkNav = null;
     for (var i = 0; i < navs.length; i++) {
-      if (navs[i].querySelectorAll('a[href]').length >= 2) { linkNav = navs[i]; break; }
+      if (navs[i].querySelectorAll('a[href]').length >= 2 && isVisibleHost(navs[i])) { linkNav = navs[i]; break; }
     }
     if (linkNav) return linkNav;
-    if (header) return header;
-    return navs[0] || null;
+    if (header && isVisibleHost(header)) return header;
+    for (var j = 0; j < navs.length; j++) {
+      if (isVisibleHost(navs[j])) return navs[j];
+    }
+    // 站点把旧 header 移出屏幕（如 -9999px）时不注入，避免生成不可见按钮
+    return null;
   }
 
   // 菜单越出视口（窄屏 header 横向滚动时常见）时，固定到视口内并允许滚动
