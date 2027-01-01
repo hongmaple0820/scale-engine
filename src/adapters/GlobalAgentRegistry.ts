@@ -1,4 +1,4 @@
-// SCALE Engine — Global Agent Registry (23 AgentPlatforms + Shared/Companion Agents)
+// SCALE Engine — Global Agent Registry (24 AgentPlatforms + Shared/Companion Agents)
 // 统一管理所有支持平台的全局规范文件、Hook 路径、探测目录与合并模式。
 
 import { existsSync } from 'node:fs'
@@ -32,7 +32,7 @@ export interface AgentUiPanelDescription {
 }
 
 export interface GlobalAgentSpec {
-  /** 平台标识（覆盖全部 23 个 AgentPlatform + 扩展目标如 codebuddy / magpie / orca） */
+  /** 平台标识（覆盖全部 24 个 AgentPlatform + 扩展目标如 codebuddy / magpie / orca） */
   id: AgentPlatform | 'codebuddy' | 'magpie' | 'orca'
   displayName: string
   /** 用于自动探测本机是否已安装该 Agent 的用户目录相对路径 */
@@ -56,7 +56,7 @@ export interface GlobalAgentSpec {
 }
 
 /**
- * 全部 23 种内置 AgentPlatform + 扩展桌面客户端（CodeBuddy）的全局落点注册表。
+ * 全部 24 种内置 AgentPlatform + 扩展桌面客户端（CodeBuddy / Orca / Magpie）的全局落点注册表。
  */
 export const GLOBAL_AGENT_REGISTRY: readonly GlobalAgentSpec[] = [
   {
@@ -321,6 +321,17 @@ export const GLOBAL_AGENT_REGISTRY: readonly GlobalAgentSpec[] = [
     globalRulePath: '.openclaw/AGENTS.md',
     globalSkillsDir: '.openclaw/skills',
     ruleMergeMode: 'marked-section',
+    supportsHooks: false,
+    supportsAlwaysOnFrontmatter: false,
+    uiPanelMode: 'browser-fallback',
+  },
+  {
+    id: 'warp',
+    displayName: 'Warp',
+    detectDirs: ['.warp'],
+    globalRulePath: '.warp/rules/scale-standards.md',
+    globalSkillsDir: '.warp/skills',
+    ruleMergeMode: 'standalone-file',
     supportsHooks: false,
     supportsAlwaysOnFrontmatter: false,
     uiPanelMode: 'browser-fallback',

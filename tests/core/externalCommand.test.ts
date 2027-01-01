@@ -120,6 +120,44 @@ describe('ExternalCommand', () => {
     expect(explicitTrusted.trusted).toBe(true)
   })
 
+  it('downgrades o+w to warning only for GitHub Actions RUNNER_TOOL_CACHE while blocking all other POSIX world-writable binaries', () => {
+    const hostedNode = '/opt/hostedtoolcache/node/22.24.0/x64/bin/node'
+    const otherBin = '/usr/local/bin/custom-cli'
+    const worldWritableMode = () => 0o100777
+
+    // 1. GitHub Actions 托管工具缓存内 o+w 降级为 warning 并放行
+    const ghaHosted = inspectExternalCommandTrust('node', {
+      platform: 'linux',
+      resolvedPath: hostedNode,
+      env: { GITHUB_ACTIONS: 'true', RUNNER_TOOL_CACHE: '/opt/hostedtoolcache' },
+      statMode: worldWritableMode,
+    })
+    expect(ghaHosted.trusted).toBe(true)
+    expect(ghaHosted.status).toBe('trusted')
+    expect(ghaHosted.reasons).toEqual([])
+    expect(ghaHosted.warnings.some(w => w.includes('GitHub Actions'))).toBe(true)
+
+    // 2. 即使在 GitHub Actions 中，工具缓存外的 o+w 依然严格阻断
+    const ghaOutside = inspectExternalCommandTrust('custom-cli', {
+      platform: 'linux',
+      resolvedPath: otherBin,
+      env: { GITHUB_ACTIONS: 'true', RUNNER_TOOL_CACHE: '/opt/hostedtoolcache' },
+      statMode: worldWritableMode,
+    })
+    expect(ghaOutside.trusted).toBe(false)
+    expect(ghaOutside.status).toBe('world-writable')
+
+    // 3. 非 GitHub Actions 环境下，/opt/hostedtoolcache 的 o+w 依然严格阻断
+    const localHosted = inspectExternalCommandTrust('node', {
+      platform: 'linux',
+      resolvedPath: hostedNode,
+      env: {},
+      statMode: worldWritableMode,
+    })
+    expect(localHosted.trusted).toBe(false)
+    expect(localHosted.status).toBe('world-writable')
+  })
+
   it('detects unpinned @latest tags, unpinned package runners, and 1-edit typosquatting', () => {
     const latestFindings = inspectCliSupplyChainArgs('npx', ['-y', '@openai/codex@latest'])
     expect(latestFindings.some(f => f.ruleId === 'unpinned-latest')).toBe(true)

@@ -42,11 +42,12 @@ describe('Global Standards, CraftsmanshipGate & Evolution Loop', () => {
     safeRmSync(TMP_PROJ)
   })
 
-  it('covers all 23 AgentPlatforms in GlobalAgentRegistry plus codebuddy', () => {
+  it('covers all 24 AgentPlatforms in GlobalAgentRegistry plus codebuddy', () => {
     const ids = new Set(GLOBAL_AGENT_REGISTRY.map(entry => entry.id))
     for (const platform of SUPPORTED_AGENTS) {
       expect(ids.has(platform)).toBe(true)
     }
+    expect(ids.has('warp')).toBe(true)
     expect(ids.has('codebuddy')).toBe(true)
     expect(selectTargetGlobalAgents({ all: true, homeDir: TMP_HOME }).length).toBe(GLOBAL_AGENT_REGISTRY.length)
   })

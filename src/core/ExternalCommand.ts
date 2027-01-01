@@ -35,6 +35,10 @@ export interface ExternalCommandTrustOptions {
   allowLocalNodeBin?: boolean
   /** 显式信任的额外可执行目录列表 */
   trustedDirs?: readonly string[]
+  /** 可选环境变量覆盖（默认 process.env，供 CI 托管工具缓存判定与测试注入） */
+  env?: NodeJS.ProcessEnv
+  /** 可选文件权限模式读取钩子（默认 statSync(path).mode，供跨平台单元测试注入） */
+  statMode?: (targetPath: string) => number | null
   runtime?: CommandRuntime
 }
 
@@ -225,6 +229,23 @@ function isInsideDir(targetPath: string, containerDir: string, platform: NodeJS.
   return target.startsWith(`${dir}/`)
 }
 
+function isGitHubActionsHostedToolCache(
+  targetPath: string,
+  platform: NodeJS.Platform,
+  env: NodeJS.ProcessEnv,
+): boolean {
+  if (env.GITHUB_ACTIONS !== 'true') return false
+  const candidates = new Set<string>(['/opt/hostedtoolcache'])
+  const configured = env.RUNNER_TOOL_CACHE?.trim()
+  if (configured && configured !== '/' && configured !== '\\') {
+    candidates.add(configured)
+  }
+  for (const cacheRoot of candidates) {
+    if (isInsideDir(targetPath, cacheRoot, platform)) return true
+  }
+  return false
+}
+
 /**
  * 校验外部 CLI 可执行文件路径是否存在 PATH 劫持或不可信来源风险：
  * - 拦截位于当前项目工作区（非 node_modules/.bin）中的伪造同名二进制
@@ -312,19 +333,33 @@ export function inspectExternalCommandTrust(
 
   // 4. POSIX 全局可写文件/父目录校验
   let worldWritable = false
-  if (platform !== 'win32' && existsSync(realPath)) {
+  if (platform !== 'win32') {
+    const readMode = options.statMode ?? ((target: string): number | null => {
+      if (!existsSync(target)) return null
+      return statSync(target).mode
+    })
+    const env = options.env ?? process.env
+    const inHostedToolCache = isGitHubActionsHostedToolCache(realPath, platform, env)
     try {
-      const fileStat = statSync(realPath)
-      if ((fileStat.mode & 0o002) !== 0) {
-        worldWritable = true
-        reasons.push(`可执行文件 "${realPath}" 具有全局可写权限 (o+w)，存在被任意本地进程篡改风险`)
+      const fileMode = readMode(realPath)
+      if (fileMode !== null && (fileMode & 0o002) !== 0) {
+        if (inHostedToolCache) {
+          warnings.push(`GitHub Actions 托管工具缓存可执行文件 "${realPath}" 具有 o+w 权限（已兼容放行）`)
+        } else {
+          worldWritable = true
+          reasons.push(`可执行文件 "${realPath}" 具有全局可写权限 (o+w)，存在被任意本地进程篡改风险`)
+        }
       }
       const parentDir = dirname(realPath)
-      const parentStat = statSync(parentDir)
+      const parentMode = readMode(parentDir)
       // 忽略带 sticky bit (0o1000) 且非临时目录之外的系统特殊目录；临时目录已在步骤 1 拦截
-      if ((parentStat.mode & 0o002) !== 0 && (parentStat.mode & 0o1000) === 0) {
-        worldWritable = true
-        reasons.push(`可执行文件父目录 "${parentDir}" 具有全局可写权限 (o+w)`)
+      if (parentMode !== null && (parentMode & 0o002) !== 0 && (parentMode & 0o1000) === 0) {
+        if (inHostedToolCache) {
+          warnings.push(`GitHub Actions 托管工具缓存父目录 "${parentDir}" 具有 o+w 权限（已兼容放行）`)
+        } else {
+          worldWritable = true
+          reasons.push(`可执行文件父目录 "${parentDir}" 具有全局可写权限 (o+w)`)
+        }
       }
     } catch {
       // 权限探测失败不中断
