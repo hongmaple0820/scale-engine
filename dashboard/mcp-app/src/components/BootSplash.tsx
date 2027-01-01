@@ -41,6 +41,21 @@ export function isExplicitBootQuery(): boolean {
   }
 }
 
+/** 解析可选的重播时长覆盖参数（?bootDuration=<ms>），限定在 [200, 30000]ms，默认 1800ms。 */
+export function resolveExplicitBootDurationMs(defaultMs: number = BOOT_REPLAY_DURATION_MS): number {
+  if (typeof window === 'undefined') return defaultMs
+  try {
+    const params = new URLSearchParams(window.location.search)
+    const raw = params.get('bootDuration')
+    if (raw === null || raw.trim() === '') return defaultMs
+    const parsed = Number(raw)
+    if (!Number.isFinite(parsed)) return defaultMs
+    return Math.max(200, Math.min(30_000, Math.round(parsed)))
+  } catch {
+    return defaultMs
+  }
+}
+
 /** Decide whether to mount the adaptive boot splash controller on initial mount. */
 export function shouldShowBootSplash(): boolean {
   if (typeof window === 'undefined') return false
@@ -153,7 +168,7 @@ export function BootSplash({
   state,
   replay = false,
   adaptiveThresholdMs = BOOT_ADAPTIVE_THRESHOLD_MS,
-  replayDurationMs = BOOT_REPLAY_DURATION_MS,
+  replayDurationMs = resolveExplicitBootDurationMs(BOOT_REPLAY_DURATION_MS),
   onFinish,
 }: BootSplashProps) {
   const [shown, setShown] = useState<boolean>(() => Boolean(visible && replay))
@@ -304,6 +319,7 @@ export function BootSplash({
     <div
       class={`boot-splash ${exiting ? 'exiting' : ''}`}
       data-testid="boot-splash"
+      data-state={exiting ? 'exiting' : 'visible'}
       data-mode={replay ? 'replay' : 'adaptive'}
       data-threshold-ms={String(adaptiveThresholdMs)}
       data-duration-ms={String(targetMs)}
