@@ -98,7 +98,7 @@ describe('SharedKernel pointer and thin-shell bridges', () => {
     const out2 = execFileSync(process.execPath, [bridgePath], { encoding: 'utf-8', env: childEnv }).trim()
     expect(out2).toBe('FROM_KERNEL_V2')
 
-    // 3. Remove kernel pointer -> bridge seamlessly falls back to bundled offline script
+    // 3. Remove kernel pointer -> bridge automatically falls back to bundled offline script
     rmSync(pointerPath)
     const outOffline = execFileSync(process.execPath, [bridgePath], { encoding: 'utf-8', env: childEnv }).trim()
     expect(outOffline).toBe('FROM_OFFLINE_FALLBACK')

@@ -3,7 +3,7 @@
 // obvious UI narration, and clipped single-character Chinese UI action verbs.
 // Supports: --dir <path>, --files <a,b>, --json, --negative-test
 
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -71,6 +71,9 @@ const RULE_PATTERNS = [
 ]
 
 const SELF_REFERENCE_PATH_RE = /(?:^|\/)(?:verify-copy-slop\.mjs|code-review\/SKILL\.md|AGENTS\.enterprise-template\.md)$/i
+// Read-only federation snapshots synced from upstream master site (scale-os);
+// copy edits belong in the upstream repository rather than downstream copies.
+const SYNCED_FEDERATION_ASSET_RE = /(?:^|\/)(?:docs|site)\/assets\/maple-(?:ecosystem-layer|portal-fallback|data-client)\.js$/i
 
 function normalizePath(p) {
   return p.replace(/\\/g, '/').replace(/^\.\//, '')
@@ -105,7 +108,7 @@ export function scanCopySlop(options = {}) {
 
   for (const fullPath of files) {
     const relPath = normalizePath(relative(root, fullPath))
-    if (SELF_REFERENCE_PATH_RE.test(relPath)) continue
+    if (SELF_REFERENCE_PATH_RE.test(relPath) || SYNCED_FEDERATION_ASSET_RE.test(relPath)) continue
 
     const isMarkdown = /\.(?:md|mdx)$/i.test(relPath)
     const content = readFileSync(fullPath, 'utf8').replace(/^\uFEFF/, '')
@@ -186,13 +189,20 @@ export function runNegativeSelfTest() {
       'utf8',
     )
 
+    mkdirSync(join(dir, 'docs', 'assets'), { recursive: true })
+    writeFileSync(
+      join(dir, 'docs', 'assets', 'maple-ecosystem-layer.js'),
+      'export const note = "Click the button below to open the link manually.";\n',
+      'utf8',
+    )
+
     const dirtyReport = scanCopySlop({
       root: dir,
       files: ['dirty-doc.md', 'dirty-ui.tsx'],
     })
     const cleanReport = scanCopySlop({
       root: dir,
-      files: ['clean-doc.md'],
+      files: ['clean-doc.md', 'docs/assets/maple-ecosystem-layer.js'],
     })
 
     const ruleIds = new Set(dirtyReport.findings.map(f => f.ruleId))

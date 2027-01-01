@@ -151,7 +151,7 @@ describe('CredentialVault', () => {
     }
   })
 
-  it('reads legacy v1 vault entries seamlessly and migrates them to v2 with AAD', () => {
+  it('reads legacy v1 vault entries directly and migrates them to v2 with AAD', () => {
     const scaleDir = join(tmpHome, '.scale')
     mkdirSync(scaleDir, { recursive: true })
     const salt = randomBytes(32)

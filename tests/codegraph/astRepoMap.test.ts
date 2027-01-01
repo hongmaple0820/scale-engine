@@ -348,7 +348,7 @@ describe('CodeIntelligence integration with built-in ast-repomap provider', () =
     expect(status.availableProviderCount).toBeGreaterThanOrEqual(1)
   })
 
-  it('seamlessly uses AstRepoMap in queryCodeGraph, impactCodeGraph, buildCodeGraphContext, and CRG helpers when external CLIs are absent', () => {
+  it('automatically uses AstRepoMap in queryCodeGraph, impactCodeGraph, buildCodeGraphContext, and CRG helpers when external CLIs are absent', () => {
     const repo = createTempRepo()
     writeRepoFile(repo, 'src/orders.ts', 'export function createOrder(id: string) { return { id } }\n')
     writeRepoFile(repo, 'src/checkout.ts', 'import { createOrder } from "./orders.js"\nexport function checkout(id: string) { return createOrder(id) }\n')

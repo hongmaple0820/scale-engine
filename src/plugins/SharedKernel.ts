@@ -1,6 +1,6 @@
 // SCALE Engine — Shared Core Kernel Pointer & Thin-Shell Bridge
 // Allows all 10 agent platform plugins to share a single SCALE Engine kernel
-// (~/.scale/kernel/runtime.json) while seamlessly falling back to bundled
+// (~/.scale/kernel/runtime.json) while automatically falling back to bundled
 // offline binaries when running in air-gapped or standalone environments.
 
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
