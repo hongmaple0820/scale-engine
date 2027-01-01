@@ -1,13 +1,19 @@
 /*!
- * Maple Ecosystem Layer (v1.0) — 全子站 / 插件面板共用的生态层脚本
+ * Maple Ecosystem Layer (v1.1) — 全子站 / 插件面板共用的生态层脚本
  *
- * 1. 右下角无感偶发轻提示（赞助商 / 作品矩阵 / 求 Star，按权重随机，低概率 + 延迟 + 冷却 + 每日上限 + 去重）
- * 2. 社区引导弹框（公众号 + 微信群双二维码 + 底部推荐位，浏览 25s 或滚动交互后触发，21~30 天长周期冷却，
- *    announcementVersion 变更可触达一次并高亮更新摘要，30 天内不再提示，跨子站共享冷却）
+ * 1. 右下角无感偶发轻提示（赞助商 / 作品矩阵 / 求 Star，两级轮盘抽选，低概率 0.18/0.10 + 延迟 +
+ *    30 分钟冷却 + 每日 2 次上限 + 去重；插件面板不弹轻提示）
+ * 2. 社区引导弹框（公众号 + 微信群双二维码 + 底部推荐位，浏览 30s 或滚动 400px 且停留 ≥8s 触发；
+ *    站点 7 天 / 项目本体 15 天长周期冷却，关闭即生效完整冷却，跨子站共享冷却；
+ *    announcementVersion 变更仅用于高亮「更新摘要」，不再突破冷却；点弹框外空白 / ESC / × 均可关闭；
+ *    插件面板保留弹框但不弹轻提示）
  * 3. 子站「主站推荐 / Master Hub」菜单补齐 AI导航 / Prompt提示词库 / GitHub排行榜，并为菜单项补一行小字描述
  * 4. 子站底部生态互流入口（游戏盒子 → 工作流生态 + 求 Star；作品站 → 工作流生态 / 提示词库 / 作品矩阵）
+ * 5. 外链安全护栏（方案 B）：同步启发式判定（危险协议 / userinfo 伪装 / 内网地址直接拦截），
+ *    其余外链零网络延迟直接放行；确认后经主站 /go?u= 中间页跳转
  *
- * 与主站 src/lib/ecosystem-config.ts 保持同一套参数语义；跨子站共享 cookie 域 .hongmaple.top。
+ * 与主站 src/lib/ecosystem-config.ts 保持同一套参数语义与同一套两级轮盘算法；
+ * 跨子站共享 cookie 域 .hongmaple.top。
  */
 (function () {
   'use strict';
@@ -43,39 +49,39 @@
 
   var CFG = {
     modal: {
-      dwellMs: 25000,
-      scrollThresholdPx: 240,
-      minDwellForScrollMs: 4000,
-      cooldownMinDays: 21,
-      cooldownMaxDays: 30,
-      snoozeDays: 30,
+      dwellMs: 30000,
+      scrollThresholdPx: 400,
+      minDwellForScrollMs: 8000,
+      siteCooldownDays: 7,
+      productCooldownDays: 15,
       cookieDomain: '.hongmaple.top',
-      announcementVersion: '2026.12.31',
-      announcementTitle: '作品矩阵与生态互流更新',
-      announcementSummary: '作品数量改为自动同步真实数据，开源项目新增 GitHub Star 展示；提示词库与作品盒子、工作流生态已打通互流入口。',
+      announcementVersion: '2027.01.01',
+      announcementTitle: '推荐系统与体验优化更新',
+      announcementSummary: '全站推荐位改为「赞助伙伴 → 作品矩阵 → 求 Star」均衡展示；弹框改为低频触达，所有关闭操作均生效完整冷却期，点击弹框外部空白处即可关闭。',
       announcementUrl: MASTER_ORIGIN + '/works',
-      highlightDelayMs: 6000,
     },
     toast: {
-      probabilityDesktop: 0.27,
-      probabilityNarrow: 0.15,
+      probabilityDesktop: 0.18,
+      probabilityNarrow: 0.1,
       narrowMaxWidth: 900,
       delayMinMs: 8000,
       delayMaxMs: 16000,
       autoCloseMs: 3500,
-      cooldownMs: 20 * 60 * 1000,
-      dailyMax: 3,
+      cooldownMs: 30 * 60 * 1000,
+      dailyMax: 2,
       manualCloseSilenceMs: 24 * 60 * 60 * 1000,
       recentHistorySize: 6,
       cookieDomain: '.hongmaple.top',
     },
-    weights: { sponsor: 0.3, work: 0.3, star: 0.4 },
+    quota: { sponsor: 0.45, work: 0.35, star: 0.2 },
+    saturation: { sponsor: 2, work: 3, star: 2 },
+    tierFactor: { platinum: 1.6, gold: 1.1, partner: 0.9 },
+    exposureWindow: 8,
     linkGuard: {
-      apiPath: '/api/link-safety',
-      timeoutMs: 6500,
-      cacheTtlMs: 5 * 60 * 1000,
+      goPath: '/go?u=',
     },
   };
+  CFG.weights = CFG.quota;
 
   var KEYS = {
     modalCooldownLocal: 'scaleos_eco_modal_cooldown_until_v1',
@@ -91,6 +97,7 @@
     toastSilenceLocal: 'scaleos_eco_toast_silence_until_v1',
     toastSilenceCookie: 'scaleos_eco_toast_silence',
     toastShownSession: 'scaleos_eco_toast_shown_session_v1',
+    exposureLogLocal: 'scaleos_eco_recent_shows_v1',
   };
 
   var NAV_ITEMS = [
@@ -247,6 +254,26 @@
       + '.mpe-ann a{display:inline-block;margin-top:5px;font-size:12px;font-weight:600;color:#8a5a00;text-decoration:none}'
       + '@media (prefers-color-scheme:dark){.mpe-ann a{color:#ffd18a}}'
       + '.mpe-ann a:hover{text-decoration:underline}'
+      + '.mpe-service{margin-top:12px;border:1px solid rgba(245,101,0,.28);border-radius:12px;padding:11px 12px;background:rgba(245,101,0,.06)}'
+      + '.mpe-service-head{font-size:11px;font-weight:700;letter-spacing:.06em;color:#c24900;margin-bottom:4px}'
+      + '@media (prefers-color-scheme:dark){.mpe-service-head{color:#ff8533}}'
+      + '.mpe-service-desc{font-size:11.5px;line-height:1.6;opacity:.86;margin:0}'
+      + '.mpe-service-links{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:7px}'
+      + '.mpe-service-links a{font-size:11.5px;font-weight:600;color:#c24900;text-decoration:none;border-bottom:1px dashed currentColor}'
+      + '.mpe-service-links a:hover{opacity:.8}'
+      + '@media (prefers-color-scheme:dark){.mpe-service-links a{color:#ff8533}}'
+      + '.mpe-service-card{grid-column:1/-1;margin:22px auto 0;max-width:1120px;padding:14px 16px;border-radius:14px;border:1px solid rgba(245,101,0,.42);background:rgba(245,101,0,.07);color:inherit;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:13px;line-height:1.7;box-sizing:border-box;text-align:left}'
+      + '.mpe-service-card-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin-bottom:4px}'
+      + '.mpe-service-card-head strong{font-size:13.5px;font-weight:700;color:#c24900}'
+      + '.mpe-service-card-tag{font-size:11.5px;opacity:.72}'
+      + '@media (prefers-color-scheme:dark){.mpe-service-card-head strong{color:#ff9a52}}'
+      + '.mpe-service-card p{margin:0 0 4px;font-size:12.5px;opacity:.92}'
+      + '.mpe-service-card-links{display:flex;flex-wrap:wrap;gap:8px 14px;margin-top:8px}'
+      + '.mpe-service-card-btn{display:inline-flex;align-items:center;gap:4px;padding:6px 12px;border-radius:9px;border:1px solid #c24900;background:#c24900;color:#fff !important;font-size:12px;font-weight:600;text-decoration:none;line-height:1.3}'
+      + '.mpe-service-card-btn:hover{opacity:.9;text-decoration:none}'
+      + '.mpe-service-card-btn.is-ghost{background:transparent;color:#c24900 !important}'
+      + '.mpe-service-card-btn.is-ghost:hover{background:rgba(194,73,0,.1)}'
+      + '@media (prefers-color-scheme:dark){.mpe-service-card-btn{border-color:#ff8533;background:#ff8533;color:#1a1208 !important}.mpe-service-card-btn.is-ghost{background:transparent;color:#ff9a52 !important}}'
       + '.mpe-qrs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}'
       + '.mpe-qr{border:1px solid #e6dfd4;border-radius:12px;padding:10px;text-align:center;background:#fff;color:#292d2f}'
       + '@media (prefers-color-scheme:dark){.mpe-qr{background:#201f1c;border-color:rgba(255,255,255,.1);color:#f2efe9}}'
@@ -350,6 +377,26 @@
 
   var poolPromise = null;
 
+  /**
+   * 是否属于「禁止第三方赞助」的宿主面：插件面板（data-mpe-panel / /plugins/）、
+   * skills-pro 付费版（skills-pro.* / pro.* 域名或显式 data-mpe-no-sponsor="1"）。
+   * 这些面只展示作者自有作品矩阵与求 Star，不展示任何第三方赞助商。
+   */
+  function isPanelSurface() {
+    try {
+      if (document.documentElement.getAttribute('data-mpe-panel')) return true;
+      if (document.documentElement.getAttribute('data-mpe-no-sponsor') === '1') return true;
+    } catch (_) {}
+    try {
+      var p = location.pathname || '';
+      if (/\/plugins\//.test(p)) return true;
+      if (SCRIPT_SITE && /hud|panel/i.test(SCRIPT_SITE)) return true;
+      var host = (location.hostname || '').toLowerCase();
+      if (/^(skills-pro|skillspro|pro)\./.test(host)) return true;
+    } catch (_) {}
+    return false;
+  }
+
   function getFallbackPayload() {
     var fb = window.__MAPLE_PORTAL_FALLBACK__;
     if (fb && typeof fb === 'object') return fb;
@@ -359,7 +406,7 @@
   function normalizePool(sponsorsPayload, worksPayload) {
     var pool = [];
     var sponsors = sponsorsPayload && (Array.isArray(sponsorsPayload.sponsors) ? sponsorsPayload.sponsors : sponsorsPayload.railItems);
-    if (Array.isArray(sponsors)) {
+    if (!isPanelSurface() && Array.isArray(sponsors)) {
       sponsors.forEach(function (s) {
         if (!s || s.kind === 'author' || !safeUrl(s.url)) return;
         var url = s.url;
@@ -373,6 +420,7 @@
           desc: s.tagline || s.bannerText || '',
           url: url,
           cta: s.ctaLabel || '立即体验',
+          tier: s.tier || 'partner',
         });
       });
     }
@@ -406,8 +454,8 @@
         badge: '开源求 Star',
         title: top.name,
         desc: top.githubStars != null
-          ? '已获 ' + top.githubStars + ' 个 GitHub Star，如果它对你有帮助，欢迎点一颗星支持持续更新。'
-          : '如果它对你的工程流程有帮助，欢迎去 GitHub 点一颗星支持持续更新。',
+          ? '已获 ' + top.githubStars + ' 个 GitHub Star，如果它对您有帮助，欢迎点一颗星支持持续更新。'
+          : '如果它对您的工程流程有帮助，欢迎去 GitHub 点一颗星支持持续更新。',
         url: top.githubStarUrl,
         cta: '去 GitHub 点 Star',
       });
@@ -432,7 +480,7 @@
         kind: 'star',
         badge: '开源求 Star',
         title: '鸿枫 · 开源项目合集',
-        desc: '如果这些工具帮到了你，欢迎去 GitHub 点一颗 Star 支持持续更新。',
+        desc: '如果这些工具帮到了您，欢迎去 GitHub 点一颗 Star 支持持续更新。',
         url: 'https://github.com/hongmaple0820',
         cta: '前往 GitHub',
       });
@@ -511,20 +559,103 @@
     return poolPromise;
   }
 
+  /** 运行时护栏：只允许 sponsor / work / star；任何友链（friend/link）一律拒绝 */
+  function isRecommendable(item) {
+    if (!item || typeof item !== 'object') return false;
+    var kind = String(item.kind || '');
+    if (kind !== 'sponsor' && kind !== 'work' && kind !== 'star') return false;
+    var id = String(item.id || '').toLowerCase();
+    if (id.indexOf('friend') === 0 || kind === 'friend' || kind === 'link') return false;
+    return true;
+  }
+
+  function readExposureLog() {
+    var raw = safeGet('local', KEYS.exposureLogLocal);
+    if (!raw) return [];
+    try {
+      var arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        return arr.filter(function (x) { return typeof x === 'string'; });
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  function recordExposure(id) {
+    if (!id) return;
+    var next = readExposureLog();
+    next.push(String(id));
+    var win = CFG.exposureWindow;
+    if (next.length > win) next = next.slice(next.length - win);
+    safeSet('local', KEYS.exposureLogLocal, JSON.stringify(next));
+  }
+
+  function clamp01(n) {
+    n = Number(n);
+    if (!isFinite(n) || n <= 0) return 0;
+    if (n >= 1) return 1;
+    return n;
+  }
+
+  /**
+   * 两级轮盘抽选（与主站 src/lib/ecosystem-config.ts#pickRecommendation 同算法）：
+   * 1) 类别配额 = quota[k] × min(1, n_k / saturation[k]) 归一化后轮盘选类别（赞助商优先且不被条目数稀释）；
+   * 2) 类内权重 = tierFactor / (1 + 最近曝光次数)，曝光越多越难再中；
+   * 3) excludeIds 先排除，候选为空回落全量；仅白名单类别（无友链）。
+   */
   function pickWeighted(items, weights, excludeIds) {
+    var quota = weights || CFG.quota;
+    var saturation = CFG.saturation;
+    var tierFactor = CFG.tierFactor;
     var excl = excludeIds || [];
-    var candidates = items.filter(function (i) { return excl.indexOf(i.id) === -1; });
-    var list = candidates.length ? candidates : items;
-    if (!list.length) return null;
+    var safe = (items || []).filter(isRecommendable);
+    if (!safe.length) return null;
+    var candidates = excl.length
+      ? safe.filter(function (i) { return excl.indexOf(i.id) === -1; })
+      : safe;
+    var list = candidates.length ? candidates : safe;
+    var grouped = {};
+    list.forEach(function (i) {
+      if (!grouped[i.kind]) grouped[i.kind] = [];
+      grouped[i.kind].push(i);
+    });
+    var kinds = ['sponsor', 'work', 'star'].filter(function (k) { return grouped[k] && grouped[k].length; });
+    var kindWeights = {};
     var total = 0;
-    list.forEach(function (i) { total += (weights[i.kind] != null ? weights[i.kind] : 0.1); });
+    kinds.forEach(function (k) {
+      var base = Number(quota[k] != null ? quota[k] : 0);
+      var sat = Math.max(1, Number(saturation[k] != null ? saturation[k] : 1));
+      var eff = clamp01(base) * Math.min(1, grouped[k].length / sat);
+      kindWeights[k] = eff;
+      total += eff;
+    });
     if (total <= 0) return list[Math.floor(Math.random() * list.length)] || null;
     var roll = Math.random() * total;
-    for (var i = 0; i < list.length; i++) {
-      roll -= (weights[list[i].kind] != null ? weights[list[i].kind] : 0.1);
-      if (roll <= 0) return list[i];
+    var chosenKind = kinds[kinds.length - 1];
+    for (var k = 0; k < kinds.length; k++) {
+      roll -= kindWeights[kinds[k]];
+      if (roll <= 0) { chosenKind = kinds[k]; break; }
     }
-    return list[list.length - 1] || null;
+    var category = grouped[chosenKind];
+    var exposureLog = readExposureLog();
+    var counts = {};
+    exposureLog.forEach(function (id) { counts[id] = (counts[id] || 0) + 1; });
+    var itemWeights = category.map(function (item) {
+      var factor = chosenKind === 'sponsor'
+        ? (tierFactor[String(item.tier || 'partner')] != null ? tierFactor[String(item.tier || 'partner')] : 1)
+        : 1;
+      var exposures = counts[item.id] || 0;
+      return Math.max(0.0001, factor / (1 + exposures));
+    });
+    var itemTotal = 0;
+    itemWeights.forEach(function (w) { itemTotal += w; });
+    if (itemTotal <= 0) return category[0] || null;
+    var itemRoll = Math.random() * itemTotal;
+    for (var i = 0; i < category.length; i++) {
+      itemRoll -= itemWeights[i];
+      if (itemRoll <= 0) return category[i];
+    }
+    return category[category.length - 1] || null;
   }
 
   function kindLabel(kind) {
@@ -716,6 +847,7 @@
     writeDailyCount(daily.count + 1);
     recent.push(item.id);
     writeRecent(recent);
+    recordExposure(item.id);
     renderToast(item);
   }
 
@@ -750,11 +882,36 @@
 
   function setModalCooldown(days) {
     var until = Date.now() + days * 24 * 60 * 60 * 1000;
-    writeSharedNumber(KEYS.modalCooldownLocal, KEYS.modalCooldownCookie, until, 40 * 24 * 60 * 60, CFG.modal.cookieDomain);
+    // 只延长不缩短：避免后续更短冷却覆盖掉已有的更长冷却
+    if (until <= modalCooldownUntil()) return;
+    writeSharedNumber(KEYS.modalCooldownLocal, KEYS.modalCooldownCookie, until, days * 24 * 60 * 60 + 86400, CFG.modal.cookieDomain);
+  }
+
+  /** 宿主表面：站点页面 7 天；项目本体（应用/游戏/工具/面板）15 天 */
+  function detectSurface() {
+    try {
+      var attr = document.documentElement.getAttribute('data-mpe-surface');
+      if (attr === 'product' || attr === 'site') return attr;
+    } catch (_) {}
+    try {
+      if (document.documentElement.getAttribute('data-mpe-panel')) return 'product';
+    } catch (_) {}
+    try {
+      var p = location.pathname || '';
+      if (/\/plugins\//.test(p)) return 'product';
+      if (SCRIPT_SITE && /hud|panel/i.test(SCRIPT_SITE)) return 'product';
+    } catch (_) {}
+    try {
+      var host = (location.hostname || '').toLowerCase();
+      if (/^(weather|pinjia|strike|blacksite)\./.test(host)) return 'product';
+    } catch (_) {}
+    return 'site';
   }
 
   function pickCooldownDays() {
-    return Math.round(rand(CFG.modal.cooldownMinDays, CFG.modal.cooldownMaxDays));
+    return detectSurface() === 'product'
+      ? CFG.modal.productCooldownDays
+      : CFG.modal.siteCooldownDays;
   }
 
   function qrSources(key) {
@@ -763,10 +920,14 @@
       'wechat-group-qr': MASTER_ORIGIN + '/images/wechat-group-qr.webp',
       'wechat-public-qr': MASTER_ORIGIN + '/images/wechat-qr.jpg',
     };
+    var optimizedMap = {
+      'wechat-group-qr': MASTER_ORIGIN + '/images/qr/wechat-group.20270101.webp',
+      'wechat-public-qr': MASTER_ORIGIN + '/images/qr/wechat-public.20270101.webp',
+    };
     var locals = key === 'wechat-group-qr'
       ? ['./assets/wechat-group-qr.webp', './assets/social/wechat-group-qr.webp', './portal-kit/wechat-group-qr.webp']
       : ['./assets/wechat-public-qr.jpg', './assets/social/wechat-public-qr.jpg', './portal-kit/wechat-public-qr.jpg'];
-    return [api, staticMap[key]].concat(locals);
+    return locals.concat([optimizedMap[key], staticMap[key], api]);
   }
 
   var COMMUNITY_LINKS = {
@@ -776,6 +937,7 @@
     qqGroup: 'https://qm.qq.com/q/RuCfOyaOUm',
     qqGroupNumber: '628043364',
     feishuWiki: 'https://my.feishu.cn/wiki/CtlXw9ZXQiDWf6kg8oVcBocfnWb',
+    email: '2496155694@qq.com',
   };
 
   function copyText(text, done) {
@@ -953,6 +1115,8 @@
     var en = isEn();
     var highlight = !!(opts && opts.highlight);
     var item = pickWeighted(pool || [], CFG.weights, []);
+    if (item) recordExposure(item.id);
+    var cooldownDays = pickCooldownDays();
 
     var closeBtn = el('button', { type: 'button', class: 'mpe-modal-close', 'aria-label': en ? 'Close' : '关闭', title: en ? 'Close' : '关闭', text: '×' });
 
@@ -961,8 +1125,9 @@
       modalState.mask = null;
       document.removeEventListener('keydown', onKey);
       document.documentElement.removeAttribute('data-mpe-modal');
-      if (mode === 'snooze') setModalCooldown(CFG.modal.snoozeDays);
-      else setModalCooldown(pickCooldownDays());
+      // 所有关闭路径（× / ESC / 点外部空白 / 按钮）一律生效完整冷却期
+      setModalCooldown(pickCooldownDays());
+      safeSet('session', KEYS.modalShownSession, '1');
       safeSet('local', KEYS.modalAnnouncementSeen, CFG.modal.announcementVersion);
       writeCookie('scaleos_eco_ann_seen', CFG.modal.announcementVersion, 400 * 24 * 60 * 60, CFG.modal.cookieDomain);
     }
@@ -974,10 +1139,10 @@
     var content = [];
     content.push(closeBtn);
     content.push(el('p', { class: 'mpe-modal-kicker', text: en ? 'HONGMAPLE · COMMUNITY' : '鸿枫技术栈 · 交流与更新' }));
-    content.push(el('h2', { id: 'mpe-modal-title', text: en ? 'A small ask — follow & stay updated' : '不打扰你太久，想请你顺手关注一下' }));
+    content.push(el('h2', { id: 'mpe-modal-title', text: en ? 'A small ask — follow & stay updated' : '不打扰您太久，想请您顺手关注一下' }));
     content.push(el('p', { text: en
       ? 'All tools and templates keep updating. If you find them useful, follow the official account or join the WeChat group for release notes and fix alerts.'
-      : '所有工具与模板都会持续更新。如果你愿意，欢迎扫码关注公众号或加入交流群，第一时间收到更新与失效修复提醒。' }));
+      : '所有工具与模板都会持续更新。如果您愿意，欢迎扫码关注公众号或加入交流群，第一时间收到更新与失效修复提醒。' }));
 
     if (highlight) {
       content.push(el('div', { class: 'mpe-ann' }, [
@@ -1055,6 +1220,25 @@
       copyAction(en ? 'Copy official account name' : '复制公众号名', COMMUNITY_LINKS.wechatPublicName),
     ]));
 
+    content.push(el('div', { class: 'mpe-service' }, [
+      el('div', { class: 'mpe-service-head', text: en ? 'CUSTOM DEVELOPMENT · PAID PROJECTS' : '接单与定制开发 · 付费合作' }),
+      el('p', { class: 'mpe-service-desc', text: en
+        ? 'Also available for paid projects: AI app engineering, web apps & official sites, open-source customization, data visualization, developer tools and consulting. Scope first, written quote, milestone delivery.'
+        : '除开源作品外，也承接付费定制：AI 应用工程化、Web 应用与官网、开源项目定制与私有化部署、数据可视化、开发者工具及技术咨询。先沟通范围，再书面报价，按里程碑交付。' }),
+      el('div', { class: 'mpe-service-links' }, [
+        el('a', {
+          href: MASTER_ORIGIN + '/about#custom-dev',
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          text: en ? 'View scope & contact →' : '查看服务范围与咨询入口 →',
+        }),
+        el('a', {
+          href: 'mailto:' + COMMUNITY_LINKS.email + '?subject=' + encodeURIComponent(en ? 'Custom development inquiry' : '定制开发咨询 · 需求简述'),
+          text: en ? 'Email your brief' : '发送需求邮件',
+        }),
+      ]),
+    ]));
+
     if (item) {
       var rec = el('div', { class: 'mpe-rec' }, [
         el('div', { class: 'mpe-rec-badge', text: kindLabel(item.kind) + ' · ' + (item.badge || '') }),
@@ -1078,11 +1262,18 @@
       content.push(rec);
     }
 
-    var snoozeBtn = el('button', { type: 'button', class: 'mpe-snooze', text: en ? "Don't show again for 30 days" : '30 天内不再提示' });
+    var snoozeBtn = el('button', { type: 'button', class: 'mpe-snooze', text: en ? "Don't show again for " + cooldownDays + ' days' : cooldownDays + ' 天内不再提示' });
     snoozeBtn.addEventListener('click', function () { close('snooze'); });
     var okBtn = el('button', { type: 'button', class: 'mpe-ok', text: en ? 'Got it' : '我知道了' });
     okBtn.addEventListener('click', function () { close('normal'); });
     content.push(el('div', { class: 'mpe-modal-footer' }, [snoozeBtn, okBtn]));
+    content.push(el('p', {
+      class: 'mpe-modal-hint',
+      style: 'margin:10px 0 0;font-size:11px;line-height:1.6;opacity:.62;text-align:center',
+      text: en
+        ? 'Click the blank area outside the dialog, press ESC, or tap × at the top-right to close. It will not pop up again for ' + cooldownDays + ' days.'
+        : '点击弹框外的空白处、按 ESC 或点右上角 × 均可关闭，关闭后 ' + cooldownDays + ' 天内不再弹出。',
+    }));
 
     var modal = el('div', {
       class: 'mpe-modal',
@@ -1105,34 +1296,29 @@
   function scheduleModal(pool) {
     var now = Date.now();
     var seenVersion = readCookie('scaleos_eco_ann_seen') || safeGet('local', KEYS.modalAnnouncementSeen);
-    var versionChanged = seenVersion !== CFG.modal.announcementVersion;
+    var announcementPending = seenVersion !== CFG.modal.announcementVersion;
     var cooldownUntil = modalCooldownUntil();
-    var canShow = versionChanged || now >= cooldownUntil;
-    if (!canShow) return;
+    // 冷却优先：公告版本变更只影响「更新摘要」高亮，不能突破冷却
+    if (now < cooldownUntil) return;
     if (safeGet('session', KEYS.modalShownSession) === '1') return;
 
-    if (versionChanged) {
-      setTimeout(function () {
-        if (isModalOpen()) return;
-        if (safeGet('session', KEYS.modalShownSession) === '1') return;
-        loadPool().then(function (pool) { openModal(pool, { highlight: true }); });
-      }, CFG.modal.highlightDelayMs);
-      return;
-    }
-
-    // 正常触发：累计可见停留满 25s，或停留 >=4s 且滚动超过阈值
+    // 正常触发：累计可见停留满 30s，或停留 >=8s 且滚动超过 400px
     var accum = 0;
     var lastTick = Date.now();
+    var fired = false;
+    function fire() {
+      if (fired) return;
+      fired = true;
+      stop();
+      if (!isModalOpen() && safeGet('session', KEYS.modalShownSession) !== '1') {
+        loadPool().then(function (p) { openModal(p, { highlight: announcementPending }); });
+      }
+    }
     function tick() {
       var t = Date.now();
       if (document.visibilityState === 'visible') accum += (t - lastTick);
       lastTick = t;
-      if (accum >= CFG.modal.dwellMs) {
-        stop();
-        if (!isModalOpen() && safeGet('session', KEYS.modalShownSession) !== '1') {
-          loadPool().then(function (pool) { openModal(pool, { highlight: false }); });
-        }
-      }
+      if (accum >= CFG.modal.dwellMs) fire();
     }
     var interval = setInterval(tick, 1000);
     function stop() {
@@ -1143,12 +1329,7 @@
     function onScroll() {
       if (accum < CFG.modal.minDwellForScrollMs) return;
       var y = window.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop || 0;
-      if (y >= CFG.modal.scrollThresholdPx) {
-        stop();
-        if (!isModalOpen() && safeGet('session', KEYS.modalShownSession) !== '1') {
-          loadPool().then(function (pool) { openModal(pool, { highlight: false }); });
-        }
-      }
+      if (y >= CFG.modal.scrollThresholdPx) fire();
     }
     function onVis() { lastTick = Date.now(); }
     window.addEventListener('scroll', onScroll, { passive: true });
@@ -1809,6 +1990,52 @@
     ];
   }
 
+  function injectCommunityService() {
+    if (/scale-os\.hongmaple\.top$/i.test(location.hostname || '')) return;
+    var targets = [];
+    var community = document.querySelector('#community');
+    if (community) {
+      targets.push({ host: community, target: community.querySelector('.container') || community.querySelector('.wrap') || community });
+    }
+    var aboutView = document.querySelector('#view-about');
+    if (aboutView) {
+      targets.push({ host: aboutView, target: aboutView.querySelector('.about-grid') || aboutView });
+    }
+    if (!targets.length) return;
+    var en = isEn();
+    for (var i = 0; i < targets.length; i++) {
+      var host = targets[i].host;
+      if (host.querySelector('.mpe-service-card')) continue;
+      var card = el('div', { class: 'mpe-service-card' }, [
+        el('div', { class: 'mpe-service-card-head' }, [
+          el('strong', { text: en ? 'CUSTOM DEVELOPMENT · PAID PROJECTS' : '接单与定制开发 · 付费合作' }),
+          el('span', { class: 'mpe-service-card-tag', text: en ? 'Scope first · Written quote · Milestone delivery' : '先沟通范围 · 书面报价 · 按里程碑交付' }),
+        ]),
+        el('p', { text: en
+          ? 'Beyond open-source works, hongmaple also takes on paid projects: AI app & agent engineering, web apps and official sites, open-source customization & self-hosting, data visualization, developer tools, and technical consulting / architecture review. Engagement: fixed-scope delivery, milestone collaboration, ongoing advisory, open-source customization.'
+          : '除开源作品外，鸿枫也承接付费定制项目：AI 应用与 Agent 工程化、Web 应用与官网、开源项目定制与私有化部署、数据可视化、开发者工具，以及技术咨询与架构评审。合作方式支持整包交付、里程碑协作、长期技术顾问与开源二次开发；先沟通范围，1–3 个工作日内给出书面方案与报价，按里程碑交付。' }),
+        el('p', { text: en
+          ? 'Contact: WeChat mapleCx330 (mention "custom dev") · QQ 2496155694 · Email 2496155694@qq.com'
+          : '咨询入口：微信 mapleCx330（备注「定制开发」）· QQ 2496155694 · 邮箱 2496155694@qq.com' }),
+        el('div', { class: 'mpe-service-card-links' }, [
+          el('a', {
+            class: 'mpe-service-card-btn',
+            href: MASTER_ORIGIN + '/about#custom-dev',
+            target: '_blank',
+            rel: 'noopener noreferrer',
+            text: en ? 'View scope & contact →' : '查看服务范围与咨询入口 →',
+          }),
+          el('a', {
+            class: 'mpe-service-card-btn is-ghost',
+            href: 'mailto:' + COMMUNITY_LINKS.email + '?subject=' + encodeURIComponent(en ? 'Custom development inquiry' : '定制开发咨询 · 需求简述'),
+            text: en ? 'Email your brief' : '发送需求邮件',
+          }),
+        ]),
+      ]);
+      targets[i].target.appendChild(card);
+    }
+  }
+
   function injectCrossFlow() {
     if (document.querySelector('.mpe-cross')) return;
     if (/scale-os\.hongmaple\.top$/i.test(location.hostname || '')) return;
@@ -1832,30 +2059,26 @@
 
   /* --------------------------------------------------------------- link guard */
   /*
-   * 全子站 / 插件面板统一外链安全检测：
-   * - 捕获 document 级 click 的站外 <a href="http(s)://..."> 点击（自有域 hongmaple.top 放行）
-   * - 包装 window.open，覆盖脚本方式打开的外部链接
-   * - 调用主站 /api/link-safety 检测；安全则直接打开（新标签页先同步打开占位页，避免异步后被弹窗拦截），
-   *   有风险 / 不可达 / 服务不可用时弹出提示框说明原因，由用户选择「取消」或「仍然打开」
-   * - 主站 API 不可用时降级为本地启发式检测，无法确认安全时仍提示用户确认
+   * 全子站 / 插件面板统一外链安全护栏（方案 B · 客户端同步启发式，零网络、fail-open）：
+   * - 文档级冒泡监听站外 <a href="http(s)://..."> 点击（自有域 hongmaple.top 与同源放行，
+   *   尊重 defaultPrevented / data-link-guard="skip" / download / 中键右键）
+   * - 同步判定（不请求主站 API、不打开占位页、不包装 window.open）：
+   *   · 高危协议（javascript: / data: / vbscript: / file: / blob: 等）→ 直接阻止，不提供继续入口
+   *   · 含 userinfo（@）伪装 / 指向本机·内网保留地址 → 弹提示框说明原因，由您选择「返回」或「仍然前往」
+   *   · 其余外部链接直接放行，零等待
+   * - 「仍然前往」统一经主站 /go?u=<encoded> 中间页展示真实目标后再跳转
    */
 
   var LG = (function () {
     var installed = false;
-    var nativeOpen = null;
-    var cache = {};
-    var pending = {};
-    var locks = {};
     var modalMask = null;
     var escHandler = null;
     var OWN_DOMAIN = 'hongmaple.top';
-    var SHORTENERS = {
-      'bit.ly': 1, 'bit.do': 1, 't.co': 1, 'tinyurl.com': 1, 'tiny.cc': 1, 'goo.gl': 1,
-      'is.gd': 1, 'v.gd': 1, 'rb.gy': 1, 'cutt.ly': 1, 'shorturl.at': 1, 't.cn': 1,
-      'dwz.cn': 1, 'url.cn': 1, 'ow.ly': 1, 'buff.ly': 1, 'rebrand.ly': 1, 's.id': 1,
-      'lnkd.in': 1, 'amzn.to': 1, 'fb.me': 1, 'x.co': 1, 'u.to': 1, 'shope.ee': 1,
+    var DANGEROUS_SCHEMES = {
+      'javascript:': 1, 'data:': 1, 'vbscript:': 1, 'file:': 1, 'blob:': 1, 'about:': 1,
+      'chrome:': 1, 'chrome-extension:': 1, 'moz-extension:': 1, 'jar:': 1, 'view-source:': 1,
+      'ms-msdt:': 1, 'search-ms:': 1,
     };
-    var RISKY_TLDS = { tk: 1, ml: 1, ga: 1, cf: 1, gq: 1, zip: 1, mov: 1, icu: 1 };
 
     function stripHost(host) {
       var h = String(host || '').trim().toLowerCase();
@@ -1914,11 +2137,45 @@
       return false;
     }
 
-    function classifyExternal(raw) {
+    function schemeOf(raw) {
+      var m = /^([a-z][a-z0-9+.-]*):/i.exec(String(raw || '').trim());
+      return m ? (m[1].toLowerCase() + ':') : '';
+    }
+
+    function dangerSchemeReason(scheme) {
+      var name = scheme.replace(/:$/, '');
+      return {
+        code: 'unsupported-scheme',
+        severity: 'danger',
+        message: '仅支持 http / https 外链，已阻止 ' + name + ': 协议',
+        messageEn: 'Only http / https links are allowed; ' + name + ' was blocked',
+      };
+    }
+
+    /**
+     * 同步判定（方案 B，fail-open）：
+     * - null：无需处理（同源 / 自有域 / mailto 等无害协议 / 无法解析）
+     * - { blocked: false, url, host }：普通外部链接，直接放行
+     * - { blocked: true, hardBlock, url, host, reasons }：需阻止并提示（hardBlock 表示不允许继续）
+     */
+    function evaluate(raw) {
       if (!raw || typeof raw !== 'string') return null;
+      var trimmed = raw.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+      if (!trimmed) return null;
+      var scheme = schemeOf(trimmed);
+      if (scheme && DANGEROUS_SCHEMES[scheme]) {
+        return {
+          blocked: true,
+          hardBlock: true,
+          url: trimmed,
+          host: scheme.replace(/:$/, '') + ':',
+          reasons: [dangerSchemeReason(scheme)],
+        };
+      }
+      if (scheme && scheme !== 'http:' && scheme !== 'https:') return null;
       var u;
       try {
-        u = new URL(raw, location.href);
+        u = new URL(trimmed, location.href);
       } catch (_) {
         return null;
       }
@@ -1926,216 +2183,32 @@
       if (u.origin === location.origin) return null;
       var host = u.hostname.toLowerCase();
       if (isOwnHost(host)) return null;
-      return { url: u.toString(), host: host };
-    }
 
-    function analyzeLocal(u, host) {
       var reasons = [];
-      var h = stripHost(host);
       if (u.username || u.password) {
-        reasons.push({ code: 'userinfo', severity: 'danger', message: '链接包含用户名或密码字段（@），可能被用于伪装真实域名', messageEn: 'URL contains userinfo (@) that may disguise the real host' });
+        reasons.push({
+          code: 'userinfo',
+          severity: 'danger',
+          message: '链接包含用户名或密码字段（@），可能被用于伪装真实域名',
+          messageEn: 'URL contains userinfo (@) that may disguise the real host',
+        });
       }
-      if (isPrivateHost(h)) {
-        reasons.push({ code: 'private-host', severity: 'danger', message: '链接指向本机或内网地址，已阻止访问', messageEn: 'Link points to a loopback or private address and was blocked' });
-      } else if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h) || h.indexOf(':') > -1) {
-        reasons.push({ code: 'ip-literal', severity: 'warning', message: '链接直接使用 IP 地址而非域名', messageEn: 'Link uses a bare IP address instead of a domain name' });
+      if (isPrivateHost(host)) {
+        reasons.push({
+          code: 'private-host',
+          severity: 'danger',
+          message: '链接指向本机或内网地址，已阻止访问',
+          messageEn: 'Link points to a loopback or private address and was blocked',
+        });
       }
-      if (h.split('.').some(function (l) { return l.indexOf('xn--') === 0; })) {
-        reasons.push({ code: 'punycode-host', severity: 'warning', message: '域名包含 Punycode（xn--）编码，可能是仿冒域名', messageEn: 'Domain contains Punycode (xn--) labels and may impersonate another site' });
+      if (reasons.length > 0) {
+        return { blocked: true, hardBlock: false, url: u.toString(), host: host, reasons: reasons };
       }
-      if (!isOwnHost(h)) {
-        if (SHORTENERS[h]) {
-          reasons.push({ code: 'shortener', severity: 'warning', message: '这是短链接服务，真实跳转目标被隐藏', messageEn: 'This is a URL shortener; the real destination is hidden' });
-        }
-        var labels = h.split('.').filter(Boolean);
-        var tld = labels[labels.length - 1] || '';
-        if (RISKY_TLDS[tld]) {
-          reasons.push({ code: 'risky-tld', severity: 'warning', message: '域名后缀属于高风险免费 / 易滥用后缀', messageEn: 'Domain uses a high-risk, commonly abused TLD' });
-        }
-        if (labels.length >= 5) {
-          reasons.push({ code: 'excessive-subdomains', severity: 'warning', message: '域名层级过多，可能是仿冒或追踪域名', messageEn: 'Too many subdomain levels; possibly a spoofed or tracking host' });
-        }
-      }
-      if (u.protocol === 'http:') {
-        reasons.push({ code: 'http-insecure', severity: 'warning', message: '链接使用未加密的 HTTP 协议，传输内容可能被窃听或篡改', messageEn: 'Link uses unencrypted HTTP; traffic may be intercepted' });
-      }
-      if (u.port && u.port !== '80' && u.port !== '443') {
-        reasons.push({ code: 'non-standard-port', severity: 'warning', message: '链接使用非标准端口，请确认目标站点可信', messageEn: 'Link uses a non-standard port; make sure the destination is trusted' });
-      }
-      if (u.href.length > 300) {
-        reasons.push({ code: 'long-url', severity: 'warning', message: '链接长度异常，可能包含隐藏参数或追踪信息', messageEn: 'Unusually long URL; it may contain hidden parameters' });
-      }
-      return reasons;
+      return { blocked: false, url: u.toString(), host: host };
     }
 
-    function fallbackResult(rawUrl) {
-      var u;
-      try {
-        u = new URL(rawUrl);
-      } catch (_) {
-        return {
-          url: String(rawUrl || ''),
-          normalizedUrl: '',
-          host: '',
-          risk: 'dangerous',
-          safe: false,
-          reasons: [{ code: 'invalid-url', severity: 'danger', message: '链接格式无效，无法解析', messageEn: 'Invalid URL format' }],
-          source: 'fallback',
-          checkedAt: new Date().toISOString(),
-        };
-      }
-      var host = u.hostname.toLowerCase();
-      var reasons = analyzeLocal(u, host);
-      var dangerous = reasons.some(function (r) { return r.severity === 'danger'; });
-      if (!dangerous) {
-        reasons.push({ code: 'service-unavailable', severity: 'warning', message: '安全检测服务暂不可用，无法完成完整安全校验', messageEn: 'Link safety service is unavailable; full verification could not be completed' });
-      }
-      return {
-        url: rawUrl,
-        normalizedUrl: u.toString(),
-        host: host,
-        risk: dangerous ? 'dangerous' : 'unreachable',
-        safe: false,
-        reasons: reasons,
-        source: 'fallback',
-        checkedAt: new Date().toISOString(),
-      };
-    }
-
-    function requestCheck(normalizedUrl) {
-      var hit = cache[normalizedUrl];
-      if (hit && hit.exp > Date.now()) return Promise.resolve(hit.result);
-      if (pending[normalizedUrl]) return pending[normalizedUrl];
-
-      var task = new Promise(function (resolve) {
-        var finished = false;
-        function done(result) {
-          cache[normalizedUrl] = { exp: Date.now() + CFG.linkGuard.cacheTtlMs, result: result };
-          delete pending[normalizedUrl];
-          resolve(result);
-        }
-        var timer = setTimeout(function () {
-          if (finished) return;
-          finished = true;
-          done(fallbackResult(normalizedUrl));
-        }, CFG.linkGuard.timeoutMs);
-
-        try {
-          var apiUrl = MASTER_ORIGIN + CFG.linkGuard.apiPath + '?url=' + encodeURIComponent(normalizedUrl);
-          fetch(apiUrl, {
-            method: 'GET',
-            mode: 'cors',
-            credentials: 'omit',
-            headers: { Accept: 'application/json' },
-          }).then(function (res) {
-            if (!res.ok) throw new Error('HTTP ' + res.status);
-            return res.json();
-          }).then(function (data) {
-            if (finished) return;
-            if (!data || data.ok !== true || !data.result) throw new Error('bad payload');
-            finished = true;
-            clearTimeout(timer);
-            done(data.result);
-          }).catch(function () {
-            if (finished) return;
-            finished = true;
-            clearTimeout(timer);
-            done(fallbackResult(normalizedUrl));
-          });
-        } catch (_) {
-          if (!finished) {
-            finished = true;
-            clearTimeout(timer);
-            done(fallbackResult(normalizedUrl));
-          }
-        }
-      });
-
-      pending[normalizedUrl] = task;
-      return task;
-    }
-
-    function openNative(url, target, features) {
-      try {
-        if (nativeOpen) return nativeOpen(url, target, features);
-        return window.open(url, target, features);
-      } catch (_) {
-        return null;
-      }
-    }
-
-    function escapeHtml(v) {
-      return String(v || '').replace(/[&<>"']/g, function (c) {
-        return c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '"' ? '&quot;' : '&#39;';
-      });
-    }
-
-    function writePlaceholder(win, host) {
-      if (!win) return;
-      var en = isEn();
-      var safeHost = escapeHtml(host);
-      var title = en ? 'Checking link safety…' : '正在检测外链安全性…';
-      var lineHtml = en
-        ? 'Verifying ' + safeHost + ' before opening.'
-        : '即将打开 ' + safeHost + '，正在确认目标站点是否安全。';
-      try {
-        win.document.open();
-        win.document.write(
-          '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-          + '<title>' + title + '</title><style>'
-          + 'html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:#faf7f2;color:#292d2f}'
-          + 'body{display:flex;align-items:center;justify-content:center}'
-          + 'main{max-width:420px;padding:32px;text-align:center}'
-          + '.ring{width:34px;height:34px;margin:0 auto 18px;border-radius:50%;border:3px solid #f0c9a8;border-top-color:#f56500;animation:spin .8s linear infinite}'
-          + '@keyframes spin{to{transform:rotate(360deg)}}'
-          + 'h1{font-size:16px;margin:0 0 8px}p{font-size:13px;line-height:1.6;color:#6b6560;margin:0 0 10px}'
-          + 'code{display:inline-block;max-width:100%;padding:4px 8px;border-radius:8px;background:#fff;border:1px solid #e8dfd2;font-size:12px;word-break:break-all}'
-          + '</style></head><body><main><div class="ring"></div><h1>' + title + '</h1>'
-          + '<p>' + lineHtml + '</p><code>' + safeHost + '</code></main></body></html>'
-        );
-        win.document.close();
-      } catch (_) {}
-    }
-
-    function riskMeta(risk, mode, en) {
-      if (mode === 'blocked') {
-        return {
-          title: en ? 'Popup blocked by browser' : '新标签页被浏览器拦截',
-          desc: en ? 'This link passed the safety check, but the browser blocked opening a new tab.' : '该链接已通过安全检测，但浏览器阻止了新标签页的打开。',
-          cls: 'mpe-lg-icon-warn',
-          glyph: '!',
-        };
-      }
-      if (risk === 'dangerous') {
-        return {
-          title: en ? 'High-risk link detected' : '检测到高风险链接',
-          desc: en ? 'This link failed the safety check. We strongly recommend not opening it.' : '该链接未通过安全检测，存在明显风险，强烈建议不要打开。',
-          cls: 'mpe-lg-icon-danger',
-          glyph: '×',
-        };
-      }
-      if (risk === 'suspicious') {
-        return {
-          title: en ? 'Suspicious link detected' : '该链接存在可疑特征',
-          desc: en ? 'The safety check found something unusual. Please confirm before opening.' : '安全检测发现异常特征，请确认后再决定是否打开。',
-          cls: 'mpe-lg-icon-warn',
-          glyph: '!',
-        };
-      }
-      if (risk === 'unreachable') {
-        return {
-          title: en ? 'Link could not be verified' : '无法访问或验证该链接',
-          desc: en ? 'The target site is unreachable or could not be verified. Please confirm before opening.' : '目标站点无法访问或未能完成验证，请确认后再决定是否打开。',
-          cls: 'mpe-lg-icon-info',
-          glyph: '?',
-        };
-      }
-      return {
-        title: en ? 'Link verified' : '链接已通过检测',
-        desc: '',
-        cls: 'mpe-lg-icon-info',
-        glyph: '✓',
-      };
+    function goUrlFor(url) {
+      return MASTER_ORIGIN + CFG.linkGuard.goPath + encodeURIComponent(url);
     }
 
     function closeModal() {
@@ -2150,13 +2223,13 @@
     function showModal(state) {
       closeModal();
       var en = isEn();
-      var meta = riskMeta(state.risk, state.mode, en);
-      var cancelText = state.mode === 'blocked' ? (en ? 'Close' : '关闭') : (en ? 'Cancel' : '取消');
-      var confirmText = state.mode === 'blocked'
-        ? (en ? 'Open link' : '打开链接')
-        : state.risk === 'dangerous'
-          ? (en ? 'Open anyway (I understand the risk)' : '我已知晓风险，仍然打开')
-          : (en ? 'Open anyway' : '仍然打开');
+      var hard = !!state.hardBlock;
+      var title = hard
+        ? (en ? 'Link blocked for your safety' : '已为您阻止不安全的链接')
+        : (en ? 'Please confirm before leaving' : '即将离开本站，请确认目标地址');
+      var desc = hard
+        ? (en ? 'Only standard http / https links can be opened. Script protocols and local-file links are blocked.' : '本站仅允许打开 http / https 外链，脚本协议或本地文件链接已被阻止。')
+        : (en ? 'This link has unusual traits. You can go back, or continue via our in-site confirmation page.' : '该链接存在可疑特征，您可以返回，或经站内确认页继续访问。');
 
       var closeBtn = el('button', {
         type: 'button',
@@ -2168,10 +2241,10 @@
       });
 
       var head = el('div', { class: 'mpe-lg-head' }, [
-        el('div', { class: 'mpe-lg-icon ' + meta.cls, text: meta.glyph }),
+        el('div', { class: 'mpe-lg-icon ' + (hard ? 'mpe-lg-icon-danger' : 'mpe-lg-icon-warn'), text: hard ? '×' : '!' }),
         el('div', null, [
-          el('div', { class: 'mpe-lg-title', text: meta.title }),
-          el('p', { class: 'mpe-lg-desc', text: meta.desc }),
+          el('div', { class: 'mpe-lg-title', text: title }),
+          el('p', { class: 'mpe-lg-desc', text: desc }),
         ]),
       ]);
 
@@ -2179,15 +2252,10 @@
         el('div', { class: 'mpe-lg-target-host', text: state.host }),
         el('p', { class: 'mpe-lg-target-url', text: state.url }),
       ]);
-      if (state.finalUrl && state.finalUrl !== state.url) {
-        targetBox.appendChild(el('p', { class: 'mpe-lg-target-url', text: (en ? 'Final destination: ' : '最终跳转：') + state.finalUrl }));
-      }
 
       var nodes = [closeBtn, head, targetBox];
 
-      if (state.mode === 'blocked') {
-        nodes.push(el('p', { class: 'mpe-lg-note', text: en ? 'The browser blocked the new tab. Click the button below to open the link manually.' : '浏览器阻止了新标签页打开，请点击下方按钮手动打开该链接。' }));
-      } else if (state.reasons && state.reasons.length) {
+      if (state.reasons && state.reasons.length) {
         var list = el('ul', { class: 'mpe-lg-reasons' });
         state.reasons.forEach(function (r) {
           var sev = r.severity === 'danger' ? 'danger' : (r.severity === 'warning' ? 'warning' : 'info');
@@ -2199,29 +2267,34 @@
         nodes.push(list);
       }
 
-      var cancelBtn = el('button', { type: 'button', class: 'mpe-lg-btn mpe-lg-btn-cancel', text: cancelText, onclick: closeModal });
-      var confirmBtn = el('button', {
+      var cancelBtn = el('button', {
         type: 'button',
-        class: 'mpe-lg-btn ' + (state.risk === 'dangerous' ? 'mpe-lg-btn-danger' : 'mpe-lg-btn-primary'),
-        text: confirmText,
-        onclick: function () {
-          var target = state.target === '_self' ? '_self' : '_blank';
-          var url = state.url;
-          var features = state.features;
-          closeModal();
-          if (target === '_blank') {
-            var w = openNative(url, '_blank', features || 'noopener,noreferrer');
-            if (!w) {
-              showModal({ mode: 'blocked', url: url, host: state.host, risk: 'safe', reasons: [], target: '_blank', features: features });
-            }
-          } else {
-            location.href = url;
-          }
-        },
+        class: 'mpe-lg-btn mpe-lg-btn-cancel',
+        text: hard ? (en ? 'Close' : '关闭') : (en ? 'Go back' : '返回'),
+        onclick: closeModal,
       });
-      nodes.push(el('div', { class: 'mpe-lg-actions' }, [cancelBtn, confirmBtn]));
+      var actions = [cancelBtn];
+      if (!hard) {
+        var confirmBtn = el('button', {
+          type: 'button',
+          class: 'mpe-lg-btn mpe-lg-btn-primary',
+          text: en ? 'Continue (confirmation page)' : '仍然前往（经确认页）',
+          onclick: function () {
+            var goUrl = goUrlFor(state.url);
+            var newTab = state.newTab !== false;
+            closeModal();
+            if (newTab) {
+              try { window.open(goUrl, '_blank', 'noopener,noreferrer'); } catch (_) {}
+            } else {
+              location.href = goUrl;
+            }
+          },
+        });
+        actions.push(confirmBtn);
+      }
+      nodes.push(el('div', { class: 'mpe-lg-actions' }, actions));
 
-      var modal = el('div', { class: 'mpe-lg-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': meta.title }, nodes);
+      var modal = el('div', { class: 'mpe-lg-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, nodes);
       modal.addEventListener('click', function (e) { e.stopPropagation(); });
       modalMask = el('div', { class: 'mpe-lg-mask', onclick: closeModal }, [modal]);
       (document.body || document.documentElement).appendChild(modalMask);
@@ -2229,77 +2302,9 @@
       document.addEventListener('keydown', escHandler, true);
     }
 
-    function markLock(key) {
-      var now = Date.now();
-      var last = locks[key] || 0;
-      if (now - last < 800) return true;
-      locks[key] = now;
-      return false;
-    }
-
-    function handleOpen(normalizedUrl, opts) {
-      var cls = classifyExternal(normalizedUrl);
-      if (!cls) return;
-      var host = cls.host;
-      var newTab = !(opts && (opts.newTab === false || opts.target === '_self'));
-      if (markLock(cls.url + '|' + (newTab ? 'blank' : 'self'))) return;
-
-      if (!newTab) {
-        requestCheck(cls.url).then(function (result) {
-          if (result && result.safe) {
-            location.href = cls.url;
-            return;
-          }
-          showModal({
-            mode: 'confirm',
-            url: cls.url,
-            host: host,
-            risk: (result && result.risk) || 'suspicious',
-            reasons: (result && result.reasons) || [],
-            finalUrl: result && result.finalUrl,
-            target: '_self',
-            features: opts && opts.features,
-          });
-        });
-        return;
-      }
-
-      var placeholder = openNative('', '_blank');
-      if (placeholder) writePlaceholder(placeholder, host);
-
-      requestCheck(cls.url).then(function (result) {
-        if (result && result.safe) {
-          if (placeholder && !placeholder.closed) {
-            try { placeholder.opener = null; } catch (_) {}
-            try {
-              placeholder.location.replace(cls.url);
-              return;
-            } catch (_) {}
-          }
-          var opened = openNative(cls.url, '_blank', (opts && opts.features) || 'noopener,noreferrer');
-          if (!opened) {
-            showModal({ mode: 'blocked', url: cls.url, host: host, risk: 'safe', reasons: [], target: '_blank', features: opts && opts.features });
-          }
-          return;
-        }
-        if (placeholder && !placeholder.closed) {
-          try { placeholder.close(); } catch (_) {}
-        }
-        showModal({
-          mode: 'confirm',
-          url: cls.url,
-          host: host,
-          risk: (result && result.risk) || 'suspicious',
-          reasons: (result && result.reasons) || [],
-          finalUrl: result && result.finalUrl,
-          target: '_blank',
-          features: opts && opts.features,
-        });
-      });
-    }
-
     function onDocumentClick(event) {
-      if (event.defaultPrevented || event.button !== 0) return;
+      if (event.defaultPrevented) return;
+      if (typeof event.button === 'number' && event.button !== 0) return;
       var target = event.target;
       if (!target || typeof target.closest !== 'function') return;
       var anchor = target.closest('a[href]');
@@ -2308,12 +2313,19 @@
       if (anchor.hasAttribute('download')) return;
       var href = anchor.getAttribute('href') || '';
       if (!href || href.charAt(0) === '#') return;
-      var cls = classifyExternal(href);
-      if (!cls) return;
+
+      var verdict = evaluate(href);
+      if (!verdict || !verdict.blocked) return;
       event.preventDefault();
       var targetAttr = (anchor.getAttribute('target') || '').toLowerCase();
       var wantsNewTab = targetAttr === '_blank' || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
-      handleOpen(cls.url, { newTab: wantsNewTab, target: wantsNewTab ? '_blank' : '_self', source: 'anchor' });
+      showModal({
+        hardBlock: !!verdict.hardBlock,
+        url: verdict.url,
+        host: verdict.host,
+        reasons: verdict.reasons,
+        newTab: wantsNewTab,
+      });
     }
 
     function injectStyle() {
@@ -2350,7 +2362,6 @@
         + '.mpe-lg-btn-cancel{background:transparent;border-color:#d9cfc0;color:#4a4e51}'
         + '.mpe-lg-btn-cancel:hover{background:rgba(120,110,95,.1)}'
         + '@media (prefers-color-scheme:dark){.mpe-lg-btn-cancel{border-color:rgba(255,255,255,.18);color:#d8d2c8}}'
-        + '.mpe-lg-btn-danger{background:#b91c1c;color:#fff}'
         + '.mpe-lg-btn-primary{background:#1f4d36;color:#fff}';
       var style = el('style', { id: 'mpe-lg-style' });
       style.textContent = css;
@@ -2364,37 +2375,44 @@
       installed = true;
       window.__MAPLE_LINK_GUARD_INSTALLED__ = true;
       injectStyle();
-      try { nativeOpen = window.open.bind(window); } catch (_) { nativeOpen = null; }
-
-      var patched = function (url, target, features) {
-        if (url == null) return nativeOpen ? nativeOpen('', target || '_blank', features) : null;
-        var raw = typeof url === 'string' ? url : String(url);
-        var cls = classifyExternal(raw);
-        if (!cls) return nativeOpen ? nativeOpen(url, target, features) : null;
-        handleOpen(cls.url, { newTab: target !== '_self', target: target || '_blank', features: features, source: 'window.open' });
-        return null;
-      };
-      try { window.open = patched; } catch (_) {}
-      document.addEventListener('click', onDocumentClick, true);
+      // 冒泡阶段监听：不抢站内 React 自身的点击处理，并尊重其 preventDefault
+      document.addEventListener('click', onDocumentClick);
     }
 
     return {
       install: install,
       checkLink: function (url) {
-        var cls = classifyExternal(url);
-        var normalized = cls ? cls.url : String(url || '');
-        if (!cls) {
-          try { normalized = new URL(normalized, location.href).toString(); } catch (_) {}
+        var verdict = evaluate(url);
+        if (!verdict) {
+          return { url: String(url || ''), host: '', blocked: false, hardBlock: false, safe: true, reasons: [], goUrl: '' };
         }
-        return requestCheck(normalized);
+        return {
+          url: verdict.url,
+          host: verdict.host,
+          blocked: !!verdict.blocked,
+          hardBlock: !!verdict.hardBlock,
+          safe: !verdict.blocked,
+          reasons: verdict.reasons || [],
+          goUrl: verdict.blocked && !verdict.hardBlock ? goUrlFor(verdict.url) : '',
+        };
       },
       openExternal: function (url) {
-        var cls = classifyExternal(url);
-        if (!cls) {
+        var verdict = evaluate(url);
+        if (!verdict) {
           try { location.href = url; } catch (_) {}
           return;
         }
-        handleOpen(cls.url, { newTab: true, target: '_blank', source: 'api' });
+        if (verdict.blocked) {
+          showModal({
+            hardBlock: !!verdict.hardBlock,
+            url: verdict.url,
+            host: verdict.host,
+            reasons: verdict.reasons,
+            newTab: true,
+          });
+          return;
+        }
+        try { window.open(goUrlFor(verdict.url), '_blank', 'noopener,noreferrer'); } catch (_) {}
       },
     };
   })();
@@ -2403,11 +2421,13 @@
 
   function boot() {
     LG.install();
-    // 插件面板等窄屏内嵌页：不注入菜单与互流大区块，仅保留轻提示与弹框
-    var isPanel = !!document.documentElement.getAttribute('data-mpe-panel') ||
-      /\/plugins\//.test(location.pathname || '') ||
-      !!SCRIPT_SITE.match(/hud|panel/i);
-    if (!isPanel) {
+    // 插件面板 / skills-pro 付费版等：不注入菜单与互流大区块，保留弹框（项目本体 15 天冷却），
+    // 且禁止第三方赞助（仅作者作品矩阵）与轻提示
+    var isPanel = isPanelSurface();
+    if (isPanel) {
+      // 弹框样式必须注入，否则面板内弹框无样式
+      injectCss();
+    } else {
       injectCss();
       decorateMenus();
       injectMasterMenuFallback();
@@ -2415,30 +2435,32 @@
       watchMenuMutations();
       watchMenuViewport();
       // 异步渲染的站点（React/Vue/定时挂载导航）延迟再补一次
+      setTimeout(injectCommunityService, 300);
       setTimeout(function () { decorateMenus(); injectMasterMenuFallback(); }, 600);
-      setTimeout(function () { decorateMenus(); injectMasterMenuFallback(); }, 1800);
-      setTimeout(function () { decorateMenus(); injectMasterMenuFallback(); }, 3500);
+      setTimeout(function () { decorateMenus(); injectMasterMenuFallback(); injectCommunityService(); }, 1800);
+      setTimeout(function () { decorateMenus(); injectMasterMenuFallback(); injectCommunityService(); }, 3500);
       setTimeout(injectCrossFlow, 300);
     }
 
     loadPool().then(function (pool) {
-      if (!isPanel) injectCrossFlow();
-      if (!isModalOpen()) initToast(pool);
+      if (!isPanel) { injectCrossFlow(); injectCommunityService(); }
+      // 轻提示仅站点页面弹出；插件面板不弹轻提示，仅保留低频社区弹框
+      if (!isPanel && !isModalOpen()) initToast(pool);
       scheduleModal(pool);
     }).catch(function () {
       // 数据加载失败时仍尝试用兜底池
       var pool = normalizePool(null, null);
-      if (!isPanel) injectCrossFlow();
-      initToast(pool);
+      if (!isPanel) { injectCrossFlow(); injectCommunityService(); }
+      if (!isPanel) initToast(pool);
       scheduleModal(pool);
     });
   }
 
   window.MapleEcosystemLayer = {
-    version: '1.0.0',
+    version: '1.1.0',
     config: CFG,
     navItems: NAV_ITEMS,
-    openToastPreview: function () { loadPool().then(function (pool) { renderToast(pickWeighted(pool, CFG.weights, [])); }); },
+    openToastPreview: function () { loadPool().then(function (pool) { var it = pickWeighted(pool, CFG.weights, []); if (it) renderToast(it); }); },
     openModalPreview: function () { loadPool().then(function (pool) { openModal(pool, { highlight: true }); }); },
     linkGuard: {
       check: function (url) { return LG.checkLink(url); },
