@@ -410,17 +410,45 @@
     } catch (_) {}
   }
 
+  var SITE_SKIN_TIER = {
+    'model-atlas': 'tier1',
+    skills: 'tier1',
+    'dsh-plugin-pack': 'tier1',
+    'magpie-plugin-pack': 'tier1',
+    'scale-engine': 'tier1',
+    'maple-os': 'tier1',
+    memloom: 'tier2',
+    'holiday-engine': 'tier2',
+    'ai-game-box': 'tier2',
+    'game-box': 'tier2',
+    maplesky: 'tier3',
+    'beacon-of-ash': 'tier3',
+    chessverse: 'tier3',
+    'maple-strike': 'tier3',
+  };
+
+  function resolveSkinTier() {
+    try {
+      var attr = (document.documentElement.getAttribute('data-mpe-skin-tier') || '').toLowerCase();
+      if (attr === 'tier1' || attr === 'tier2' || attr === 'tier3') return attr;
+    } catch (_) {}
+    var sid = String(detectSiteId() || 'general').toLowerCase();
+    return SITE_SKIN_TIER[sid] || 'tier2';
+  }
+
   function removeElById(id) {
     var existing = document.getElementById(id);
     if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
   }
 
   function syncSkinMounts() {
+    var tier = resolveSkinTier();
     try {
       var root = document.documentElement;
       if (!skinState.hostOwned) {
         root.setAttribute('data-mpe-skin', skinState.skin);
         root.setAttribute('data-mpe-intensity', skinState.intensity);
+        root.setAttribute('data-mpe-skin-tier', tier);
       } else {
         root.removeAttribute('data-mpe-skin');
         root.removeAttribute('data-mpe-intensity');
@@ -429,12 +457,14 @@
 
     if (skinState.hostOwned) {
       removeElById('mpe-skin-ribbon');
+      removeElById('mpe-skin-aura');
       removeElById('mpe-memorial-bar');
       return;
     }
 
     if (isMemorialActive()) {
       removeElById('mpe-skin-ribbon');
+      removeElById('mpe-skin-aura');
       clearToast(false);
       // 移除已挂载的推广/定制卡片与枫虎吉祥物（公祭日绝不出现吉祥物）
       var cards = document.querySelectorAll('.mpe-service-card,.mpe-fenghu-slot');
@@ -460,7 +490,11 @@
     removeElById('mpe-memorial-bar');
     var noRibbon = false;
     try { noRibbon = document.documentElement.hasAttribute('data-mpe-no-ribbon'); } catch (_) {}
-    if (skinState.skin !== 'default' && !noRibbon && !isPanelSurface() && document.body) {
+    // Tier 3 (3D/沉浸游戏站) 不在画布顶部叠加丝带与光场，100% 保护原作视觉灵魂；仅悬浮坞与弹窗同步节庆色
+    var allowRibbon = tier !== 'tier3' && !noRibbon && !isPanelSurface();
+    var allowAura = tier === 'tier1' && !noRibbon && !isPanelSurface();
+
+    if (skinState.skin !== 'default' && allowRibbon && document.body) {
       if (!document.getElementById('mpe-skin-ribbon')) {
         var ribbon = el('div', {
           id: 'mpe-skin-ribbon',
@@ -472,6 +506,20 @@
       }
     } else {
       removeElById('mpe-skin-ribbon');
+    }
+
+    if (skinState.skin !== 'default' && allowAura && document.body) {
+      if (!document.getElementById('mpe-skin-aura')) {
+        var aura = el('div', {
+          id: 'mpe-skin-aura',
+          class: 'mpe-skin-aura',
+          'aria-hidden': 'true',
+          'data-mpe-skin': skinState.skin,
+        });
+        document.body.appendChild(aura);
+      }
+    } else {
+      removeElById('mpe-skin-aura');
     }
   }
 
@@ -687,8 +735,13 @@
       + 'html[data-mpe-skin="memorial"] #mpk-partner-rail,html[data-mpe-skin="memorial"] .mpk-partner-rail,html[data-mpe-skin="memorial"] #partner-rail,html[data-mpe-skin="memorial"] .mpe-toast,html[data-mpe-skin="memorial"] .mpe-service-card,html[data-mpe-skin="memorial"] .mpe-fenghu-slot{display:none!important}'
       /* ── Federation skin ribbon & memorial notice bar ── */
       + '.mpe-skin-ribbon{position:fixed;top:0;left:0;right:0;height:4px;z-index:2147481700;pointer-events:none;'
-      + 'background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.16) 0,rgba(255,255,255,.16) 3px,transparent 3px,transparent 9px),'
-      + 'linear-gradient(90deg,var(--mpe-ribbon-a) 0%,var(--mpe-ribbon-b) 50%,var(--mpe-ribbon-c) 100%)}'
+      + 'background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.18) 0,rgba(255,255,255,.18) 3px,transparent 3px,transparent 9px),'
+      + 'linear-gradient(90deg,var(--mpe-ribbon-a) 0%,var(--mpe-ribbon-b) 50%,var(--mpe-ribbon-c) 100%);'
+      + 'box-shadow:0 1px 8px color-mix(in srgb,var(--mpe-ribbon-a) 24%,transparent)}'
+      + '.mpe-skin-aura{position:fixed;top:0;left:0;right:0;height:168px;z-index:0;pointer-events:none;opacity:.85;'
+      + 'background-image:radial-gradient(ellipse 68% 92% at 84% 0%,color-mix(in srgb,var(--mpe-ribbon-a) 13%,transparent),transparent 72%),'
+      + 'radial-gradient(ellipse 52% 84% at 16% 0%,color-mix(in srgb,var(--mpe-ribbon-b) 14%,transparent),transparent 70%)}'
+      + 'html[data-mpe-skin="memorial"] .mpe-skin-aura,html[data-mpe-skin-tier="tier3"] .mpe-skin-aura,html[data-mpe-skin-tier="tier3"] .mpe-skin-ribbon{display:none!important}'
       + '.mpe-memorial-bar{position:relative;z-index:2147481690;width:100%;box-sizing:border-box;padding:8px 16px;text-align:center;'
       + 'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 10px;'
       + 'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:12.5px;line-height:1.45;'
@@ -3709,7 +3762,7 @@
   }
 
   window.MapleEcosystemLayer = {
-    version: '1.4.0',
+    version: '1.5.0',
     dock: DOCK,
     config: CFG,
     navItems: NAV_ITEMS,
@@ -3735,6 +3788,7 @@
       apply: function (atMs) { return applyFederationSkin(atMs); },
       isMemorial: isMemorialActive,
       syncColorMode: syncHostColorMode,
+      getTier: resolveSkinTier,
     },
     persona: {
       get: function (siteId) { return resolveFenghuPersona(siteId); },
