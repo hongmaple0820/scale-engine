@@ -1,8 +1,8 @@
-/* Auto-generated offline fallback data snapshot (2027-01-01T01:17:58.494Z) */
+/* Auto-generated offline fallback data snapshot (2027-01-02T02:37:07.197Z) */
 /* Shared data: sponsors + works + friends + compact public announcements */
 window.__MAPLE_PORTAL_FALLBACK__ = {
-  "generatedAt": "2027-01-01T01:17:58.494Z",
-  "schemaVersion": 2,
+  "generatedAt": "2027-01-02T02:37:07.197Z",
+  "schemaVersion": 3,
   "sponsors": {
     "ok": true,
     "schemaVersion": "1.0",
@@ -1273,6 +1273,507 @@ window.__MAPLE_PORTAL_FALLBACK__ = {
       "contactWechat": "mapleCx330",
       "contactEmail": "2496155694@qq.com",
       "text": "站点名称：鸿枫 hongmaple · SCALE OS\n站点链接：https://scale-os.hongmaple.top\n站点简介：SCALE Engine、Memloom、ModelAtlas 与 AI 资讯引擎作者官网\n站点图标：https://scale-os.hongmaple.top/brand/hongmaple-icon.svg"
+    }
+  },
+  "themeSkins": {
+    "version": 2,
+    "siteTimeZone": "Asia/Shanghai",
+    "lunarYears": [
+      2026,
+      2027,
+      2028,
+      2029,
+      2030
+    ],
+    "bootTable": {
+      "site": "Asia/Shanghai",
+      "ids": [
+        "default",
+        "newyear",
+        "spring-festival",
+        "labor-day",
+        "dragon-boat",
+        "mid-autumn",
+        "national-day",
+        "memorial"
+      ],
+      "full": [
+        "newyear",
+        "spring-festival",
+        "labor-day",
+        "dragon-boat",
+        "mid-autumn",
+        "national-day"
+      ],
+      "defaults": {
+        "default": "subtle",
+        "newyear": "full",
+        "spring-festival": "full",
+        "labor-day": "full",
+        "dragon-boat": "full",
+        "mid-autumn": "full",
+        "national-day": "full",
+        "memorial": "solemn"
+      },
+      "modeLock": {
+        "newyear": "light",
+        "spring-festival": "light",
+        "labor-day": "light",
+        "dragon-boat": "light",
+        "mid-autumn": "dark",
+        "national-day": "light",
+        "memorial": "light"
+      },
+      "solar": [
+        {
+          "id": "newyear",
+          "p": 70,
+          "i": "full",
+          "pre": "12-31",
+          "on": [
+            "01-01",
+            "01-03"
+          ]
+        },
+        {
+          "id": "labor-day",
+          "p": 60,
+          "i": "full",
+          "pre": "04-30",
+          "on": [
+            "05-01",
+            "05-05"
+          ]
+        },
+        {
+          "id": "national-day",
+          "p": 50,
+          "i": "full",
+          "pre": "09-30",
+          "on": [
+            "10-01",
+            "10-07"
+          ]
+        },
+        {
+          "id": "memorial",
+          "p": 100,
+          "i": "solemn",
+          "on": [
+            "12-13",
+            "12-13"
+          ]
+        }
+      ],
+      "lunar": [
+        {
+          "id": "spring-festival",
+          "p": 90,
+          "i": "full",
+          "pre": "2026-02-16",
+          "from": "2026-02-17",
+          "to": "2026-03-03"
+        },
+        {
+          "id": "spring-festival",
+          "p": 90,
+          "i": "full",
+          "pre": "2027-02-05",
+          "from": "2027-02-06",
+          "to": "2027-02-20"
+        },
+        {
+          "id": "spring-festival",
+          "p": 90,
+          "i": "full",
+          "pre": "2028-01-25",
+          "from": "2028-01-26",
+          "to": "2028-02-09"
+        },
+        {
+          "id": "spring-festival",
+          "p": 90,
+          "i": "full",
+          "pre": "2029-02-12",
+          "from": "2029-02-13",
+          "to": "2029-02-27"
+        },
+        {
+          "id": "spring-festival",
+          "p": 90,
+          "i": "full",
+          "pre": "2030-02-02",
+          "from": "2030-02-03",
+          "to": "2030-02-17"
+        },
+        {
+          "id": "dragon-boat",
+          "p": 75,
+          "i": "full",
+          "pre": "2026-06-18",
+          "from": "2026-06-19",
+          "to": "2026-06-19"
+        },
+        {
+          "id": "dragon-boat",
+          "p": 75,
+          "i": "full",
+          "pre": "2027-06-08",
+          "from": "2027-06-09",
+          "to": "2027-06-09"
+        },
+        {
+          "id": "dragon-boat",
+          "p": 75,
+          "i": "full",
+          "pre": "2028-05-27",
+          "from": "2028-05-28",
+          "to": "2028-05-28"
+        },
+        {
+          "id": "dragon-boat",
+          "p": 75,
+          "i": "full",
+          "pre": "2029-06-15",
+          "from": "2029-06-16",
+          "to": "2029-06-16"
+        },
+        {
+          "id": "dragon-boat",
+          "p": 75,
+          "i": "full",
+          "pre": "2030-06-04",
+          "from": "2030-06-05",
+          "to": "2030-06-05"
+        },
+        {
+          "id": "mid-autumn",
+          "p": 80,
+          "i": "full",
+          "pre": "2026-09-24",
+          "from": "2026-09-25",
+          "to": "2026-09-25"
+        },
+        {
+          "id": "mid-autumn",
+          "p": 80,
+          "i": "full",
+          "pre": "2027-09-14",
+          "from": "2027-09-15",
+          "to": "2027-09-15"
+        },
+        {
+          "id": "mid-autumn",
+          "p": 80,
+          "i": "full",
+          "pre": "2028-10-02",
+          "from": "2028-10-03",
+          "to": "2028-10-03"
+        },
+        {
+          "id": "mid-autumn",
+          "p": 80,
+          "i": "full",
+          "pre": "2029-09-21",
+          "from": "2029-09-22",
+          "to": "2029-09-22"
+        },
+        {
+          "id": "mid-autumn",
+          "p": 80,
+          "i": "full",
+          "pre": "2030-09-11",
+          "from": "2030-09-12",
+          "to": "2030-09-12"
+        }
+      ]
+    },
+    "packs": {
+      "default": {
+        "id": "default",
+        "kind": "default",
+        "nameZh": "默认",
+        "nameEn": "Default",
+        "modePolicy": "inherit",
+        "brand": null,
+        "ribbon": false,
+        "allowPromo": true,
+        "allowSponsorRail": true,
+        "decor": {},
+        "i18n": {
+          "zh": "默认主题",
+          "en": "Default theme",
+          "alt": "maple 智能组织开源社区默认主题"
+        }
+      },
+      "newyear": {
+        "id": "newyear",
+        "kind": "holiday",
+        "nameZh": "元旦",
+        "nameEn": "New Year's Day",
+        "modePolicy": "lock-light",
+        "brand": "#1F4D36",
+        "ribbon": true,
+        "allowPromo": true,
+        "allowSponsorRail": true,
+        "decor": {
+          "ribbonA": "#B83227",
+          "ribbonB": "#1F4D36",
+          "ribbonC": "#E6A93B",
+          "ornamentTint": "#B83227",
+          "badgeBg": "#1F4D36",
+          "badgeFg": "#FFFFFF"
+        },
+        "i18n": {
+          "zh": "元旦快乐 · 新岁启程",
+          "en": "Happy New Year",
+          "alt": "maple 智能组织开源社区 元旦主题装饰：枫虎戴针织帽与暖红围巾"
+        }
+      },
+      "spring-festival": {
+        "id": "spring-festival",
+        "kind": "holiday",
+        "nameZh": "春节",
+        "nameEn": "Spring Festival",
+        "modePolicy": "lock-light",
+        "brand": "#C62828",
+        "ribbon": true,
+        "allowPromo": true,
+        "allowSponsorRail": true,
+        "decor": {
+          "ribbonA": "#C62828",
+          "ribbonB": "#E8B44A",
+          "ribbonC": "#D9480F",
+          "ornamentTint": "#C62828",
+          "badgeBg": "#C62828",
+          "badgeFg": "#FFF8E8"
+        },
+        "i18n": {
+          "zh": "新春快乐 · 万事顺遂",
+          "en": "Happy Spring Festival",
+          "alt": "maple 智能组织开源社区 春节主题装饰：枫虎穿红金唐装领提八角宫灯"
+        }
+      },
+      "labor-day": {
+        "id": "labor-day",
+        "kind": "holiday",
+        "nameZh": "劳动节",
+        "nameEn": "Labor Day",
+        "modePolicy": "lock-light",
+        "brand": "#1E6B47",
+        "ribbon": true,
+        "allowPromo": true,
+        "allowSponsorRail": true,
+        "decor": {
+          "ribbonA": "#1E6B47",
+          "ribbonB": "#6BBF9A",
+          "ribbonC": "#F56500",
+          "ornamentTint": "#1E6B47",
+          "badgeBg": "#1E6B47",
+          "badgeFg": "#FFFFFF"
+        },
+        "i18n": {
+          "zh": "劳动节 · 致敬每一份耕耘",
+          "en": "Labor Day — honoring every maker",
+          "alt": "maple 智能组织开源社区 劳动节主题装饰：枫虎戴草帽持四叶小风车"
+        }
+      },
+      "dragon-boat": {
+        "id": "dragon-boat",
+        "kind": "holiday",
+        "nameZh": "端午节",
+        "nameEn": "Dragon Boat Festival",
+        "modePolicy": "lock-light",
+        "brand": "#166153",
+        "ribbon": true,
+        "allowPromo": true,
+        "allowSponsorRail": true,
+        "decor": {
+          "ribbonA": "#166153",
+          "ribbonB": "#74C7B8",
+          "ribbonC": "#D49B38",
+          "ornamentTint": "#166153",
+          "badgeBg": "#166153",
+          "badgeFg": "#FFFFFF"
+        },
+        "i18n": {
+          "zh": "端午安康",
+          "en": "Dragon Boat Festival — good health",
+          "alt": "maple 智能组织开源社区 端午节主题装饰：枫虎系五彩绳怀抱翠绿小粽子"
+        }
+      },
+      "mid-autumn": {
+        "id": "mid-autumn",
+        "kind": "holiday",
+        "nameZh": "中秋节",
+        "nameEn": "Mid-Autumn Festival",
+        "modePolicy": "lock-dark",
+        "brand": "#E5B44A",
+        "ribbon": true,
+        "allowPromo": true,
+        "allowSponsorRail": true,
+        "decor": {
+          "ribbonA": "#263A66",
+          "ribbonB": "#E5B44A",
+          "ribbonC": "#F5CA69",
+          "ornamentTint": "#E5B44A",
+          "badgeBg": "#1F2D4D",
+          "badgeFg": "#F7D88B"
+        },
+        "i18n": {
+          "zh": "中秋快乐 · 月圆人团圆",
+          "en": "Mid-Autumn Festival — reunion under the full moon",
+          "alt": "maple 智能组织开源社区 中秋节主题装饰：枫虎簪金桂捧玉兔暖月灯"
+        }
+      },
+      "national-day": {
+        "id": "national-day",
+        "kind": "holiday",
+        "nameZh": "国庆节",
+        "nameEn": "National Day",
+        "modePolicy": "lock-light",
+        "brand": "#C82D23",
+        "ribbon": true,
+        "allowPromo": true,
+        "allowSponsorRail": true,
+        "decor": {
+          "ribbonA": "#C82D23",
+          "ribbonB": "#F5C451",
+          "ribbonC": "#F56500",
+          "ornamentTint": "#C82D23",
+          "badgeBg": "#C82D23",
+          "badgeFg": "#FFF8E7"
+        },
+        "i18n": {
+          "zh": "国庆节快乐 · 山河锦绣",
+          "en": "Happy National Day",
+          "alt": "maple 智能组织开源社区 国庆节主题装饰：枫虎系红金飘带提庆典小灯笼"
+        }
+      },
+      "memorial": {
+        "id": "memorial",
+        "kind": "memorial",
+        "nameZh": "国家公祭日",
+        "nameEn": "National Memorial Day",
+        "modePolicy": "lock-light",
+        "brand": "#3F3F3F",
+        "ribbon": false,
+        "allowPromo": false,
+        "allowSponsorRail": false,
+        "decor": {
+          "ornamentTint": "#4A4A4A",
+          "badgeBg": "#2B2B2B",
+          "badgeFg": "#FFFFFF"
+        },
+        "i18n": {
+          "zh": "铭记历史 · 珍爱和平",
+          "en": "National Memorial Day for Nanjing Massacre Victims · December 13",
+          "alt": "12·13 南京大屠杀死难者国家公祭日"
+        }
+      },
+      "anniversary": {
+        "id": "anniversary",
+        "kind": "anniversary",
+        "nameZh": "社区周年",
+        "nameEn": "Community Anniversary",
+        "modePolicy": "inherit",
+        "brand": "#1F4D36",
+        "ribbon": true,
+        "allowPromo": true,
+        "allowSponsorRail": true,
+        "decor": {
+          "ribbonA": "#1F4D36",
+          "ribbonB": "#9FD8C4",
+          "ribbonC": "#F56500",
+          "ornamentTint": "#1F4D36",
+          "badgeBg": "#1F4D36",
+          "badgeFg": "#FFFFFF"
+        },
+        "i18n": {
+          "zh": "社区周年 · 感谢一路同行",
+          "en": "Community Anniversary",
+          "alt": "maple 智能组织开源社区 周年主题装饰"
+        }
+      }
+    }
+  },
+  "fenghuPersonas": {
+    "version": 1,
+    "siteToPersona": {
+      "scale-os": "default",
+      "general": "default",
+      "memloom": "memloom",
+      "maplesky": "maplesky",
+      "holiday-engine": "holiday-engine",
+      "beacon-of-ash": "beacon-of-ash",
+      "chessverse": "chessverse",
+      "ai-game-box": "arcade",
+      "game-box": "arcade",
+      "maple-strike": "arcade",
+      "model-atlas": "engineer",
+      "skills": "engineer",
+      "scale-engine": "engineer",
+      "dsh-plugin-pack": "engineer",
+      "magpie-plugin-pack": "engineer",
+      "maple-os": "engineer"
+    },
+    "personas": {
+      "default": {
+        "id": "default",
+        "labelZh": "枫虎 · 社区总架构师",
+        "labelEn": "Fenghu · Community Architect",
+        "propZh": "手持红枫叶",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 120 120\" role=\"img\" aria-labelledby=\"mpe-fh-default-title mpe-fh-default-desc\"><title id=\"mpe-fh-default-title\">枫虎 Fenghu</title><desc id=\"mpe-fh-default-desc\">maple 智能组织开源社区吉祥物枫虎：枫叶与老虎结合，具额头枫叶王纹、圆润虎耳、双颊虎纹，手持小枫叶。</desc><defs><linearGradient id=\"mpe-fh-default-fur\" x1=\"0.2\" y1=\"0\" x2=\"0.8\" y2=\"1\"><stop offset=\"0%\" stop-color=\"#FF9838\"/><stop offset=\"58%\" stop-color=\"#F56500\"/><stop offset=\"100%\" stop-color=\"#D95700\"/></linearGradient></defs><g><circle cx=\"31\" cy=\"34\" r=\"14\" fill=\"url(#mpe-fh-default-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><circle cx=\"89\" cy=\"34\" r=\"14\" fill=\"url(#mpe-fh-default-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><path d=\"M21 28 C25 19 36 18 42 25 C35 24 27 27 21 34 Z\" fill=\"#292D2F\" opacity=\"0.88\"/><path d=\"M99 28 C95 19 84 18 78 25 C85 24 93 27 99 34 Z\" fill=\"#292D2F\" opacity=\"0.88\"/><circle cx=\"32.5\" cy=\"35.5\" r=\"7.2\" fill=\"#FFE4C4\"/><circle cx=\"87.5\" cy=\"35.5\" r=\"7.2\" fill=\"#FFE4C4\"/><path d=\"M60 26 C82 26 98 40 98 63 C98 84 82 97 60 97 C38 97 22 84 22 63 C22 40 38 26 60 26 Z\" fill=\"url(#mpe-fh-default-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><path d=\"M27.5 73 C33 65 44 63.5 52 66.5 C56.5 68 63.5 68 68 66.5 C76 63.5 87 65 92.5 73 C88 87.5 75.5 95.5 60 95.5 C44.5 95.5 32 87.5 27.5 73 Z\" fill=\"#FFF9F0\"/><path d=\"M60 30.5 L62.6 35.4 L67.6 33.4 L65.2 38.4 L69.8 39.2 L69.8 41.6 L61.5 41.6 L61.5 44.5 L68.6 44.5 C69.4 44.5 69.9 45.1 69.9 45.8 C69.9 46.5 69.4 47.1 68.6 47.1 L61.5 47.1 L61.5 49.4 C61.5 50.2 60.8 50.8 60 50.8 C59.2 50.8 58.5 50.2 58.5 49.4 L58.5 47.1 L51.4 47.1 C50.6 47.1 50.1 46.5 50.1 45.8 C50.1 45.1 50.6 44.5 51.4 44.5 L58.5 44.5 L58.5 41.6 L50.2 41.6 L50.2 39.2 L54.8 38.4 L52.4 33.4 L57.4 35.4 Z\" fill=\"#292D2F\"/><path d=\"M47.8 49.8 Q60 52.2 72.2 49.8\" stroke=\"#292D2F\" stroke-width=\"2.3\" stroke-linecap=\"round\" fill=\"none\"/><ellipse cx=\"45.5\" cy=\"53.2\" rx=\"3.4\" ry=\"2.1\" transform=\"rotate(-10 45.5 53.2)\" fill=\"#FFF9F0\" opacity=\"0.92\"/><ellipse cx=\"74.5\" cy=\"53.2\" rx=\"3.4\" ry=\"2.1\" transform=\"rotate(10 74.5 53.2)\" fill=\"#FFF9F0\" opacity=\"0.92\"/><path d=\"M23.2 55.5 C29 55.2 34 56.8 36.8 59.2 C33 59.6 28 59.4 22.8 58.6 Z\" fill=\"#292D2F\"/><path d=\"M23.4 64.2 C29.2 64.4 33.8 66 36 68.1 C32.4 68.5 27.6 68.2 23.8 67.2 Z\" fill=\"#292D2F\"/><path d=\"M96.8 55.5 C91 55.2 86 56.8 83.2 59.2 C87 59.6 92 59.4 97.2 58.6 Z\" fill=\"#292D2F\"/><path d=\"M96.6 64.2 C90.8 64.4 86.2 66 84 68.1 C87.6 68.5 92.4 68.2 96.2 67.2 Z\" fill=\"#292D2F\"/><ellipse cx=\"45.5\" cy=\"61.2\" rx=\"4.5\" ry=\"5.1\" fill=\"#292D2F\"/><ellipse cx=\"74.5\" cy=\"61.2\" rx=\"4.5\" ry=\"5.1\" fill=\"#292D2F\"/><circle cx=\"44.1\" cy=\"59.4\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"73.1\" cy=\"59.4\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"47.1\" cy=\"63\" r=\"0.85\" fill=\"#FFFFFF\" opacity=\"0.85\"/><circle cx=\"76.1\" cy=\"63\" r=\"0.85\" fill=\"#FFFFFF\" opacity=\"0.85\"/><ellipse cx=\"36.5\" cy=\"72.5\" rx=\"5.2\" ry=\"3.4\" fill=\"#F28B82\" opacity=\"0.46\"/><ellipse cx=\"83.5\" cy=\"72.5\" rx=\"5.2\" ry=\"3.4\" fill=\"#F28B82\" opacity=\"0.46\"/><path d=\"M55.6 69.2 C55.6 67.5 64.4 67.5 64.4 69.2 C64.4 71.2 61.5 73.6 60 73.6 C58.5 73.6 55.6 71.2 55.6 69.2 Z\" fill=\"#292D2F\"/><path d=\"M60 73.4 V76.6 M60 76.6 C57.2 80.5 52.8 80.8 50.6 78.2 M60 76.6 C62.8 80.5 67.2 80.8 69.4 78.2\" stroke=\"#292D2F\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><g><path d=\"M90 96 L97 82\" stroke=\"#292D2F\" stroke-width=\"2\" stroke-linecap=\"round\"/><g transform=\"translate(99 77) rotate(16) scale(0.72)\"><path d=\"M0 -18 L3.8 -8.6 L11.8 -12.4 L8.8 -3.4 L16.8 -0.6 L9.4 3.4 L11.4 11.2 L3.4 8.2 L0 16.5 L-3.4 8.2 L-11.4 11.2 L-9.4 3.4 L-16.8 -0.6 L-8.8 -3.4 L-11.8 -12.4 L-3.8 -8.6 Z\" fill=\"#E9483A\" stroke=\"#292D2F\" stroke-width=\"2.2\" stroke-linejoin=\"round\"/><path d=\"M0 -12 V12\" stroke=\"#FFF9F0\" stroke-width=\"1.5\" stroke-linecap=\"round\" opacity=\"0.78\"/></g><ellipse cx=\"89\" cy=\"96.5\" rx=\"6.4\" ry=\"4.8\" transform=\"rotate(-14 89 96.5)\" fill=\"#F56500\" stroke=\"#292D2F\" stroke-width=\"2\"/><circle cx=\"87.2\" cy=\"96.5\" r=\"1.4\" fill=\"#FFF9F0\"/><circle cx=\"90.6\" cy=\"95.4\" r=\"1.4\" fill=\"#FFF9F0\"/></g></g></svg>"
+      },
+      "memloom": {
+        "id": "memloom",
+        "labelZh": "枫虎 · Memloom 记忆守望者",
+        "labelEn": "Fenghu · Memory Keeper",
+        "propZh": "护目镜 + 发光记忆晶体",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 120 120\" role=\"img\" aria-labelledby=\"mpe-fh-memloom-title mpe-fh-memloom-desc\"><title id=\"mpe-fh-memloom-title\">枫虎 · Memloom 记忆守望者</title><desc id=\"mpe-fh-memloom-desc\">maple 智能组织开源社区吉祥物枫虎 · Memloom 记忆守望者：保留额头枫叶王纹、圆润虎耳与双颊虎纹，配护目镜 + 发光记忆晶体。</desc><defs><linearGradient id=\"mpe-fh-memloom-fur\" x1=\"0.2\" y1=\"0\" x2=\"0.8\" y2=\"1\"><stop offset=\"0%\" stop-color=\"#FF9838\"/><stop offset=\"58%\" stop-color=\"#F56500\"/><stop offset=\"100%\" stop-color=\"#D95700\"/></linearGradient></defs><g><circle cx=\"31\" cy=\"34\" r=\"14\" fill=\"url(#mpe-fh-memloom-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><circle cx=\"89\" cy=\"34\" r=\"14\" fill=\"url(#mpe-fh-memloom-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><path d=\"M21 28 C25 19 36 18 42 25 C35 24 27 27 21 34 Z\" fill=\"#292D2F\" opacity=\"0.88\"/><path d=\"M99 28 C95 19 84 18 78 25 C85 24 93 27 99 34 Z\" fill=\"#292D2F\" opacity=\"0.88\"/><circle cx=\"32.5\" cy=\"35.5\" r=\"7.2\" fill=\"#FFE4C4\"/><circle cx=\"87.5\" cy=\"35.5\" r=\"7.2\" fill=\"#FFE4C4\"/><path d=\"M60 26 C82 26 98 40 98 63 C98 84 82 97 60 97 C38 97 22 84 22 63 C22 40 38 26 60 26 Z\" fill=\"url(#mpe-fh-memloom-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><path d=\"M27.5 73 C33 65 44 63.5 52 66.5 C56.5 68 63.5 68 68 66.5 C76 63.5 87 65 92.5 73 C88 87.5 75.5 95.5 60 95.5 C44.5 95.5 32 87.5 27.5 73 Z\" fill=\"#FFF9F0\"/><path d=\"M60 30.5 L62.6 35.4 L67.6 33.4 L65.2 38.4 L69.8 39.2 L69.8 41.6 L61.5 41.6 L61.5 44.5 L68.6 44.5 C69.4 44.5 69.9 45.1 69.9 45.8 C69.9 46.5 69.4 47.1 68.6 47.1 L61.5 47.1 L61.5 49.4 C61.5 50.2 60.8 50.8 60 50.8 C59.2 50.8 58.5 50.2 58.5 49.4 L58.5 47.1 L51.4 47.1 C50.6 47.1 50.1 46.5 50.1 45.8 C50.1 45.1 50.6 44.5 51.4 44.5 L58.5 44.5 L58.5 41.6 L50.2 41.6 L50.2 39.2 L54.8 38.4 L52.4 33.4 L57.4 35.4 Z\" fill=\"#292D2F\"/><path d=\"M47.8 49.8 Q60 52.2 72.2 49.8\" stroke=\"#292D2F\" stroke-width=\"2.3\" stroke-linecap=\"round\" fill=\"none\"/><ellipse cx=\"45.5\" cy=\"53.2\" rx=\"3.4\" ry=\"2.1\" transform=\"rotate(-10 45.5 53.2)\" fill=\"#FFF9F0\" opacity=\"0.92\"/><ellipse cx=\"74.5\" cy=\"53.2\" rx=\"3.4\" ry=\"2.1\" transform=\"rotate(10 74.5 53.2)\" fill=\"#FFF9F0\" opacity=\"0.92\"/><path d=\"M23.2 55.5 C29 55.2 34 56.8 36.8 59.2 C33 59.6 28 59.4 22.8 58.6 Z\" fill=\"#292D2F\"/><path d=\"M23.4 64.2 C29.2 64.4 33.8 66 36 68.1 C32.4 68.5 27.6 68.2 23.8 67.2 Z\" fill=\"#292D2F\"/><path d=\"M96.8 55.5 C91 55.2 86 56.8 83.2 59.2 C87 59.6 92 59.4 97.2 58.6 Z\" fill=\"#292D2F\"/><path d=\"M96.6 64.2 C90.8 64.4 86.2 66 84 68.1 C87.6 68.5 92.4 68.2 96.2 67.2 Z\" fill=\"#292D2F\"/><ellipse cx=\"45.5\" cy=\"61.2\" rx=\"4.5\" ry=\"5.1\" fill=\"#292D2F\"/><ellipse cx=\"74.5\" cy=\"61.2\" rx=\"4.5\" ry=\"5.1\" fill=\"#292D2F\"/><circle cx=\"44.1\" cy=\"59.4\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"73.1\" cy=\"59.4\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"47.1\" cy=\"63\" r=\"0.85\" fill=\"#FFFFFF\" opacity=\"0.85\"/><circle cx=\"76.1\" cy=\"63\" r=\"0.85\" fill=\"#FFFFFF\" opacity=\"0.85\"/><ellipse cx=\"36.5\" cy=\"72.5\" rx=\"5.2\" ry=\"3.4\" fill=\"#F28B82\" opacity=\"0.46\"/><ellipse cx=\"83.5\" cy=\"72.5\" rx=\"5.2\" ry=\"3.4\" fill=\"#F28B82\" opacity=\"0.46\"/><path d=\"M55.6 69.2 C55.6 67.5 64.4 67.5 64.4 69.2 C64.4 71.2 61.5 73.6 60 73.6 C58.5 73.6 55.6 71.2 55.6 69.2 Z\" fill=\"#292D2F\"/><path d=\"M60 73.4 V76.6 M60 76.6 C57.2 80.5 52.8 80.8 50.6 78.2 M60 76.6 C62.8 80.5 67.2 80.8 69.4 78.2\" stroke=\"#292D2F\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><g><path d=\"M32 23 H88\" stroke=\"#292D2F\" stroke-width=\"2.2\" stroke-linecap=\"round\"/><rect x=\"37\" y=\"16\" width=\"18\" height=\"11\" rx=\"5\" fill=\"#9FD8C4\" fill-opacity=\"0.88\" stroke=\"#292D2F\" stroke-width=\"1.9\"/><rect x=\"65\" y=\"16\" width=\"18\" height=\"11\" rx=\"5\" fill=\"#9FD8C4\" fill-opacity=\"0.88\" stroke=\"#292D2F\" stroke-width=\"1.9\"/><path d=\"M55 21.5 H65\" stroke=\"#292D2F\" stroke-width=\"2\"/><path d=\"M41 19 L45 23 M69 19 L73 23\" stroke=\"#FFF9F0\" stroke-width=\"1.4\" stroke-linecap=\"round\" opacity=\"0.8\"/><g transform=\"translate(99 88)\"><polygon points=\"0,-16 11,-4 7,12 -7,12 -11,-4\" fill=\"#38BDF8\" stroke=\"#292D2F\" stroke-width=\"1.8\" stroke-linejoin=\"round\"/><polygon points=\"0,-16 11,-4 0,1 -11,-4\" fill=\"#BAE6FD\" opacity=\"0.8\"/><path d=\"M0 -16 V12 M-11 -4 L11 -4\" stroke=\"#292D2F\" stroke-width=\"1.1\" opacity=\"0.45\"/><circle cx=\"11\" cy=\"-13\" r=\"1.8\" fill=\"#9FD8C4\"/></g><ellipse cx=\"87\" cy=\"97\" rx=\"6\" ry=\"4.5\" transform=\"rotate(-14 87 97)\" fill=\"#F56500\" stroke=\"#292D2F\" stroke-width=\"1.9\"/></g></g></svg>"
+      },
+      "maplesky": {
+        "id": "maplesky",
+        "labelZh": "枫虎 · MapleSky 气象观测员",
+        "labelEn": "Fenghu · Weather Observer",
+        "propZh": "透明晴雨伞 + 风向叶",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 120 120\" role=\"img\" aria-labelledby=\"mpe-fh-maplesky-title mpe-fh-maplesky-desc\"><title id=\"mpe-fh-maplesky-title\">枫虎 · MapleSky 气象观测员</title><desc id=\"mpe-fh-maplesky-desc\">maple 智能组织开源社区吉祥物枫虎 · MapleSky 气象观测员：保留额头枫叶王纹、圆润虎耳与双颊虎纹，配透明晴雨伞 + 风向叶。</desc><defs><linearGradient id=\"mpe-fh-maplesky-fur\" x1=\"0.2\" y1=\"0\" x2=\"0.8\" y2=\"1\"><stop offset=\"0%\" stop-color=\"#FF9838\"/><stop offset=\"58%\" stop-color=\"#F56500\"/><stop offset=\"100%\" stop-color=\"#D95700\"/></linearGradient></defs><g><circle cx=\"31\" cy=\"34\" r=\"14\" fill=\"url(#mpe-fh-maplesky-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><circle cx=\"89\" cy=\"34\" r=\"14\" fill=\"url(#mpe-fh-maplesky-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><path d=\"M21 28 C25 19 36 18 42 25 C35 24 27 27 21 34 Z\" fill=\"#292D2F\" opacity=\"0.88\"/><path d=\"M99 28 C95 19 84 18 78 25 C85 24 93 27 99 34 Z\" fill=\"#292D2F\" opacity=\"0.88\"/><circle cx=\"32.5\" cy=\"35.5\" r=\"7.2\" fill=\"#FFE4C4\"/><circle cx=\"87.5\" cy=\"35.5\" r=\"7.2\" fill=\"#FFE4C4\"/><path d=\"M60 26 C82 26 98 40 98 63 C98 84 82 97 60 97 C38 97 22 84 22 63 C22 40 38 26 60 26 Z\" fill=\"url(#mpe-fh-maplesky-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><path d=\"M27.5 73 C33 65 44 63.5 52 66.5 C56.5 68 63.5 68 68 66.5 C76 63.5 87 65 92.5 73 C88 87.5 75.5 95.5 60 95.5 C44.5 95.5 32 87.5 27.5 73 Z\" fill=\"#FFF9F0\"/><path d=\"M60 30.5 L62.6 35.4 L67.6 33.4 L65.2 38.4 L69.8 39.2 L69.8 41.6 L61.5 41.6 L61.5 44.5 L68.6 44.5 C69.4 44.5 69.9 45.1 69.9 45.8 C69.9 46.5 69.4 47.1 68.6 47.1 L61.5 47.1 L61.5 49.4 C61.5 50.2 60.8 50.8 60 50.8 C59.2 50.8 58.5 50.2 58.5 49.4 L58.5 47.1 L51.4 47.1 C50.6 47.1 50.1 46.5 50.1 45.8 C50.1 45.1 50.6 44.5 51.4 44.5 L58.5 44.5 L58.5 41.6 L50.2 41.6 L50.2 39.2 L54.8 38.4 L52.4 33.4 L57.4 35.4 Z\" fill=\"#292D2F\"/><path d=\"M47.8 49.8 Q60 52.2 72.2 49.8\" stroke=\"#292D2F\" stroke-width=\"2.3\" stroke-linecap=\"round\" fill=\"none\"/><ellipse cx=\"45.5\" cy=\"53.2\" rx=\"3.4\" ry=\"2.1\" transform=\"rotate(-10 45.5 53.2)\" fill=\"#FFF9F0\" opacity=\"0.92\"/><ellipse cx=\"74.5\" cy=\"53.2\" rx=\"3.4\" ry=\"2.1\" transform=\"rotate(10 74.5 53.2)\" fill=\"#FFF9F0\" opacity=\"0.92\"/><path d=\"M23.2 55.5 C29 55.2 34 56.8 36.8 59.2 C33 59.6 28 59.4 22.8 58.6 Z\" fill=\"#292D2F\"/><path d=\"M23.4 64.2 C29.2 64.4 33.8 66 36 68.1 C32.4 68.5 27.6 68.2 23.8 67.2 Z\" fill=\"#292D2F\"/><path d=\"M96.8 55.5 C91 55.2 86 56.8 83.2 59.2 C87 59.6 92 59.4 97.2 58.6 Z\" fill=\"#292D2F\"/><path d=\"M96.6 64.2 C90.8 64.4 86.2 66 84 68.1 C87.6 68.5 92.4 68.2 96.2 67.2 Z\" fill=\"#292D2F\"/><ellipse cx=\"45.5\" cy=\"61.2\" rx=\"4.5\" ry=\"5.1\" fill=\"#292D2F\"/><ellipse cx=\"74.5\" cy=\"61.2\" rx=\"4.5\" ry=\"5.1\" fill=\"#292D2F\"/><circle cx=\"44.1\" cy=\"59.4\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"73.1\" cy=\"59.4\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"47.1\" cy=\"63\" r=\"0.85\" fill=\"#FFFFFF\" opacity=\"0.85\"/><circle cx=\"76.1\" cy=\"63\" r=\"0.85\" fill=\"#FFFFFF\" opacity=\"0.85\"/><ellipse cx=\"36.5\" cy=\"72.5\" rx=\"5.2\" ry=\"3.4\" fill=\"#F28B82\" opacity=\"0.46\"/><ellipse cx=\"83.5\" cy=\"72.5\" rx=\"5.2\" ry=\"3.4\" fill=\"#F28B82\" opacity=\"0.46\"/><path d=\"M55.6 69.2 C55.6 67.5 64.4 67.5 64.4 69.2 C64.4 71.2 61.5 73.6 60 73.6 C58.5 73.6 55.6 71.2 55.6 69.2 Z\" fill=\"#292D2F\"/><path d=\"M60 73.4 V76.6 M60 76.6 C57.2 80.5 52.8 80.8 50.6 78.2 M60 76.6 C62.8 80.5 67.2 80.8 69.4 78.2\" stroke=\"#292D2F\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><g><path d=\"M95 98 L101 52\" stroke=\"#292D2F\" stroke-width=\"2.1\" stroke-linecap=\"round\"/><path d=\"M95 98 C94 103 98.5 104 99.5 100.5\" stroke=\"#292D2F\" stroke-width=\"2\" stroke-linecap=\"round\" fill=\"none\"/><path d=\"M78 55 C82 37 113 36 118 55 Z\" fill=\"#7DD3FC\" fill-opacity=\"0.72\" stroke=\"#292D2F\" stroke-width=\"1.9\" stroke-linejoin=\"round\"/><path d=\"M98 40 C94 46 93 50 93 55 M101 40 C105 46 106 50 107 55\" stroke=\"#FFF9F0\" stroke-width=\"1.3\" opacity=\"0.75\" fill=\"none\"/><circle cx=\"99.5\" cy=\"39\" r=\"2\" fill=\"#292D2F\"/><circle cx=\"14\" cy=\"25\" r=\"2.2\" fill=\"#38BDF8\"/><circle cx=\"21\" cy=\"19\" r=\"1.6\" fill=\"#9FD8C4\"/><ellipse cx=\"92\" cy=\"96\" rx=\"5.8\" ry=\"4.4\" transform=\"rotate(-10 92 96)\" fill=\"#F56500\" stroke=\"#292D2F\" stroke-width=\"1.9\"/></g></g></svg>"
+      },
+      "holiday-engine": {
+        "id": "holiday-engine",
+        "labelZh": "枫虎 · 拼假出行规划师",
+        "labelEn": "Fenghu · Holiday Planner",
+        "propZh": "墨镜 + 小旅行包",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 120 120\" role=\"img\" aria-labelledby=\"mpe-fh-holiday-engine-title mpe-fh-holiday-engine-desc\"><title id=\"mpe-fh-holiday-engine-title\">枫虎 · 拼假出行规划师</title><desc id=\"mpe-fh-holiday-engine-desc\">maple 智能组织开源社区吉祥物枫虎 · 拼假出行规划师：保留额头枫叶王纹、圆润虎耳与双颊虎纹，配墨镜 + 小旅行包。</desc><defs><linearGradient id=\"mpe-fh-holiday-engine-fur\" x1=\"0.2\" y1=\"0\" x2=\"0.8\" y2=\"1\"><stop offset=\"0%\" stop-color=\"#FF9838\"/><stop offset=\"58%\" stop-color=\"#F56500\"/><stop offset=\"100%\" stop-color=\"#D95700\"/></linearGradient></defs><g><circle cx=\"31\" cy=\"34\" r=\"14\" fill=\"url(#mpe-fh-holiday-engine-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><circle cx=\"89\" cy=\"34\" r=\"14\" fill=\"url(#mpe-fh-holiday-engine-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><path d=\"M21 28 C25 19 36 18 42 25 C35 24 27 27 21 34 Z\" fill=\"#292D2F\" opacity=\"0.88\"/><path d=\"M99 28 C95 19 84 18 78 25 C85 24 93 27 99 34 Z\" fill=\"#292D2F\" opacity=\"0.88\"/><circle cx=\"32.5\" cy=\"35.5\" r=\"7.2\" fill=\"#FFE4C4\"/><circle cx=\"87.5\" cy=\"35.5\" r=\"7.2\" fill=\"#FFE4C4\"/><path d=\"M60 26 C82 26 98 40 98 63 C98 84 82 97 60 97 C38 97 22 84 22 63 C22 40 38 26 60 26 Z\" fill=\"url(#mpe-fh-holiday-engine-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><path d=\"M27.5 73 C33 65 44 63.5 52 66.5 C56.5 68 63.5 68 68 66.5 C76 63.5 87 65 92.5 73 C88 87.5 75.5 95.5 60 95.5 C44.5 95.5 32 87.5 27.5 73 Z\" fill=\"#FFF9F0\"/><path d=\"M60 30.5 L62.6 35.4 L67.6 33.4 L65.2 38.4 L69.8 39.2 L69.8 41.6 L61.5 41.6 L61.5 44.5 L68.6 44.5 C69.4 44.5 69.9 45.1 69.9 45.8 C69.9 46.5 69.4 47.1 68.6 47.1 L61.5 47.1 L61.5 49.4 C61.5 50.2 60.8 50.8 60 50.8 C59.2 50.8 58.5 50.2 58.5 49.4 L58.5 47.1 L51.4 47.1 C50.6 47.1 50.1 46.5 50.1 45.8 C50.1 45.1 50.6 44.5 51.4 44.5 L58.5 44.5 L58.5 41.6 L50.2 41.6 L50.2 39.2 L54.8 38.4 L52.4 33.4 L57.4 35.4 Z\" fill=\"#292D2F\"/><path d=\"M47.8 49.8 Q60 52.2 72.2 49.8\" stroke=\"#292D2F\" stroke-width=\"2.3\" stroke-linecap=\"round\" fill=\"none\"/><ellipse cx=\"45.5\" cy=\"53.2\" rx=\"3.4\" ry=\"2.1\" transform=\"rotate(-10 45.5 53.2)\" fill=\"#FFF9F0\" opacity=\"0.92\"/><ellipse cx=\"74.5\" cy=\"53.2\" rx=\"3.4\" ry=\"2.1\" transform=\"rotate(10 74.5 53.2)\" fill=\"#FFF9F0\" opacity=\"0.92\"/><path d=\"M23.2 55.5 C29 55.2 34 56.8 36.8 59.2 C33 59.6 28 59.4 22.8 58.6 Z\" fill=\"#292D2F\"/><path d=\"M23.4 64.2 C29.2 64.4 33.8 66 36 68.1 C32.4 68.5 27.6 68.2 23.8 67.2 Z\" fill=\"#292D2F\"/><path d=\"M96.8 55.5 C91 55.2 86 56.8 83.2 59.2 C87 59.6 92 59.4 97.2 58.6 Z\" fill=\"#292D2F\"/><path d=\"M96.6 64.2 C90.8 64.4 86.2 66 84 68.1 C87.6 68.5 92.4 68.2 96.2 67.2 Z\" fill=\"#292D2F\"/><ellipse cx=\"45.5\" cy=\"61.2\" rx=\"4.5\" ry=\"5.1\" fill=\"#292D2F\"/><ellipse cx=\"74.5\" cy=\"61.2\" rx=\"4.5\" ry=\"5.1\" fill=\"#292D2F\"/><circle cx=\"44.1\" cy=\"59.4\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"73.1\" cy=\"59.4\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"47.1\" cy=\"63\" r=\"0.85\" fill=\"#FFFFFF\" opacity=\"0.85\"/><circle cx=\"76.1\" cy=\"63\" r=\"0.85\" fill=\"#FFFFFF\" opacity=\"0.85\"/><ellipse cx=\"36.5\" cy=\"72.5\" rx=\"5.2\" ry=\"3.4\" fill=\"#F28B82\" opacity=\"0.46\"/><ellipse cx=\"83.5\" cy=\"72.5\" rx=\"5.2\" ry=\"3.4\" fill=\"#F28B82\" opacity=\"0.46\"/><path d=\"M55.6 69.2 C55.6 67.5 64.4 67.5 64.4 69.2 C64.4 71.2 61.5 73.6 60 73.6 C58.5 73.6 55.6 71.2 55.6 69.2 Z\" fill=\"#292D2F\"/><path d=\"M60 73.4 V76.6 M60 76.6 C57.2 80.5 52.8 80.8 50.6 78.2 M60 76.6 C62.8 80.5 67.2 80.8 69.4 78.2\" stroke=\"#292D2F\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><g><path d=\"M35 22.5 H85\" stroke=\"#292D2F\" stroke-width=\"2\"/><rect x=\"38\" y=\"15.5\" width=\"18\" height=\"10.5\" rx=\"4.5\" fill=\"#292D2F\" stroke=\"#F4C86A\" stroke-width=\"1.6\"/><rect x=\"64\" y=\"15.5\" width=\"18\" height=\"10.5\" rx=\"4.5\" fill=\"#292D2F\" stroke=\"#F4C86A\" stroke-width=\"1.6\"/><path d=\"M42 18.5 L47 22.5 M68 18.5 L73 22.5\" stroke=\"#FFF9F0\" stroke-width=\"1.3\" stroke-linecap=\"round\" opacity=\"0.65\"/><g transform=\"translate(100 94)\"><path d=\"M-5 -11 V-14 C-5 -15.5 5 -15.5 5 -14 V-11\" stroke=\"#292D2F\" stroke-width=\"1.8\" fill=\"none\"/><rect x=\"-11\" y=\"-11\" width=\"22\" height=\"18\" rx=\"4\" fill=\"#1F4D36\" stroke=\"#292D2F\" stroke-width=\"1.9\"/><path d=\"M-5 -11 V7 M5 -11 V7\" stroke=\"#F4C86A\" stroke-width=\"1.6\"/><g transform=\"translate(0 -2) scale(0.24)\"><path d=\"M0 -18 L3.8 -8.6 L11.8 -12.4 L8.8 -3.4 L16.8 -0.6 L9.4 3.4 L11.4 11.2 L3.4 8.2 L0 16.5 L-3.4 8.2 L-11.4 11.2 L-9.4 3.4 L-16.8 -0.6 L-8.8 -3.4 L-11.8 -12.4 L-3.8 -8.6 Z\" fill=\"#FFF9F0\"/></g></g><ellipse cx=\"86\" cy=\"96\" rx=\"5.8\" ry=\"4.4\" transform=\"rotate(-14 86 96)\" fill=\"#F56500\" stroke=\"#292D2F\" stroke-width=\"1.9\"/></g></g></svg>"
+      },
+      "beacon-of-ash": {
+        "id": "beacon-of-ash",
+        "labelZh": "枫虎 · 灰烬旅人",
+        "labelEn": "Fenghu · Ash Wanderer",
+        "propZh": "暗灰斗篷 + 微光短刃",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 120 120\" role=\"img\" aria-labelledby=\"mpe-fh-beacon-of-ash-title mpe-fh-beacon-of-ash-desc\"><title id=\"mpe-fh-beacon-of-ash-title\">枫虎 · 灰烬旅人</title><desc id=\"mpe-fh-beacon-of-ash-desc\">maple 智能组织开源社区吉祥物枫虎 · 灰烬旅人：保留额头枫叶王纹、圆润虎耳与双颊虎纹，配暗灰斗篷 + 微光短刃。</desc><defs><linearGradient id=\"mpe-fh-beacon-of-ash-fur\" x1=\"0.2\" y1=\"0\" x2=\"0.8\" y2=\"1\"><stop offset=\"0%\" stop-color=\"#FF9838\"/><stop offset=\"58%\" stop-color=\"#F56500\"/><stop offset=\"100%\" stop-color=\"#D95700\"/></linearGradient></defs><g><circle cx=\"31\" cy=\"34\" r=\"14\" fill=\"url(#mpe-fh-beacon-of-ash-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><circle cx=\"89\" cy=\"34\" r=\"14\" fill=\"url(#mpe-fh-beacon-of-ash-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><path d=\"M21 28 C25 19 36 18 42 25 C35 24 27 27 21 34 Z\" fill=\"#292D2F\" opacity=\"0.88\"/><path d=\"M99 28 C95 19 84 18 78 25 C85 24 93 27 99 34 Z\" fill=\"#292D2F\" opacity=\"0.88\"/><circle cx=\"32.5\" cy=\"35.5\" r=\"7.2\" fill=\"#FFE4C4\"/><circle cx=\"87.5\" cy=\"35.5\" r=\"7.2\" fill=\"#FFE4C4\"/><path d=\"M60 26 C82 26 98 40 98 63 C98 84 82 97 60 97 C38 97 22 84 22 63 C22 40 38 26 60 26 Z\" fill=\"url(#mpe-fh-beacon-of-ash-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><path d=\"M27.5 73 C33 65 44 63.5 52 66.5 C56.5 68 63.5 68 68 66.5 C76 63.5 87 65 92.5 73 C88 87.5 75.5 95.5 60 95.5 C44.5 95.5 32 87.5 27.5 73 Z\" fill=\"#FFF9F0\"/><path d=\"M60 30.5 L62.6 35.4 L67.6 33.4 L65.2 38.4 L69.8 39.2 L69.8 41.6 L61.5 41.6 L61.5 44.5 L68.6 44.5 C69.4 44.5 69.9 45.1 69.9 45.8 C69.9 46.5 69.4 47.1 68.6 47.1 L61.5 47.1 L61.5 49.4 C61.5 50.2 60.8 50.8 60 50.8 C59.2 50.8 58.5 50.2 58.5 49.4 L58.5 47.1 L51.4 47.1 C50.6 47.1 50.1 46.5 50.1 45.8 C50.1 45.1 50.6 44.5 51.4 44.5 L58.5 44.5 L58.5 41.6 L50.2 41.6 L50.2 39.2 L54.8 38.4 L52.4 33.4 L57.4 35.4 Z\" fill=\"#292D2F\"/><path d=\"M47.8 49.8 Q60 52.2 72.2 49.8\" stroke=\"#292D2F\" stroke-width=\"2.3\" stroke-linecap=\"round\" fill=\"none\"/><ellipse cx=\"45.5\" cy=\"53.2\" rx=\"3.4\" ry=\"2.1\" transform=\"rotate(-10 45.5 53.2)\" fill=\"#FFF9F0\" opacity=\"0.92\"/><ellipse cx=\"74.5\" cy=\"53.2\" rx=\"3.4\" ry=\"2.1\" transform=\"rotate(10 74.5 53.2)\" fill=\"#FFF9F0\" opacity=\"0.92\"/><path d=\"M23.2 55.5 C29 55.2 34 56.8 36.8 59.2 C33 59.6 28 59.4 22.8 58.6 Z\" fill=\"#292D2F\"/><path d=\"M23.4 64.2 C29.2 64.4 33.8 66 36 68.1 C32.4 68.5 27.6 68.2 23.8 67.2 Z\" fill=\"#292D2F\"/><path d=\"M96.8 55.5 C91 55.2 86 56.8 83.2 59.2 C87 59.6 92 59.4 97.2 58.6 Z\" fill=\"#292D2F\"/><path d=\"M96.6 64.2 C90.8 64.4 86.2 66 84 68.1 C87.6 68.5 92.4 68.2 96.2 67.2 Z\" fill=\"#292D2F\"/><ellipse cx=\"45.5\" cy=\"61.2\" rx=\"4.5\" ry=\"5.1\" fill=\"#292D2F\"/><ellipse cx=\"74.5\" cy=\"61.2\" rx=\"4.5\" ry=\"5.1\" fill=\"#292D2F\"/><circle cx=\"44.1\" cy=\"59.4\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"73.1\" cy=\"59.4\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"47.1\" cy=\"63\" r=\"0.85\" fill=\"#FFFFFF\" opacity=\"0.85\"/><circle cx=\"76.1\" cy=\"63\" r=\"0.85\" fill=\"#FFFFFF\" opacity=\"0.85\"/><ellipse cx=\"36.5\" cy=\"72.5\" rx=\"5.2\" ry=\"3.4\" fill=\"#F28B82\" opacity=\"0.46\"/><ellipse cx=\"83.5\" cy=\"72.5\" rx=\"5.2\" ry=\"3.4\" fill=\"#F28B82\" opacity=\"0.46\"/><path d=\"M55.6 69.2 C55.6 67.5 64.4 67.5 64.4 69.2 C64.4 71.2 61.5 73.6 60 73.6 C58.5 73.6 55.6 71.2 55.6 69.2 Z\" fill=\"#292D2F\"/><path d=\"M60 73.4 V76.6 M60 76.6 C57.2 80.5 52.8 80.8 50.6 78.2 M60 76.6 C62.8 80.5 67.2 80.8 69.4 78.2\" stroke=\"#292D2F\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><g><path d=\"M27 86 C45 99 75 99 93 86 L97 99 C76 110 44 110 23 99 Z\" fill=\"#3A3E41\" stroke=\"#292D2F\" stroke-width=\"1.9\" stroke-linejoin=\"round\"/><circle cx=\"60\" cy=\"98\" r=\"3.4\" fill=\"#F56500\" stroke=\"#292D2F\" stroke-width=\"1.4\"/><g transform=\"translate(100 84) rotate(16)\"><path d=\"M0 -22 L5.5 -6 L3 6 H-3 L-5.5 -6 Z\" fill=\"#E5E7EB\" stroke=\"#292D2F\" stroke-width=\"1.7\" stroke-linejoin=\"round\"/><path d=\"M0 -18 V3\" stroke=\"#F56500\" stroke-width=\"1.6\" stroke-linecap=\"round\"/><rect x=\"-6.5\" y=\"5.5\" width=\"13\" height=\"3.2\" rx=\"1.4\" fill=\"#8C3B14\" stroke=\"#292D2F\" stroke-width=\"1.3\"/><rect x=\"-2.2\" y=\"8.8\" width=\"4.4\" height=\"8\" rx=\"1.4\" fill=\"#292D2F\"/></g><ellipse cx=\"90\" cy=\"97\" rx=\"5.8\" ry=\"4.4\" transform=\"rotate(-12 90 97)\" fill=\"#F56500\" stroke=\"#292D2F\" stroke-width=\"1.9\"/></g></g></svg>"
+      },
+      "chessverse": {
+        "id": "chessverse",
+        "labelZh": "枫虎 · 弈界棋手",
+        "labelEn": "Fenghu · Chess Strategist",
+        "propZh": "手执黑白双子",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 120 120\" role=\"img\" aria-labelledby=\"mpe-fh-chessverse-title mpe-fh-chessverse-desc\"><title id=\"mpe-fh-chessverse-title\">枫虎 · 弈界棋手</title><desc id=\"mpe-fh-chessverse-desc\">maple 智能组织开源社区吉祥物枫虎 · 弈界棋手：保留额头枫叶王纹、圆润虎耳与双颊虎纹，配手执黑白双子。</desc><defs><linearGradient id=\"mpe-fh-chessverse-fur\" x1=\"0.2\" y1=\"0\" x2=\"0.8\" y2=\"1\"><stop offset=\"0%\" stop-color=\"#FF9838\"/><stop offset=\"58%\" stop-color=\"#F56500\"/><stop offset=\"100%\" stop-color=\"#D95700\"/></linearGradient></defs><g><circle cx=\"31\" cy=\"34\" r=\"14\" fill=\"url(#mpe-fh-chessverse-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><circle cx=\"89\" cy=\"34\" r=\"14\" fill=\"url(#mpe-fh-chessverse-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><path d=\"M21 28 C25 19 36 18 42 25 C35 24 27 27 21 34 Z\" fill=\"#292D2F\" opacity=\"0.88\"/><path d=\"M99 28 C95 19 84 18 78 25 C85 24 93 27 99 34 Z\" fill=\"#292D2F\" opacity=\"0.88\"/><circle cx=\"32.5\" cy=\"35.5\" r=\"7.2\" fill=\"#FFE4C4\"/><circle cx=\"87.5\" cy=\"35.5\" r=\"7.2\" fill=\"#FFE4C4\"/><path d=\"M60 26 C82 26 98 40 98 63 C98 84 82 97 60 97 C38 97 22 84 22 63 C22 40 38 26 60 26 Z\" fill=\"url(#mpe-fh-chessverse-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><path d=\"M27.5 73 C33 65 44 63.5 52 66.5 C56.5 68 63.5 68 68 66.5 C76 63.5 87 65 92.5 73 C88 87.5 75.5 95.5 60 95.5 C44.5 95.5 32 87.5 27.5 73 Z\" fill=\"#FFF9F0\"/><path d=\"M60 30.5 L62.6 35.4 L67.6 33.4 L65.2 38.4 L69.8 39.2 L69.8 41.6 L61.5 41.6 L61.5 44.5 L68.6 44.5 C69.4 44.5 69.9 45.1 69.9 45.8 C69.9 46.5 69.4 47.1 68.6 47.1 L61.5 47.1 L61.5 49.4 C61.5 50.2 60.8 50.8 60 50.8 C59.2 50.8 58.5 50.2 58.5 49.4 L58.5 47.1 L51.4 47.1 C50.6 47.1 50.1 46.5 50.1 45.8 C50.1 45.1 50.6 44.5 51.4 44.5 L58.5 44.5 L58.5 41.6 L50.2 41.6 L50.2 39.2 L54.8 38.4 L52.4 33.4 L57.4 35.4 Z\" fill=\"#292D2F\"/><path d=\"M47.8 49.8 Q60 52.2 72.2 49.8\" stroke=\"#292D2F\" stroke-width=\"2.3\" stroke-linecap=\"round\" fill=\"none\"/><ellipse cx=\"45.5\" cy=\"53.2\" rx=\"3.4\" ry=\"2.1\" transform=\"rotate(-10 45.5 53.2)\" fill=\"#FFF9F0\" opacity=\"0.92\"/><ellipse cx=\"74.5\" cy=\"53.2\" rx=\"3.4\" ry=\"2.1\" transform=\"rotate(10 74.5 53.2)\" fill=\"#FFF9F0\" opacity=\"0.92\"/><path d=\"M23.2 55.5 C29 55.2 34 56.8 36.8 59.2 C33 59.6 28 59.4 22.8 58.6 Z\" fill=\"#292D2F\"/><path d=\"M23.4 64.2 C29.2 64.4 33.8 66 36 68.1 C32.4 68.5 27.6 68.2 23.8 67.2 Z\" fill=\"#292D2F\"/><path d=\"M96.8 55.5 C91 55.2 86 56.8 83.2 59.2 C87 59.6 92 59.4 97.2 58.6 Z\" fill=\"#292D2F\"/><path d=\"M96.6 64.2 C90.8 64.4 86.2 66 84 68.1 C87.6 68.5 92.4 68.2 96.2 67.2 Z\" fill=\"#292D2F\"/><ellipse cx=\"45.5\" cy=\"61.2\" rx=\"4.5\" ry=\"5.1\" fill=\"#292D2F\"/><ellipse cx=\"74.5\" cy=\"61.2\" rx=\"4.5\" ry=\"5.1\" fill=\"#292D2F\"/><circle cx=\"44.1\" cy=\"59.4\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"73.1\" cy=\"59.4\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"47.1\" cy=\"63\" r=\"0.85\" fill=\"#FFFFFF\" opacity=\"0.85\"/><circle cx=\"76.1\" cy=\"63\" r=\"0.85\" fill=\"#FFFFFF\" opacity=\"0.85\"/><ellipse cx=\"36.5\" cy=\"72.5\" rx=\"5.2\" ry=\"3.4\" fill=\"#F28B82\" opacity=\"0.46\"/><ellipse cx=\"83.5\" cy=\"72.5\" rx=\"5.2\" ry=\"3.4\" fill=\"#F28B82\" opacity=\"0.46\"/><path d=\"M55.6 69.2 C55.6 67.5 64.4 67.5 64.4 69.2 C64.4 71.2 61.5 73.6 60 73.6 C58.5 73.6 55.6 71.2 55.6 69.2 Z\" fill=\"#292D2F\"/><path d=\"M60 73.4 V76.6 M60 76.6 C57.2 80.5 52.8 80.8 50.6 78.2 M60 76.6 C62.8 80.5 67.2 80.8 69.4 78.2\" stroke=\"#292D2F\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><g><g transform=\"translate(99 87)\"><circle cx=\"0\" cy=\"0\" r=\"10.5\" fill=\"#FFF9F0\" stroke=\"#292D2F\" stroke-width=\"2\"/><circle cx=\"0\" cy=\"0\" r=\"6.8\" fill=\"none\" stroke=\"#292D2F\" stroke-width=\"1.2\" opacity=\"0.35\"/><g transform=\"translate(0 0.5) scale(0.26)\"><path d=\"M0 -18 L3.8 -8.6 L11.8 -12.4 L8.8 -3.4 L16.8 -0.6 L9.4 3.4 L11.4 11.2 L3.4 8.2 L0 16.5 L-3.4 8.2 L-11.4 11.2 L-9.4 3.4 L-16.8 -0.6 L-8.8 -3.4 L-11.8 -12.4 L-3.8 -8.6 Z\" fill=\"#F56500\"/></g></g><g transform=\"translate(21 90)\"><circle cx=\"0\" cy=\"0\" r=\"9.5\" fill=\"#292D2F\" stroke=\"#292D2F\" stroke-width=\"1.8\"/><path d=\"M-4 -4 A5.2 5.2 0 0 1 3.5 -3.5\" stroke=\"#FFF9F0\" stroke-width=\"1.4\" stroke-linecap=\"round\" opacity=\"0.55\" fill=\"none\"/></g><ellipse cx=\"87\" cy=\"96\" rx=\"5.8\" ry=\"4.4\" transform=\"rotate(-14 87 96)\" fill=\"#F56500\" stroke=\"#292D2F\" stroke-width=\"1.9\"/></g></g></svg>"
+      },
+      "arcade": {
+        "id": "arcade",
+        "labelZh": "枫虎 · 游戏竞技玩家",
+        "labelEn": "Fenghu · Arcade Challenger",
+        "propZh": "复古手柄 + 战术目镜",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 120 120\" role=\"img\" aria-labelledby=\"mpe-fh-arcade-title mpe-fh-arcade-desc\"><title id=\"mpe-fh-arcade-title\">枫虎 · 游戏竞技玩家</title><desc id=\"mpe-fh-arcade-desc\">maple 智能组织开源社区吉祥物枫虎 · 游戏竞技玩家：保留额头枫叶王纹、圆润虎耳与双颊虎纹，配复古手柄 + 战术目镜。</desc><defs><linearGradient id=\"mpe-fh-arcade-fur\" x1=\"0.2\" y1=\"0\" x2=\"0.8\" y2=\"1\"><stop offset=\"0%\" stop-color=\"#FF9838\"/><stop offset=\"58%\" stop-color=\"#F56500\"/><stop offset=\"100%\" stop-color=\"#D95700\"/></linearGradient></defs><g><circle cx=\"31\" cy=\"34\" r=\"14\" fill=\"url(#mpe-fh-arcade-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><circle cx=\"89\" cy=\"34\" r=\"14\" fill=\"url(#mpe-fh-arcade-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><path d=\"M21 28 C25 19 36 18 42 25 C35 24 27 27 21 34 Z\" fill=\"#292D2F\" opacity=\"0.88\"/><path d=\"M99 28 C95 19 84 18 78 25 C85 24 93 27 99 34 Z\" fill=\"#292D2F\" opacity=\"0.88\"/><circle cx=\"32.5\" cy=\"35.5\" r=\"7.2\" fill=\"#FFE4C4\"/><circle cx=\"87.5\" cy=\"35.5\" r=\"7.2\" fill=\"#FFE4C4\"/><path d=\"M60 26 C82 26 98 40 98 63 C98 84 82 97 60 97 C38 97 22 84 22 63 C22 40 38 26 60 26 Z\" fill=\"url(#mpe-fh-arcade-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><path d=\"M27.5 73 C33 65 44 63.5 52 66.5 C56.5 68 63.5 68 68 66.5 C76 63.5 87 65 92.5 73 C88 87.5 75.5 95.5 60 95.5 C44.5 95.5 32 87.5 27.5 73 Z\" fill=\"#FFF9F0\"/><path d=\"M60 30.5 L62.6 35.4 L67.6 33.4 L65.2 38.4 L69.8 39.2 L69.8 41.6 L61.5 41.6 L61.5 44.5 L68.6 44.5 C69.4 44.5 69.9 45.1 69.9 45.8 C69.9 46.5 69.4 47.1 68.6 47.1 L61.5 47.1 L61.5 49.4 C61.5 50.2 60.8 50.8 60 50.8 C59.2 50.8 58.5 50.2 58.5 49.4 L58.5 47.1 L51.4 47.1 C50.6 47.1 50.1 46.5 50.1 45.8 C50.1 45.1 50.6 44.5 51.4 44.5 L58.5 44.5 L58.5 41.6 L50.2 41.6 L50.2 39.2 L54.8 38.4 L52.4 33.4 L57.4 35.4 Z\" fill=\"#292D2F\"/><path d=\"M47.8 49.8 Q60 52.2 72.2 49.8\" stroke=\"#292D2F\" stroke-width=\"2.3\" stroke-linecap=\"round\" fill=\"none\"/><ellipse cx=\"45.5\" cy=\"53.2\" rx=\"3.4\" ry=\"2.1\" transform=\"rotate(-10 45.5 53.2)\" fill=\"#FFF9F0\" opacity=\"0.92\"/><ellipse cx=\"74.5\" cy=\"53.2\" rx=\"3.4\" ry=\"2.1\" transform=\"rotate(10 74.5 53.2)\" fill=\"#FFF9F0\" opacity=\"0.92\"/><path d=\"M23.2 55.5 C29 55.2 34 56.8 36.8 59.2 C33 59.6 28 59.4 22.8 58.6 Z\" fill=\"#292D2F\"/><path d=\"M23.4 64.2 C29.2 64.4 33.8 66 36 68.1 C32.4 68.5 27.6 68.2 23.8 67.2 Z\" fill=\"#292D2F\"/><path d=\"M96.8 55.5 C91 55.2 86 56.8 83.2 59.2 C87 59.6 92 59.4 97.2 58.6 Z\" fill=\"#292D2F\"/><path d=\"M96.6 64.2 C90.8 64.4 86.2 66 84 68.1 C87.6 68.5 92.4 68.2 96.2 67.2 Z\" fill=\"#292D2F\"/><ellipse cx=\"45.5\" cy=\"61.2\" rx=\"4.5\" ry=\"5.1\" fill=\"#292D2F\"/><ellipse cx=\"74.5\" cy=\"61.2\" rx=\"4.5\" ry=\"5.1\" fill=\"#292D2F\"/><circle cx=\"44.1\" cy=\"59.4\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"73.1\" cy=\"59.4\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"47.1\" cy=\"63\" r=\"0.85\" fill=\"#FFFFFF\" opacity=\"0.85\"/><circle cx=\"76.1\" cy=\"63\" r=\"0.85\" fill=\"#FFFFFF\" opacity=\"0.85\"/><ellipse cx=\"36.5\" cy=\"72.5\" rx=\"5.2\" ry=\"3.4\" fill=\"#F28B82\" opacity=\"0.46\"/><ellipse cx=\"83.5\" cy=\"72.5\" rx=\"5.2\" ry=\"3.4\" fill=\"#F28B82\" opacity=\"0.46\"/><path d=\"M55.6 69.2 C55.6 67.5 64.4 67.5 64.4 69.2 C64.4 71.2 61.5 73.6 60 73.6 C58.5 73.6 55.6 71.2 55.6 69.2 Z\" fill=\"#292D2F\"/><path d=\"M60 73.4 V76.6 M60 76.6 C57.2 80.5 52.8 80.8 50.6 78.2 M60 76.6 C62.8 80.5 67.2 80.8 69.4 78.2\" stroke=\"#292D2F\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><g><g transform=\"translate(60 100)\"><rect x=\"-19\" y=\"-9.5\" width=\"38\" height=\"18\" rx=\"9\" fill=\"#292D2F\" stroke=\"#292D2F\" stroke-width=\"1.9\"/><path d=\"M-11 -0.5 H-5 M-8 -3.5 V2.5\" stroke=\"#FFF9F0\" stroke-width=\"2\" stroke-linecap=\"round\"/><circle cx=\"8\" cy=\"-2.5\" r=\"2\" fill=\"#F56500\"/><circle cx=\"12.5\" cy=\"1.5\" r=\"2\" fill=\"#9FD8C4\"/><ellipse cx=\"-18\" cy=\"2\" rx=\"5.2\" ry=\"3.8\" fill=\"#F56500\" stroke=\"#292D2F\" stroke-width=\"1.8\"/><ellipse cx=\"18\" cy=\"2\" rx=\"5.2\" ry=\"3.8\" fill=\"#F56500\" stroke=\"#292D2F\" stroke-width=\"1.8\"/></g><path d=\"M104 16 L105.6 20 L109.6 21.6 L105.6 23.2 L104 27.2 L102.4 23.2 L98.4 21.6 L102.4 20 Z\" fill=\"#F4C86A\" stroke=\"#292D2F\" stroke-width=\"1.1\"/></g></g></svg>"
+      },
+      "engineer": {
+        "id": "engineer",
+        "labelZh": "枫虎 · 开源工程建造者",
+        "labelEn": "Fenghu · Open-Source Builder",
+        "propZh": "工程目镜 + 星图扳手",
+        "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"512\" height=\"512\" viewBox=\"0 0 120 120\" role=\"img\" aria-labelledby=\"mpe-fh-engineer-title mpe-fh-engineer-desc\"><title id=\"mpe-fh-engineer-title\">枫虎 · 开源工程建造者</title><desc id=\"mpe-fh-engineer-desc\">maple 智能组织开源社区吉祥物枫虎 · 开源工程建造者：保留额头枫叶王纹、圆润虎耳与双颊虎纹，配工程目镜 + 星图扳手。</desc><defs><linearGradient id=\"mpe-fh-engineer-fur\" x1=\"0.2\" y1=\"0\" x2=\"0.8\" y2=\"1\"><stop offset=\"0%\" stop-color=\"#FF9838\"/><stop offset=\"58%\" stop-color=\"#F56500\"/><stop offset=\"100%\" stop-color=\"#D95700\"/></linearGradient></defs><g><circle cx=\"31\" cy=\"34\" r=\"14\" fill=\"url(#mpe-fh-engineer-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><circle cx=\"89\" cy=\"34\" r=\"14\" fill=\"url(#mpe-fh-engineer-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><path d=\"M21 28 C25 19 36 18 42 25 C35 24 27 27 21 34 Z\" fill=\"#292D2F\" opacity=\"0.88\"/><path d=\"M99 28 C95 19 84 18 78 25 C85 24 93 27 99 34 Z\" fill=\"#292D2F\" opacity=\"0.88\"/><circle cx=\"32.5\" cy=\"35.5\" r=\"7.2\" fill=\"#FFE4C4\"/><circle cx=\"87.5\" cy=\"35.5\" r=\"7.2\" fill=\"#FFE4C4\"/><path d=\"M60 26 C82 26 98 40 98 63 C98 84 82 97 60 97 C38 97 22 84 22 63 C22 40 38 26 60 26 Z\" fill=\"url(#mpe-fh-engineer-fur)\" stroke=\"#292D2F\" stroke-width=\"2.6\"/><path d=\"M27.5 73 C33 65 44 63.5 52 66.5 C56.5 68 63.5 68 68 66.5 C76 63.5 87 65 92.5 73 C88 87.5 75.5 95.5 60 95.5 C44.5 95.5 32 87.5 27.5 73 Z\" fill=\"#FFF9F0\"/><path d=\"M60 30.5 L62.6 35.4 L67.6 33.4 L65.2 38.4 L69.8 39.2 L69.8 41.6 L61.5 41.6 L61.5 44.5 L68.6 44.5 C69.4 44.5 69.9 45.1 69.9 45.8 C69.9 46.5 69.4 47.1 68.6 47.1 L61.5 47.1 L61.5 49.4 C61.5 50.2 60.8 50.8 60 50.8 C59.2 50.8 58.5 50.2 58.5 49.4 L58.5 47.1 L51.4 47.1 C50.6 47.1 50.1 46.5 50.1 45.8 C50.1 45.1 50.6 44.5 51.4 44.5 L58.5 44.5 L58.5 41.6 L50.2 41.6 L50.2 39.2 L54.8 38.4 L52.4 33.4 L57.4 35.4 Z\" fill=\"#292D2F\"/><path d=\"M47.8 49.8 Q60 52.2 72.2 49.8\" stroke=\"#292D2F\" stroke-width=\"2.3\" stroke-linecap=\"round\" fill=\"none\"/><ellipse cx=\"45.5\" cy=\"53.2\" rx=\"3.4\" ry=\"2.1\" transform=\"rotate(-10 45.5 53.2)\" fill=\"#FFF9F0\" opacity=\"0.92\"/><ellipse cx=\"74.5\" cy=\"53.2\" rx=\"3.4\" ry=\"2.1\" transform=\"rotate(10 74.5 53.2)\" fill=\"#FFF9F0\" opacity=\"0.92\"/><path d=\"M23.2 55.5 C29 55.2 34 56.8 36.8 59.2 C33 59.6 28 59.4 22.8 58.6 Z\" fill=\"#292D2F\"/><path d=\"M23.4 64.2 C29.2 64.4 33.8 66 36 68.1 C32.4 68.5 27.6 68.2 23.8 67.2 Z\" fill=\"#292D2F\"/><path d=\"M96.8 55.5 C91 55.2 86 56.8 83.2 59.2 C87 59.6 92 59.4 97.2 58.6 Z\" fill=\"#292D2F\"/><path d=\"M96.6 64.2 C90.8 64.4 86.2 66 84 68.1 C87.6 68.5 92.4 68.2 96.2 67.2 Z\" fill=\"#292D2F\"/><ellipse cx=\"45.5\" cy=\"61.2\" rx=\"4.5\" ry=\"5.1\" fill=\"#292D2F\"/><ellipse cx=\"74.5\" cy=\"61.2\" rx=\"4.5\" ry=\"5.1\" fill=\"#292D2F\"/><circle cx=\"44.1\" cy=\"59.4\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"73.1\" cy=\"59.4\" r=\"1.8\" fill=\"#FFFFFF\"/><circle cx=\"47.1\" cy=\"63\" r=\"0.85\" fill=\"#FFFFFF\" opacity=\"0.85\"/><circle cx=\"76.1\" cy=\"63\" r=\"0.85\" fill=\"#FFFFFF\" opacity=\"0.85\"/><ellipse cx=\"36.5\" cy=\"72.5\" rx=\"5.2\" ry=\"3.4\" fill=\"#F28B82\" opacity=\"0.46\"/><ellipse cx=\"83.5\" cy=\"72.5\" rx=\"5.2\" ry=\"3.4\" fill=\"#F28B82\" opacity=\"0.46\"/><path d=\"M55.6 69.2 C55.6 67.5 64.4 67.5 64.4 69.2 C64.4 71.2 61.5 73.6 60 73.6 C58.5 73.6 55.6 71.2 55.6 69.2 Z\" fill=\"#292D2F\"/><path d=\"M60 73.4 V76.6 M60 76.6 C57.2 80.5 52.8 80.8 50.6 78.2 M60 76.6 C62.8 80.5 67.2 80.8 69.4 78.2\" stroke=\"#292D2F\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><g><path d=\"M35 22.5 H85\" stroke=\"#292D2F\" stroke-width=\"2\"/><circle cx=\"47\" cy=\"21\" r=\"6.2\" fill=\"#F4C86A\" fill-opacity=\"0.72\" stroke=\"#292D2F\" stroke-width=\"1.9\"/><circle cx=\"73\" cy=\"21\" r=\"6.2\" fill=\"#F4C86A\" fill-opacity=\"0.72\" stroke=\"#292D2F\" stroke-width=\"1.9\"/><path d=\"M53.2 21 H66.8\" stroke=\"#292D2F\" stroke-width=\"2\"/><g transform=\"translate(100 86) rotate(26)\"><rect x=\"-2.8\" y=\"-5\" width=\"5.6\" height=\"22\" rx=\"2.6\" fill=\"#94A3B8\" stroke=\"#292D2F\" stroke-width=\"1.7\"/><path d=\"M-7 -12 A7.5 7.5 0 1 0 7 -12 L3 -8 L0 -10.5 L-3 -8 Z\" fill=\"#CBD5E1\" stroke=\"#292D2F\" stroke-width=\"1.7\" stroke-linejoin=\"round\"/></g><ellipse cx=\"89\" cy=\"96.5\" rx=\"5.8\" ry=\"4.4\" transform=\"rotate(-14 89 96.5)\" fill=\"#F56500\" stroke=\"#292D2F\" stroke-width=\"1.9\"/></g></g></svg>"
+      }
     }
   },
   "announcements": {
