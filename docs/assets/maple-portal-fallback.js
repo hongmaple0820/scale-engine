@@ -1,7 +1,7 @@
-/* Auto-generated offline fallback data snapshot (2027-01-02T09:50:55.705Z) */
+/* Auto-generated offline fallback data snapshot (2027-01-02T12:47:39.205Z) */
 /* Shared data: sponsors + works + friends + compact public announcements */
 window.__MAPLE_PORTAL_FALLBACK__ = {
-  "generatedAt": "2027-01-02T09:50:55.705Z",
+  "generatedAt": "2027-01-02T12:47:39.205Z",
   "schemaVersion": 3,
   "sponsors": {
     "ok": true,
@@ -281,7 +281,7 @@ window.__MAPLE_PORTAL_FALLBACK__ = {
       "website": "https://scale-os.hongmaple.top/",
       "github": "https://github.com/hongmaple0820"
     },
-    "updatedAt": "2027-01-01T09:57:41.986Z",
+    "updatedAt": "2027-01-02T09:25:40.181Z",
     "group": "all",
     "total": 14,
     "groups": {
@@ -1512,17 +1512,17 @@ window.__MAPLE_PORTAL_FALLBACK__ = {
         "nameZh": "元旦",
         "nameEn": "New Year's Day",
         "modePolicy": "lock-light",
-        "brand": "#1F4D36",
+        "brand": "#C9372C",
         "ribbon": true,
         "allowPromo": true,
         "allowSponsorRail": true,
         "decor": {
-          "ribbonA": "#B83227",
-          "ribbonB": "#1F4D36",
-          "ribbonC": "#E6A93B",
-          "ornamentTint": "#B83227",
-          "badgeBg": "#1F4D36",
-          "badgeFg": "#FFFFFF"
+          "ribbonA": "#C9372C",
+          "ribbonB": "#D99B26",
+          "ribbonC": "#F2C464",
+          "ornamentTint": "#C9372C",
+          "badgeBg": "#C9372C",
+          "badgeFg": "#FFFBF2"
         },
         "i18n": {
           "zh": "元旦快乐 · 新岁启程",
