@@ -838,7 +838,66 @@
       + ':where(.mpe-menu-group){display:block;padding:8px 10px 4px;margin:0;font-size:max(10px,.68em);font-weight:700;letter-spacing:.06em;text-transform:uppercase;line-height:1.4;opacity:.55}'
       + '.mpe-menu.mpe-menu-fix{position:fixed!important;transform:none!important;z-index:2147481800!important}'
       + '@media (max-width:640px){.mpe-menu{max-height:min(64vh,480px)}.mpe-mm-menu{min-width:220px;max-width:min(86vw,300px)}}'
-      + '@media (prefers-reduced-motion:reduce){.mpe-toast,.mpe-modal,.mpe-modal-mask{animation:none!important}.mpe-fenghu-peek,.mpe-fenghu-peek:hover{transition:none!important;transform:none!important}}';
+      + '@media (prefers-reduced-motion:reduce){.mpe-toast,.mpe-modal,.mpe-modal-mask{animation:none!important}.mpe-fenghu-peek,.mpe-fenghu-peek:hover{transition:none!important;transform:none!important}}'
+/* ── M4 Federation Floating Dock (bidirectional elevator + draggable right-edge handle + auto-dim) ── */
+      + '@keyframes mpe-dock-in{from{opacity:0;transform:translateX(28px) scale(.96)}to{opacity:1;transform:none}}'
+      + '.mpe-dock{position:fixed;inset:0;z-index:2147481850;pointer-events:none;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}'
+      + 'html[data-mpe-modal="1"] .mpe-dock{opacity:0!important;pointer-events:none!important}'
+      + 'html[data-mpe-skin="memorial"] .mpe-dock-community-btn,html[data-skin="memorial"] .mpe-dock-community-btn{display:none!important}'
+      + '.mpe-dock-handle-wrap{position:absolute;right:0;pointer-events:auto;transition:top .15s ease-out,opacity .2s ease}'
+      + '.mpe-dock-handle-wrap.is-dragging{transition:opacity .2s ease}'
+      + '.mpe-dock-handle{position:relative;display:flex;align-items:center;justify-content:center;width:32px;height:104px;padding:0;'
+      + 'border:1px solid var(--mpe-border);border-right:0;border-radius:16px 0 0 16px;background:var(--mpe-bg);color:var(--mpe-fg-muted);'
+      + 'box-shadow:var(--mpe-shadow);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);cursor:grab;touch-action:none;user-select:none;'
+      + 'transition:transform .18s cubic-bezier(.22,1,.36,1),color .15s ease,border-color .15s ease}'
+      + '.mpe-dock-handle:hover{transform:translateX(-4px);color:var(--mpe-brand);border-color:var(--mpe-border-strong)}'
+      + '.mpe-dock-handle:focus-visible{outline:2px solid var(--mpe-brand);outline-offset:2px}'
+      + '.mpe-dock-handle.is-dragging{cursor:grabbing;transform:none}'
+      + '.mpe-dock-handle-bar{pointer-events:none;position:absolute;left:0;bottom:0;width:3px;border-radius:999px;background:var(--mpe-brand);transition:height .15s ease-out,opacity .15s ease-out}'
+      + '.mpe-dock-rail-wrap{position:absolute;right:14px;top:50%;transform:translateY(-50%);pointer-events:auto;transition:opacity .2s ease}'
+      + '.mpe-dock[data-reading-dim="true"] .mpe-dock-rail-wrap{opacity:.45}'
+      + '.mpe-dock[data-reading-dim="true"] .mpe-dock-rail-wrap:hover,.mpe-dock[data-reading-dim="true"] .mpe-dock-rail-wrap:focus-within{opacity:1}'
+      + '.mpe-dock-rail{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px;border-radius:28px;border:1px solid var(--mpe-border);'
+      + 'background:var(--mpe-bg);color:var(--mpe-fg);box-shadow:var(--mpe-shadow);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);'
+      + 'max-height:calc(100dvh - 32px);outline:none;animation:mpe-dock-in .24s cubic-bezier(.22,1,.36,1)}'
+      + '.mpe-dock-btn-wrap{position:relative;display:flex;align-items:center;justify-content:center}'
+      + '.mpe-dock-btn{position:relative;display:flex;align-items:center;justify-content:center;width:40px;height:40px;border:0;border-radius:999px;'
+      + 'background:transparent;color:var(--mpe-fg-muted);cursor:pointer;padding:0;transition:background-color .15s ease,color .15s ease,transform .15s ease}'
+      + '.mpe-dock-btn:hover{background:var(--mpe-bg-elevated);color:var(--mpe-fg)}'
+      + '.mpe-dock-btn:active{transform:scale(.95)}'
+      + '.mpe-dock-btn:focus-visible{outline:2px solid var(--mpe-brand);outline-offset:2px}'
+      + '.mpe-dock-btn.is-brand{background:var(--mpe-brand-soft);border:1px solid var(--mpe-brand-border);color:var(--mpe-brand)}'
+      + '.mpe-dock-btn.is-brand:hover{background:var(--mpe-brand-ring);color:var(--mpe-brand)}'
+      + '.mpe-dock-btn.is-copied{color:var(--mpe-forest);background:var(--mpe-forest-soft)}'
+      + '.mpe-dock-btn .mpe-fenghu-slot{width:28px;height:28px}'
+      + '.mpe-dock-sep{width:20px;height:1px;background:var(--mpe-border);margin:1px 0;flex-shrink:0}'
+      + '.mpe-dock-elevator{position:relative;display:flex;flex-direction:column;align-items:center;width:40px;padding:2px;border-radius:20px;'
+      + 'border:1px solid var(--mpe-border);background:var(--mpe-bg-soft);box-sizing:border-box}'
+      + '.mpe-dock-elev-track{pointer-events:none;position:absolute;left:2px;top:8px;bottom:8px;width:2px;border-radius:999px;background:var(--mpe-border);overflow:hidden}'
+      + '.mpe-dock-elev-fill{display:block;width:100%;border-radius:999px;background:var(--mpe-brand);transition:height .15s ease-out}'
+      + '.mpe-dock-elev-slot{position:relative;display:flex;width:100%;justify-content:center}'
+      + '.mpe-dock-elev-btn{display:flex;align-items:center;justify-content:center;width:100%;height:30px;border:0;background:transparent;color:var(--mpe-fg-muted);'
+      + 'cursor:pointer;padding:0;transition:background-color .15s ease,color .15s ease,opacity .15s ease,transform .15s ease}'
+      + '.mpe-dock-elev-btn.is-top{border-radius:16px 16px 6px 6px}'
+      + '.mpe-dock-elev-btn.is-bottom{border-radius:6px 6px 16px 16px}'
+      + '.mpe-dock-elev-btn:hover{background:var(--mpe-bg-elevated);color:var(--mpe-brand)}'
+      + '.mpe-dock-elev-btn:active{transform:scale(.95)}'
+      + '.mpe-dock-elev-btn:focus-visible{outline:2px solid var(--mpe-brand);outline-offset:1px}'
+      + '.mpe-dock-elev-btn[data-at-edge="true"]{opacity:.42}'
+      + '.mpe-dock-elev-sep{width:18px;height:1px;background:var(--mpe-border)}'
+      + '.mpe-dock-tip{pointer-events:none;position:absolute;right:calc(100% + 10px);top:50%;transform:translateY(-50%) translateX(6px);opacity:0;'
+      + 'display:flex;flex-direction:column;align-items:flex-end;gap:1px;white-space:nowrap;padding:6px 10px;border-radius:10px;'
+      + 'border:1px solid var(--mpe-border);background:var(--mpe-bg);color:var(--mpe-fg);box-shadow:var(--mpe-shadow);text-align:right;'
+      + 'transition:opacity .15s ease,transform .15s ease;z-index:10}'
+      + '.mpe-dock-tip-title{font-size:12px;font-weight:600;line-height:1.3;color:var(--mpe-fg)}'
+      + '.mpe-dock-tip-sub{font-size:10px;line-height:1.3;color:var(--mpe-fg-subtle)}'
+      + '.mpe-dock-tip-pct{font-size:10px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--mpe-brand)}'
+      + '.mpe-dock-btn-wrap:hover>.mpe-dock-tip,.mpe-dock-btn-wrap:focus-within>.mpe-dock-tip,'
+      + '.mpe-dock-elev-slot:hover>.mpe-dock-tip,.mpe-dock-elev-slot:focus-within>.mpe-dock-tip,'
+      + '.mpe-dock-handle-wrap:hover>.mpe-dock-tip,.mpe-dock-handle-wrap:focus-within>.mpe-dock-tip{opacity:1;transform:translateY(-50%) translateX(0)}'
+      + '@media (max-width:640px){.mpe-dock-tip{display:none!important}.mpe-dock-rail-wrap{right:10px}}'
+      + '@media print{.mpe-dock{display:none!important}}'
+      + '@media (prefers-reduced-motion:reduce){.mpe-dock-rail{animation:none!important}.mpe-dock-handle,.mpe-dock-handle:hover,.mpe-dock-handle-wrap,.mpe-dock-rail-wrap,.mpe-dock-btn,.mpe-dock-elev-btn,.mpe-dock-tip{transition:none!important;transform:none!important}}';
     var style = el('style', { id: 'mpe-style' });
     style.textContent = css;
     (document.head || document.documentElement).appendChild(style);
@@ -2999,6 +3058,610 @@
     };
   })();
 
+/* ---------------------------------------------- M4 federation floating dock */
+  /*
+   * Zero-dependency Federation Floating Dock (ported from GlobalDock 3.0):
+   * - Bidirectional elevator capsule (Back to top / Scroll to bottom + reading progress)
+   * - Collapsible draggable right-edge arrow handle (pointer drag + ArrowUp/Down/Home/End)
+   * - Reading-intent auto-dim during continuous downward scrolling (>= 480px)
+   * - Occupational Fenghu community trigger (auto-hidden on 12/13 Memorial Day) + Copy Link
+   * - Cross-tab localStorage sync + prefers-reduced-motion + auto-skip on scale-os / panels
+   */
+  var DOCK = (function () {
+    var MODE_KEY = 'mpe_dock_mode_v1';
+    var HANDLE_KEY = 'mpe_dock_handle_v1';
+    var HANDLE_HEIGHT = 104;
+    var HANDLE_TOP_MARGIN = 96;
+    var HANDLE_BOTTOM_MARGIN = 96;
+    var HANDLE_DEFAULT_RATIO = 0.5;
+    var HANDLE_KEYBOARD_STEP = 0.04;
+    var SCROLL_EDGE_EPSILON_PX = 36;
+    var SCROLL_MIN_SCROLLABLE_PX = 32;
+    var SCROLL_DIM_DOWNWARD_PX = 480;
+    var SCROLL_DIM_UPWARD_WAKE_PX = 24;
+    var SCROLL_DIM_TOP_SAFE_PX = 200;
+    var SCROLL_DIM_BOTTOM_SAFE_PX = 100;
+    var SCROLL_DIM_MIN_MAX_SCROLL_PX = 320;
+
+    function clampRatio(v) {
+      var n = Number(v);
+      if (!isFinite(n)) return HANDLE_DEFAULT_RATIO;
+      if (n <= 0) return 0;
+      if (n >= 1) return 1;
+      return n;
+    }
+
+    function parseHandleRatio(raw) {
+      if (raw == null || raw === '') return HANDLE_DEFAULT_RATIO;
+      var n = Number(raw);
+      return isFinite(n) ? clampRatio(n) : HANDLE_DEFAULT_RATIO;
+    }
+
+    function serializeHandleRatio(ratio) {
+      return String(Math.round(clampRatio(ratio) * 10000) / 10000);
+    }
+
+    function computeHandleBounds(viewportHeight) {
+      var vh = isFinite(viewportHeight) && viewportHeight > 0 ? viewportHeight : 800;
+      var min = HANDLE_TOP_MARGIN;
+      var max = Math.max(min, vh - HANDLE_BOTTOM_MARGIN - HANDLE_HEIGHT);
+      return { min: min, max: max };
+    }
+
+    function handleTopFromRatio(ratio, viewportHeight) {
+      var b = computeHandleBounds(viewportHeight);
+      return Math.round(b.min + clampRatio(ratio) * (b.max - b.min));
+    }
+
+    function handleRatioFromPointer(clientY, grabOffsetY, viewportHeight) {
+      var b = computeHandleBounds(viewportHeight);
+      var span = b.max - b.min;
+      if (span <= 0) return HANDLE_DEFAULT_RATIO;
+      return clampRatio((clientY - grabOffsetY - b.min) / span);
+    }
+
+    function stepHandleRatio(ratio, direction, step) {
+      var delta = typeof step === 'number' && isFinite(step) ? step : HANDLE_KEYBOARD_STEP;
+      return Math.round(clampRatio(ratio + (direction < 0 ? -delta : delta)) * 10000) / 10000;
+    }
+
+    function computeScrollMetrics(scrollY, scrollHeight, innerHeight) {
+      var safeY = isFinite(scrollY) ? Math.max(0, scrollY) : 0;
+      var safeDoc = isFinite(scrollHeight) ? Math.max(0, scrollHeight) : 0;
+      var safeWin = isFinite(innerHeight) ? Math.max(0, innerHeight) : 0;
+      var maxScroll = Math.max(0, safeDoc - safeWin);
+      var scrollable = maxScroll > SCROLL_MIN_SCROLLABLE_PX;
+      var progress = maxScroll > 0 ? Math.min(1, Math.max(0, safeY / maxScroll)) : 0;
+      var atTop = !scrollable || safeY <= SCROLL_EDGE_EPSILON_PX;
+      var atBottom = !scrollable || maxScroll - safeY <= SCROLL_EDGE_EPSILON_PX;
+      return { progress: progress, scrollable: scrollable, atTop: atTop, atBottom: atBottom, maxScroll: maxScroll };
+    }
+
+    function createInitialScrollDimState(initialScrollY) {
+      var y = isFinite(initialScrollY) ? Math.max(0, initialScrollY) : 0;
+      return { lastScrollY: y, downwardRunPx: 0, upwardRunPx: 0, dimmed: false };
+    }
+
+    function stepScrollDimState(prev, scrollY, maxScroll) {
+      var y = isFinite(scrollY) ? Math.max(0, scrollY) : 0;
+      var max = isFinite(maxScroll) ? Math.max(0, maxScroll) : 0;
+      if (max < SCROLL_DIM_MIN_MAX_SCROLL_PX) {
+        return { lastScrollY: y, downwardRunPx: 0, upwardRunPx: 0, dimmed: false };
+      }
+      var delta = y - prev.lastScrollY;
+      if (Math.abs(delta) < 1) return prev;
+      if (y <= SCROLL_DIM_TOP_SAFE_PX || max - y <= SCROLL_DIM_BOTTOM_SAFE_PX) {
+        return { lastScrollY: y, downwardRunPx: 0, upwardRunPx: 0, dimmed: false };
+      }
+      if (delta > 0) {
+        var down = prev.downwardRunPx + delta;
+        return { lastScrollY: y, downwardRunPx: down, upwardRunPx: 0, dimmed: prev.dimmed || down >= SCROLL_DIM_DOWNWARD_PX };
+      }
+      var up = prev.upwardRunPx + Math.abs(delta);
+      return { lastScrollY: y, downwardRunPx: 0, upwardRunPx: up, dimmed: up >= SCROLL_DIM_UPWARD_WAKE_PX ? false : prev.dimmed };
+    }
+
+    function prefersReducedMotion() {
+      try {
+        return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function makeSvgIcon(kind) {
+      var paths = {
+        up: 'M12 19V5M5 12l7-7 7 7',
+        down: 'M12 5v14M19 12l-7 7-7-7',
+        left: 'M15 18l-6-6 6-6',
+        collapse: 'M6 17l5-5-5-5M13 17l5-5-5-5',
+        share: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
+        check: 'M20 6L9 17l-5-5',
+        community: 'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
+      };
+      var fallbackGlyph = { up: '↑', down: '↓', left: '‹', collapse: '»', share: '↗', check: '✓', community: '✦' };
+      try {
+        if (typeof document.createElementNS === 'function') {
+          var ns = 'http://www.w3.org/2000/svg';
+          var svg = document.createElementNS(ns, 'svg');
+          svg.setAttribute('viewBox', '0 0 24 24');
+          svg.setAttribute('width', '16');
+          svg.setAttribute('height', '16');
+          svg.setAttribute('fill', 'none');
+          svg.setAttribute('stroke', 'currentColor');
+          svg.setAttribute('stroke-width', '2');
+          svg.setAttribute('stroke-linecap', 'round');
+          svg.setAttribute('stroke-linejoin', 'round');
+          svg.setAttribute('aria-hidden', 'true');
+          var p = document.createElementNS(ns, 'path');
+          p.setAttribute('d', paths[kind] || paths.up);
+          svg.appendChild(p);
+          return svg;
+        }
+      } catch (_) {}
+      return el('span', { 'aria-hidden': 'true', text: fallbackGlyph[kind] || '•' });
+    }
+
+    function makeTip(title, sub, pctNode) {
+      var kids = [el('span', { class: 'mpe-dock-tip-title', text: title })];
+      if (sub) kids.push(el('span', { class: 'mpe-dock-tip-sub', text: sub }));
+      if (pctNode) kids.push(pctNode);
+      return el('span', { class: 'mpe-dock-tip', role: 'tooltip', 'aria-hidden': 'true' }, kids);
+    }
+
+    var state = {
+      mounted: false,
+      root: null,
+      mode: 'open',
+      handleRatio: HANDLE_DEFAULT_RATIO,
+      dimState: createInitialScrollDimState(0),
+      dimmed: false,
+      hovered: false,
+      focused: false,
+      dragging: false,
+      rafId: 0,
+      refs: {},
+    };
+
+    function shouldSkipMount() {
+      try {
+        if (isPanelSurface()) return true;
+        if (document.documentElement.getAttribute('data-mpe-no-dock') === '1') return true;
+        if (document.querySelector('[data-testid="global-dock"]')) return true;
+        if (/scale-os.hongmaple.top$/i.test(location.hostname || '')) return true;
+      } catch (_) {}
+      return false;
+    }
+
+    function readInitialMode() {
+      var stored = safeGet('local', MODE_KEY);
+      if (stored === 'open' || stored === 'collapsed') return stored;
+      try {
+        var vw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 1280;
+        if (vw < 768) return 'collapsed';
+      } catch (_) {}
+      return 'open';
+    }
+
+    function scrollToEdge(edge) {
+      var behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+      var top = 0;
+      if (edge === 'bottom') {
+        var docH = (document.documentElement && document.documentElement.scrollHeight) || 0;
+        var bodyH = (document.body && document.body.scrollHeight) || 0;
+        top = Math.max(docH, bodyH);
+      }
+      try {
+        if (typeof window.scrollTo === 'function') {
+          window.scrollTo({ top: top, behavior: behavior });
+        }
+      } catch (_) {
+        try { window.scrollTo(0, top); } catch (__) {}
+      }
+    }
+
+    function updateReadingDimAttr() {
+      if (!state.root) return;
+      var active = state.mode === 'open' && state.dimmed && !state.hovered && !state.focused && !isModalOpen();
+      if (active) state.root.setAttribute('data-reading-dim', 'true');
+      else state.root.removeAttribute('data-reading-dim');
+    }
+
+    function updateScrollUi() {
+      state.rafId = 0;
+      var y = window.pageYOffset || window.scrollY || (document.documentElement && document.documentElement.scrollTop) || 0;
+      var docH = Math.max(
+        (document.documentElement && document.documentElement.scrollHeight) || 0,
+        (document.body && document.body.scrollHeight) || 0
+      );
+      var winH = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 800;
+      var m = computeScrollMetrics(y, docH, winH);
+      var pct = Math.round(m.progress * 100);
+      var en = isEn();
+      var pctText = en ? (pct + '% read') : ('已浏览 ' + pct + '%');
+
+      if (state.refs.elevFill) {
+        state.refs.elevFill.style.height = Math.max(m.progress > 0.002 ? 8 : 0, pct) + '%';
+      }
+      if (state.refs.handleBar) {
+        state.refs.handleBar.style.height = Math.max(4, pct) + '%';
+        state.refs.handleBar.style.opacity = m.progress > 0.002 ? '1' : '0';
+      }
+      if (state.refs.topBtn) {
+        state.refs.topBtn.setAttribute('data-at-edge', m.atTop ? 'true' : 'false');
+      }
+      if (state.refs.bottomBtn) {
+        state.refs.bottomBtn.setAttribute('data-at-edge', m.atBottom ? 'true' : 'false');
+      }
+      if (state.refs.handleBtn) {
+        state.refs.handleBtn.setAttribute(
+          'aria-label',
+          en ? ('Expand quick dock · ' + pctText) : ('展开快捷坞 · ' + pctText)
+        );
+      }
+      if (state.refs.topPct) state.refs.topPct.textContent = pctText;
+      if (state.refs.bottomPct) state.refs.bottomPct.textContent = pctText;
+      if (state.refs.handlePct) state.refs.handlePct.textContent = pctText;
+
+      state.dimState = stepScrollDimState(state.dimState, y, m.maxScroll);
+      state.dimmed = state.dimState.dimmed;
+      updateReadingDimAttr();
+    }
+
+    function scheduleScrollUi() {
+      if (state.rafId) return;
+      if (typeof window.requestAnimationFrame === 'function') {
+        state.rafId = window.requestAnimationFrame(updateScrollUi);
+      } else {
+        updateScrollUi();
+      }
+    }
+
+    function updateHandlePosition() {
+      if (!state.refs.handleWrap) return;
+      var vh = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 800;
+      state.refs.handleWrap.style.top = handleTopFromRatio(state.handleRatio, vh) + 'px';
+    }
+
+    function applyMode(nextMode, persist, focusTarget) {
+      var m = nextMode === 'collapsed' ? 'collapsed' : 'open';
+      state.mode = m;
+      if (persist) safeSet('local', MODE_KEY, m);
+      if (state.root) state.root.setAttribute('data-state', m);
+      if (state.refs.handleWrap) state.refs.handleWrap.style.display = m === 'collapsed' ? '' : 'none';
+      if (state.refs.railWrap) state.refs.railWrap.style.display = m === 'open' ? '' : 'none';
+      if (m === 'collapsed') updateHandlePosition();
+      updateReadingDimAttr();
+      if (focusTarget === 'handle' && state.refs.handleBtn && state.refs.handleBtn.focus) {
+        try { state.refs.handleBtn.focus({ preventScroll: true }); } catch (_) {}
+      } else if (focusTarget === 'rail' && state.refs.rail && state.refs.rail.focus) {
+        try { state.refs.rail.focus({ preventScroll: true }); } catch (_) {}
+      }
+    }
+
+    function setHandleRatio(ratio, persist) {
+      state.handleRatio = clampRatio(ratio);
+      updateHandlePosition();
+      if (persist) safeSet('local', HANDLE_KEY, serializeHandleRatio(state.handleRatio));
+    }
+
+    function mount() {
+      if (state.mounted || shouldSkipMount()) return;
+      if (!document.body) return;
+      if (document.getElementById('mpe-dock')) return;
+
+      injectCss();
+      state.mounted = true;
+      state.mode = readInitialMode();
+      state.handleRatio = parseHandleRatio(safeGet('local', HANDLE_KEY));
+
+      var en = isEn();
+      var siteId = detectSiteId();
+      var persona = resolveFenghuPersona(siteId);
+
+      // 1. Collapsed right-edge draggable arrow handle
+      var handleBar = el('span', { class: 'mpe-dock-handle-bar', 'aria-hidden': 'true' });
+      var handlePct = el('span', { class: 'mpe-dock-tip-pct', text: en ? '0% read' : '已浏览 0%' });
+      var handleBtn = el('button', {
+        type: 'button',
+        class: 'mpe-dock-handle',
+        'data-mpe-dock-handle': '1',
+        'aria-expanded': 'false',
+        'aria-label': en ? 'Expand quick dock' : '展开快捷坞',
+      }, [handleBar, makeSvgIcon('left')]);
+
+      var dragInfo = null;
+      var movedSinceDown = false;
+      handleBtn.addEventListener('pointerdown', function (e) {
+        if (e && e.pointerType === 'mouse' && e.button !== 0) return;
+        var rect = handleBtn.getBoundingClientRect ? handleBtn.getBoundingClientRect() : { top: 0 };
+        dragInfo = {
+          pointerId: e.pointerId,
+          grabOffsetY: e.clientY - rect.top,
+          startY: e.clientY,
+          moved: false,
+          lastRatio: state.handleRatio,
+        };
+        movedSinceDown = false;
+        state.dragging = true;
+        handleBtn.classList.add('is-dragging');
+        handleWrap.classList.add('is-dragging');
+        handleBtn.setAttribute('data-dragging', 'true');
+        try { if (handleBtn.setPointerCapture) handleBtn.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+      handleBtn.addEventListener('pointermove', function (e) {
+        if (!dragInfo || dragInfo.pointerId !== e.pointerId) return;
+        if (!dragInfo.moved && Math.abs(e.clientY - dragInfo.startY) < 4) return;
+        dragInfo.moved = true;
+        movedSinceDown = true;
+        var vh = window.innerHeight || 800;
+        var next = handleRatioFromPointer(e.clientY, dragInfo.grabOffsetY, vh);
+        dragInfo.lastRatio = next;
+        setHandleRatio(next, false);
+      });
+      function finishDrag(e, commit) {
+        if (!dragInfo || (e && dragInfo.pointerId !== e.pointerId)) return;
+        var wasMoved = dragInfo.moved;
+        var finalRatio = dragInfo.lastRatio;
+        dragInfo = null;
+        state.dragging = false;
+        handleBtn.classList.remove('is-dragging');
+        handleWrap.classList.remove('is-dragging');
+        handleBtn.removeAttribute('data-dragging');
+        try {
+          if (e && handleBtn.hasPointerCapture && handleBtn.hasPointerCapture(e.pointerId)) {
+            handleBtn.releasePointerCapture(e.pointerId);
+          }
+        } catch (_) {}
+        if (commit && wasMoved) setHandleRatio(finalRatio, true);
+        if (!wasMoved) movedSinceDown = false;
+      }
+      handleBtn.addEventListener('pointerup', function (e) { finishDrag(e, true); });
+      handleBtn.addEventListener('pointercancel', function (e) { finishDrag(e, false); });
+      handleBtn.addEventListener('lostpointercapture', function (e) { finishDrag(e, false); });
+      handleBtn.addEventListener('click', function () {
+        if (movedSinceDown) { movedSinceDown = false; return; }
+        applyMode('open', true, 'rail');
+      });
+      handleBtn.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          e.stopPropagation();
+          setHandleRatio(stepHandleRatio(state.handleRatio, e.key === 'ArrowUp' ? -1 : 1), true);
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          e.stopPropagation();
+          setHandleRatio(0, true);
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          e.stopPropagation();
+          setHandleRatio(1, true);
+        }
+      });
+
+      var handleWrap = el('div', { class: 'mpe-dock-handle-wrap' }, [
+        handleBtn,
+        makeTip(
+          en ? 'Expand quick dock' : '展开快捷坞',
+          en ? 'Drag or ↑/↓ to reposition' : '拖动或按 ↑/↓ 可上下移动',
+          handlePct
+        ),
+      ]);
+
+      // 2. Expanded vertical glass rail
+      var railItems = [];
+
+      // 2a. Occupational Fenghu / Community entry (auto-hidden on Memorial Day)
+      var fenghuNode = makeFenghuNode('mpe-fenghu-peek', siteId);
+      var communityBtn = el('button', {
+        type: 'button',
+        class: 'mpe-dock-btn is-brand',
+        'data-mpe-dock-community': '1',
+        'aria-label': en ? ('Community · ' + persona.labelEn) : ('加入社区 · ' + persona.labelZh),
+      }, [fenghuNode || makeSvgIcon('community')]);
+      communityBtn.addEventListener('click', function () {
+        if (isMemorialActive()) return;
+        loadPool().then(function (pool) { openModal(pool, { highlight: false }); });
+      });
+      var communityWrap = el('div', { class: 'mpe-dock-btn-wrap mpe-dock-community-btn' }, [
+        communityBtn,
+        makeTip(
+          en ? 'Community & Ecosystem' : '社区与生态入口',
+          en ? persona.labelEn : persona.labelZh
+        ),
+      ]);
+      railItems.push(communityWrap);
+
+      // 2b. Copy / Share current page link
+      var shareTipTitle = el('span', { class: 'mpe-dock-tip-title', text: en ? 'Copy page link' : '复制本页链接' });
+      var shareBtn = el('button', {
+        type: 'button',
+        class: 'mpe-dock-btn',
+        'data-mpe-dock-share': '1',
+        'aria-label': en ? 'Copy page link' : '复制本页链接',
+      }, [makeSvgIcon('share')]);
+      shareBtn.addEventListener('click', function () {
+        copyText(location.href || '', function (ok) {
+          if (!ok) return;
+          shareBtn.classList.add('is-copied');
+          shareBtn.textContent = '';
+          shareBtn.appendChild(makeSvgIcon('check'));
+          shareTipTitle.textContent = en ? 'Link copied' : '已复制本页链接';
+          setTimeout(function () {
+            shareBtn.classList.remove('is-copied');
+            shareBtn.textContent = '';
+            shareBtn.appendChild(makeSvgIcon('share'));
+            shareTipTitle.textContent = en ? 'Copy page link' : '复制本页链接';
+          }, 1800);
+        });
+      });
+      railItems.push(el('div', { class: 'mpe-dock-btn-wrap' }, [
+        shareBtn,
+        el('span', { class: 'mpe-dock-tip', role: 'tooltip', 'aria-hidden': 'true' }, [
+          shareTipTitle,
+          el('span', { class: 'mpe-dock-tip-sub', text: en ? 'One-click share URL' : '一键复制当前网址' }),
+        ]),
+      ]));
+
+      // 2c. Bidirectional Elevator Capsule (Top / Bottom + reading progress track)
+      var elevFill = el('span', { class: 'mpe-dock-elev-fill' });
+      var elevTrack = el('span', { class: 'mpe-dock-elev-track', 'aria-hidden': 'true' }, [elevFill]);
+      var topPct = el('span', { class: 'mpe-dock-tip-pct', text: en ? '0% read' : '已浏览 0%' });
+      var bottomPct = el('span', { class: 'mpe-dock-tip-pct', text: en ? '0% read' : '已浏览 0%' });
+
+      var topBtn = el('button', {
+        type: 'button',
+        class: 'mpe-dock-elev-btn is-top',
+        'data-mpe-dock-top': '1',
+        'data-at-edge': 'true',
+        'aria-label': en ? 'Back to top' : '回到顶部',
+      }, [makeSvgIcon('up')]);
+      topBtn.addEventListener('click', function () { scrollToEdge('top'); });
+
+      var bottomBtn = el('button', {
+        type: 'button',
+        class: 'mpe-dock-elev-btn is-bottom',
+        'data-mpe-dock-bottom': '1',
+        'data-at-edge': 'false',
+        'aria-label': en ? 'Scroll to bottom' : '直达底部',
+      }, [makeSvgIcon('down')]);
+      bottomBtn.addEventListener('click', function () { scrollToEdge('bottom'); });
+
+      var elevator = el('div', { class: 'mpe-dock-elevator', 'data-mpe-dock-elevator': '1' }, [
+        elevTrack,
+        el('div', { class: 'mpe-dock-elev-slot' }, [
+          topBtn,
+          makeTip(en ? 'Back to top' : '回到顶部', en ? 'Smooth scroll to top' : '平滑滚回页面顶部', topPct),
+        ]),
+        el('div', { class: 'mpe-dock-elev-sep', 'aria-hidden': 'true' }),
+        el('div', { class: 'mpe-dock-elev-slot' }, [
+          bottomBtn,
+          makeTip(en ? 'Scroll to bottom' : '直达底部', en ? 'Smooth scroll to bottom' : '平滑滚至页面底部', bottomPct),
+        ]),
+      ]);
+      railItems.push(elevator);
+
+      railItems.push(el('div', { class: 'mpe-dock-sep', 'aria-hidden': 'true' }));
+
+      // 2d. Collapse button
+      var collapseBtn = el('button', {
+        type: 'button',
+        class: 'mpe-dock-btn',
+        'data-mpe-dock-collapse': '1',
+        'aria-label': en ? 'Collapse dock' : '收起快捷坞',
+      }, [makeSvgIcon('collapse')]);
+      collapseBtn.addEventListener('click', function () {
+        applyMode('collapsed', true, 'handle');
+      });
+      railItems.push(el('div', { class: 'mpe-dock-btn-wrap' }, [
+        collapseBtn,
+        makeTip(en ? 'Collapse dock' : '收起快捷坞', en ? 'Fold to right-edge handle' : '收缩至右侧箭头把手'),
+      ]));
+
+      var rail = el('div', {
+        class: 'mpe-dock-rail',
+        role: 'toolbar',
+        'aria-orientation': 'vertical',
+        'aria-label': en ? 'Quick actions' : '快捷工具栏',
+        tabindex: '-1',
+      }, railItems);
+
+      var railWrap = el('div', { class: 'mpe-dock-rail-wrap' }, [rail]);
+      railWrap.addEventListener('mouseenter', function () { state.hovered = true; updateReadingDimAttr(); });
+      railWrap.addEventListener('mouseleave', function () { state.hovered = false; updateReadingDimAttr(); });
+      railWrap.addEventListener('focusin', function () { state.focused = true; updateReadingDimAttr(); });
+      railWrap.addEventListener('focusout', function (e) {
+        if (e && e.relatedTarget && railWrap.contains(e.relatedTarget)) return;
+        state.focused = false;
+        updateReadingDimAttr();
+      });
+
+      var root = el('aside', {
+        id: 'mpe-dock',
+        class: 'mpe-dock',
+        'data-mpe-dock': '1',
+        'data-state': state.mode,
+        role: 'complementary',
+        'aria-label': en ? 'Maple Ecosystem Quick Dock' : '鸿枫生态快捷工具坞',
+      }, [handleWrap, railWrap]);
+
+      document.body.appendChild(root);
+
+      state.root = root;
+      state.refs = {
+        handleWrap: handleWrap,
+        handleBtn: handleBtn,
+        handleBar: handleBar,
+        handlePct: handlePct,
+        railWrap: railWrap,
+        rail: rail,
+        elevFill: elevFill,
+        topBtn: topBtn,
+        bottomBtn: bottomBtn,
+        topPct: topPct,
+        bottomPct: bottomPct,
+      };
+
+      applyMode(state.mode, false);
+      updateHandlePosition();
+      updateScrollUi();
+
+      window.addEventListener('scroll', scheduleScrollUi, { passive: true });
+      window.addEventListener('resize', function () {
+        updateHandlePosition();
+        scheduleScrollUi();
+      });
+      window.addEventListener('storage', function (e) {
+        if (!e) return;
+        if (e.key === MODE_KEY && (e.newValue === 'open' || e.newValue === 'collapsed')) {
+          applyMode(e.newValue, false);
+        } else if (e.key === HANDLE_KEY) {
+          setHandleRatio(parseHandleRatio(e.newValue), false);
+        }
+      });
+      document.addEventListener('keydown', function (e) {
+        if (!e || e.key !== 'Escape') return;
+        if (isModalOpen()) return;
+        if (state.mode === 'open' && state.root && document.activeElement && state.root.contains(document.activeElement)) {
+          e.stopPropagation();
+          applyMode('collapsed', true, 'handle');
+        }
+      });
+    }
+
+    return {
+      mount: mount,
+      getMode: function () { return state.mode; },
+      setMode: function (m) { applyMode(m, true); },
+      getHandleRatio: function () { return state.handleRatio; },
+      setHandleRatio: function (r) { setHandleRatio(r, true); },
+      scrollToTop: function () { scrollToEdge('top'); },
+      scrollToBottom: function () { scrollToEdge('bottom'); },
+      // Pure helpers exposed for deterministic unit testing
+      computeScrollMetrics: computeScrollMetrics,
+      createInitialScrollDimState: createInitialScrollDimState,
+      stepScrollDimState: stepScrollDimState,
+      clampRatio: clampRatio,
+      parseHandleRatio: parseHandleRatio,
+      serializeHandleRatio: serializeHandleRatio,
+      computeHandleBounds: computeHandleBounds,
+      handleTopFromRatio: handleTopFromRatio,
+      handleRatioFromPointer: handleRatioFromPointer,
+      stepHandleRatio: stepHandleRatio,
+      constants: {
+        MODE_KEY: MODE_KEY,
+        HANDLE_KEY: HANDLE_KEY,
+        HANDLE_HEIGHT: HANDLE_HEIGHT,
+        HANDLE_TOP_MARGIN: HANDLE_TOP_MARGIN,
+        HANDLE_BOTTOM_MARGIN: HANDLE_BOTTOM_MARGIN,
+        HANDLE_DEFAULT_RATIO: HANDLE_DEFAULT_RATIO,
+        HANDLE_KEYBOARD_STEP: HANDLE_KEYBOARD_STEP,
+        SCROLL_DIM_DOWNWARD_PX: SCROLL_DIM_DOWNWARD_PX,
+        SCROLL_DIM_UPWARD_WAKE_PX: SCROLL_DIM_UPWARD_WAKE_PX,
+      },
+    };
+  })();
+
   /* -------------------------------------------------------------------- init */
 
   function boot() {
@@ -3022,6 +3685,7 @@
       watchLang();
       watchMenuMutations();
       watchMenuViewport();
+      DOCK.mount();
       // 异步渲染的站点（React/Vue/定时挂载导航）延迟再补一次
       setTimeout(injectCommunityService, 300);
       setTimeout(function () { decorateMenus(); injectMasterMenuFallback(); }, 600);
@@ -3045,7 +3709,8 @@
   }
 
   window.MapleEcosystemLayer = {
-    version: '1.3.0',
+    version: '1.4.0',
+    dock: DOCK,
     config: CFG,
     navItems: NAV_ITEMS,
     openToastPreview: function () {

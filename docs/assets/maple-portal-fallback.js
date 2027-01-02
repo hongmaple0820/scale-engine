@@ -1,7 +1,7 @@
-/* Auto-generated offline fallback data snapshot (2027-01-02T02:37:07.197Z) */
+/* Auto-generated offline fallback data snapshot (2027-01-02T09:50:55.705Z) */
 /* Shared data: sponsors + works + friends + compact public announcements */
 window.__MAPLE_PORTAL_FALLBACK__ = {
-  "generatedAt": "2027-01-02T02:37:07.197Z",
+  "generatedAt": "2027-01-02T09:50:55.705Z",
   "schemaVersion": 3,
   "sponsors": {
     "ok": true,
@@ -281,7 +281,7 @@ window.__MAPLE_PORTAL_FALLBACK__ = {
       "website": "https://scale-os.hongmaple.top/",
       "github": "https://github.com/hongmaple0820"
     },
-    "updatedAt": "2026-12-30T17:51:58.611Z",
+    "updatedAt": "2027-01-01T09:57:41.986Z",
     "group": "all",
     "total": 14,
     "groups": {
